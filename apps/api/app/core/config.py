@@ -1,0 +1,149 @@
+import json
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    APP_NAME: str = "AI Lecture Studio"
+    APP_ENV: str = "development"
+    DEBUG: bool = True
+    API_V1_PREFIX: str = "/api/v1"
+    CORS_ORIGINS: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
+
+    SECRET_KEY: str = "change-me-to-a-long-random-secret-key-in-production"
+    JWT_ALGORITHM: str = "HS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
+    REFRESH_TOKEN_EXPIRE_DAYS: int = 14
+    ALLOW_PUBLIC_REGISTRATION: bool = False
+
+    FIRST_ADMIN_EMAIL: str = "admin@example.com"
+    FIRST_ADMIN_PASSWORD: str = "AdminPassword123!"
+    FIRST_ADMIN_NAME: str = "System Admin"
+
+    DATABASE_URL: str = "postgresql+asyncpg://lecture_user:lecture_password@localhost:5432/lecture_db"
+    REDIS_URL: str = "redis://localhost:6379/0"
+
+    # Object storage: MinIO locally, Cloudflare R2 in production
+    STORAGE_BACKEND: Literal["s3", "local"] = "s3"
+    S3_ENDPOINT_URL: str = "http://localhost:9000"
+    S3_PUBLIC_URL: str = "http://localhost:9000"
+    S3_PUBLIC_URL_INCLUDE_BUCKET: bool = True
+    S3_ACCESS_KEY: str = "minioadmin"
+    S3_SECRET_KEY: str = "minioadmin"
+    S3_BUCKET_NAME: str = "lecture-assets"
+    S3_REGION: str = "auto"
+    LOCAL_STORAGE_DIR: str = "/tmp/lecture-storage"
+
+    # Shared fallback API key across Runpod endpoints
+    RUNPOD_API_KEY: str = ""
+
+    # LLM (OpenAI-compatible endpoint, e.g. Qwen4-35B-A3B on Runpod vLLM)
+    LLM_BASE_URL: str = "http://localhost:8001/v1"
+    LLM_API_KEY: str = ""
+    LLM_MODEL: str = "Qwen/Qwen4-35B-A3B"
+    LLM_MOCK_MODE: bool = True
+
+    # Slide illustration generator (FLUX.1-schnell)
+    IMAGE_GEN_PROVIDER: Literal["openai", "runpod_queue"] = "runpod_queue"
+    IMAGE_GEN_BASE_URL: str = "https://api.runpod.ai/v2/<IMAGE_ENDPOINT_ID>"
+    IMAGE_GEN_API_KEY: str = ""
+    IMAGE_GEN_MODEL: str = "black-forest-labs/FLUX.1-schnell"
+    IMAGE_GEN_MOCK_MODE: bool = True
+
+    # Voice synthesis (TTS)
+    TTS_PROVIDER: Literal["openai", "runpod_queue"] = "runpod_queue"
+    TTS_BASE_URL: str = "https://api.runpod.ai/v2/<TTS_ENDPOINT_ID>"
+    TTS_API_KEY: str = ""
+    TTS_DEFAULT_VOICE: str = "vi-female-1"
+    TTS_MOCK_MODE: bool = True
+
+    # OCR for scanned PDFs and uploaded images.
+    # When OCR_BASE_URL/OCR_MODEL are left empty, vlm_openai reuses the main LLM vision endpoint.
+    OCR_PROVIDER: Literal["vlm_openai", "runpod_queue"] = "vlm_openai"
+    OCR_BASE_URL: str = ""
+    OCR_API_KEY: str = ""
+    OCR_MODEL: str = ""
+    OCR_MOCK_MODE: bool = True
+    OCR_MIN_CHARS_PER_PAGE: int = 50
+    OCR_MAX_PAGES: int = 30
+
+    # Document section indexing & optional pgvector embeddings
+    EMBEDDING_ENABLED: bool = False
+    EMBEDDING_BASE_URL: str = ""
+    EMBEDDING_API_KEY: str = ""
+    EMBEDDING_MODEL: str = "BAAI/bge-m3"
+    EMBEDDING_DIM: int = 1024
+    ENABLE_SEMANTIC_SECTION_SUMMARY: bool = True
+    ENABLE_GROUNDING_VERIFIER: bool = True
+
+    # Lecture composition & review thresholds
+    AGENT_MAX_REVISION_LOOPS: int = 2
+    AGENT_MIN_APPROVAL_SCORE: float = 8.0
+    AGENT_CHAPTER_BATCH_SIZE: int = 3
+
+    # Video rendering service (Remotion primary, FFmpeg fallback)
+    RENDERER_ENGINE: Literal["remotion", "ffmpeg_pillow"] = "remotion"
+    REMOTION_SERVICE_URL: str = "http://renderer:4000"
+    REMOTION_API_TOKEN: str = "internal-renderer-token"
+
+    # Optional external academic PDF parser (Docling / MinerU)
+    PARSER_BACKEND: Literal["hybrid_pymupdf", "docling_http", "mineru_http"] = "hybrid_pymupdf"
+    PARSER_SERVICE_URL: str = ""
+
+    # Credit pricing
+    DEFAULT_USER_CREDITS: int = 100
+    COST_SLIDE_GENERATION: int = 10
+    COST_IMAGE_PER_SLIDE: int = 2
+    COST_VIDEO_GENERATION: int = 25
+    COST_PACK_ASSISTANT: int = 0
+
+    @property
+    def effective_llm_api_key(self) -> str:
+        return self.LLM_API_KEY or self.RUNPOD_API_KEY or "not-needed"
+
+    @property
+    def effective_image_api_key(self) -> str:
+        return self.IMAGE_GEN_API_KEY or self.RUNPOD_API_KEY
+
+    @property
+    def effective_tts_api_key(self) -> str:
+        return self.TTS_API_KEY or self.RUNPOD_API_KEY
+
+    @property
+    def effective_ocr_base_url(self) -> str:
+        return self.OCR_BASE_URL or self.LLM_BASE_URL
+
+    @property
+    def effective_ocr_api_key(self) -> str:
+        return self.OCR_API_KEY or self.LLM_API_KEY or self.RUNPOD_API_KEY or "not-needed"
+
+    @property
+    def effective_ocr_model(self) -> str:
+        return self.OCR_MODEL or self.LLM_MODEL
+
+    @field_validator("CORS_ORIGINS", mode="before")
+    @classmethod
+    def parse_cors(cls, v: str | list[str]) -> list[str]:
+        if isinstance(v, str):
+            v = v.strip()
+            if v.startswith("["):
+                return json.loads(v)
+            return [item.strip() for item in v.split(",") if item.strip()]
+        return v
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
+
+
+settings = get_settings()

@@ -1,0 +1,167 @@
+import json
+from pathlib import Path
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field
+
+SlideThemeName = Literal[
+    "academic_dark",
+    "modern_light",
+    "minimal_slate",
+    "stem_blueprint",
+]
+
+SlideLayout = Literal[
+    "title",
+    "bullets",
+    "two_column",
+    "image_split",
+    "visual_focus",
+    "formula_walkthrough",
+    "code_walkthrough",
+    "summary",
+]
+
+BloomLevel = Literal[
+    "remember",
+    "understand",
+    "apply",
+    "analyze",
+    "evaluate",
+    "create",
+]
+
+
+class ThemeTokens(BaseModel):
+    name: SlideThemeName = "academic_dark"
+    background_color: str = "#0F172A"
+    surface_color: str = "#1E293B"
+    primary_color: str = "#38BDF8"
+    accent_color: str = "#818CF8"
+    text_color: str = "#F8FAFC"
+    muted_text_color: str = "#94A3B8"
+    border_color: str = "rgba(148, 163, 184, 0.24)"
+    code_background: str = "#020617"
+    font_family: str = "Inter, 'DejaVu Sans', 'Noto Sans', system-ui, sans-serif"
+    mono_font_family: str = "'JetBrains Mono', 'DejaVu Sans Mono', monospace"
+
+
+class SlideSpec(BaseModel):
+    slide_number: int = Field(ge=1)
+    layout: SlideLayout = "bullets"
+    title: str = Field(min_length=1, max_length=160)
+    subtitle: str | None = Field(default=None, max_length=240)
+    bloom_level: BloomLevel = "understand"
+    bullets: list[str] = Field(default_factory=list, max_length=8)
+    left_column: list[str] = Field(default_factory=list, max_length=6)
+    right_column: list[str] = Field(default_factory=list, max_length=6)
+    formula_latex: str | None = None
+    code_block: str | None = None
+    code_language: str | None = Field(default=None, max_length=32)
+    callout: str | None = Field(default=None, max_length=280)
+    image_prompt: str | None = None
+    image_url: str | None = None
+    audio_url: str | None = None
+    speaker_notes: str = ""
+    narration_script: str = Field(min_length=1)
+    source_section_ids: list[str] = Field(default_factory=list)
+    source_citations: list[str] = Field(default_factory=list)
+    estimated_duration_sec: float = Field(default=8.0, ge=2.0, le=180.0)
+
+
+class SlideDeckSpec(BaseModel):
+    deck_title: str = Field(min_length=1, max_length=200)
+    subject_pack: str = "general"
+    pedagogical_framework: str = "Bloom's Taxonomy"
+    target_audience: str = "Sinh viên / Người học"
+    learning_objectives: list[str] = Field(default_factory=list)
+    theme: ThemeTokens = Field(default_factory=ThemeTokens)
+    slides: list[SlideSpec] = Field(min_length=1, max_length=40)
+
+
+# Fallback copy of packages/design-system/src/tokens/themes.json so the API container
+# still works when built outside the monorepo root.
+_FALLBACK_THEMES: dict[str, dict[str, Any]] = {
+    "academic_dark": {
+        "name": "academic_dark",
+        "background_color": "#0F172A",
+        "surface_color": "#1E293B",
+        "primary_color": "#38BDF8",
+        "accent_color": "#818CF8",
+        "text_color": "#F8FAFC",
+        "muted_text_color": "#94A3B8",
+        "border_color": "rgba(148, 163, 184, 0.24)",
+        "code_background": "#020617",
+    },
+    "modern_light": {
+        "name": "modern_light",
+        "background_color": "#F8FAFC",
+        "surface_color": "#FFFFFF",
+        "primary_color": "#0F4C81",
+        "accent_color": "#0284C7",
+        "text_color": "#0F172A",
+        "muted_text_color": "#475569",
+        "border_color": "rgba(15, 23, 42, 0.14)",
+        "code_background": "#0F172A",
+    },
+    "minimal_slate": {
+        "name": "minimal_slate",
+        "background_color": "#F1F5F9",
+        "surface_color": "#FFFFFF",
+        "primary_color": "#334155",
+        "accent_color": "#0D9488",
+        "text_color": "#0F172A",
+        "muted_text_color": "#64748B",
+        "border_color": "rgba(51, 65, 85, 0.16)",
+        "code_background": "#1E293B",
+    },
+    "stem_blueprint": {
+        "name": "stem_blueprint",
+        "background_color": "#0B132B",
+        "surface_color": "#1C2541",
+        "primary_color": "#5BC0BE",
+        "accent_color": "#6FFFE9",
+        "text_color": "#F8FAFC",
+        "muted_text_color": "#94A3B8",
+        "border_color": "rgba(91, 192, 190, 0.28)",
+        "code_background": "#060B19",
+    },
+}
+
+
+def _load_theme_presets() -> dict[SlideThemeName, ThemeTokens]:
+    raw = dict(_FALLBACK_THEMES)
+    shared_json = (
+        Path(__file__).resolve().parents[4]
+        / "packages"
+        / "design-system"
+        / "src"
+        / "tokens"
+        / "themes.json"
+    )
+    if shared_json.exists():
+        try:
+            parsed = json.loads(shared_json.read_text(encoding="utf-8"))
+            if isinstance(parsed, dict):
+                raw.update(parsed)
+        except Exception:
+            pass
+
+    return {
+        key: ThemeTokens.model_validate(raw.get(key, _FALLBACK_THEMES["academic_dark"]))
+        for key in ("academic_dark", "modern_light", "minimal_slate", "stem_blueprint")
+    }
+
+
+THEME_PRESETS: dict[SlideThemeName, ThemeTokens] = _load_theme_presets()
+
+
+def resolve_theme(
+    theme_name: str | None = None,
+    fallback: ThemeTokens | None = None,
+) -> ThemeTokens:
+    if theme_name and theme_name in THEME_PRESETS:
+        return THEME_PRESETS[theme_name].model_copy(deep=True)  # type: ignore[index]
+    if fallback is not None:
+        return fallback.model_copy(deep=True)
+    return THEME_PRESETS["academic_dark"].model_copy(deep=True)

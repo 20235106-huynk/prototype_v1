@@ -1,0 +1,17 @@
+{$APP_DOMAIN:localhost} {
+    encode gzip zstd
+
+    @backend {
+        path /api/* /admin /admin/* /docs /docs/* /redoc /openapi.json /health
+    }
+
+    handle @backend {
+        reverse_proxy api:8000 {
+            flush_interval -1
+        }
+    }
+
+    handle {
+        reverse_proxy web:3000
+    }
+}

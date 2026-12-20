@@ -1,0 +1,143 @@
+@import "tailwindcss";
+
+/*
+ * Semantic color & elevation tokens for Light and Dark modes.
+ * Mapped to Tailwind v4 utility classes (`bg-canvas`, `bg-surface`, `text-fg`, etc.) below.
+ */
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+
+  --ds-canvas: #f8fafc;
+  --ds-canvas-subtle: #f1f5f9;
+  --ds-surface: #ffffff;
+  --ds-surface-elevated: #ffffff;
+  --ds-surface-muted: #f1f5f9;
+  --ds-surface-inset: #e2e8f0;
+
+  --ds-fg: #0f172a;
+  --ds-fg-secondary: #334155;
+  --ds-fg-muted: #64748b;
+  --ds-fg-on-brand: #ffffff;
+
+  --ds-border: #e2e8f0;
+  --ds-border-strong: #cbd5e1;
+  --ds-ring: rgba(2, 132, 199, 0.35);
+
+  --ds-brand: #0284c7;
+  --ds-brand-hover: #0369a1;
+  --ds-brand-subtle: #e0f2fe;
+  --ds-brand-text: #0369a1;
+
+  --ds-accent: #4f46e5;
+  --ds-accent-subtle: #eef2ff;
+  --ds-accent-text: #4338ca;
+
+  --ds-success: #059669;
+  --ds-success-subtle: #d1fae5;
+  --ds-warning: #d97706;
+  --ds-warning-subtle: #fef3c7;
+  --ds-danger: #e11d48;
+  --ds-danger-subtle: #ffe4e6;
+
+  --ds-shadow-sm: 0 1px 2px 0 rgba(15, 23, 42, 0.05);
+  --ds-shadow-md: 0 8px 24px -4px rgba(15, 23, 42, 0.08), 0 2px 6px -1px rgba(15, 23, 42, 0.04);
+  --ds-shadow-lg: 0 20px 40px -12px rgba(15, 23, 42, 0.14);
+
+  --ds-ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --ds-duration-fast: 150ms;
+  --ds-duration-normal: 240ms;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --ds-canvas: #020617;
+  --ds-canvas-subtle: #090d16;
+  --ds-surface: #0f172a;
+  --ds-surface-elevated: #1e293b;
+  --ds-surface-muted: #162033;
+  --ds-surface-inset: #020617;
+
+  --ds-fg: #f8fafc;
+  --ds-fg-secondary: #cbd5e1;
+  --ds-fg-muted: #94a3b8;
+  --ds-fg-on-brand: #020617;
+
+  --ds-border: #1e293b;
+  --ds-border-strong: #334155;
+  --ds-ring: rgba(56, 189, 248, 0.35);
+
+  --ds-brand: #38bdf8;
+  --ds-brand-hover: #7dd3fc;
+  --ds-brand-subtle: rgba(56, 189, 248, 0.14);
+  --ds-brand-text: #38bdf8;
+
+  --ds-accent: #818cf8;
+  --ds-accent-subtle: rgba(129, 140, 248, 0.14);
+  --ds-accent-text: #a5b4fc;
+
+  --ds-success: #34d399;
+  --ds-success-subtle: rgba(52, 211, 153, 0.14);
+  --ds-warning: #fbbf24;
+  --ds-warning-subtle: rgba(251, 191, 36, 0.14);
+  --ds-danger: #fb7185;
+  --ds-danger-subtle: rgba(251, 113, 133, 0.14);
+
+  --ds-shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.35);
+  --ds-shadow-md: 0 10px 30px -6px rgba(0, 0, 0, 0.5);
+  --ds-shadow-lg: 0 24px 48px -12px rgba(0, 0, 0, 0.65);
+}
+
+@theme inline {
+  --color-canvas: var(--ds-canvas);
+  --color-canvas-subtle: var(--ds-canvas-subtle);
+  --color-surface: var(--ds-surface);
+  --color-surface-elevated: var(--ds-surface-elevated);
+  --color-surface-muted: var(--ds-surface-muted);
+  --color-surface-inset: var(--ds-surface-inset);
+
+  --color-fg: var(--ds-fg);
+  --color-fg-secondary: var(--ds-fg-secondary);
+  --color-fg-muted: var(--ds-fg-muted);
+  --color-fg-on-brand: var(--ds-fg-on-brand);
+
+  --color-border: var(--ds-border);
+  --color-border-strong: var(--ds-border-strong);
+
+  --color-brand: var(--ds-brand);
+  --color-brand-hover: var(--ds-brand-hover);
+  --color-brand-subtle: var(--ds-brand-subtle);
+  --color-brand-text: var(--ds-brand-text);
+
+  --color-accent: var(--ds-accent);
+  --color-accent-subtle: var(--ds-accent-subtle);
+  --color-accent-text: var(--ds-accent-text);
+
+  --color-success: var(--ds-success);
+  --color-success-subtle: var(--ds-success-subtle);
+  --color-warning: var(--ds-warning);
+  --color-warning-subtle: var(--ds-warning-subtle);
+  --color-danger: var(--ds-danger);
+  --color-danger-subtle: var(--ds-danger-subtle);
+
+  --shadow-card: var(--ds-shadow-sm);
+  --shadow-elevated: var(--ds-shadow-md);
+  --shadow-floating: var(--ds-shadow-lg);
+}
+
+@layer base {
+  body {
+    background-color: var(--ds-canvas);
+    color: var(--ds-fg);
+    font-family: Inter, "DejaVu Sans", "Noto Sans", system-ui, -apple-system, sans-serif;
+    transition: background-color var(--ds-duration-normal) var(--ds-ease-spring),
+      color var(--ds-duration-normal) var(--ds-ease-spring);
+  }
+
+  *:focus-visible {
+    outline: 2px solid var(--ds-brand);
+    outline-offset: 2px;
+  }
+}

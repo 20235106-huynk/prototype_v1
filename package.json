@@ -1,0 +1,12 @@
+{
+  "name": "ai-lecture-studio-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "packageManager": "pnpm@10.0.0",
+  "scripts": {
+    "dev:web": "pnpm --filter @lecture/web dev",
+    "dev:renderer": "pnpm --filter @lecture/renderer start",
+    "build:web": "pnpm --filter @lecture/web build",
+    "typecheck": "pnpm -r exec tsc --noEmit"
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "name": "@lecture/renderer",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start": "tsx src/server.ts"
+  },
+  "dependencies": {
+    "@lecture/design-system": "workspace:*",
+    "@remotion/bundler": "^4.0.240",
+    "@remotion/renderer": "^4.0.240",
+    "express": "^4.21.2",
+    "katex": "^0.16.11",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "remotion": "^4.0.240"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0",
+    "@types/katex": "^0.16.7",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.0"
+  }
+}

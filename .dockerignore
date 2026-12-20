@@ -1,0 +1,15 @@
+**/node_modules
+**/.next
+**/__pycache__
+**/.venv
+**/.pytest_cache
+**/.ruff_cache
+.git
+.env
+.env.*
+!.env.example
+tmp
+storage
+*.mp4
+*.wav
+*.mp3

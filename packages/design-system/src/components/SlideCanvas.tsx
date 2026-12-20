@@ -1,0 +1,505 @@
+import React, { useEffect, useRef, useState } from "react";
+import type { SlideDeckSpec, SlideSpec } from "../types/slide";
+import { BLOOM_LEVEL_META, resolveSlideTheme } from "../tokens/slide-themes";
+
+export interface SlideMotionState {
+  headerOpacity?: number;
+  headerTranslateY?: number;
+  contentOpacity?: number;
+  getItemOpacity?: (index: number) => number;
+}
+
+export interface SlideCanvasProps {
+  slide: SlideSpec;
+  deck: Pick<
+    SlideDeckSpec,
+    "deck_title" | "pedagogical_framework" | "theme"
+  >;
+  totalSlides: number;
+  /** Logical canvas width (default 1920). Use 1280 for 720p renders. */
+  width?: number;
+  /** Logical canvas height (default 1080). Use 720 for 720p renders. */
+  height?: number;
+  showCitations?: boolean;
+  subtitleText?: string | null;
+  motion?: SlideMotionState;
+  renderImage?: (
+    src: string,
+    alt: string,
+    style: React.CSSProperties
+  ) => React.ReactNode;
+  renderFormulaHtml?: (latex: string) => string | null;
+}
+
+export function SlideCanvas({
+  slide,
+  deck,
+  totalSlides,
+  width = 1920,
+  height = 1080,
+  showCitations = true,
+  subtitleText = null,
+  motion,
+  renderImage,
+  renderFormulaHtml,
+}: SlideCanvasProps) {
+  const theme = resolveSlideTheme(deck.theme);
+  const scale = width / 1920;
+  const px = (val: number) => Math.round(val * scale);
+
+  const headerOpacity = motion?.headerOpacity ?? 1;
+  const headerY = motion?.headerTranslateY ?? 0;
+  const contentOpacity = motion?.contentOpacity ?? 1;
+  const getItemOpacity = motion?.getItemOpacity ?? (() => 1);
+
+  const formulaHtml = slide.formula_latex && renderFormulaHtml
+    ? renderFormulaHtml(slide.formula_latex)
+    : null;
+
+  const bloomLabel = slide.bloom_level
+    ? BLOOM_LEVEL_META[slide.bloom_level]?.label ?? slide.bloom_level
+    : null;
+
+  const isTitleSlide = slide.layout === "title";
+  const isVisualFocus = slide.layout === "visual_focus";
+
+  const imageElement = (maxH: number) => {
+    if (!slide.image_url) return null;
+    const imgStyle: React.CSSProperties = {
+      maxWidth: "100%",
+      maxHeight: px(maxH),
+      objectFit: "contain",
+      borderRadius: px(20),
+      border: `${Math.max(2, px(3))}px solid ${theme.primary_color}`,
+      boxShadow: "0 16px 40px rgba(0,0,0,0.22)",
+    };
+    if (renderImage) {
+      return renderImage(slide.image_url, slide.title, imgStyle);
+    }
+    return <img src={slide.image_url} alt={slide.title} style={imgStyle} />;
+  };
+
+  return (
+    <div
+      style={{
+        position: "relative",
+        width,
+        height,
+        backgroundColor: theme.background_color,
+        color: theme.text_color,
+        fontFamily: theme.font_family,
+        padding: `${px(60)}px ${px(80)}px ${px(48)}px`,
+        display: "flex",
+        flexDirection: "column",
+        justifyContent: "space-between",
+        overflow: "hidden",
+        boxSizing: "border-box",
+      }}
+    >
+      {/* Top Brand Gradient Accent Bar */}
+      <div
+        style={{
+          position: "absolute",
+          top: 0,
+          left: 0,
+          right: 0,
+          height: Math.max(6, px(10)),
+          background: `linear-gradient(90deg, ${theme.primary_color}, ${theme.accent_color})`,
+        }}
+      />
+
+      {/* Header Block */}
+      <div
+        style={{
+          opacity: headerOpacity,
+          transform: `translateY(${px(headerY)}px)`,
+          textAlign: isTitleSlide ? "center" : "left",
+          marginTop: isTitleSlide ? px(130) : 0,
+        }}
+      >
+        <div
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: px(10),
+            fontSize: px(18),
+            fontWeight: 600,
+            textTransform: "uppercase",
+            letterSpacing: 1.8,
+            color: theme.accent_color,
+            marginBottom: px(12),
+          }}
+        >
+          <span>{deck.pedagogical_framework}</span>
+          {bloomLabel && (
+            <span
+              style={{
+                padding: `${px(3)}px ${px(12)}px`,
+                borderRadius: 999,
+                backgroundColor: theme.surface_color,
+                border: `1px solid ${theme.border_color || "rgba(148,163,184,0.25)"}`,
+                fontSize: px(15),
+              }}
+            >
+              Bloom · {bloomLabel}
+            </span>
+          )}
+        </div>
+
+        <h1
+          style={{
+            fontSize: px(isTitleSlide ? 68 : 50),
+            fontWeight: 700,
+            lineHeight: 1.18,
+            color: theme.primary_color,
+            margin: 0,
+          }}
+        >
+          {slide.title}
+        </h1>
+
+        {slide.subtitle && (
+          <p
+            style={{
+              fontSize: px(isTitleSlide ? 30 : 25),
+              color: theme.muted_text_color,
+              marginTop: px(12),
+              marginBottom: 0,
+              lineHeight: 1.4,
+            }}
+          >
+            {slide.subtitle}
+          </p>
+        )}
+      </div>
+
+      {/* Main Content Stage */}
+      {!isTitleSlide && (
+        <div
+          style={{
+            flex: 1,
+            display: "flex",
+            flexDirection: isVisualFocus ? "column" : "row",
+            gap: px(42),
+            alignItems: "center",
+            opacity: contentOpacity,
+            margin: `${px(24)}px 0`,
+            minHeight: 0,
+          }}
+        >
+          {slide.layout === "two_column" ? (
+            <>
+              {[slide.left_column, slide.right_column].map((colItems, colIdx) => (
+                <div
+                  key={colIdx}
+                  style={{
+                    flex: 1,
+                    alignSelf: "stretch",
+                    backgroundColor: theme.surface_color,
+                    border: `1px solid ${theme.border_color || "rgba(148,163,184,0.22)"}`,
+                    padding: px(36),
+                    borderRadius: px(20),
+                    fontSize: px(27),
+                    lineHeight: 1.55,
+                    display: "flex",
+                    flexDirection: "column",
+                    justifyContent: "center",
+                  }}
+                >
+                  {(colItems || []).map((item, i) => (
+                    <div
+                      key={i}
+                      style={{
+                        opacity: getItemOpacity(i + colIdx * 2),
+                        marginBottom: i < colItems.length - 1 ? px(18) : 0,
+                        display: "flex",
+                        gap: px(12),
+                      }}
+                    >
+                      <span style={{ color: theme.primary_color, fontWeight: 700 }}>▸</span>
+                      <span>{item}</span>
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </>
+          ) : isVisualFocus ? (
+            <>
+              {slide.image_url && (
+                <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center" }}>
+                  {imageElement(460)}
+                </div>
+              )}
+              {slide.bullets.length > 0 && (
+                <div
+                  style={{
+                    width: "100%",
+                    display: "grid",
+                    gridTemplateColumns: `repeat(${Math.min(3, slide.bullets.length)}, 1fr)`,
+                    gap: px(20),
+                  }}
+                >
+                  {slide.bullets.slice(0, 3).map((b, i) => (
+                    <div
+                      key={i}
+                      style={{
+                        opacity: getItemOpacity(i),
+                        backgroundColor: theme.surface_color,
+                        padding: `${px(16)}px ${px(22)}px`,
+                        borderRadius: px(14),
+                        fontSize: px(22),
+                        border: `1px solid ${theme.border_color || "rgba(148,163,184,0.2)"}`,
+                      }}
+                    >
+                      <span style={{ color: theme.primary_color, fontWeight: 700 }}>▸ </span>
+                      {b}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                {/* Formula Block (STEM) */}
+                {slide.formula_latex && (
+                  <div
+                    style={{
+                      backgroundColor: theme.surface_color,
+                      padding: `${px(24)}px ${px(32)}px`,
+                      borderRadius: px(16),
+                      borderLeft: `${Math.max(4, px(6))}px solid ${theme.primary_color}`,
+                      fontSize: px(34),
+                      marginBottom: px(24),
+                      overflowX: "hidden",
+                    }}
+                  >
+                    {formulaHtml ? (
+                      <div dangerouslySetInnerHTML={{ __html: formulaHtml }} />
+                    ) : (
+                      <code
+                        style={{
+                          fontFamily: theme.mono_font_family || "monospace",
+                          color: theme.accent_color,
+                        }}
+                      >
+                        {slide.formula_latex}
+                      </code>
+                    )}
+                  </div>
+                )}
+
+                {/* Code Block (Computer Science) */}
+                {slide.code_block && (
+                  <div
+                    style={{
+                      backgroundColor: theme.code_background || "#020617",
+                      borderRadius: px(16),
+                      border: `1px solid ${theme.border_color || "rgba(148,163,184,0.28)"}`,
+                      marginBottom: px(24),
+                      overflow: "hidden",
+                    }}
+                  >
+                    {slide.code_language && (
+                      <div
+                        style={{
+                          padding: `${px(8)}px ${px(20)}px`,
+                          fontSize: px(16),
+                          textTransform: "uppercase",
+                          letterSpacing: 1.2,
+                          color: "#94a3b8",
+                          borderBottom: "1px solid rgba(148,163,184,0.18)",
+                          backgroundColor: "rgba(255,255,255,0.03)",
+                        }}
+                      >
+                        {slide.code_language}
+                      </div>
+                    )}
+                    <pre
+                      style={{
+                        margin: 0,
+                        padding: px(24),
+                        fontSize: px(23),
+                        lineHeight: 1.48,
+                        color: "#e2e8f0",
+                        fontFamily: theme.mono_font_family || "monospace",
+                        whiteSpace: "pre-wrap",
+                      }}
+                    >
+                      <code>{slide.code_block}</code>
+                    </pre>
+                  </div>
+                )}
+
+                {/* Bullets / Summary Cards */}
+                {slide.bullets.length > 0 && (
+                  <div style={{ fontSize: px(29), lineHeight: 1.52 }}>
+                    {slide.bullets.map((b, i) => (
+                      <div
+                        key={i}
+                        style={{
+                          opacity: getItemOpacity(i),
+                          marginBottom: i < slide.bullets.length - 1 ? px(16) : 0,
+                          display: "flex",
+                          gap: px(14),
+                          ...(slide.layout === "summary"
+                            ? {
+                                backgroundColor: theme.surface_color,
+                                padding: `${px(14)}px ${px(22)}px`,
+                                borderRadius: px(14),
+                                border: `1px solid ${theme.border_color || "rgba(148,163,184,0.2)"}`,
+                              }
+                            : {}),
+                        }}
+                      >
+                        <span style={{ color: theme.primary_color, fontWeight: 700 }}>
+                          {slide.layout === "summary" ? "✓" : "▸"}
+                        </span>
+                        <span>{b}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {slide.image_url && (
+                <div
+                  style={{
+                    flex: 0.88,
+                    display: "flex",
+                    justifyContent: "center",
+                    alignItems: "center",
+                  }}
+                >
+                  {imageElement(520)}
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
+      {/* Subtitle Overlay (Broadcast-grade caption bar when enabled) */}
+      {subtitleText && (
+        <div
+          style={{
+            position: "absolute",
+            left: "10%",
+            right: "10%",
+            bottom: px(108),
+            display: "flex",
+            justifyContent: "center",
+            pointerEvents: "none",
+          }}
+        >
+          <div
+            style={{
+              backgroundColor: "rgba(2, 6, 23, 0.84)",
+              color: "#f8fafc",
+              padding: `${px(10)}px ${px(24)}px`,
+              borderRadius: px(12),
+              fontSize: px(24),
+              lineHeight: 1.4,
+              textAlign: "center",
+              maxWidth: "100%",
+              boxShadow: "0 8px 24px rgba(0,0,0,0.35)",
+            }}
+          >
+            {subtitleText}
+          </div>
+        </div>
+      )}
+
+      {/* Callout + Grounded Citation Footer */}
+      <div>
+        {slide.callout && (
+          <div
+            style={{
+              backgroundColor: theme.surface_color,
+              borderLeft: `${Math.max(4, px(5))}px solid ${theme.primary_color}`,
+              padding: `${px(15)}px ${px(24)}px`,
+              borderRadius: px(12),
+              fontSize: px(23),
+              marginBottom: px(18),
+              textAlign: isTitleSlide ? "center" : "left",
+            }}
+          >
+            {slide.callout}
+          </div>
+        )}
+
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            borderTop: `1px solid ${theme.border_color || "rgba(148,163,184,0.24)"}`,
+            paddingTop: px(14),
+            fontSize: px(19),
+            color: theme.muted_text_color,
+          }}
+        >
+          <span>
+            {deck.deck_title}
+            {showCitations && slide.source_citations?.length
+              ? ` · Nguồn: ${slide.source_citations.join(", ")}`
+              : ""}
+          </span>
+          <span>
+            Slide {slide.slide_number} / {totalSlides}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/**
+ * Responsive 16:9 wrapper that scales the canonical 1920x1080 SlideCanvas smoothly
+ * into any container width inside the Next.js Studio Live Preview.
+ */
+export function ResponsiveSlideViewport({
+  className,
+  ...canvasProps
+}: Omit<SlideCanvasProps, "width" | "height"> & { className?: string }) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [scale, setScale] = useState(0.42);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const update = () => {
+      const w = el.clientWidth;
+      if (w > 0) setScale(w / 1920);
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  return (
+    <div
+      ref={containerRef}
+      className={className}
+      style={{
+        position: "relative",
+        width: "100%",
+        aspectRatio: "16 / 9",
+        overflow: "hidden",
+        borderRadius: 14,
+      }}
+    >
+      <div
+        style={{
+          width: 1920,
+          height: 1080,
+          transform: `scale(${scale})`,
+          transformOrigin: "top left",
+        }}
+      >
+        <SlideCanvas {...canvasProps} width={1920} height={1080} />
+      </div>
+    </div>
+  );
+};

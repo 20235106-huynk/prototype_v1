@@ -1,0 +1,187 @@
+from typing import Any
+from uuid import UUID
+
+from fastapi import Request
+from sqladmin import Admin, ModelView
+from sqladmin.authentication import AuthenticationBackend
+from sqlalchemy import select
+
+from app.core.config import settings
+from app.core.database import AsyncSessionLocal, engine
+from app.core.security import hash_password, verify_password
+from app.domains import (
+    CreditTransaction,
+    CustomSubjectPack,
+    LearningMaterial,
+    LectureJob,
+    MaterialSection,
+    User,
+    UserRole,
+)
+
+
+class AdminAuth(AuthenticationBackend):
+    async def login(self, request: Request) -> bool:
+        form = await request.form()
+        email = str(form.get("username", "")).lower().strip()
+        password = str(form.get("password", ""))
+
+        async with AsyncSessionLocal() as db:
+            result = await db.execute(select(User).where(User.email == email))
+            user = result.scalar_one_or_none()
+            if (
+                user
+                and user.is_active
+                and user.role == UserRole.ADMIN
+                and verify_password(password, user.hashed_password)
+            ):
+                request.session.update({"admin_user_id": str(user.id)})
+                return True
+        return False
+
+    async def logout(self, request: Request) -> bool:
+        request.session.clear()
+        return True
+
+    async def authenticate(self, request: Request) -> bool:
+        admin_user_id = request.session.get("admin_user_id")
+        if not admin_user_id:
+            return False
+        try:
+            uid = UUID(admin_user_id)
+        except ValueError:
+            return False
+        async with AsyncSessionLocal() as db:
+            user = await db.get(User, uid)
+            return bool(user and user.is_active and user.role == UserRole.ADMIN)
+
+
+class UserAdmin(ModelView, model=User):
+    name = "User"
+    name_plural = "Users"
+    icon = "fa-solid fa-users"
+    column_list = [
+        User.email,
+        User.full_name,
+        User.role,
+        User.is_active,
+        User.credit_balance,
+        User.created_at,
+    ]
+    column_searchable_list = [User.email, User.full_name]
+    column_sortable_list = [User.created_at, User.credit_balance, User.email]
+    form_excluded_columns = [
+        User.materials,
+        User.lecture_jobs,
+        User.credit_transactions,
+        User.created_at,
+        User.updated_at,
+    ]
+
+    async def on_model_change(
+        self,
+        data: dict[str, Any],
+        model: Any,
+        is_created: bool,
+        request: Request,
+    ) -> None:
+        raw_pw = data.get("hashed_password")
+        if raw_pw and not str(raw_pw).startswith("$argon2"):
+            data["hashed_password"] = hash_password(str(raw_pw))
+        if "email" in data and data["email"]:
+            data["email"] = str(data["email"]).lower().strip()
+
+
+class CreditTransactionAdmin(ModelView, model=CreditTransaction):
+    name = "Credit Transaction"
+    name_plural = "Credit Ledger"
+    icon = "fa-solid fa-coins"
+    can_delete = False
+    can_edit = False
+    column_list = [
+        CreditTransaction.user,
+        CreditTransaction.tx_type,
+        CreditTransaction.amount,
+        CreditTransaction.balance_after,
+        CreditTransaction.description,
+        CreditTransaction.created_at,
+    ]
+    column_default_sort = [(CreditTransaction.created_at, True)]
+
+
+class LearningMaterialAdmin(ModelView, model=LearningMaterial):
+    name = "Learning Material"
+    name_plural = "Learning Materials"
+    icon = "fa-solid fa-file-lines"
+    column_list = [
+        LearningMaterial.filename,
+        LearningMaterial.user,
+        LearningMaterial.file_size,
+        LearningMaterial.char_count,
+        LearningMaterial.created_at,
+    ]
+    column_default_sort = [(LearningMaterial.created_at, True)]
+
+
+class MaterialSectionAdmin(ModelView, model=MaterialSection):
+    name = "Material Section"
+    name_plural = "Document Index (Sections)"
+    icon = "fa-solid fa-sitemap"
+    column_list = [
+        MaterialSection.material,
+        MaterialSection.section_code,
+        MaterialSection.heading,
+        MaterialSection.page_label,
+        MaterialSection.char_count,
+    ]
+    column_default_sort = [(MaterialSection.section_index, False)]
+
+
+class LectureJobAdmin(ModelView, model=LectureJob):
+    name = "Lecture Job"
+    name_plural = "Lecture Jobs"
+    icon = "fa-solid fa-chalkboard-user"
+    column_list = [
+        LectureJob.title,
+        LectureJob.user,
+        LectureJob.output_mode,
+        LectureJob.include_images,
+        LectureJob.status,
+        LectureJob.progress,
+        LectureJob.credit_cost,
+        LectureJob.created_at,
+    ]
+    column_default_sort = [(LectureJob.created_at, True)]
+
+
+class CustomSubjectPackAdmin(ModelView, model=CustomSubjectPack):
+    name = "Subject Pack"
+    name_plural = "Custom Subject Packs"
+    icon = "fa-solid fa-layer-group"
+    column_list = [
+        CustomSubjectPack.name,
+        CustomSubjectPack.slug,
+        CustomSubjectPack.user,
+        CustomSubjectPack.pedagogical_framework,
+        CustomSubjectPack.default_theme_name,
+        CustomSubjectPack.is_public,
+        CustomSubjectPack.created_at,
+    ]
+    column_default_sort = [(CustomSubjectPack.created_at, True)]
+
+
+def setup_admin(app: Any) -> Admin:
+    auth_backend = AdminAuth(secret_key=settings.SECRET_KEY)
+    admin = Admin(
+        app=app,
+        engine=engine,
+        authentication_backend=auth_backend,
+        title=f"{settings.APP_NAME} Admin",
+    )
+    admin.add_view(UserAdmin)
+    admin.add_view(CreditTransactionAdmin)
+    admin.add_view(CustomSubjectPackAdmin)
+    admin.add_view(LearningMaterialAdmin)
+    admin.add_view(MaterialSectionAdmin)
+    admin.add_view(LectureJobAdmin)
+    return admin

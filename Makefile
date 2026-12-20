@@ -1,0 +1,41 @@
+.PHONY: env up down prod-up prod-down logs migrate seed-admin dev-api dev-worker dev-renderer dev-web check
+
+env:
+	cp -n .env.example .env || true
+
+up: env
+	docker compose up --build
+
+down:
+	docker compose down
+
+prod-up: env
+	docker compose -f docker-compose.prod.yml up -d --build
+
+prod-down:
+	docker compose -f docker-compose.prod.yml down
+
+logs:
+	docker compose logs -f api worker renderer
+
+migrate:
+	cd apps/api && uv run alembic upgrade head
+
+seed-admin:
+	cd apps/api && uv run python -m app.cli seed-admin
+
+dev-api:
+	cd apps/api && uv run uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+
+dev-worker:
+	cd apps/api && uv run arq app.workers.settings.WorkerSettings
+
+dev-renderer:
+	pnpm --filter @lecture/renderer start
+
+dev-web:
+	pnpm --filter @lecture/web dev
+
+check:
+	cd apps/api && python3 -m compileall -q app alembic
+	pnpm typecheck

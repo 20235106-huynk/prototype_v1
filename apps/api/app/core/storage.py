@@ -1,0 +1,104 @@
+from abc import ABC, abstractmethod
+from pathlib import Path
+
+import aioboto3
+from botocore.exceptions import ClientError
+
+from app.core.config import settings
+
+
+class StorageProvider(ABC):
+    @abstractmethod
+    async def upload_bytes(
+        self, key: str, data: bytes, content_type: str = "application/octet-stream"
+    ) -> str:
+        ...
+
+    @abstractmethod
+    async def download_bytes(self, key: str) -> bytes:
+        ...
+
+    @abstractmethod
+    def get_public_url(self, key: str) -> str:
+        ...
+
+
+class S3StorageProvider(StorageProvider):
+    def __init__(self) -> None:
+        self._session = aioboto3.Session()
+
+    def _client_kwargs(self) -> dict[str, str]:
+        return {
+            "service_name": "s3",
+            "endpoint_url": settings.S3_ENDPOINT_URL,
+            "aws_access_key_id": settings.S3_ACCESS_KEY,
+            "aws_secret_access_key": settings.S3_SECRET_KEY,
+            "region_name": settings.S3_REGION,
+        }
+
+    async def ensure_bucket(self) -> None:
+        async with self._session.client(**self._client_kwargs()) as client:
+            try:
+                await client.head_bucket(Bucket=settings.S3_BUCKET_NAME)
+            except ClientError:
+                await client.create_bucket(Bucket=settings.S3_BUCKET_NAME)
+
+    async def upload_bytes(
+        self, key: str, data: bytes, content_type: str = "application/octet-stream"
+    ) -> str:
+        clean_key = key.lstrip("/")
+        async with self._session.client(**self._client_kwargs()) as client:
+            await client.put_object(
+                Bucket=settings.S3_BUCKET_NAME,
+                Key=clean_key,
+                Body=data,
+                ContentType=content_type,
+            )
+        return clean_key
+
+    async def download_bytes(self, key: str) -> bytes:
+        clean_key = key.lstrip("/")
+        async with self._session.client(**self._client_kwargs()) as client:
+            response = await client.get_object(Bucket=settings.S3_BUCKET_NAME, Key=clean_key)
+            return await response["Body"].read()
+
+    def get_public_url(self, key: str) -> str:
+        clean_key = key.lstrip("/")
+        base = settings.S3_PUBLIC_URL.rstrip("/")
+        if settings.S3_PUBLIC_URL_INCLUDE_BUCKET:
+            return f"{base}/{settings.S3_BUCKET_NAME}/{clean_key}"
+        return f"{base}/{clean_key}"
+
+
+class LocalStorageProvider(StorageProvider):
+    def __init__(self) -> None:
+        self.root = Path(settings.LOCAL_STORAGE_DIR)
+        self.root.mkdir(parents=True, exist_ok=True)
+
+    async def upload_bytes(
+        self, key: str, data: bytes, content_type: str = "application/octet-stream"
+    ) -> str:
+        clean_key = key.lstrip("/")
+        target = self.root / clean_key
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+        return clean_key
+
+    async def download_bytes(self, key: str) -> bytes:
+        return (self.root / key.lstrip("/")).read_bytes()
+
+    def get_public_url(self, key: str) -> str:
+        return f"/storage/{key.lstrip('/')}"
+
+
+_storage_provider: StorageProvider | None = None
+
+
+def get_storage() -> StorageProvider:
+    global _storage_provider
+    if _storage_provider is None:
+        if settings.STORAGE_BACKEND == "local":
+            _storage_provider = LocalStorageProvider()
+        else:
+            _storage_provider = S3StorageProvider()
+    return _storage_provider

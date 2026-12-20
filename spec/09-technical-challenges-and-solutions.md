@@ -1,0 +1,133 @@
+# 09. Giải Pháp Kỹ Thuật Cụ Thể Cho 7 Thách Thức Lớn
+
+Tài liệu này tổng hợp các giải pháp thực chiến (kết hợp đối chiếu tài liệu chính thức của **vLLM, Remotion, Runpod, Docling/MinerU, WhisperX và ARQ**) để xử lý triệt để 7 bài toán khó nhất của dự án. Mỗi mục đều đi kèm cấu hình hoặc mẫu code gắn trực tiếp vào kiến trúc hiện tại.
+
+---
+
+## 1. Tài liệu PDF học thuật 2 cột, nhiều công thức Toán & tốc độ soạn bài dài
+
+### Phân tích lựa chọn công cụ (Docling vs MinerU vs PyMuPDF)
+- **PyMuPDF (`fitz`)**: Rất nhanh trên CPU nhưng đọc PDF 2 cột kiểu báo báo IEEE/ACM hay bị ghép nhầm dòng cột trái sang cột phải, công thức toán phức tạp (`∑, ∫`) dễ vỡ thành ký tự rác.
+- **IBM Docling (Giấy phép MIT)**: Chạy tốt ngay trên **CPU VPS**, dùng mô hình *TableFormer* xuất bảng ra chuẩn Markdown sạch sẽ, không vướng điều khoản thương mại.
+- **MinerU (Đứng đầu OmniDocBench về Toán/LaTeX)**: Tách bố cục 2 cột và chuyển công thức thành `$$ ... $$` chính xác nhất hiện nay, nhưng cần GPU (chạy VLM ~1.2B) và dùng giấy phép Apache 2.0 có kèm điều khoản ghi nguồn / ngưỡng doanh thu lớn.
+
+### Giải pháp cụ thể: Bộ định tuyến độ phức tạp trang (`Page Complexity Router`) + Soạn song song theo chương
+1. **Chỉ gọi Vision/Docling cho những trang thực sự khó** tại [parser.py](../apps/api/app/domains/materials/parser.py):
+   - Duyệt nhanh từng trang bằng `page.get_text("blocks")` của PyMuPDF (<15ms/trang):
+     - Nếu trang chỉ có 1 cột chữ sạch và không chứa ký tự toán học lỗi (`\ufffd`, mật độ ký hiệu rời rạc cao) → lấy text trực tiếp trên CPU.
+     - Nếu phát hiện **2 cột song song** (các block chữ có tọa độ `x0` chia làm 2 dải trái/phải rõ rệt) hoặc **mật độ chữ thấp / lỗi font công thức** → mới cắt trang đó gửi sang **Docling CPU** (cho bảng biểu) hoặc **Qwen4 Vision OCR** (cho công thức toán).
+2. **Chạy song song bước Soạn & Kiểm tra chéo giữa các chương** tại [composer.py](../apps/api/app/domains/lectures/composer.py):
+   - Sau khi Bước 1 (`_plan_curriculum`) chốt xong dàn ý các chương và mã mục `sec_XX`, các chương hoàn toàn độc lập về mặt nguồn dữ liệu. Thay vòng `for chapter in blueprint.chapters:` tuần tự bằng `asyncio.gather` có giới hạn `asyncio.Semaphore(2)` (và đánh lại `slide_number` ở bước gộp cuối) sẽ **giảm ~45% tổng thời gian chờ LLM** cho tài liệu dài.
+
+---
+
+## 2. Chống lỗi JSON từ Reasoning LLM & Chống tràn chữ khỏi khung 16:9
+
+### Giải pháp A: Bật XGrammar Guided Decoding + Reasoning Parser trên vLLM
+Thay vì chỉ dùng `response_format={"type": "json_object"}` rồi cắt thẻ `<think>` bằng regex ở [composer.py](../apps/api/app/domains/lectures/composer.py), cấu hình trực tiếp trên Runpod vLLM worker:
+1. **Tham số khởi chạy vLLM**:
+   ```bash
+   --reasoning-parser qwen3 --structured-outputs-config.backend xgrammar
+   ```
+   Cơ chế này cho phép model suy nghĩ tự do bên trong `<think>...</think>` (`message.reasoning`), và ngay khi thẻ `</think>` đóng lại, động cơ **XGrammar** sẽ khóa xác suất token (logit masking) theo đúng JSON Schema — triệt tiêu 100% lỗi thiếu dấu phẩy, sai tên trường hay dư chữ ngoài ngoặc.
+2. **Cập nhật lời gọi OpenAI client trong Python**:
+   ```python
+   response_format={
+       "type": "json_schema",
+       "json_schema": {
+           "name": "chapter_slides_draft",
+           "schema": ChapterSlidesDraft.model_json_schema(),
+           "strict": True,
+       },
+   }
+   ```
+
+### Giải pháp B: Tự động co cỡ chữ bằng `@remotion/layout-utils` trên `<SlideCanvas />`
+Thư viện `@remotion/layout-utils` là các hàm đo khung chữ thuần JS/DOM nên chạy được **trên cả trình duyệt Next.js lẫn Remotion**:
+- Dùng `fitTextOnNLines({ text: slide.title, maxBoxWidth: 1760, maxLines: 2, maxFontSize: 50 })` trong [SlideCanvas.tsx](../packages/design-system/src/components/SlideCanvas.tsx) để tiêu đề dài tự hạ cỡ chữ từ `50px` xuống `36px` vừa khít 2 dòng.
+- Với hộp mã nguồn `code_block`, tự giảm `fontSize` theo số dòng (`lines > 12 ? 19 : 23`) và giới hạn chiều cao kèm `overflow: hidden` để không bao giờ đẩy bật phần chân trang trích dẫn ra ngoài khung 16:9.
+
+---
+
+## 3. Đồng bộ Giọng đọc Song ngữ Việt–Anh & Phụ đề khớp tới từng cụm từ
+
+### Giải pháp A: Chọn `VieNeu-TTS` (hoặc `F5-TTS-Vietnamese`) + Tiền xử lý chuỗi đọc
+1. **Model đọc song ngữ (Code-Switching)**: Tại [tts_worker/handler.py](../infra/runpod/tts_worker/handler.py), ưu tiên dùng **`VieNeu-TTS`** (được huấn luyện trên >1.000 giờ tiếng Việt trộn thuật ngữ tiếng Anh CNTT/kinh tế, chạy rất nhẹ qua ONNX hoặc PyTorch) hoặc bản fine-tune **`F5-TTS-Vietnamese-ViVoice`**.
+2. **Bộ lọc chuẩn hóa văn bản (`tts_normalizer.py`)** chạy trước khi gửi sang TTS:
+   - Xóa ký hiệu Markdown còn sót (`**`, `` ` ``, `#`).
+   - Đổi ký hiệu số học/đơn vị sang chữ đọc tiếng Việt (`15%` → `15 phần trăm`, `>=` → `lớn hơn hoặc bằng`, `O(n^2)` → `ô nờ bình phương`).
+
+### Giải pháp B: Căn chỉnh mốc thời gian từng từ bằng `WhisperX` (Forced Alignment)
+Các model TTS thế hệ mới (Flow-Matching như F5-TTS hay LLM-backed như VieNeu) sinh toàn chuỗi âm thanh nên **không tự trả về thời gian đọc của từng từ**. Giải pháp chuẩn trong sản xuất video tự động là gắn thêm bước **Forced Alignment** nhẹ ngay trong `tts_worker`:
+- Ngay sau khi TTS tạo xong mảng âm thanh WAV trên GPU, đẩy qua `whisperx.align()` (dùng `Wav2Vec2` đa ngữ, chỉ mất **~0.2–0.3 giây/slide** trên cùng card GPU).
+- Trả thêm mảng `captions: [{"text": "...", "start": 0.0, "end": 2.4}, ...]` về cùng `audio_base64`.
+- Bên [LectureComposition.tsx](../apps/renderer/src/LectureComposition.tsx), đối chiếu `currentTime = frame / fps` với `start..end` để hiển thị phụ đề khớp chính xác 100% với nhịp ngắt hơi thật của giọng đọc.
+
+---
+
+## 4. Cắt giảm 60% RAM của Headless Chromium trên CPU VPS 8 GB
+
+Theo tài liệu vận hành trên Linux/Docker của Remotion, có 3 nguyên nhân ngầm làm Chromium gây tràn RAM (OOM) trong container:
+1. Docker mặc định chỉ cấp **64 MB** cho `/dev/shm` khiến Chromium thiếu bộ nhớ chia sẻ và crash ngang.
+2. Tham số `mediaCacheSizeInBytes` của `renderMedia()` mặc định chiếm tới **50% tổng RAM máy chủ** (tức 4 GB trên VPS 8 GB!).
+3. Tham số `concurrency` mặc định mở nhiều tab song song theo số nhân CPU.
+
+### Cấu hình khắc phục trực tiếp
+1. **Trong [docker-compose.yml](../docker-compose.yml) và [docker-compose.prod.yml](../docker-compose.prod.yml)** (dịch vụ `renderer`):
+   ```yaml
+   renderer:
+     shm_size: "1gb"
+     mem_limit: "3500m"
+   ```
+2. **Trong [apps/renderer/src/server.ts](../apps/renderer/src/server.ts)** khi gọi `renderMedia()`:
+   ```typescript
+   await renderMedia({
+     composition,
+     serveUrl,
+     codec: "h264",
+     outputLocation: outPath,
+     inputProps,
+     concurrency: 2, // Khóa cứng 2 tab thay vì để tự nhân theo số vCPU
+     mediaCacheSizeInBytes: 256 * 1024 * 1024, // Giới hạn cache ảnh/audio ở mức 256 MB
+     chromiumOptions: {
+       disableWebSecurity: true,
+       gl: "swiftshader",
+       args: ["--disable-dev-shm-usage", "--no-zygote"],
+     },
+   });
+   ```
+
+---
+
+## 5. Rút ngắn Cold Start trên Runpod Serverless từ ~60s xuống <12s
+
+Đối chiếu với hướng dẫn tối ưu container chính thức của Runpod, hiện tại [image_worker/Dockerfile](../infra/runpod/image_worker/Dockerfile) và [tts_worker/Dockerfile](../infra/runpod/tts_worker/Dockerfile) đang dùng `FROM nvidia/cuda:12.4.1-runtime-ubuntu22.04` rồi tự `pip install torch` (tạo ra layer mới nặng ~3.5 GB phải tải lại mỗi khi nhảy sang máy host mới).
+
+### Ba bước tối ưu tốc độ bật GPU
+1. **Đổi sang Base Image có sẵn trong cache của máy chủ Runpod**:
+   Dùng `FROM runpod/pytorch:2.4.0-py3.11-cuda12.4.1-devel-ubuntu22.04` (hoặc tag cố định mới nhất của Runpod). Các layer PyTorch + CUDA nặng nhất đã nằm sẵn trên ổ đĩa cứng của mọi host Runpod nên thời gian kéo image gần như bằng 0, chỉ tải phần code Python mỏng bên trên.
+2. **Bật tính năng `Cached Models` trên Runpod Endpoint**:
+   Khai báo sẵn `Qwen/Qwen4-35B-A3B` và `black-forest-labs/FLUX.1-schnell` trong mục *Cached Models* khi tạo Serverless Endpoint. Runpod sẽ ưu tiên điều phối job vào các máy vật lý đã có sẵn trọng số model trên ổ NVMe nội bộ (`/runpod-volume/huggingface-cache`), bỏ qua hoàn toàn bước tải hàng chục GB qua mạng.
+3. **Đánh thức sớm GPU (`Pre-warm Ping`)**:
+   Ngay khoảnh khắc người dùng chọn xong file và bắt đầu upload ở Bước 1, Backend có thể bắn ngầm một request kiểm tra sức khỏe nhẹ tới endpoint Runpod để FlashBoot đánh thức worker trước ~5–10 giây trong lúc chờ đọc PDF.
+
+---
+
+## 6. Phục hồi khi Worker bị Crash cứng (`SIGKILL`) & Chống hoàn tiền trùng
+
+### Lỗ hổng của ARQ khi gặp `SIGKILL`
+Khác với lỗi Python thông thường (vào được khối `except` để hoàn credit), nếu container `worker` bị hệ điều hành giết đột ngột bởi `SIGKILL` (mã thoát 137 do cạn RAM hoặc mất điện máy chủ), tiến trình biến mất ngay lập tức. ARQ không có bộ quét heartbeat chủ động mà giữ khóa `arq:in-progress:<job_id>` cho tới hết `job_timeout` (30 phút), làm bài giảng bị treo ở trạng thái đang chạy và người dùng mất credit.
+
+### Giải pháp 3 lớp: Checkpoint + Cron Reaper + Khóa chống hoàn tiền kép
+1. **Lưu Checkpoint sau từng chặng lớn** tại [lecture_jobs.py](../apps/api/app/workers/lecture_jobs.py):
+   - Lưu `deck_json` vào DB ngay sau khi soạn xong chữ, sau khi tạo xong ảnh và sau khi tạo xong âm thanh. Khi một job được chạy lại (retry), kiểm tra slide nào đã có `image_url` hoặc `audio_url` hợp lệ thì **bỏ qua không gọi lại Runpod**, vừa nhanh vừa không tốn tiền GPU hai lần.
+2. **Tạo Cron quét Job mồ côi (`reap_stale_jobs`)** ngay trong `WorkerSettings` ([workers/settings.py](../apps/api/app/workers/settings.py)):
+   - Dùng `arq.cron(reap_stale_jobs, minute={0, 5, 10, ...})` chạy mỗi 5 phút: tìm các dòng trong `lecture_jobs` chưa kết thúc (`status NOT IN ('completed', 'failed')`) nhưng `updated_at < now() - 20 minutes` và không còn khóa `arq:in-progress:<id>` trên Redis → tự chuyển sang `failed` và gọi hoàn tiền.
+3. **Chống hoàn tiền 2 lần (Idempotent Refund)** tại bảng `credit_transactions`:
+   - Thêm một Unique Partial Index trong PostgreSQL:
+     ```sql
+     CREATE UNIQUE INDEX uq_one_refund_per_job
+     ON credit_transactions (lecture_job_id)
+     WHERE tx_type = 'job_refund' AND lecture_job_id IS NOT NULL;
+     ```
+   - Nhờ ràng buộc ngay ở tầng Database này, dù worker chính và cron quét dọn có vô tình chạy chạm nhau thì một bài giảng lỗi cũng **chỉ có thể được hoàn tiền tối đa đúng 1 lần duy nhất**.

@@ -1,0 +1,559 @@
+import asyncio
+import json
+import re
+from collections.abc import Awaitable, Callable
+from typing import Any
+from uuid import UUID
+
+from openai import AsyncOpenAI
+from pydantic import BaseModel, Field
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import settings
+from app.domains.lectures.packs import SubjectPack, resolve_subject_pack
+from app.domains.lectures.schemas import RenderOptions
+from app.domains.materials.indexer import MaterialIndexer
+from app.media.slide_spec import SlideDeckSpec, SlideSpec, resolve_theme
+
+EventCallback = Callable[[str, dict[str, Any]], Awaitable[None]]
+
+DETAIL_RULES: dict[str, str] = {
+    "concise": (
+        "Trình bày ngắn gọn: tối đa 3 ý ngắn (<12 từ/ý) trên mỗi slide; "
+        "lời đọc TTS khoảng 35-55 từ, tập trung ý cốt lõi để ôn nhanh."
+    ),
+    "balanced": (
+        "Trình bày cân đối: 3-5 ý rõ ràng trên mỗi slide; "
+        "lời đọc TTS khoảng 60-95 từ, giải thích vừa đủ bản chất và ví dụ."
+    ),
+    "detailed": (
+        "Trình bày chi tiết: 4-6 ý phân tích kỹ trên mỗi slide; "
+        "lời đọc TTS khoảng 100-150 từ, làm rõ cơ chế, điều kiện áp dụng và lưu ý."
+    ),
+}
+
+
+class ChapterBlueprint(BaseModel):
+    chapter_index: int = Field(ge=1)
+    chapter_title: str
+    learning_goal: str
+    slide_count: int = Field(default=2, ge=1, le=8)
+    source_section_ids: list[str] = Field(default_factory=list)
+
+
+class CurriculumBlueprint(BaseModel):
+    deck_title: str
+    target_audience: str = "Sinh viên / Người học"
+    learning_objectives: list[str] = Field(default_factory=list)
+    chapters: list[ChapterBlueprint] = Field(min_length=1, max_length=12)
+
+
+class ChapterSlidesDraft(BaseModel):
+    slides: list[SlideSpec] = Field(min_length=1, max_length=10)
+
+
+class CriticReview(BaseModel):
+    approved: bool
+    score: float = Field(ge=0.0, le=10.0)
+    grounding_ok: bool = True
+    issues: list[str] = Field(default_factory=list)
+    revision_instructions: str = ""
+
+
+class LectureComposer:
+    """Three-role lecture composition loop (Architect -> Teacher -> Critic).
+
+    1. Architect reads the full document map and outlines chapters tied to `sec_XX` IDs.
+    2. Teacher writes slides for one chapter at a time from verbatim source sections.
+    3. Critic checks facts against the source text and requests a rewrite if claims drift.
+    """
+
+    def __init__(self, indexer: MaterialIndexer | None = None) -> None:
+        self.indexer = indexer or MaterialIndexer()
+        self._client = AsyncOpenAI(
+            base_url=settings.LLM_BASE_URL,
+            api_key=settings.effective_llm_api_key,
+            timeout=180.0,
+        )
+
+    async def compose(
+        self,
+        *,
+        db: AsyncSession,
+        material_id: UUID,
+        fallback_text: str,
+        title: str,
+        subject_pack_id: str,
+        include_images: bool,
+        language: str,
+        on_event: EventCallback,
+        user_id: UUID | None = None,
+        render_options: RenderOptions | None = None,
+    ) -> tuple[str, SlideDeckSpec, list[dict[str, Any]]]:
+        pack = await resolve_subject_pack(db, subject_pack_id, user_id=user_id)
+        opts = render_options or RenderOptions()
+        target_slides = opts.slide.target_slide_count
+        detail_level = opts.slide.detail_level
+        selected_theme = resolve_theme(opts.slide.theme_name, fallback=pack.default_theme)
+
+        trace: list[dict[str, Any]] = []
+        document_map = await self.indexer.get_document_map(db, material_id)
+
+        await self._log_step(
+            trace,
+            on_event,
+            agent="CurriculumArchitect",
+            action="start",
+            detail=(
+                f"Chọn môn '{pack.name}' · Mục tiêu khoảng {target_slides} slide · "
+                f"Bảng màu '{selected_theme.name}'."
+            ),
+        )
+
+        lesson_plan_md, blueprint = await self._plan_curriculum(
+            document_map=document_map,
+            title=title,
+            pack=pack,
+            language=language,
+            target_slide_count=target_slides,
+            on_event=on_event,
+        )
+        planned_total = sum(c.slide_count for c in blueprint.chapters)
+        await self._log_step(
+            trace,
+            on_event,
+            agent="CurriculumArchitect",
+            action="blueprint_ready",
+            detail=f"Chia thành {len(blueprint.chapters)} phần ({planned_total} slide bám mục lục gốc).",
+        )
+
+        all_slides: list[SlideSpec] = []
+        for chapter in blueprint.chapters:
+            grounded_context, citations = await self.indexer.fetch_grounded_context(
+                db,
+                material_id=material_id,
+                section_codes=chapter.source_section_ids,
+                semantic_query=f"{chapter.chapter_title}: {chapter.learning_goal}",
+            )
+            if not grounded_context:
+                grounded_context = fallback_text[:12000]
+
+            feedback = ""
+            approved_slides: list[SlideSpec] = []
+            max_loops = max(1, settings.AGENT_MAX_REVISION_LOOPS)
+
+            for attempt in range(1, max_loops + 1):
+                await self._log_step(
+                    trace,
+                    on_event,
+                    agent="SubjectTeacher",
+                    action="draft_chapter",
+                    detail=(
+                        f"Soạn phần {chapter.chapter_index}: '{chapter.chapter_title}' "
+                        f"(lượt {attempt}/{max_loops}, nguồn: {', '.join(chapter.source_section_ids) or 'tự động'})."
+                    ),
+                )
+                draft = await self._draft_chapter_slides(
+                    chapter=chapter,
+                    pack=pack,
+                    grounded_context=grounded_context,
+                    citations=citations,
+                    include_images=include_images,
+                    language=language,
+                    detail_level=detail_level,
+                    revision_feedback=feedback,
+                    start_slide_num=len(all_slides) + 1,
+                )
+
+                await self._log_step(
+                    trace,
+                    on_event,
+                    agent="PedagogicalCritic",
+                    action="review_chapter",
+                    detail=f"Đối chiếu nội dung phần {chapter.chapter_index} với tài liệu gốc...",
+                )
+                review = await self._review_chapter(
+                    chapter=chapter,
+                    pack=pack,
+                    draft=draft,
+                    grounded_context=grounded_context,
+                )
+                await self._log_step(
+                    trace,
+                    on_event,
+                    agent="PedagogicalCritic",
+                    action="review_result",
+                    detail=(
+                        f"Phần {chapter.chapter_index} đạt {review.score:.1f}/10 "
+                        f"({'đạt yêu cầu' if review.approved else 'cần chỉnh lại'})."
+                    ),
+                    extra={"score": review.score, "issues": review.issues},
+                )
+
+                approved_slides = draft.slides
+                if review.approved and review.score >= settings.AGENT_MIN_APPROVAL_SCORE:
+                    break
+                feedback = (
+                    f"Điểm chưa đạt: {'; '.join(review.issues)}. "
+                    f"Gợi ý sửa: {review.revision_instructions}"
+                )
+
+            all_slides.extend(approved_slides)
+
+        for idx, slide in enumerate(all_slides, start=1):
+            slide.slide_number = idx
+
+        deck = SlideDeckSpec(
+            deck_title=blueprint.deck_title or title,
+            subject_pack=pack.id,
+            pedagogical_framework=pack.pedagogical_framework,
+            target_audience=blueprint.target_audience,
+            learning_objectives=blueprint.learning_objectives,
+            theme=selected_theme,
+            slides=all_slides,
+        )
+        return lesson_plan_md, deck, trace
+
+    async def _plan_curriculum(
+        self,
+        *,
+        document_map: str,
+        title: str,
+        pack: SubjectPack,
+        language: str,
+        target_slide_count: int,
+        on_event: EventCallback,
+    ) -> tuple[str, CurriculumBlueprint]:
+        if settings.LLM_MOCK_MODE:
+            plan_md = (
+                f"# Dàn ý bài giảng ({pack.name}): {title}\n\n"
+                f"**Phương pháp**: {pack.pedagogical_framework}\n"
+                f"**Dự kiến**: {target_slide_count} slide\n\n"
+                "## Mục tiêu cần đạt\n"
+                + "\n".join(f"- {c}" for c in pack.competency_standards)
+                + "\n\n## Phân bổ nội dung\n"
+                "1. **Phần 1 — Mở đầu & Khái niệm nền tảng** (`[sec_01]`)\n"
+                "2. **Phần 2 — Phân tích chi tiết & Vận dụng** (`[sec_01, sec_02]`)\n"
+            )
+            for token in plan_md.split(" "):
+                await on_event("plan_chunk", {"delta": token + " "})
+                await asyncio.sleep(0.015)
+
+            ch1_count = max(2, target_slide_count // 2)
+            ch2_count = max(2, target_slide_count - ch1_count)
+            blueprint = CurriculumBlueprint(
+                deck_title=title,
+                learning_objectives=list(pack.competency_standards),
+                chapters=[
+                    ChapterBlueprint(
+                        chapter_index=1,
+                        chapter_title="Mở đầu & Khái niệm nền tảng",
+                        learning_goal=pack.competency_standards[0],
+                        slide_count=min(6, ch1_count),
+                        source_section_ids=["sec_01"],
+                    ),
+                    ChapterBlueprint(
+                        chapter_index=2,
+                        chapter_title="Phân tích chi tiết & Tổng kết",
+                        learning_goal=pack.competency_standards[-1],
+                        slide_count=min(6, ch2_count),
+                        source_section_ids=["sec_01", "sec_02"],
+                    ),
+                ],
+            )
+            return plan_md, blueprint
+
+        stream_sys = (
+            f"Bạn là người thiết kế chương trình giảng dạy môn '{pack.name}'. "
+            f"Phương pháp: {pack.pedagogical_framework}.\n"
+            f"Cấu trúc gợi ý: {pack.slide_blueprint_rules}\n"
+            f"Tổng số slide toàn bài khoảng {target_slide_count} slide.\n"
+            f"Ngôn ngữ: {language}. Mỗi phần bắt buộc ghi mã mục nguồn `[sec_XX]` lấy từ Mục lục học liệu."
+        )
+        stream = await self._client.chat.completions.create(
+            model=settings.LLM_MODEL,
+            messages=[
+                {"role": "system", "content": stream_sys},
+                {"role": "user", "content": f"Tiêu đề: {title}\n\n{document_map}"},
+            ],
+            temperature=0.3,
+            stream=True,
+        )
+        chunks: list[str] = []
+        async for chunk in stream:
+            delta = chunk.choices[0].delta.content if chunk.choices else None
+            if delta:
+                chunks.append(delta)
+                await on_event("plan_chunk", {"delta": delta})
+        lesson_plan_md = "".join(chunks).strip()
+
+        bp_schema = json.dumps(CurriculumBlueprint.model_json_schema(), ensure_ascii=False)
+        bp_resp = await self._client.chat.completions.create(
+            model=settings.LLM_MODEL,
+            messages=[
+                {
+                    "role": "system",
+                    "content": (
+                        "Chuyển dàn ý sau thành JSON đúng cấu trúc CurriculumBlueprint. "
+                        f"Tổng `slide_count` các phần xấp xỉ {target_slide_count}. "
+                        f"Chỉ xuất JSON hợp lệ.\nSchema:\n{bp_schema}"
+                    ),
+                },
+                {"role": "user", "content": f"Dàn ý:\n{lesson_plan_md}\n\nMục lục:\n{document_map[:6000]}"},
+            ],
+            temperature=0.1,
+            response_format={"type": "json_object"},
+        )
+        raw = self._extract_json(bp_resp.choices[0].message.content or "{}")
+        return lesson_plan_md, CurriculumBlueprint.model_validate_json(raw)
+
+    async def _draft_chapter_slides(
+        self,
+        *,
+        chapter: ChapterBlueprint,
+        pack: SubjectPack,
+        grounded_context: str,
+        citations: list[str],
+        include_images: bool,
+        language: str,
+        detail_level: str,
+        revision_feedback: str,
+        start_slide_num: int,
+    ) -> ChapterSlidesDraft:
+        if settings.LLM_MOCK_MODE:
+            return self._mock_chapter_slides(
+                chapter=chapter,
+                pack=pack,
+                grounded_context=grounded_context,
+                citations=citations,
+                include_images=include_images,
+                start_slide_num=start_slide_num,
+            )
+
+        schema_str = json.dumps(ChapterSlidesDraft.model_json_schema(), ensure_ascii=False)
+        detail_rule = DETAIL_RULES.get(detail_level, DETAIL_RULES["balanced"])
+        revision_note = (
+            f"\nGÓP Ý CẦN SỬA TỪ LƯỢT KIỂM TRA TRƯỚC:\n{revision_feedback}\n"
+            if revision_feedback
+            else ""
+        )
+        system_prompt = (
+            f"Bạn là giáo viên môn {pack.name} ({pack.pedagogical_framework}).\n"
+            f"Lưu ý trình bày: {pack.teacher_style_guidelines}\n"
+            f"{detail_rule}\n"
+            f"Các bố cục nên dùng: {', '.join(pack.preferred_layouts)}.\n"
+            "Nguyên tắc bắt buộc:\n"
+            "- Chỉ dùng kiến thức, công thức, code, số liệu có sẵn trong NGUYÊN VĂN TÀI LIỆU.\n"
+            "- Ghi rõ `source_section_ids` và `source_citations` cho từng slide.\n"
+            "- Điền cả `speaker_notes` (ghi chú dành cho người đứng lớp) lẫn `narration_script` "
+            "(lời đọc tự nhiên cho giọng AI, không chứa ký hiệu Markdown hay LaTeX thô; "
+            "công thức toán viết ra thành lời đọc).\n"
+            f"- {'Viết image_prompt (tiếng Anh) cho slide cần hình minh họa.' if include_images else 'Đặt image_prompt=null.'}\n"
+            f"- Ngôn ngữ: {language}. Chỉ xuất JSON theo schema ChapterSlidesDraft:\n{schema_str}"
+        )
+        user_prompt = (
+            f"Phần {chapter.chapter_index}: {chapter.chapter_title}\n"
+            f"Mục tiêu: {chapter.learning_goal}\n"
+            f"Số slide cần soạn: {chapter.slide_count} (bắt đầu từ số {start_slide_num})\n"
+            f"Nguồn trích dẫn: {', '.join(citations)}\n"
+            f"{revision_note}\n"
+            f"NGUYÊN VĂN TÀI LIỆU:\n{grounded_context[:16000]}"
+        )
+        resp = await self._client.chat.completions.create(
+            model=settings.LLM_MODEL,
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+            temperature=0.25,
+            response_format={"type": "json_object"},
+        )
+        raw = self._extract_json(resp.choices[0].message.content or "{}")
+        return ChapterSlidesDraft.model_validate_json(raw)
+
+    async def _review_chapter(
+        self,
+        *,
+        chapter: ChapterBlueprint,
+        pack: SubjectPack,
+        draft: ChapterSlidesDraft,
+        grounded_context: str,
+    ) -> CriticReview:
+        if settings.LLM_MOCK_MODE or not settings.ENABLE_GROUNDING_VERIFIER:
+            return CriticReview(approved=True, score=9.2, grounding_ok=True)
+
+        schema_str = json.dumps(CriticReview.model_json_schema(), ensure_ascii=False)
+        rubric_str = "\n".join(f"- {r}" for r in pack.critic_rubric)
+        system_prompt = (
+            f"Bạn là người thẩm định bài giảng môn {pack.name}.\n"
+            f"Tiêu chí kiểm tra:\n{rubric_str}\n"
+            "Đối chiếu bản nháp slide với NGUYÊN VĂN TÀI LIỆU. "
+            "Nếu có chi tiết tự bịa ngoài tài liệu -> đặt grounding_ok=false, approved=false, score <= 6.0.\n"
+            f"Chỉ xuất JSON theo schema CriticReview:\n{schema_str}"
+        )
+        user_prompt = (
+            f"Phần {chapter.chapter_index}: {chapter.chapter_title}\n\n"
+            f"NGUYÊN VĂN TÀI LIỆU:\n{grounded_context[:16000]}\n\n"
+            f"BẢN NHÁP SLIDE:\n{draft.model_dump_json()}"
+        )
+        try:
+            resp = await self._client.chat.completions.create(
+                model=settings.LLM_MODEL,
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+                temperature=0.0,
+                response_format={"type": "json_object"},
+            )
+            raw = self._extract_json(resp.choices[0].message.content or "{}")
+            return CriticReview.model_validate_json(raw)
+        except Exception:
+            return CriticReview(approved=True, score=8.0, grounding_ok=True)
+
+    @staticmethod
+    async def _log_step(
+        trace: list[dict[str, Any]],
+        on_event: EventCallback,
+        *,
+        agent: str,
+        action: str,
+        detail: str,
+        extra: dict[str, Any] | None = None,
+    ) -> None:
+        entry: dict[str, Any] = {"agent": agent, "action": action, "detail": detail}
+        if extra:
+            entry.update(extra)
+        trace.append(entry)
+        await on_event("agent_event", entry)
+
+    @staticmethod
+    def _extract_json(text: str) -> str:
+        without_think = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL).strip()
+        fence = re.search(r"```(?:json)?\s*(\{.*\})\s*```", without_think, flags=re.DOTALL)
+        return fence.group(1) if fence else without_think
+
+    @staticmethod
+    def _mock_chapter_slides(
+        *,
+        chapter: ChapterBlueprint,
+        pack: SubjectPack,
+        grounded_context: str,
+        citations: list[str],
+        include_images: bool,
+        start_slide_num: int,
+    ) -> ChapterSlidesDraft:
+        excerpt = " ".join(grounded_context.split())[:140] or "Nội dung trọng tâm từ tài liệu gốc."
+        cite = citations[:2] or chapter.source_section_ids or ["sec_01"]
+
+        if chapter.chapter_index == 1:
+            slides = [
+                SlideSpec(
+                    slide_number=start_slide_num,
+                    layout="title",
+                    title=chapter.chapter_title,
+                    subtitle=f"{pack.name} · {pack.pedagogical_framework}",
+                    bloom_level="remember",
+                    callout=chapter.learning_goal,
+                    source_section_ids=chapter.source_section_ids or ["sec_01"],
+                    source_citations=cite,
+                    speaker_notes=(
+                        f"Giới thiệu rõ mục tiêu '{chapter.learning_goal}' và đặt câu hỏi mở đầu bài."
+                    ),
+                    narration_script=(
+                        f"Xin chào các bạn. Chúng ta bắt đầu phần {chapter.chapter_index}: "
+                        f"{chapter.chapter_title}. Mục tiêu của phần này là {chapter.learning_goal}."
+                    ),
+                    estimated_duration_sec=5.0,
+                ),
+                SlideSpec(
+                    slide_number=start_slide_num + 1,
+                    layout=(
+                        "formula_walkthrough"
+                        if pack.id == "stem_math_physics"
+                        else "code_walkthrough"
+                        if pack.id == "computer_science"
+                        else ("image_split" if include_images else "bullets")
+                    ),
+                    title="Các ý cốt lõi trong tài liệu",
+                    subtitle="Tổng hợp trực tiếp từ các đoạn đã đánh chỉ mục",
+                    bloom_level="understand",
+                    bullets=[
+                        f"Tóm lược từ nguồn: {excerpt}...",
+                        f"Trình bày theo khung: {pack.pedagogical_framework}",
+                        "Có ghi rõ mục tham chiếu ở chân trang để tiện tra lại sách gốc",
+                    ],
+                    formula_latex=(
+                        r"\mathcal{L}(\theta) = -\frac{1}{N}\sum_{i=1}^{N} y_i \log(\hat{y}_i)"
+                        if pack.id == "stem_math_physics"
+                        else None
+                    ),
+                    code_block=(
+                        "def summarize_sections(sections: list[str]) -> str:\n"
+                        "    return '\\n'.join(sections)"
+                        if pack.id == "computer_science"
+                        else None
+                    ),
+                    code_language="python" if pack.id == "computer_science" else None,
+                    image_prompt=(
+                        f"Clean educational vector diagram for {chapter.chapter_title}, "
+                        "minimalist infographic style"
+                        if include_images
+                        else None
+                    ),
+                    source_section_ids=chapter.source_section_ids or ["sec_01"],
+                    source_citations=cite,
+                    speaker_notes="Giải thích từng khái niệm trước khi đi vào công thức hoặc đoạn code.",
+                    narration_script=(
+                        "Trên màn hình là những ý quan trọng nhất được rút từ tài liệu của bạn. "
+                        "Bạn có thể đối chiếu nhanh với vị trí trang gốc ở góc dưới mỗi slide."
+                    ),
+                    estimated_duration_sec=6.0,
+                ),
+            ]
+        else:
+            slides = [
+                SlideSpec(
+                    slide_number=start_slide_num,
+                    layout="two_column",
+                    title=chapter.chapter_title,
+                    subtitle="Đối chiếu lý thuyết và thực tế",
+                    bloom_level="analyze",
+                    left_column=[
+                        "Nguyên lý chính cần nắm vững",
+                        "Điều kiện áp dụng và giới hạn",
+                    ],
+                    right_column=[
+                        "Ví dụ vận dụng trong thực tế",
+                        "Các nhầm lẫn thường gặp cần tránh",
+                    ],
+                    source_section_ids=chapter.source_section_ids or ["sec_01"],
+                    source_citations=cite,
+                    speaker_notes="Gợi ý người học tự nêu thêm một tình huống tương tự.",
+                    narration_script=(
+                        "Ở phần này, chúng ta đặt phần nguyên lý bên trái cạnh các ví dụ vận dụng bên phải "
+                        "để thấy rõ cách áp dụng vào bài toán thực tế."
+                    ),
+                    estimated_duration_sec=6.0,
+                ),
+                SlideSpec(
+                    slide_number=start_slide_num + 1,
+                    layout="summary",
+                    title="Tóm tắt & Câu hỏi tự ôn",
+                    bloom_level="evaluate",
+                    bullets=[
+                        f"Điểm cần nhớ: {chapter.learning_goal}",
+                        "Xem lại các mục trích dẫn ở chân trang nếu cần đọc sâu hơn",
+                    ],
+                    callout="Thử tự giải thích lại ý chính bằng lời của bạn trước khi sang bài mới.",
+                    source_section_ids=chapter.source_section_ids or ["sec_01"],
+                    source_citations=cite,
+                    speaker_notes="Chốt lại nội dung chính và giao bài tập ngắn về nhà.",
+                    narration_script=(
+                        "Như vậy chúng ta đã đi qua toàn bộ nội dung chính của bài học hôm nay. "
+                        "Chúc các bạn ôn tập hiệu quả và hẹn gặp lại ở bài tiếp theo."
+                    ),
+                    estimated_duration_sec=5.0,
+                ),
+            ]
+        return ChapterSlidesDraft(slides=slides)

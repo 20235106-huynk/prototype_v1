@@ -1,0 +1,262 @@
+# AI Lecture Studio
+
+Ứng dụng web giúp giáo viên và người tự học chuyển đổi tài liệu sẵn có (`.pdf`, `.docx`, `.pptx`, ảnh chụp trang sách, `.md`, `.txt`) thành **bộ slide trình chiếu** và **video bài giảng có giọng đọc**.
+
+Dự án được thiết kế theo mô hình tiết kiệm chi phí: chạy phần lõi trên CPU VPS thông thường, lưu trữ media trên Cloudflare R2 (không tốn phí egress khi xem video) và chỉ gọi GPU trên Runpod Serverless (scale-to-zero) đúng lúc tạo bài.
+
+---
+
+## Mục lục
+
+- [Tech Stack](#tech-stack)
+- [Kiến trúc tổng quan](#kiến-trúc-tổng-quan)
+- [Bắt đầu nhanh (Docker Compose)](#bắt-đầu-nhanh-docker-compose)
+- [Chạy local để debug từng service](#chạy-local-để-debug-từng-service)
+- [Cấu trúc thư mục](#cấu-trúc-thư-mục)
+- [Biến môi trường & Chế độ Mock](#biến-môi-trường--chế-độ-mock)
+- [Các lệnh thường dùng](#các-lệnh-thường-dùng)
+- [Quy ước code trong team](#quy-ước-code-trong-team)
+- [Xử lý sự cố thường gặp](#xử-lý-sự-cố-thường-gặp)
+- [Tài liệu kỹ thuật (`spec/`)](#tài-liệu-kỹ-thuật-spec)
+
+---
+
+## Tech Stack
+
+| Thành phần | Công nghệ chính | Cổng local |
+| :--- | :--- | :--- |
+| **Web (`apps/web`)** | Next.js 15, React 19, TypeScript, Tailwind CSS v4 | `:3000` |
+| **API (`apps/api`)** | Python 3.12+, FastAPI, SQLAlchemy (async), Alembic, SQLAdmin, `uv` | `:8000` |
+| **Worker (`apps/api`)** | ARQ + Redis (xử lý pipeline soạn bài & xuất video nền) | — |
+| **Renderer (`apps/renderer`)** | Node.js 22+, Express, Remotion 4, Chromium, KaTeX | `:4000` |
+| **Design System (`packages/design-system`)** | React component & design tokens dùng chung cho Web + Video | — |
+| **Database & Queue** | PostgreSQL 16 (`pgvector`), Redis 7 | `:5432`, `:6379` |
+| **Object Storage** | MinIO (local) / Cloudflare R2 (production) | `:9000` / `:9001` |
+| **AI Inference (prod)** | vLLM / Runpod Serverless (LLM, FLUX.1-schnell, TTS, OCR) | — |
+
+---
+
+## Kiến trúc tổng quan
+
+```mermaid
+flowchart LR
+    User["Trình duyệt"] --> Web["apps/web (Next.js :3000)"]
+    Web -->|"REST / SSE"| API["apps/api (FastAPI :8000)"]
+    API --> PG["PostgreSQL + pgvector"]
+    API --> Redis["Redis (Queue / PubSub)"]
+    API --> Storage["MinIO (local) / Cloudflare R2"]
+    Redis --> Worker["ARQ Worker"]
+    Worker --> PG
+    Worker --> Storage
+    Worker -->|"Render MP4"| Renderer["apps/renderer (Remotion :4000)"]
+    Worker -->|"LLM / Image / TTS / OCR"| AI["Mock Mode / Runpod GPU"]
+```
+
+---
+
+## Bắt đầu nhanh (Docker Compose)
+
+**Yêu cầu:** Docker & Docker Compose (không cần cài GPU, Python hay Node nếu chỉ chạy bằng Docker).
+
+```bash
+git clone <repo-url>
+cd prototype_v1
+make up
+```
+
+Lệnh `make up` sẽ tự sao chép [.env.example](.env.example) thành `.env` (nếu chưa có), build image, chạy migration DB (`alembic upgrade head`), tạo tài khoản admin mặc định và khởi động toàn bộ dịch vụ.
+
+### Các đường dẫn sau khi chạy thành công
+
+| Dịch vụ | URL | Tài khoản mặc định |
+| :--- | :--- | :--- |
+| **Giao diện chính** | http://localhost:3000 | `admin@example.com` / `AdminPassword123!` |
+| **Trang quản trị (SQLAdmin)** | http://localhost:8000/admin | Dùng tài khoản admin ở trên |
+| **Swagger API Docs** | http://localhost:8000/docs | — |
+| **MinIO Console** | http://localhost:9001 | `minioadmin` / `minioadmin` |
+| **Remotion Renderer** | http://localhost:4000 | Nội bộ (`REMOTION_API_TOKEN`) |
+
+Để xem log real-time:
+```bash
+make logs
+```
+
+Để tắt hệ thống:
+```bash
+make down
+```
+
+---
+
+## Chạy local để debug từng service
+
+Nếu muốn code/debug trực tiếp trên máy host với hot-reload:
+
+**Yêu cầu bổ sung:**
+- Node.js `22+` và `pnpm` `10.x`
+- Python `3.12+` và `uv`
+
+1. Cài dependencies:
+   ```bash
+   pnpm install
+   cd apps/api && uv sync && cd ../..
+   ```
+2. Bật hạ tầng nền (Postgres, Redis, MinIO):
+   ```bash
+   make env
+   docker compose up -d postgres redis minio minio-init
+   ```
+3. Cập nhật `.env` cho chạy trên host (đổi host `postgres` -> `localhost`, `redis` -> `localhost`, `http://minio:9000` -> `http://localhost:9000`, `http://renderer:4000` -> `http://localhost:4000`).
+4. Chạy migration & tạo admin:
+   ```bash
+   make migrate
+   make seed-admin
+   ```
+5. Mở các terminal riêng cho từng service:
+   ```bash
+   make dev-api        # FastAPI --reload (:8000)
+   make dev-worker     # ARQ background worker
+   make dev-renderer   # Remotion render server (:4000)
+   make dev-web        # Next.js dev server (:3000)
+   ```
+
+---
+
+## Cấu trúc thư mục
+
+```text
+prototype_v1/
+├── packages/
+│   └── design-system/          # Gói dùng chung giữa Web và dịch vụ xuất Video
+│       └── src/
+│           ├── tokens/         # Bảng màu 4 giao diện slide (themes.json) & CSS tokens Sáng/Tối
+│           ├── types/          # Kiểu dữ liệu TypeScript cho Slide và API
+│           └── components/     # Khung vẽ slide 16:9 (SlideCanvas.tsx) dùng chung xem trước & MP4
+│
+├── apps/
+│   ├── api/                    # Backend Python (FastAPI + PostgreSQL/pgvector + ARQ)
+│   │   ├── alembic/            # Migration database
+│   │   └── app/
+│   │       ├── core/           # Config, DB, Redis, JWT, S3/R2 storage, Runpod client
+│   │       ├── domains/        # Nghiệp vụ chia theo module:
+│   │       │   ├── auth/       #   Đăng nhập, phân quyền, quản lý user
+│   │       │   ├── credits/    #   Ví credit, lịch sử trừ/hoàn tiền
+│   │       │   ├── materials/  #   Đọc tài liệu upload, OCR & tách mục lục tra cứu
+│   │       │   └── lectures/   #   Gói môn học, luồng soạn bài & API SSE
+│   │       ├── media/          # Gọi tạo ảnh, TTS, dựng HTML5/PNG & nối Remotion/FFmpeg
+│   │       ├── workers/        # Job nền xử lý tạo bài & re-render video
+│   │       ├── admin/          # Giao diện quản trị nội bộ (/admin)
+│   │       └── cli.py          # Lệnh CLI quản lý user & cấp credit
+│   │
+│   ├── renderer/               # Dịch vụ Node.js (Remotion + Chromium) xuất MP4 (:4000)
+│   └── web/                    # Giao diện người dùng Next.js 15 (:3000)
+│       └── src/
+│           ├── app/            # App Router pages
+│           ├── ui/             # Component UI cơ bản dùng chung (Button, Input, Card, Badge...)
+│           ├── features/       # Tính năng theo màn hình (auth, top-bar, create-lecture, job-progress, slide-studio)
+│           └── lib/            # API client & quản lý theme Sáng/Tối
+│
+├── infra/
+│   ├── vps/                    # Caddyfile HTTPS cho production
+│   └── runpod/                 # Dockerfile & handler cho image_worker và tts_worker trên Runpod
+│
+├── spec/                       # Tài liệu thiết kế, API contract, task backlog & ADR
+├── docker-compose.yml          # Môi trường local dev
+├── docker-compose.prod.yml     # Môi trường production trên VPS
+├── Makefile                    # Các lệnh tắt thường dùng
+└── .env.example                # Mẫu biến môi trường (copy thành .env khi chạy)
+```
+
+---
+
+## Biến môi trường & Chế độ Mock
+
+Mặc định [.env.example](.env.example) bật sẵn chế độ giả lập AI để team chạy được trọn luồng **không cần API key hay GPU**:
+
+- `LLM_MOCK_MODE=true` — giả lập soạn dàn ý & nội dung bài giảng
+- `IMAGE_GEN_MOCK_MODE=true` — giả lập tạo ảnh minh họa slide
+- `TTS_MOCK_MODE=true` — giả lập đọc lời giảng
+- `OCR_MOCK_MODE=true` — giả lập quét chữ từ PDF scan / ảnh chụp
+
+Khi cần tích hợp thật (OpenAI-compatible vLLM hoặc Runpod Serverless), tắt cờ `*_MOCK_MODE=false` tương ứng và điền `RUNPOD_API_KEY`, `*_BASE_URL`, `*_API_KEY`. Chi tiết từng biến xem chú thích trong [.env.example](.env.example).
+
+---
+
+## Các lệnh thường dùng
+
+### Docker & Build
+```bash
+make up          # Tạo .env (nếu thiếu), build và chạy toàn bộ stack local
+make down        # Dừng stack local
+make logs        # Theo dõi log api, worker, renderer
+make prod-up     # Chạy cấu hình production (docker-compose.prod.yml)
+make prod-down   # Dừng cấu hình production
+```
+
+### Kiểm tra code trước khi tạo PR
+```bash
+make check       # Kiểm tra syntax Python (compileall) + TypeScript (pnpm typecheck)
+```
+
+Chạy riêng lint/typecheck:
+```bash
+pnpm typecheck
+cd apps/api && uv run ruff check app
+```
+
+### Database & Migration
+```bash
+# Chạy migration
+make migrate
+
+# Tạo migration mới sau khi sửa models.py
+cd apps/api && uv run alembic revision --autogenerate -m "mo-ta-ngan-gon"
+```
+
+### Quản lý người dùng & Credit (CLI)
+```bash
+# Tạo user mới
+docker compose exec api uv run python -m app.cli create-user -e teacher@school.edu.vn -p MatKhau123! -c 200
+
+# Tạo admin mới
+docker compose exec api uv run python -m app.cli create-user -e lead@school.edu.vn -p MatKhau123! --admin
+
+# Cộng (hoặc trừ) credit cho user
+docker compose exec api uv run python -m app.cli grant-credits -e teacher@school.edu.vn -a 100 --note "Bonus test"
+```
+
+---
+
+## Quy ước code trong team
+
+- **Backend (`apps/api`)**: Python 3.12+, quản lý gói bằng `uv`. Code nghiệp vụ đặt theo module trong `app/domains/<module>/` (`models.py`, `schemas.py`, logic xử lý, `router.py`). Mọi bảng dùng khóa chính `UUID v4` và timestamp chuẩn `UTC` (`TIMESTAMPTZ`).
+- **Frontend & Video (`apps/web`, `apps/renderer`, `packages/design-system`)**: TypeScript bật `strict: true`, quản lý bằng `pnpm workspaces`.
+- **Single source of truth cho theme slide**: Mọi màu sắc 4 giao diện slide nằm ở [packages/design-system/src/tokens/themes.json](packages/design-system/src/tokens/themes.json) — cả TypeScript và Python ([apps/api/app/media/slide_spec.py](apps/api/app/media/slide_spec.py)) đều đọc chung file này.
+- **Biến môi trường**: Không commit `.env` hay file chứa secret. Khi thêm biến môi trường mới, luôn cập nhật [.env.example](.env.example) kèm chú thích ngắn gọn.
+- **Lockfiles**: Luôn commit `pnpm-lock.yaml` và `uv.lock` khi thay đổi dependency để cả team build giống nhau.
+
+---
+
+## Xử lý sự cố thường gặp
+
+- **Xung đột cổng (`3000`, `4000`, `5432`, `6379`, `8000`, `9000`, `9001`)**: Kiểm tra tiến trình đang chiếm cổng trên máy hoặc tạm tắt service local (PostgreSQL/Redis cài sẵn trên host) trước khi chạy `make up`.
+- **Container `api` khởi động lại liên tục lần đầu**: Chờ `postgres` healthy xong rồi chạy lại `docker compose logs -f api` để xem lỗi migration (nếu có).
+- **Reset sạch DB local khi schema thay đổi lớn**: `docker compose down -v && make up` *(lưu ý: lệnh này xóa toàn bộ dữ liệu trong volume Docker local)*.
+- **Web không gọi được API**: Kiểm tra `NEXT_PUBLIC_API_URL` trong `.env` và `CORS_ORIGINS` khớp với URL trình duyệt đang mở (`http://localhost:3000`).
+
+---
+
+## Tài liệu kỹ thuật (`spec/`)
+
+Khi mới vào team hoặc cần tra cứu sâu trước khi làm task, hãy bắt đầu từ [spec/README.md](spec/README.md):
+
+- [01-architecture-overview.md](spec/01-architecture-overview.md) — Kiến trúc tổng thể & luồng giao tiếp giữa các service
+- [02-database-and-billing.md](spec/02-database-and-billing.md) — Schema PostgreSQL, khóa dòng chống trừ nhầm & hoàn credit
+- [03-design-system-and-ui.md](spec/03-design-system-and-ui.md) — Dùng chung `<SlideCanvas />` giữa Web và Remotion
+- [04-document-and-lecture-pipeline.md](spec/04-document-and-lecture-pipeline.md) — Đọc tài liệu dài, OCR & kiểm tra chéo chống bịa nội dung
+- [05-api-and-realtime-events.md](spec/05-api-and-realtime-events.md) — Danh sách REST endpoint và event SSE
+- [06-local-dev-and-deployment.md](spec/06-local-dev-and-deployment.md) — Cẩm nang sửa code nhanh & hướng dẫn deploy VPS + R2 + Runpod
+- [07-glossary.md](spec/07-glossary.md) — Bảng thuật ngữ dự án (nghiệp vụ ↔ tên class/bảng trong code)
+- [08-implementation-tasks.md](spec/08-implementation-tasks.md) — Danh sách 24 task phát triển tiếp theo (1–4 tiếng/task)
+- [09-technical-challenges-and-solutions.md](spec/09-technical-challenges-and-solutions.md) — Phân tích & giải pháp cho các bài toán kỹ thuật khó
+- [spec/decisions/](spec/decisions/) — Các ghi chú quyết định thiết kế (ADR)

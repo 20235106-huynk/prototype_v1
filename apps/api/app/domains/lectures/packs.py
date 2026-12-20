@@ -1,0 +1,231 @@
+import re
+import secrets
+import unicodedata
+from dataclasses import dataclass, field
+from typing import Literal
+from uuid import UUID
+
+from sqlalchemy import or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.domains.lectures.models import CustomSubjectPack
+from app.media.slide_spec import ThemeTokens, resolve_theme
+
+
+@dataclass(frozen=True)
+class SubjectPack:
+    """Teaching preset for a discipline: structure rules, style notes, and review criteria."""
+
+    id: str
+    name: str
+    description: str
+    pedagogical_framework: str
+    competency_standards: list[str]
+    slide_blueprint_rules: str
+    teacher_style_guidelines: str
+    preferred_layouts: list[str]
+    critic_rubric: list[str]
+    default_theme: ThemeTokens = field(default_factory=ThemeTokens)
+    source: Literal["builtin", "custom"] = "builtin"
+    owner_id: UUID | None = None
+    is_public: bool = True
+
+
+BUILTIN_SUBJECT_PACKS: dict[str, SubjectPack] = {
+    "general": SubjectPack(
+        id="general",
+        name="Tổng quát (Bloom's Taxonomy)",
+        description="Phù hợp cho bài đọc tổng hợp, báo cáo và giáo trình đại cương.",
+        pedagogical_framework="Bloom's Taxonomy (Nhận biết → Thông hiểu → Vận dụng → Phân tích)",
+        competency_standards=[
+            "Xác định đúng khái niệm trọng tâm và mục tiêu bài học",
+            "Giải thích mối liên hệ giữa các ý chính trong tài liệu",
+            "Liên hệ kiến thức vào ví dụ thực tế hoặc câu hỏi ôn tập",
+        ],
+        slide_blueprint_rules=(
+            "1. Mở đầu & mục tiêu (title) → 2. Khái niệm nền tảng (bullets / image_split) "
+            "→ 3. Phân tích & đối chiếu (two_column) → 4. Tóm tắt & câu hỏi tự ôn (summary)."
+        ),
+        teacher_style_guidelines=(
+            "Trình bày mạch lạc, mỗi slide gói gọn 1 ý lớn với tối đa 4-5 gạch đầu dòng rõ nghĩa."
+        ),
+        preferred_layouts=["title", "bullets", "image_split", "two_column", "summary"],
+        critic_rubric=[
+            "Mọi số liệu và khái niệm đều lấy từ nguyên văn mục nguồn, không tự suy diễn thêm.",
+            "Thứ tự giảng đi từ dễ đến khó theo thang nhận thức Bloom.",
+            "Lời giảng TTS tự nhiên như lời thầy cô nói trên lớp, không đọc chép nguyên chữ trên slide.",
+        ],
+        default_theme=resolve_theme("academic_dark"),
+    ),
+    "stem_math_physics": SubjectPack(
+        id="stem_math_physics",
+        name="Toán – Lý – Hóa – Kỹ thuật (5E & Ví dụ mẫu)",
+        description="Dành cho tài liệu có định lý, phương trình LaTeX, chứng minh và bài giải mẫu.",
+        pedagogical_framework="Mô hình 5E + Giải bài mẫu từng bước (Worked-Example)",
+        competency_standards=[
+            "Hiểu ý nghĩa bản chất và điều kiện áp dụng của công thức",
+            "Theo dõi được từng bước biến đổi trong bài toán mẫu",
+            "Tránh được các lỗi sai dấu, đơn vị hoặc nhầm điều kiện thường gặp",
+        ],
+        slide_blueprint_rules=(
+            "1. Đặt vấn đề thực tế (title) → 2. Định lý & công thức LaTeX (formula_walkthrough) "
+            "→ 3. Hình dung trực quan / đồ thị (image_split) "
+            "→ 4. Giải mẫu từng bước (two_column / formula_walkthrough) "
+            "→ 5. Lưu ý lỗi hay gặp & tóm tắt (summary)."
+        ),
+        teacher_style_guidelines=(
+            "Tách công thức chính vào trường `formula_latex` (cú pháp LaTeX chuẩn). "
+            "Giải thích ý nghĩa từng đại lượng trước khi đi vào bước tính toán."
+        ),
+        preferred_layouts=["title", "formula_walkthrough", "image_split", "two_column", "summary"],
+        critic_rubric=[
+            "Công thức LaTeX, hằng số, dấu và đơn vị khớp hoàn toàn với tài liệu gốc.",
+            "Giải thích rõ ý nghĩa ký hiệu, không đưa quá 1 định lý lớn vào cùng một slide.",
+        ],
+        default_theme=resolve_theme("stem_blueprint"),
+    ),
+    "computer_science": SubjectPack(
+        id="computer_science",
+        name="CNTT & Lập trình (CDIO + Đọc hiểu code)",
+        description="Dành cho thuật toán, kiến trúc phần mềm, hệ thống phân tán và AI/ML.",
+        pedagogical_framework="CDIO (Hình thành - Thiết kế - Triển khai - Vận hành)",
+        competency_standards=[
+            "Nắm được kiến trúc tổng thể, luồng dữ liệu và đánh đổi kỹ thuật (trade-offs)",
+            "Đọc hiểu từng dòng mã nguồn minh họa",
+            "Biết cách áp dụng vào bài toán thực tế",
+        ],
+        slide_blueprint_rules=(
+            "1. Bài toán & mục tiêu (title) → 2. Kiến trúc & luồng dữ liệu (image_split) "
+            "→ 3. Đọc hiểu mã nguồn / thuật toán (code_walkthrough) "
+            "→ 4. So sánh phương án & độ phức tạp (two_column) → 5. Lưu ý thực tế & chốt bài (summary)."
+        ),
+        teacher_style_guidelines=(
+            "Đưa đoạn code ngắn gọn (tối đa 12-15 dòng) vào `code_block` kèm `code_language`. "
+            "Trong lời giảng TTS, giải thích luồng chạy và lý do viết như vậy."
+        ),
+        preferred_layouts=["title", "image_split", "code_walkthrough", "two_column", "summary"],
+        critic_rubric=[
+            "Tên hàm, thư viện, độ phức tạp Big-O và kiến trúc đúng theo tài liệu gốc.",
+            "Đoạn code đủ ngắn để đọc rõ trên khung 16:9 và ăn khớp với lời giảng.",
+        ],
+        default_theme=resolve_theme("academic_dark"),
+    ),
+    "humanities_business": SubjectPack(
+        id="humanities_business",
+        name="Kinh tế – Xã hội – Quản trị (Phân tích tình huống)",
+        description="Dành cho kinh tế học, quản trị kinh doanh, lịch sử, luật và khoa học xã hội.",
+        pedagogical_framework="Học qua tình huống (Case-Based Learning)",
+        competency_standards=[
+            "Nắm vững bối cảnh và khung lý thuyết nền tảng",
+            "Phân tích quan hệ nguyên nhân - kết quả hoặc so sánh các góc nhìn",
+            "Rút ra bài học thực tiễn từ tình huống trong tài liệu",
+        ],
+        slide_blueprint_rules=(
+            "1. Bối cảnh & câu hỏi mở (title) → 2. Khung lý thuyết (bullets / image_split) "
+            "→ 3. Đối chiếu ưu/nhược điểm hoặc các góc nhìn (two_column) "
+            "→ 4. Bài học từ tình huống thực tế (bullets) → 5. Kết luận (summary)."
+        ),
+        teacher_style_guidelines=(
+            "Dẫn dắt theo mạch phân tích nhân quả, nêu dẫn chứng cụ thể từ tài liệu. "
+            "Không tự thêm số liệu thống kê, mốc năm hay điều luật ngoài văn bản gốc."
+        ),
+        preferred_layouts=["title", "bullets", "two_column", "image_split", "summary"],
+        critic_rubric=[
+            "Số liệu, mốc thời gian, điều luật và tình huống đều có mặt trong nguyên văn tài liệu.",
+            "Thể hiện rõ lập luận so sánh hoặc nguyên nhân - kết quả.",
+        ],
+        default_theme=resolve_theme("modern_light"),
+    ),
+    "languages": SubjectPack(
+        id="languages",
+        name="Ngoại ngữ (CEFR + Giao tiếp)",
+        description="Dành cho bài học từ vựng, ngữ pháp, đọc hiểu và mẫu câu giao tiếp.",
+        pedagogical_framework="PPP (Giới thiệu - Thực hành - Vận dụng) & Khung CEFR",
+        competency_standards=[
+            "Nhận biết và dùng đúng từ vựng, cấu trúc câu mục tiêu",
+            "Phân biệt ngữ cảnh dùng câu tự nhiên và lỗi thường mắc",
+            "Tự đặt câu hoặc thực hành hội thoại theo mẫu",
+        ],
+        slide_blueprint_rules=(
+            "1. Chủ đề & mục tiêu bài học (title) → 2. Từ vựng / cấu trúc câu chính (bullets) "
+            "→ 3. Đối chiếu cách dùng Đúng vs Sai (two_column) "
+            "→ 4. Tình huống hội thoại minh họa (image_split) → 5. Ôn tập nhanh (summary)."
+        ),
+        teacher_style_guidelines=(
+            "Trình bày rõ công thức câu kèm ví dụ song ngữ dễ hiểu. "
+            "Lời giảng có nhịp đọc vừa phải, nhắc kỹ các lỗi người học hay nhầm."
+        ),
+        preferred_layouts=["title", "bullets", "two_column", "image_split", "summary"],
+        critic_rubric=[
+            "Từ vựng, quy tắc ngữ pháp và câu ví dụ bám đúng bài học gốc.",
+            "Có ghi chú rõ những lỗi sai phổ biến cần tránh.",
+        ],
+        default_theme=resolve_theme("minimal_slate"),
+    ),
+}
+
+
+def custom_record_to_pack(record: CustomSubjectPack) -> SubjectPack:
+    return SubjectPack(
+        id=record.slug,
+        name=record.name,
+        description=record.description,
+        pedagogical_framework=record.pedagogical_framework,
+        competency_standards=list(record.competency_standards or []),
+        slide_blueprint_rules=record.slide_blueprint_rules,
+        teacher_style_guidelines=record.teacher_style_guidelines,
+        preferred_layouts=list(record.preferred_layouts or ["title", "bullets", "summary"]),
+        critic_rubric=list(record.critic_rubric or []),
+        default_theme=resolve_theme(record.default_theme_name),
+        source="custom",
+        owner_id=record.user_id,
+        is_public=record.is_public,
+    )
+
+
+def build_pack_slug(name: str) -> str:
+    normalized = unicodedata.normalize("NFKD", name.replace("đ", "d").replace("Đ", "D"))
+    ascii_text = normalized.encode("ascii", "ignore").decode("ascii").lower()
+    base = re.sub(r"[^a-z0-9]+", "-", ascii_text).strip("-")[:42] or "subject"
+    return f"custom-{base}-{secrets.token_hex(3)}"
+
+
+def list_builtin_packs() -> list[SubjectPack]:
+    return list(BUILTIN_SUBJECT_PACKS.values())
+
+
+async def list_available_packs(
+    db: AsyncSession,
+    user_id: UUID | None = None,
+) -> list[SubjectPack]:
+    packs = list_builtin_packs()
+    conditions = [CustomSubjectPack.is_public.is_(True)]
+    if user_id is not None:
+        conditions.append(CustomSubjectPack.user_id == user_id)
+
+    result = await db.execute(
+        select(CustomSubjectPack)
+        .where(or_(*conditions))
+        .order_by(CustomSubjectPack.created_at.desc())
+    )
+    for row in result.scalars().all():
+        packs.append(custom_record_to_pack(row))
+    return packs
+
+
+async def resolve_subject_pack(
+    db: AsyncSession,
+    pack_id: str,
+    user_id: UUID | None = None,
+) -> SubjectPack:
+    if pack_id in BUILTIN_SUBJECT_PACKS:
+        return BUILTIN_SUBJECT_PACKS[pack_id]
+
+    result = await db.execute(
+        select(CustomSubjectPack).where(CustomSubjectPack.slug == pack_id)
+    )
+    record = result.scalar_one_or_none()
+    if record and (record.is_public or (user_id is not None and record.user_id == user_id)):
+        return custom_record_to_pack(record)
+
+    return BUILTIN_SUBJECT_PACKS["general"]

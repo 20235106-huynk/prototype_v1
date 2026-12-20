@@ -1,0 +1,17 @@
+{
+  "name": "@lecture/design-system",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./tokens": "./src/tokens/index.ts",
+    "./tokens/themes.json": "./src/tokens/themes.json",
+    "./types": "./src/types/index.ts",
+    "./components": "./src/components/index.ts",
+    "./styles.css": "./src/tokens/ui-tokens.css"
+  },
+  "peerDependencies": {
+    "react": ">=18.0.0"
+  }
+}

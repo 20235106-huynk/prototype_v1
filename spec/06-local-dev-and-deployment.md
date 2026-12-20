@@ -1,0 +1,76 @@
+# 06. Phát Triển Trên Máy Local, Cẩm Nang Sửa Code & Triển Khai Server
+
+## 1. Chạy dự án khi phát triển
+
+### 1.1. Chạy toàn bộ bằng Docker (Nhanh nhất để test cả luồng)
+```bash
+cp .env.example .env
+make up
+```
+Lệnh này dựng sẵn PostgreSQL (`pgvector`), Redis, MinIO (tạo sẵn bucket `lecture-assets`), FastAPI, ARQ Worker, dịch vụ Remotion và giao diện Next.js.
+
+### 1.2. Chạy từng phần trực tiếp trên máy để code cho nhanh
+Bạn có thể chỉ bật Postgres + Redis + MinIO bằng Docker (`docker compose up -d postgres redis minio minio-init`), sau đó mở các tab terminal chạy:
+- `make dev-api` — chạy FastAPI có tự động reload khi lưu file Python.
+- `make dev-worker` — chạy tiến trình xử lý job nền.
+- `make dev-renderer` — chạy dịch vụ xuất video Remotion ở cổng `:4000`.
+- `make dev-web` — chạy giao diện Next.js ở cổng `:3000`.
+- `make check` — kiểm tra nhanh cú pháp toàn bộ file Python và kiểu TypeScript trước khi commit.
+
+---
+
+## 2. Cẩm nang sửa code nhanh ("Muốn làm X thì mở file nào?")
+
+| Việc bạn muốn làm | File cần mở |
+| :--- | :--- |
+| **Thêm một môn học mặc định cho toàn hệ thống** | Người dùng cuối có thể tự tạo trực tiếp trên Web qua nút **+ Tạo môn mới bằng AI** ([PackBuilderModal.tsx](../apps/web/src/features/subject-packs/PackBuilderModal.tsx) → [pack_assistant.py](../apps/api/app/domains/lectures/pack_assistant.py)); hoặc nếu muốn đóng cứng thành gói mặc định trong code thì thêm vào `BUILTIN_SUBJECT_PACKS` tại [domains/lectures/packs.py](../apps/api/app/domains/lectures/packs.py). |
+| **Thêm hoặc chỉnh màu một giao diện Slide** | Sửa bảng màu tại [themes.json](../packages/design-system/src/tokens/themes.json) và thêm tên theme vào kiểu `SlideThemeName` ở [types/slide.ts](../packages/design-system/src/types/slide.ts) cùng [media/slide_spec.py](../apps/api/app/media/slide_spec.py). |
+| **Sửa bố cục hiển thị của một tờ Slide 16:9** | Sửa component [SlideCanvas.tsx](../packages/design-system/src/components/SlideCanvas.tsx) — thay đổi sẽ áp dụng cho cả khung xem trước trên Web lẫn video MP4 của Remotion. (Nếu muốn bản HTML5 độc lập cũng giống vậy thì cập nhật thêm template trong [media/slide_renderer.py](../apps/api/app/media/slide_renderer.py)). |
+| **Đổi màu sắc chế độ Sáng / Tối của trang Web** | Sửa các biến `--ds-*` trong [ui-tokens.css](../packages/design-system/src/tokens/ui-tokens.css). |
+| **Điều chỉnh prompt lên dàn ý hoặc chấm điểm kiểm tra chéo** | Sửa trong [domains/lectures/composer.py](../apps/api/app/domains/lectures/composer.py). |
+| **Đổi công thức tính phí Credit** | Cập nhật `estimate_job_cost` ở [domains/credits/service.py](../apps/api/app/domains/credits/service.py) và hàm `estimateLectureCredits` ở [tokens/slide-themes.ts](../packages/design-system/src/tokens/slide-themes.ts). |
+| **Thêm cột mới vào bảng Database** | Sửa `models.py` trong `apps/api/app/domains/<tên-mảng>/` (đảm bảo đã được export qua `app/domains/__init__.py`), sau đó chạy:<br>`cd apps/api && uv run alembic revision --autogenerate -m "mo_ta" && uv run alembic upgrade head` |
+
+---
+
+## 3. Các bước đưa lên Server thật (VPS + Cloudflare R2 + Runpod)
+
+### Bước 1: Tạo kho chứa file trên Cloudflare R2
+1. Tạo bucket `lecture-assets` trên Cloudflare R2.
+2. Nối một tên miền phụ công khai vào bucket (ví dụ `https://assets.tenmien.com`) và mở quyền CORS cho `https://tenmien.com`.
+3. Tạo cặp khóa R2 S3 API Token có quyền Đọc & Ghi.
+
+### Bước 2: Tạo 3 Endpoint GPU trên Runpod Serverless
+Làm theo hướng dẫn từng lệnh trong [infra/runpod/README.md](../infra/runpod/README.md):
+1. **LLM + Vision OCR**: Dùng template vLLM chạy model `Qwen/Qwen4-35B-A3B` (`workers_min=0`, bật FlashBoot).
+2. **Tạo ảnh**: Build & đẩy image từ `infra/runpod/image_worker` (`FLUX.1-schnell`, `workers_min=0`).
+3. **Đọc giọng TTS**: Build & đẩy image từ `infra/runpod/tts_worker` (`workers_min=0`).
+
+### Bước 3: Dựng ứng dụng trên CPU VPS (Ubuntu 24.04, tối thiểu 4 vCPU / 8 GB RAM)
+1. Trỏ DNS bản ghi `A` của `tenmien.com` về địa chỉ IP của VPS.
+2. Cài Docker & Docker Compose, kéo mã nguồn về và tạo file `.env` từ `.env.example`:
+   - Đặt `APP_ENV="production"`, `DEBUG=false`, `APP_DOMAIN="tenmien.com"`, `NEXT_PUBLIC_API_URL="https://tenmien.com"`, `CORS_ORIGINS='["https://tenmien.com"]'`.
+   - Đổi toàn bộ mật khẩu và khóa bí mật (`SECRET_KEY`, `POSTGRES_PASSWORD`, `FIRST_ADMIN_PASSWORD`, `REMOTION_API_TOKEN`).
+   - Điền thông tin Cloudflare R2 (`S3_ENDPOINT_URL`, `S3_PUBLIC_URL="https://assets.tenmien.com"`, `S3_PUBLIC_URL_INCLUDE_BUCKET=false`).
+   - Điền `RUNPOD_API_KEY`, đường dẫn 3 endpoint Runpod và đổi cả 4 cờ `*_MOCK_MODE=false`.
+3. Chạy lệnh khởi động (Caddy sẽ tự động lấy chứng chỉ HTTPS miễn phí):
+   ```bash
+   make prod-up
+   ```
+
+---
+
+## 4. Những lưu ý an toàn trước khi mở cho người dùng thật
+
+- Mở tường lửa trên VPS chỉ cho phép các cổng `22` (SSH), `80` và `443`. Các cổng nội bộ `5432` (Postgres), `6379` (Redis) và `4000` (Remotion) đã được khóa không mở ra ngoài trong `docker-compose.prod.yml`.
+- Giữ `ALLOW_PUBLIC_REGISTRATION=false` chừng nào bạn chưa gắn cổng thanh toán để tránh bị bot đăng ký chạy tốn hạn mức GPU.
+- Đặt giới hạn `workers_max` vừa phải trên Runpod (ví dụ `2` hoặc `3` worker mỗi endpoint) để kiểm soát trần chi phí theo giờ cao điểm.
+- Cài lịch chạy `pg_dump` sao lưu PostgreSQL mỗi ngày.
+
+---
+
+## 5. Hướng phát triển tiếp theo
+
+- **Xuất file PowerPoint `.pptx` và `.pdf` tải về máy**: Viết thêm bộ chuyển từ `SlideDeckSpec` sang file `.pptx` có thể sửa từng hộp chữ bằng `python-pptx` cho giáo viên thích dạy offline không cần mạng.
+- **Đưa bước quét OCR sách dày sang chạy nền**: Với sách PDF scan dài trên 30 trang, chuyển bước OCR từ lúc upload sang hàng đợi ARQ để trình duyệt không phải chờ lâu.
+- **Nạp Credit tự động & Câu hỏi trắc nghiệm cuối bài**: Nối webhook thanh toán VietQR (SePay / PayOS) vào `CreditService` và thêm tính năng sinh bộ câu hỏi ôn tập tương tác ngay dưới mỗi video bài giảng.
