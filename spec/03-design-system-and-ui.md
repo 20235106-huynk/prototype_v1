@@ -43,10 +43,11 @@ apps/web/src/
 ├── app/                        # Cấu hình trang của Next.js (layout.tsx, page.tsx, globals.css)
 ├── ui/                         # Các thành phần cơ bản không chứa logic bài giảng:
 │                               # Button, Card, Badge, Tabs, Progress, Alert, FormControls, ThemeToggle
-├── features/                   # 5 khu vực nghiệp vụ theo đúng thứ tự xuất hiện trên màn hình:
+├── features/                   # 6 khu vực nghiệp vụ trên màn hình:
 │   ├── top-bar/TopBar.tsx      # Thanh tiêu đề, số dư credit, nút đổi Sáng/Tối
 │   ├── auth/LoginView.tsx      # Màn hình đăng nhập
 │   ├── create-lecture/         # Form chọn file, chọn môn học & ngăn tùy chỉnh thêm
+│   ├── subject-packs/          # Hộp thoại tạo gói môn học mới cùng AI (PackBuilderModal.tsx)
 │   ├── job-progress/           # Thanh tiến độ, nhật ký các bước soạn & bản nháp dàn ý
 │   └── slide-studio/           # Màn hình sửa từng slide (kèm khung xem trước 16:9), xem Video & HTML5
 └── lib/                        # Hàm gọi REST API (api.ts) & Context lưu chế độ Sáng/Tối (theme.tsx)
@@ -82,3 +83,15 @@ Component `<SlideCanvas />` luôn vẽ trên kích thước chuẩn `1920×1080`
 - Ở màn hình **Sửa từng Slide** trên trình duyệt ([SlideStudio.tsx](../apps/web/src/features/slide-studio/SlideStudio.tsx)), `<ResponsiveSlideViewport />` dùng `ResizeObserver` thu phóng khung `1920×1080` đó vừa khít cột bên trái. Giáo viên gõ sửa chữ tới đâu, slide cập nhật ngay tới đó mà không cần gọi lên máy chủ.
 - Khi bấm **Lưu & Cập nhật bản xuất**, dịch vụ Remotion ([LectureComposition.tsx](../apps/renderer/src/LectureComposition.tsx)) nạp lại đúng component `<SlideCanvas />` đó, gắn thêm hiệu ứng chuyển động, lớp phụ đề và file âm thanh để ghi ra file MP4.
 - Riêng trên mỗi slide có tách rõ 2 ô văn bản: **Ghi chú cho người dạy** (`speaker_notes` — chỉ hiện dưới chân trang trình chiếu HTML5) và **Lời thuyết minh TTS** (`narration_script` — viết thành câu nói tự nhiên không lẫn ký hiệu LaTeX để máy đọc thành tiếng trong video).
+
+---
+
+## 3. Mở rộng Design System theo từng môn học & Kho Visual Element tái sử dụng
+
+Để mỗi môn học có bản sắc sư phạm riêng mà không phá vỡ khung `<SlideCanvas />` `1920×1080` dùng chung ở trên, hệ thống mở rộng theo **kiến trúc 3 tầng** (xem đặc tả đầy đủ tại [04-subject-design-and-element-library.md](04-subject-design-and-element-library.md)):
+
+1. **Core Foundation (Cố định)**: Khung `1920×1080`, vùng an toàn phụ đề video, thang chữ và quy tắc chống tràn dòng.
+2. **Subject Visual & Motion Preset (Theo môn)**: Họa tiết nền mờ đặc trưng (`blueprint_grid` cho STEM, `terminal_dots` cho CNTT, `editorial_lines` cho Kinh tế – Xã hội), nhịp hiệu ứng trên Remotion và hậu tố khóa nét vẽ AI (`visual_style_prompt`), trong khi vẫn cho phép giáo viên đổi nền Sáng/Tối tùy ánh sáng lớp học.
+3. **Domain Elements & Kho Visual Element AI tái sử dụng**:
+   - **Khối cấu trúc có chữ (`SlideElement` bằng React/SVG/KaTeX)**: `theorem_box`, `formula_legend`, `step_derivation`, `code_spotlight`, `io_trace`, `flow_diagram`, `stat_cards`, `timeline_strip`, `vocab_card`, `grammar_pattern`, `dialogue_bubbles`...
+   - **Hình họa không chữ (`visual_elements` bằng `FLUX.1` + tách nền PNG trong suốt)**: Hệ thống tìm kiếm ngữ nghĩa trong kho `pgvector` trước khi gọi Runpod GPU; nếu chưa có mới sinh ảnh mới và lưu lại vào R2/MinIO để tái sử dụng cho các bài giảng tiếp theo.

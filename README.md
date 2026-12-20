@@ -153,7 +153,7 @@ prototype_v1/
 │       └── src/
 │           ├── app/            # App Router pages
 │           ├── ui/             # Component UI cơ bản dùng chung (Button, Input, Card, Badge...)
-│           ├── features/       # Tính năng theo màn hình (auth, top-bar, create-lecture, job-progress, slide-studio)
+│           ├── features/       # Tính năng theo màn hình (auth, top-bar, create-lecture, subject-packs, job-progress, slide-studio)
 │           └── lib/            # API client & quản lý theme Sáng/Tối
 │
 ├── infra/
@@ -251,12 +251,13 @@ docker compose exec api uv run python -m app.cli grant-credits -e teacher@school
 Khi mới vào team hoặc cần tra cứu sâu trước khi làm task, hãy bắt đầu từ [spec/README.md](spec/README.md):
 
 - [01-architecture-overview.md](spec/01-architecture-overview.md) — Kiến trúc tổng thể & luồng giao tiếp giữa các service
-- [02-database-and-billing.md](spec/02-database-and-billing.md) — Schema PostgreSQL, khóa dòng chống trừ nhầm & hoàn credit
-- [03-design-system-and-ui.md](spec/03-design-system-and-ui.md) — Dùng chung `<SlideCanvas />` giữa Web và Remotion
-- [04-document-and-lecture-pipeline.md](spec/04-document-and-lecture-pipeline.md) — Đọc tài liệu dài, OCR & kiểm tra chéo chống bịa nội dung
-- [05-api-and-realtime-events.md](spec/05-api-and-realtime-events.md) — Danh sách REST endpoint và event SSE
-- [06-local-dev-and-deployment.md](spec/06-local-dev-and-deployment.md) — Cẩm nang sửa code nhanh & hướng dẫn deploy VPS + R2 + Runpod
-- [07-glossary.md](spec/07-glossary.md) — Bảng thuật ngữ dự án (nghiệp vụ ↔ tên class/bảng trong code)
-- [08-implementation-tasks.md](spec/08-implementation-tasks.md) — Danh sách 24 task phát triển tiếp theo (1–4 tiếng/task)
-- [09-technical-challenges-and-solutions.md](spec/09-technical-challenges-and-solutions.md) — Phân tích & giải pháp cho các bài toán kỹ thuật khó
-- [spec/decisions/](spec/decisions/) — Các ghi chú quyết định thiết kế (ADR)
+- [02-database-and-billing.md](spec/02-database-and-billing.md) — Schema PostgreSQL (`pgvector`), khóa dòng chống trừ nhầm & hoàn credit
+- [03-design-system-and-ui.md](spec/03-design-system-and-ui.md) — Giao diện Sáng/Tối & khung `<SlideCanvas />` dùng chung giữa Web và Remotion
+- [04-subject-design-and-element-library.md](spec/04-subject-design-and-element-library.md) — Design System 3 tầng theo môn học, bộ Element mẫu & Kho Visual Element AI tái sử dụng
+- [05-document-and-lecture-pipeline.md](spec/05-document-and-lecture-pipeline.md) — Đọc tài liệu dài, Hybrid OCR, gói môn học & kiểm tra chéo chống bịa nguồn
+- [06-api-and-realtime-events.md](spec/06-api-and-realtime-events.md) — Danh sách REST endpoint và sự kiện thời gian thực (SSE)
+- [07-technical-challenges-and-solutions.md](spec/07-technical-challenges-and-solutions.md) — Giải pháp thực chiến cho 7 bài toán kỹ thuật khó của dự án
+- [08-local-dev-and-deployment.md](spec/08-local-dev-and-deployment.md) — Cẩm nang sửa code nhanh & hướng dẫn deploy VPS + R2 + Runpod
+- [09-glossary.md](spec/09-glossary.md) — Bảng thuật ngữ dự án (nghiệp vụ ↔ tên class/bảng trong code)
+- [10-implementation-tasks.md](spec/10-implementation-tasks.md) — Backlog 56 thẻ Trello (1 thẻ = 1 Pull Request nhỏ) & kế hoạch 4 Sprint
+- [spec/decisions/](spec/decisions/) — Các ghi chú quyết định kiến trúc (ADR `001`..`004`)

@@ -1,4 +1,4 @@
-# 09. Giải Pháp Kỹ Thuật Cụ Thể Cho 7 Thách Thức Lớn
+# 07. Giải Pháp Kỹ Thuật Cụ Thể Cho 7 Thách Thức Lớn
 
 Tài liệu này tổng hợp các giải pháp thực chiến (kết hợp đối chiếu tài liệu chính thức của **vLLM, Remotion, Runpod, Docling/MinerU, WhisperX và ARQ**) để xử lý triệt để 7 bài toán khó nhất của dự án. Mỗi mục đều đi kèm cấu hình hoặc mẫu code gắn trực tiếp vào kiến trúc hiện tại.
 
@@ -7,7 +7,7 @@ Tài liệu này tổng hợp các giải pháp thực chiến (kết hợp đ�
 ## 1. Tài liệu PDF học thuật 2 cột, nhiều công thức Toán & tốc độ soạn bài dài
 
 ### Phân tích lựa chọn công cụ (Docling vs MinerU vs PyMuPDF)
-- **PyMuPDF (`fitz`)**: Rất nhanh trên CPU nhưng đọc PDF 2 cột kiểu báo báo IEEE/ACM hay bị ghép nhầm dòng cột trái sang cột phải, công thức toán phức tạp (`∑, ∫`) dễ vỡ thành ký tự rác.
+- **PyMuPDF (`fitz`)**: Rất nhanh trên CPU nhưng đọc PDF 2 cột kiểu báo cáo IEEE/ACM hay bị ghép nhầm dòng cột trái sang cột phải, công thức toán phức tạp (`∑, ∫`) dễ vỡ thành ký tự rác.
 - **IBM Docling (Giấy phép MIT)**: Chạy tốt ngay trên **CPU VPS**, dùng mô hình *TableFormer* xuất bảng ra chuẩn Markdown sạch sẽ, không vướng điều khoản thương mại.
 - **MinerU (Đứng đầu OmniDocBench về Toán/LaTeX)**: Tách bố cục 2 cột và chuyển công thức thành `$$ ... $$` chính xác nhất hiện nay, nhưng cần GPU (chạy VLM ~1.2B) và dùng giấy phép Apache 2.0 có kèm điều khoản ghi nguồn / ngưỡng doanh thu lớn.
 
@@ -131,3 +131,18 @@ Khác với lỗi Python thông thường (vào được khối `except` để h
      WHERE tx_type = 'job_refund' AND lecture_job_id IS NOT NULL;
      ```
    - Nhờ ràng buộc ngay ở tầng Database này, dù worker chính và cron quét dọn có vô tình chạy chạm nhau thì một bài giảng lỗi cũng **chỉ có thể được hoàn tiền tối đa đúng 1 lần duy nhất**.
+
+---
+
+## 7. Chống lỗi chữ tiếng Việt trên hình AI, tách nền PNG trong suốt & khử phí GPU lặp lại
+
+Khi dùng `FLUX.1-schnell` sinh hình minh họa cho slide, có 3 vấn đề thực tế: (1) model sinh ảnh viết chữ tiếng Việt có dấu hoặc ký hiệu toán bên trong ảnh rất hay sai chính tả, (2) ảnh chữ nhật có nền màu cố định sẽ bị lạc tông khi giáo viên đổi slide từ nền Tối sang nền Sáng, và (3) nhiều bài giảng cùng môn thường lặp lại các khái niệm giống nhau (*ti thể*, *lăng kính*, *nhân vật hội thoại*).
+
+### Giải pháp kết hợp 3 bước (chi tiết kiến trúc tại [04-subject-design-and-element-library.md](04-subject-design-and-element-library.md))
+1. **Tách chữ ra khỏi ảnh (`Text-Free Prompt` + React Overlay)**:
+   - Mọi nhãn tiếng Việt, mũi tên quy trình và công thức đều vẽ bằng các khối `SlideElement` (React / SVG / KaTeX) trong `packages/design-system`.
+   - Prompt gửi sang `image_worker` tự động nối `SubjectPack.visual_style_prompt` kèm hậu tố khóa `"isolated subject on plain background, no text, no labels, no numbers, no watermark"`. Nhờ không dính chữ trong ảnh, một hình minh họa dùng lại được cho cả bài giảng Tiếng Việt lẫn Tiếng Anh.
+2. **Tách nền PNG kênh Alpha (`RGBA`) ngay trên GPU Worker**:
+   - Nạp sẵn model tách nền nhẹ (`BiRefNet-lite` hoặc `rembg` ONNX/PyTorch) một lần ở cấp module trong [image_worker/handler.py](../infra/runpod/image_worker/handler.py). Với các hình dạng `sticker`, `character`, `icon`, bước xóa phông trên GPU chỉ tốn **~0.2–0.4 giây**, xuất ra ảnh PNG nền trong suốt đặt tiệp màu trên mọi theme Sáng/Tối.
+3. **Tra cứu ngữ nghĩa bằng `pgvector` trước khi gọi Runpod (`Lookup-Before-Generate`)**:
+   - Trước khi bắn job lên Runpod, worker nhúng chuỗi khái niệm bằng `BAAI/bge-m3` (`Vector(1024)`) và tìm trong bảng `visual_elements` (chỉ mục `HNSW`, lọc `status != 'hidden'` và khớp `subject_pack` hoặc `'shared'`). Nếu độ tương đồng cosine `>= 0.86`, hệ thống lấy thẳng ảnh từ Cloudflare R2/MinIO (`0s` chờ GPU, `$0` chi phí Runpod).
