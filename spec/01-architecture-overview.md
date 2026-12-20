@@ -75,7 +75,7 @@ Thay vì gom tất cả model vào một chỗ, tất cả router vào một ch�
 - **`apps/api/app/core/`**: Chỉ chứa phần hạ tầng dùng chung (`config.py`, `database.py`, `redis.py`, `security.py`, `storage.py`, `runpod.py`).
 - **`apps/api/app/domains/`**: Chứa 4 mảng nghiệp vụ chính (`auth/`, `credits/`, `materials/`, `lectures/`). Cần sửa gì về học liệu hay OCR thì chỉ cần mở đúng thư mục `domains/materials/`.
 - **`apps/api/app/media/`**: Toàn bộ các bước biến dữ liệu JSON của bài giảng thành hình ảnh (`image_gen.py`), âm thanh (`tts.py`), trang trình chiếu (`slide_renderer.py`) và video (`remotion_client.py`, `ffmpeg_fallback.py`).
-- **`apps/web/src/`**: Tách gọn thành `ui/` (các thành phần giao diện nhỏ không dính tới nghiệp vụ) và `features/` (5 khu vực thực tế xuất hiện trên màn hình).
+- **`apps/web/src/`**: Tách gọn thành `ui/` (các thành phần giao diện nhỏ không dính tới nghiệp vụ) và `features/` (6 khu vực thực tế xuất hiện trên màn hình: `top-bar`, `auth`, `create-lecture`, `subject-packs`, `job-progress`, `slide-studio`).
 
 ---
 

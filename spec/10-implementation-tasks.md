@@ -1,0 +1,1108 @@
+# 10. Danh Sách Công Việc Chi Tiết Theo Thẻ Trello & Pull Request (56 Cards)
+
+Tài liệu này chia nhỏ toàn bộ lộ trình phát triển từ `prototype_v1` lên sản phẩm thực tế thành **56 thẻ Trello nguyên tử**.
+**Nguyên tắc vàng**: **1 Thẻ Trello = 1 Nhánh Git = 1 Pull Request nhỏ** (80–300 dòng code, làm trong 1–2.5 giờ) để người review đọc hiểu toàn bộ diff bằng mắt trong **5–15 phút**.
+
+---
+
+## Hướng dẫn dựng Bảng Trello (Trello Board Setup)
+
+### 1. Các cột trên bảng (Trello Lists)
+Tạo 6 cột theo thứ tự từ trái sang phải:
+1. **`Backlog (Chờ lên lịch)`** — Toàn bộ thẻ chưa làm.
+2. **`Ready (Đủ điều kiện làm)`** — Các thẻ đã hoàn tất thẻ phụ thuộc (`Blocked by`), lập trình viên có thể tự kéo về làm.
+3. **`In Progress (Đang code)`** — Mỗi người chỉ nên kéo tối đa 1–2 thẻ vào cột này cùng lúc.
+4. **`In Review (Đã mở PR)`** — Đã gắn link Pull Request vào thẻ, chờ thành viên khác review.
+5. **`Staging / QA (Chờ test tích hợp)`** — PR đã merge vào nhánh chính, kiểm tra luồng thực tế.
+6. **`Done (Hoàn tất)`** — Đã nghiệm thu xong.
+
+### 2. Hệ thống Nhãn màu (Trello Labels)
+- **Theo mảng chuyên môn**:
+  - 🟢 `backend` — FastAPI, SQLAlchemy, Alembic, ARQ Worker (`apps/api`)
+  - 🔵 `frontend` — Next.js 15, Giao diện người dùng & Studio (`apps/web`)
+  - 🟣 `design-system` — `<SlideCanvas />`, `SlideElement`, Remotion (`packages/design-system`, `apps/renderer`)
+  - 🟠 `ai-runpod` — Worker GPU `FLUX.1`, `TTS`, `WhisperX`, `vLLM` (`infra/runpod`)
+  - ⚫ `devops` — Docker, Caddy, CI/CD, Backup, R2 (`infra/vps`, `.github`)
+  - 🟡 `testing` — Kiểm thử tự động Pytest / Integration
+- **Theo độ ưu tiên & Độ lớn PR**:
+  - 🔴 `P0` (Nền tảng bắt buộc làm trước) · `P1` (Tính năng cốt lõi) · `P2` (Mở rộng & Tối ưu)
+  - `Size-S` (~1h, <120 dòng) · `Size-M` (~1.5–2h, 120–200 dòng) · `Size-L` (~2.5h, 200–300 dòng)
+
+### 3. Mẹo copy-paste nhanh vào Trello trong 5 giây
+- **Tiêu đề thẻ Trello**: Copy nguyên dòng tiêu đề `### [PR-...] ...`.
+- **Mô tả thẻ (Description)**: Copy khối *Thông tin*, *Giải thích bối cảnh* và *Phạm vi file* dán thẳng vào ô Description (Trello hỗ trợ sẵn Markdown).
+- **Tạo Checklist tự động**: Trong thẻ Trello, tạo Checklist rồi copy toàn bộ các dòng dưới mục **Checklist triển khai & Review PR** dán thẳng vào ô *"Add an item"* → **Trello sẽ tự động tách mỗi dòng thành một ô tích riêng biệt!**
+
+### 4. Quy ước chống đụng nhánh Migration Alembic (`Single-Head Rule`)
+Dự án có **5 thẻ sinh file migration mới** nối tiếp `0002_custom_subject_packs.py`:
+`PR-CORE-02` (`0003`) → `PR-CORE-01` (`0004`) → `PR-DS-02` (`0005`) → `PR-PIPE-02` (`0006`) → `PR-LIB-02` (`0007`).
+- Trước khi merge bất kỳ PR nào có thư mục `apps/api/alembic/versions/`, bắt buộc `git pull --rebase origin main` và kiểm tra `uv run alembic heads` chỉ trả về **đúng 1 head duy nhất** (nếu nhánh khác vừa chiếm mã revision trước đó, cập nhật lại `revision` và `down_revision` nối tiếp).
+
+### 5. Sơ đồ luồng phụ thuộc giữa 7 Track (Phân công song song 2–4 người)
+
+```mermaid
+flowchart LR
+    T1["Track 1: PR-TEST-01..05 & PR-CORE-01..05\n(Test & Gia cố lõi Backend)"]
+    T2["Track 2: PR-PIPE-01..09\n(PDF 2 cột, OCR nền, PPTX, Cache TTS)"]
+    T3["Track 3: PR-FE-01..09\n(Web UX & Trình sửa SlideStudio)"]
+    T4["Track 4: PR-DS-01..09\n(Design System 3 tầng theo môn)"]
+    T5["Track 5: PR-LIB-01..07\n(Kho Visual Element AI tái sử dụng)"]
+    T6["Track 6: PR-AI-01..06\n(Model thật trên Runpod GPU)"]
+    T7["Track 7: PR-OPS-01..06\n(Tối ưu RAM, CI/CD & Production)"]
+
+    T1 --> T2
+    T3 --> T4
+    T4 --> T5
+    T1 --> T5
+    T6 --> T5
+    T1 --> T7
+```
+
+---
+
+## Track 1: Kiểm Thử Tự Động, Bảo Mật API & Độ Bền Dữ Liệu Lõi (10 Thẻ)
+
+### `[PR-TEST-01]` Dựng khung chạy `pytest-asyncio` và DB Rollback Fixture
+- **Labels**: `backend`, `testing`, `P0`, `Size-S` (1.5h · ~120 dòng)
+- **Blocked by**: Không (Làm đầu tiên ở mảng Backend)
+- **Nhánh Git**: `test/pr-test-01-pytest-harness`
+- **Giải thích bối cảnh & Lý do**:
+  `apps/api/pyproject.toml` đã cài sẵn `pytest` và `pytest-asyncio`, nhưng dự án chưa có thư mục `apps/api/tests/` và chưa có cơ chế cô lập dữ liệu khi chạy test. Nếu test ghi thẳng vào PostgreSQL mà không rollback bằng `SAVEPOINT`, dữ liệu rác sẽ làm hỏng môi trường dev và các test chạy sau sẽ phụ thuộc vào thứ tự chạy của test trước.
+- **File chạm tới**:
+  - `apps/api/pyproject.toml`
+  - `apps/api/tests/__init__.py` *(mới)*
+  - `apps/api/tests/conftest.py` *(mới)*
+  - `apps/api/tests/test_health.py` *(mới)*
+- **Checklist triển khai & Review PR**:
+  - [ ] Khai báo `[tool.pytest.ini_options]` với `asyncio_mode = "auto"` và `testpaths = ["tests"]` trong `apps/api/pyproject.toml`
+  - [ ] Trong `conftest.py`, gán `os.environ` **ngay ở đầu file (trước khi `import app.main`)** cho `LLM_MOCK_MODE=true`, `IMAGE_GEN_MOCK_MODE=true`, `TTS_MOCK_MODE=true`, `OCR_MOCK_MODE=true`, `STORAGE_BACKEND="local"` và `LOCAL_STORAGE_DIR` trỏ vào thư mục tạm (kèm `get_settings.cache_clear()` nếu cần do singleton `@lru_cache` trong `app/core/config.py`) để `app.mount("/storage", ...)` kích hoạt đúng và test chạy offline 100%
+  - [ ] Viết fixture `db_session` dùng `SAVEPOINT` (`begin_nested`) và override dependency `get_db` của FastAPI để mọi lệnh `commit()` bên trong route tự động được `rollback()` sạch khi kết thúc hàm test
+  - [ ] Viết fixture `client` bọc `httpx.AsyncClient(transport=ASGITransport(app=app))` và bài test `GET /health` trả về `200`
+  - [ ] Review PR: Chạy `cd apps/api && uv run pytest -v` xanh trong <3 giây và xác nhận bảng `users` trong DB local không bị sinh thêm dữ liệu thừa
+
+---
+
+### `[PR-TEST-02]` Bộ test Đăng nhập, Làm mới JWT, Khóa đăng ký & Phân quyền `/admin`
+- **Labels**: `backend`, `testing`, `P0`, `Size-M` (1.5h · ~160 dòng)
+- **Blocked by**: `PR-TEST-01`
+- **Nhánh Git**: `test/pr-test-02-auth-and-admin`
+- **Giải thích bối cảnh & Lý do**:
+  Mảng `app/domains/auth/` bảo vệ hạn mức GPU của hệ thống thông qua nhiều chốt: tắt đăng ký tự do (`ALLOW_PUBLIC_REGISTRATION=false`), phân tách `access_token` với `refresh_token`, hỗ trợ truyền `?token=<jwt>` riêng cho luồng SSE (`deps.py`), khóa tài khoản `is_active=False` và giới hạn `/api/v1/admin/*` cho `role=admin`. Cần khóa bằng test tự động để tránh vô tình làm hở quyền ở các PR sau.
+- **File chạm tới**:
+  - `apps/api/tests/conftest.py`
+  - `apps/api/tests/test_auth_and_admin.py` *(mới)*
+- **Checklist triển khai & Review PR**:
+  - [ ] Bổ sung fixture tạo sẵn `normal_user` (+ header JWT) và `admin_user` (+ header JWT) trong `conftest.py`
+  - [ ] Viết test `POST /api/v1/auth/login` (đúng/sai mật khẩu) và xác nhận `POST /api/v1/auth/register` trả `403` khi tắt đăng ký công khai
+  - [ ] Viết test `POST /api/v1/auth/refresh`: dùng `refresh_token` cấp lại token mới thành công; cố tình truyền `access_token` vào trường `refresh_token` phải bị chặn `401`
+  - [ ] Viết test phân quyền: user thường gọi `/api/v1/admin/users` bị chặn `403`; user bị Admin khóa (`is_active=False`) gọi `/auth/me` hoặc truyền `?token=` vào SSE lập tức bị chặn `403`
+  - [ ] Review PR: Kiểm tra không có mật khẩu hay secret thật nào bị hardcode ngoài giá trị giả lập trong test
+
+---
+
+### `[PR-TEST-03]` Bộ test Sổ cái Credit: Chống trừ trùng đồng thời (`FOR UPDATE`), Bù nâng cấp & Hoàn tiền
+- **Labels**: `backend`, `testing`, `P0`, `Size-M` (2h · ~180 dòng)
+- **Blocked by**: `PR-TEST-01`
+- **Nhánh Git**: `test/pr-test-03-credit-ledger`
+- **Giải thích bối cảnh & Lý do**:
+  `CreditService` (`app/domains/credits/service.py`) là nơi giữ tiền của hệ thống, sử dụng khóa dòng `SELECT ... FOR UPDATE` để ngăn người dùng bấm tạo 2 bài giảng cùng lúc trên 2 tab khi số dư chỉ còn đủ cho 1 bài. Cần bài test mở 2 kết nối DB thật sự chạy song song để chứng minh khóa dòng hoạt động đúng.
+- **File chạm tới**:
+  - `apps/api/tests/test_credits.py` *(mới)*
+- **Checklist triển khai & Review PR**:
+  - [ ] Viết test cạnh tranh (Concurrency): tạo user có `30 credits`, mở 2 `AsyncSession` độc lập cùng gọi `asyncio.gather` trừ `25 credits` → đúng 1 bên thành công (`balance_after = 5`), 1 bên trả `402 Payment Required`
+  - [ ] Viết test tính phí chênh lệch `estimate_upgrade_delta`: nâng từ `slides` (10) lên `video` (25) thu đúng `+15 credits`; giữ nguyên `slides` hoặc `video` thu `0`
+  - [ ] Viết test `refund_for_job`: cộng trả đúng số tiền và sinh bản ghi `CreditTransactionType.JOB_REFUND` khớp với `users.credit_balance`
+  - [ ] Viết test ca biên: gọi `adjust_credits` với `amount = 0` phải trả lỗi `400 Bad Request`
+  - [ ] Review PR: Kiểm tra bài test concurrency thực sự dùng 2 session PostgreSQL riêng biệt chứ không chạy tuần tự trên cùng 1 session
+
+---
+
+### `[PR-TEST-04]` Bộ test Upload 5 định dạng Học liệu & Chia mục lục `sec_XX`
+- **Labels**: `backend`, `testing`, `P0`, `Size-M` (2h · ~190 dòng)
+- **Blocked by**: `PR-TEST-02`
+- **Nhánh Git**: `test/pr-test-04-materials-parser`
+- **Giải thích bối cảnh & Lý do**:
+  `DocumentProcessor` (`app/domains/materials/parser.py`) và `MaterialIndexer` (`indexer.py`) xử lý `.md`/`.txt`, `.docx`, `.pptx`, `.pdf` và ảnh `.png`/`.jpg`. Việc sinh các file mẫu nhỏ ngay trong bộ nhớ RAM để test tự động giúp team tự tin sửa bộ đọc PDF/OCR ở Track 2 mà không sợ làm hỏng các định dạng còn lại.
+- **File chạm tới**:
+  - `apps/api/tests/test_materials.py` *(mới)*
+- **Checklist triển khai & Review PR**:
+  - [ ] Viết hàm tạo byte mẫu trong RAM cho `.md`, `.docx` (có đoạn văn + bảng), `.pptx` (2 slide + ghi chú), `.pdf` (có lớp chữ > 60 ký tự bằng `fitz`) và `.png` (bằng `Pillow`)
+  - [ ] Gửi từng loại file vào `POST /api/v1/materials/upload`: xác nhận PDF có chữ đặt `ocr_used = False`, ảnh `.png` đặt `ocr_used = True`, và bảng `material_sections` sinh ra các dòng `sec_01`, `sec_02` đúng thứ tự
+  - [ ] Viết test chặn file sai định dạng (`.exe` → `400`), file không có chữ (`422`) và file vượt quá 25 MB (`413`)
+  - [ ] Review PR: Xác nhận không có file nhị phân mẫu nào bị commit cứng vào Git (tất cả sinh trong RAM khi chạy test)
+
+---
+
+### `[PR-TEST-05]` Bộ test Quyền riêng tư & Luồng AI tạo Gói môn học tùy chỉnh (`CustomSubjectPack`)
+- **Labels**: `backend`, `testing`, `P1`, `Size-S` (1.5h · ~150 dòng)
+- **Blocked by**: `PR-TEST-02`
+- **Nhánh Git**: `test/pr-test-05-subject-packs`
+- **Giải thích bối cảnh & Lý do**:
+  Giáo viên có thể tự tạo gói môn học riêng (`is_public=False`) qua `PackAssistantService` (`pack_assistant.py`), còn Admin có thể mở công khai (`is_public=True`). Phải đảm bảo người dùng khác không thể đọc, ghi đè, xóa hoặc mượn `slug` gói riêng tư của người khác, và không ai xóa được 5 gói mặc định của hệ thống.
+- **File chạm tới**:
+  - `apps/api/tests/test_subject_packs.py` *(mới)*
+- **Checklist triển khai & Review PR**:
+  - [ ] Test `POST /api/v1/packs/generate-draft` (chế độ Mock) sinh đủ bản nháp `SubjectPackDraft` hợp lệ mà không trừ credit (`COST_PACK_ASSISTANT=0`)
+  - [ ] Test cô lập quyền riêng tư: User A lưu gói `is_public=False` → User B gọi `GET /packs` không thấy, gọi `PUT` hoặc `DELETE` vào `slug` của A bị từ chối, truyền `slug` của A vào `resolve_subject_pack` tự fallback về `general`
+  - [ ] Test chia sẻ công khai: Admin bật `is_public=True` → mọi user đều thấy trong `GET /packs`
+  - [ ] Test bảo vệ gói hệ thống: gọi `DELETE /api/v1/packs/general` hoặc `stem_math_physics` bị từ chối `400`/`404`
+  - [ ] Review PR: Đảm bảo kiểm tra đủ cả 3 quyền: chủ sở hữu, người dùng khác và Admin
+
+---
+
+### `[PR-CORE-01]` Migration thêm chỉ mục vector `HNSW` cho bảng `material_sections`
+- **Labels**: `backend`, `P1`, `Size-S` (1h · ~70 dòng)
+- **Blocked by**: `PR-CORE-02`
+- **Nhánh Git**: `feat/pr-core-01-material-hnsw-index`
+- **Giải thích bối cảnh & Lý do**:
+  Bảng `material_sections` đã có cột `embedding Vector(1024)` trong PostgreSQL (`pgvector`), nhưng chưa được đánh chỉ mục `HNSW`. Khi kho học liệu tăng lên hàng chục nghìn mục, tìm kiếm `cosine_distance` sẽ quét tuần tự toàn bảng gây chậm bước soạn bài.
+- **File chạm tới**:
+  - `apps/api/app/domains/materials/models.py`
+  - `apps/api/alembic/versions/0004_add_material_sections_hnsw.py` *(mới)*
+- **Checklist triển khai & Review PR**:
+  - [ ] Khai báo `Index("ix_material_sections_embedding_hnsw", "embedding", postgresql_using="hnsw", postgresql_with={"m": 16, "ef_construction": 64}, postgresql_ops={"embedding": "vector_cosine_ops"})` trong `MaterialSection`
+  - [ ] Tạo file migration Alembic nối tiếp bản mới nhất trong `alembic/versions/`, viết đủ cả `upgrade()` và `downgrade()`
+  - [ ] Test chạy `uv run alembic upgrade head`, `downgrade -1` và `upgrade head` lại thông suốt trên image `pgvector/pgvector:pg16`
+  - [ ] Review PR: Kiểm tra `down_revision` khớp chính xác với revision cuối cùng hiện tại trong thư mục `versions/`
+
+---
+
+### `[PR-CORE-02]` Khóa chống hoàn tiền kép (`Idempotent Refund`) ở cả Database và `CreditService`
+- **Labels**: `backend`, `P0`, `Size-S` (1.5h · ~105 dòng)
+- **Blocked by**: `PR-TEST-03`
+- **Nhánh Git**: `fix/pr-core-02-idempotent-job-refund`
+- **Giải thích bối cảnh & Lý do**:
+  Khi một bài giảng thất bại, cả tiến trình worker chính và tiến trình quét dọn job treo (`PR-CORE-05`) đều có thể kích hoạt hoàn tiền. Đồng thời ở các chặng sau, một bài giảng có thể nhận hoàn tiền tiết kiệm từng phần khi tái sử dụng hình từ Kho Element (`PR-LIB-04`) độc lập với khoản hoàn tiền khi job lỗi. Cần khóa bằng `idempotency_key` duy nhất ở tầng PostgreSQL để chống hoàn trùng tuyệt đối mà vẫn hỗ trợ nhiều nghiệp vụ hoàn tiền khác nhau trên cùng một bài giảng.
+- **File chạm tới**:
+  - `apps/api/app/domains/credits/models.py`
+  - `apps/api/app/domains/credits/service.py`
+  - `apps/api/alembic/versions/0003_credit_tx_idempotency_key.py` *(mới)*
+  - `apps/api/tests/test_credits.py`
+- **Checklist triển khai & Review PR**:
+  - [ ] Thêm cột `idempotency_key: Mapped[str | None]` (`String(120)`, `nullable=True`, gắn Unique Index `uq_credit_transactions_idempotency_key`) vào bảng `credit_transactions`
+  - [ ] Mở rộng `CreditService.adjust_credits` và `refund_for_job` nhận `idempotency_key: str | None = None` (mặc định `refund_for_job` sinh khóa `f"job_fail_refund:{lecture_job_id}"`); sau khi `with_for_update()` dòng user, nếu đã tồn tại giao dịch mang `idempotency_key` đó thì trả về giao dịch cũ luôn (không cộng tiền lần 2)
+  - [ ] Viết thêm test gọi `refund_for_job` 2 lần liên tiếp và 2 lần song song cùng khóa → số dư chỉ tăng đúng 1 lần; nhưng truyền `idempotency_key` khác nhau (ví dụ `f"elem_reuse_refund:{job_id}"` và `f"job_fail_refund:{job_id}"`) trên cùng 1 job thì cả hai khoản hoàn hợp lệ đều được ghi nhận
+  - [ ] Review PR: Xác nhận các giao dịch cộng/trừ thủ công của Admin (`idempotency_key = NULL`) không bị chặn bởi Unique Index trên PostgreSQL
+
+---
+
+### `[PR-CORE-03]` Giới hạn tần suất gọi API (`RateLimiter` bằng Redis) chống spam & brute-force
+- **Labels**: `backend`, `P1`, `Size-M` (1.5h · ~130 dòng)
+- **Blocked by**: `PR-TEST-02`
+- **Nhánh Git**: `feat/pr-core-03-redis-rate-limiter`
+- **Giải thích bối cảnh & Lý do**:
+  Các API `/auth/login` (dò mật khẩu), `POST /packs/generate-draft` (miễn phí credit nhưng gọi LLM tự host) và `POST /lectures` (tạo job nặng) cần có bộ đếm giới hạn tốc độ gọi để bảo vệ tài nguyên VPS và GPU.
+- **File chạm tới**:
+  - `apps/api/app/core/rate_limit.py` *(mới)*
+  - `apps/api/app/core/config.py`
+  - `apps/api/app/domains/auth/router.py`
+  - `apps/api/app/domains/lectures/router.py`
+  - `docker-compose.prod.yml`
+  - `apps/api/tests/test_rate_limit.py` *(mới)*
+- **Checklist triển khai & Review PR**:
+  - [ ] Viết dependency `rate_limit(scope, max_requests, window_seconds)` dùng bộ đếm nguyên tử `INCR` + `EXPIRE` trên Redis (có fallback bộ nhớ trong cho môi trường test không bật Redis)
+  - [ ] Gắn vào `POST /auth/login` (10 lần/phút theo IP thực của client từ `X-Forwarded-For` / `request.client.host`, đồng thời bật `--proxy-headers --forwarded-allow-ips="*"` cho `uvicorn` trong `docker-compose.prod.yml` để không nhận nhầm IP nội bộ của container `caddy`), `POST /packs/generate-draft` (8 lần/phút theo `user_id`) và `POST /lectures` (5 lần/phút theo `user_id`)
+  - [ ] Trả mã `429 Too Many Requests` kèm header `Retry-After` và thông báo tiếng Việt rõ ràng khi vượt ngưỡng
+  - [ ] Review PR: Với các route đã đăng nhập, bắt buộc tính giới hạn theo `user_id` thay vì IP để nhiều giáo viên cùng mạng Wi-Fi trường học không khóa nhầm nhau; với `/auth/login`, kiểm tra 2 IP `X-Forwarded-For` khác nhau có bộ đếm tách biệt
+
+---
+
+### `[PR-CORE-04]` Lưu Checkpoint sau từng chặng trong `process_lecture_job` để Retry không gọi lại GPU
+- **Labels**: `backend`, `P1`, `Size-M` (2h · ~140 dòng)
+- **Blocked by**: `PR-TEST-01`
+- **Nhánh Git**: `feat/pr-core-04-worker-step-checkpoints`
+- **Giải thích bối cảnh & Lý do**:
+  Trong `app/workers/lecture_jobs.py`, hiện tại `job.deck_json` chỉ được ghi vào DB ở bước cuối cùng. Nếu job đã tốn tiền GPU soạn xong chữ, vẽ xong 4 ảnh và đọc xong 6 file âm thanh, nhưng bước ghép video Remotion gặp sự cố tạm thời rồi retry, worker hiện phải gọi lại LLM, FLUX và TTS từ con số 0.
+- **File chạm tới**:
+  - `apps/api/app/workers/lecture_jobs.py`
+  - `apps/api/tests/test_worker_checkpoints.py` *(mới)*
+- **Checklist triển khai & Review PR**:
+  - [ ] Lưu ngay `job.deck_json` và `job.lesson_plan_md` vào PostgreSQL ngay khi `composer.compose()` hoàn thành; nếu job chạy lại khi đã có `job.deck_json` hợp lệ thì nạp thẳng từ DB, bỏ qua gọi LLM
+  - [ ] Trong vòng tạo ảnh (`gen_one`), bỏ qua những slide đã có `slide.image_url` hợp lệ và lưu checkpoint `job.deck_json` ngay sau khi tạo xong loạt ảnh
+  - [ ] Trong vòng tạo giọng đọc (`_synthesize_all_slides`), bỏ qua những slide đã có `slide.audio_url` hợp lệ và lưu checkpoint `job.deck_json` trước khi gọi Remotion
+  - [ ] Viết test giả lập Remotion lỗi ở lượt 1 và thành công ở lượt 2: xác nhận LLM, ImageGen và TTS chỉ chạy đúng 1 lần
+  - [ ] Review PR: Khi bỏ qua bước sinh ảnh mới ở lần retry, đảm bảo vẫn tải lại byte ảnh qua `_download_existing_images` để `render_slide_png` không bị thiếu hình
+
+---
+
+### `[PR-CORE-05]` Tiến trình Cron `reap_stale_jobs` tự động thu hồi & hoàn tiền Job bị treo cứng (`SIGKILL`)
+- **Labels**: `backend`, `P1`, `Size-S` (1.5h · ~110 dòng)
+- **Blocked by**: `PR-CORE-02`
+- **Nhánh Git**: `feat/pr-core-05-stale-job-reaper`
+- **Giải thích bối cảnh & Lý do**:
+  Nếu container `worker` bị hệ điều hành giết đột ngột bởi `SIGKILL` (mã thoát 137 do cạn RAM hoặc sập máy chủ), khối `try...except` của Python không kịp chạy. Bài giảng sẽ bị kẹt vĩnh viễn ở trạng thái đang xử lý và người dùng không được hoàn credit.
+- **File chạm tới**:
+  - `apps/api/app/domains/lectures/router.py`
+  - `apps/api/app/workers/lecture_jobs.py`
+  - `apps/api/app/workers/settings.py`
+  - `apps/api/tests/test_stale_job_reaper.py` *(mới)*
+- **Checklist triển khai & Review PR**:
+  - [ ] Trong `lectures/router.py`, truyền mã định danh tất định `_job_id=f"lecture:{job.id}"` (khi tạo bài mới) và `_job_id=f"rerender:{job.id}"` (khi xuất lại) vào `arq_pool.enqueue_job(...)` để khóa Redis `arq:in-progress:*` luôn tra cứu được theo `job.id`
+  - [ ] Viết hàm `reap_stale_jobs(ctx)` tìm các `LectureJob` có `status` chưa kết thúc (`NOT IN ('completed', 'failed')`) và `updated_at` cũ hơn 25 phút
+  - [ ] Kiểm tra khóa `arq:in-progress:lecture:{job.id}` và `arq:in-progress:rerender:{job.id}` trên Redis; nếu worker thực sự đã chết, chuyển `status = FAILED`, ghi thông báo lỗi rõ ràng, bắn sự kiện SSE `failed`, và **chỉ gọi `CreditService.refund_for_job` hoàn toàn bộ `credit_cost` cho job tạo mới chưa từng xuất xong** (với job đã có bản xuất cũ chỉ bị treo lúc `rerender`, giữ nguyên kết quả `deck_json` của giáo viên và không hoàn nhầm toàn bộ tiền tạo bài gốc)
+  - [ ] Đăng ký `arq.cron(reap_stale_jobs, minute={0, 5, 10, ..., 55})` (5 phút/lần) vào `WorkerSettings`
+  - [ ] Viết test tạo 1 job tạo mới treo 30 phút, 1 job rerender treo 30 phút và 1 job mới chạy 3 phút: job tạo mới treo được thu hồi + hoàn tiền, job rerender treo báo lỗi không hoàn nhầm tiền gốc, job 3 phút giữ nguyên
+  - [ ] Review PR: Đảm bảo hàm `_update_progress` luôn chạm làm mới `job.updated_at` ở mỗi chặng để job dài hợp lệ không bị thu hồi nhầm
+
+---
+
+## Track 2: Nâng Cấp Pipeline Tài Liệu, Xuất File & Quản Lý Media (9 Thẻ)
+
+### `[PR-PIPE-01]` Bộ định tuyến độ phức tạp trang PDF (`Page Complexity Router`) cho PDF 2 cột & Công thức
+- **Labels**: `backend`, `P1`, `Size-M` (2h · ~140 dòng)
+- **Blocked by**: `PR-TEST-04`
+- **Nhánh Git**: `feat/pr-pipe-01-pdf-complexity-router`
+- **Giải thích bối cảnh & Lý do**:
+  Hàm `_parse_pdf_hybrid` trong `app/domains/materials/parser.py` hiện chỉ gửi trang PDF đi quét Vision OCR khi trang có `< 50 ký tự`. Với bài báo khoa học 2 cột (IEEE/ACM) hoặc giáo trình Toán bị vỡ bảng mã font (`\ufffd`), PyMuPDF vẫn bóc ra hàng nghìn ký tự nhưng dòng cột trái bị nối nhầm sang cột phải và công thức biến thành ký tự rác.
+- **File chạm tới**:
+  - `apps/api/app/domains/materials/parser.py`
+  - `apps/api/tests/test_materials.py`
+- **Checklist triển khai & Review PR**:
+  - [ ] Viết hàm `_needs_vision_ocr(page: fitz.Page, text: str) -> bool` phát hiện 3 trường hợp: (1) ít hơn `OCR_MIN_CHARS_PER_PAGE` ký tự, (2) xuất hiện ký tự vỡ font `\ufffd` / mật độ ký tự lạ cao, (3) bố cục 2 cột chữ song song qua tọa độ `x0, x1` của `page.get_text("blocks")`
+  - [ ] Khi phát hiện trang phức tạp (và tổng số trang quét chưa vượt trần `settings.OCR_MAX_PAGES`), kết xuất trang đó ra PNG 150 DPI gửi qua `OCRService` để lấy Markdown + LaTeX chuẩn
+  - [ ] Bổ sung unit test cho cả 3 trường hợp: PDF 1 cột sạch (không gọi OCR), PDF 2 cột song song (gọi OCR) và PDF chứa `\ufffd` (gọi OCR)
+  - [ ] Review PR: Giữ nguyên chặn trần `OCR_MAX_PAGES` để bảo vệ chi phí GPU khi người dùng upload sách dài hàng trăm trang
+
+---
+
+### `[PR-PIPE-02]` Chuyển bước quét OCR sách PDF scan dày sang chạy nền trên ARQ Worker
+- **Labels**: `backend`, `P1`, `Size-L` (2.5h · ~210 dòng)
+- **Blocked by**: `PR-PIPE-01`
+- **Nhánh Git**: `feat/pr-pipe-02-async-material-ocr`
+- **Giải thích bối cảnh & Lý do**:
+  Upload tập PDF scan 20–30 trang qua GPU thật tốn 35–60 giây. Nếu giữ xử lý đồng bộ trong request `POST /api/v1/materials/upload`, trình duyệt hoặc reverse proxy sẽ cắt timeout trước khi quét xong.
+- **File chạm tới**:
+  - `apps/api/app/domains/materials/models.py` & `schemas.py`
+  - `apps/api/alembic/versions/0006_material_indexing_status.py` *(mới)*
+  - `apps/api/app/domains/materials/router.py`
+  - `apps/api/app/workers/lecture_jobs.py` & `settings.py`
+  - `packages/design-system/src/types/api.ts` & `apps/web/src/lib/api.ts`
+  - `apps/web/src/features/create-lecture/CreateLectureForm.tsx`
+  - `apps/api/tests/test_materials.py`
+- **Checklist triển khai & Review PR**:
+  - [ ] Thêm cột `indexing_status` (`ready` | `processing` | `failed`, `server_default="ready"`) và `indexing_error` vào bảng `learning_materials` (đồng bộ sang kiểu `Material` trong `types/api.ts`)
+  - [ ] Trong `POST /materials/upload`: với file văn bản thường hoặc PDF cần OCR `<= 3` trang thì xử lý ngay trả `indexing_status="ready"`; với PDF cần OCR `> 3` trang thì lưu file lên storage, đẩy job `index_material_job` sang ARQ và trả ngay trong <1 giây với `indexing_status="processing"`
+  - [ ] Mở thêm `GET /api/v1/materials/{material_id}` để tra cứu trạng thái, chặn `POST /lectures` trả `409 Conflict` nếu tài liệu nguồn đang `processing` hoặc `failed`, và cập nhật `CreateLectureForm.tsx` tự polling nhẹ `GET /materials/{id}` (2 giây/lần) chờ trạng thái `"ready"` trước khi gửi `POST /lectures`
+  - [ ] Viết test kiểm tra luồng PDF nhiều trang scan chuyển từ `processing` → `ready` sau khi worker chạy xong
+  - [ ] Review PR: Kiểm tra kỹ `server_default="ready"` trong file migration để toàn bộ học liệu cũ đã có trong DB tiếp tục dùng được ngay
+
+---
+
+### `[PR-PIPE-03]` Soạn và Kiểm tra chéo song song nhiều chương trong `LectureComposer`
+- **Labels**: `backend`, `P1`, `Size-M` (2h · ~130 dòng)
+- **Blocked by**: Không
+- **Nhánh Git**: `perf/pr-pipe-03-parallel-chapter-compose`
+- **Giải thích bối cảnh & Lý do**:
+  Sau khi `CurriculumArchitect` chia bài học thành các chương độc lập gắn mã `sec_XX`, hiện `LectureComposer.compose` (`app/domains/lectures/composer.py`) chạy vòng `for` tuần tự từng chương, khiến bài giảng 4 chương phải chờ tuần tự 8–12 lượt gọi LLM.
+- **File chạm tới**:
+  - `apps/api/app/domains/lectures/composer.py`
+  - `apps/api/tests/test_composer_parallel.py` *(mới)*
+- **Checklist triển khai & Review PR**:
+  - [ ] Đọc trước văn bản nguồn `sec_XX` của từng chương từ `AsyncSession` ra bộ nhớ trước khi chạy song song (tránh dùng chung 1 `AsyncSession` SQLAlchemy trong nhiều coroutine đồng thời!)
+  - [ ] Tách hàm `_compose_single_chapter` và chạy song song qua `asyncio.gather` có khóa `asyncio.Semaphore(settings.AGENT_CHAPTER_BATCH_SIZE)`
+  - [ ] Sắp xếp lại kết quả theo `chapter_index` tăng dần, ghép mảng slide và đánh lại `slide_number` liên tục từ `1..N`
+  - [ ] Viết unit test giả lập chương 1 xử lý chậm hơn chương 2, xác nhận slide đầu ra vẫn giữ đúng thứ tự chương 1 rồi tới chương 2 với `slide_number = 1, 2, 3...`
+  - [ ] Review PR: Soi kỹ việc không gọi truy vấn trên cùng `db: AsyncSession` bên trong `asyncio.gather`
+
+---
+
+### `[PR-PIPE-04]` Hỗ trợ `json_schema` Strict Output (XGrammar) & Tự sửa lỗi JSON 1 lần trong `LectureComposer`
+- **Labels**: `backend`, `P1`, `Size-S` (1.5h · ~110 dòng)
+- **Blocked by**: `PR-PIPE-03`
+- **Nhánh Git**: `feat/pr-pipe-04-strict-json-and-retry`
+- **Giải thích bối cảnh & Lý do**:
+  Model suy luận như Qwen4 sinh khối `<think>...</think>` trước khi trả JSON. Nếu chưa bật XGrammar hoặc gặp 1 lần trượt dấu ngoặc/thiếu trường nhỏ, Pydantic `model_validate_json` sẽ văng lỗi hủy luôn cả bài giảng.
+- **File chạm tới**:
+  - `apps/api/app/core/config.py`
+  - `apps/api/app/domains/lectures/composer.py`
+  - `apps/api/tests/test_composer_json_retry.py` *(mới)*
+- **Checklist triển khai & Review PR**:
+  - [ ] Thêm cấu hình `LLM_STRUCTURED_OUTPUT_MODE` (`"json_object"` mặc định, hoặc `"json_schema"` khi chạy với vLLM bật XGrammar)
+  - [ ] Gom logic gọi LLM có cấu trúc vào hàm `_call_structured_llm`: tự lọc sạch thẻ `<think>...</think>` và khung ```` ```json ```` trước khi đưa vào Pydantic validate
+  - [ ] Nếu lần đầu gặp `ValidationError` hoặc `JSONDecodeError`, tự động gửi lại 1 yêu cầu sửa ngắn kèm nội dung lỗi của Pydantic ở `temperature=0.0`
+  - [ ] Viết unit test: lượt 1 trả JSON thiếu trường bắt buộc + thẻ `<think>`, lượt 2 trả JSON hợp lệ → hàm trả về model thành công
+  - [ ] Review PR: Giới hạn đúng 1 lần retry sửa lỗi JSON để không bị lặp tốn token nếu model cấu hình sai hoàn toàn
+
+---
+
+### `[PR-PIPE-05]` Cache thông minh Giọng đọc TTS theo mã băm `audio_hash` khi xuất lại bài giảng
+- **Labels**: `backend`, `design-system`, `P1`, `Size-S` (1.5h · ~115 dòng)
+- **Blocked by**: Không
+- **Nhánh Git**: `perf/pr-pipe-05-tts-rerender-hash-cache`
+- **Giải thích bối cảnh & Lý do**:
+  Khi giáo viên sửa 1 chữ ở Slide 2 trong `SlideStudio` rồi bấm *Lưu & Cập nhật bản xuất*, hàm `rerender_lecture_job` hiện gọi TTS đọc lại toàn bộ 10 slide — gây tốn tiền GPU và kéo dài thời gian chờ gấp nhiều lần.
+- **File chạm tới**:
+  - `packages/design-system/src/types/slide.ts`
+  - `apps/api/app/media/slide_spec.py`
+  - `apps/api/app/workers/lecture_jobs.py`
+  - `apps/api/tests/test_tts_rerender_cache.py` *(mới)*
+- **Checklist triển khai & Review PR**:
+  - [ ] Thêm trường tùy chọn `audio_hash?: string | null` vào `SlideSpec` ở cả TypeScript và Python Pydantic
+  - [ ] Viết hàm tính mã băm `_compute_audio_hash(narration_script, voice, speech_rate)` (SHA-256 rút gọn 16 ký tự)
+  - [ ] Trong `_synthesize_all_slides`, nếu `slide.audio_url` đã có, `slide.audio_hash` khớp với mã băm hiện tại và tải lại được byte audio từ kho lưu trữ → tái sử dụng ngay, không gọi `tts.synthesize`
+  - [ ] Viết test bộ bài giảng 4 slide, chỉ sửa lời thuyết minh Slide 3 rồi chạy `rerender_lecture_job` → mock `tts.synthesize` chỉ chạy đúng 1 lần cho Slide 3
+  - [ ] Review PR: Đảm bảo mã băm bao gồm cả `voice` và `speech_rate` để khi giáo viên đổi giọng đọc hoặc tốc độ đọc thì toàn bộ slide được cập nhật đúng
+
+---
+
+### `[PR-PIPE-06]` Bộ lọc chuẩn hóa Ký hiệu Toán, Phần trăm & Markdown trước khi đọc TTS
+- **Labels**: `backend`, `P1`, `Size-S` (1.5h · ~140 dòng)
+- **Blocked by**: Không
+- **Nhánh Git**: `feat/pr-pipe-06-tts-text-normalizer`
+- **Giải thích bối cảnh & Lý do**:
+  Dù prompt đã dặn viết câu tự nhiên, đôi khi AI hoặc chính giáo viên lúc sửa tay vẫn gõ `20%`, `>= 5`, `O(n^2)` hoặc dấu nhấn `**từ khóa**` vào ô lời đọc khiến bộ TTS tiếng Việt đọc vấp hoặc bỏ chữ.
+- **File chạm tới**:
+  - `apps/api/app/media/tts_normalizer.py` *(mới)*
+  - `apps/api/app/media/tts.py`
+  - `apps/api/tests/test_tts_normalizer.py` *(mới)*
+- **Checklist triển khai & Review PR**:
+  - [ ] Viết hàm `normalize_for_tts(text: str, language: str = "vi") -> str` xóa ký tự trang trí Markdown (`**`, `__`, `` ` ``, `#`)
+  - [ ] Quy đổi các ký hiệu toán/đơn vị phổ biến sang chữ đọc tiếng Việt khi `language == "vi"`: `%` → ` phần trăm`, `>=`/`≥` → ` lớn hơn hoặc bằng `, `<=`/`≤` → ` nhỏ hơn hoặc bằng `, `!=`/`≠` → ` khác `, `->`/`→` → ` suy ra `, `^2`/`²` → ` bình phương`
+  - [ ] Tích hợp vào đầu hàm `TTSService.synthesize` trong `app/media/tts.py`
+  - [ ] Viết bảng unit test kiểm tra 15 mẫu câu chứa thuật ngữ Toán, CNTT, Kinh tế và từ ghép có gạch ngang
+  - [ ] Review PR: Đảm bảo từ ghép có dấu gạch nối như `self-attention`, `e-learning`, `Toán - Lý` không bị biến nhầm dấu `-` thành chữ `"trừ"`
+
+---
+
+### `[PR-PIPE-07]` Bộ xuất file PowerPoint `.pptx` màn hình rộng 16:9 kèm Speaker Notes
+- **Labels**: `backend`, `P1`, `Size-L` (2.5h · ~240 dòng)
+- **Blocked by**: `PR-TEST-02`
+- **Nhánh Git**: `feat/pr-pipe-07-pptx-exporter`
+- **Giải thích bối cảnh & Lý do**:
+  Giáo viên dạy tại phòng học không có mạng ổn định rất cần tải bài giảng về dưới dạng file `.pptx` chuẩn 16:9 có thể mở và chỉnh sửa trực tiếp trên PowerPoint / LibreOffice Impress. Gói `python-pptx` đã có sẵn trong `pyproject.toml`.
+- **File chạm tới**:
+  - `apps/api/app/media/pptx_exporter.py` *(mới)*
+  - `apps/api/app/domains/lectures/router.py`
+  - `apps/api/tests/test_pptx_export.py` *(mới)*
+- **Checklist triển khai & Review PR**:
+  - [ ] Tạo class `PPTXExporter` dựng file Widescreen 16:9 (`13.333 × 7.5 in`), áp đúng mã màu HEX từ `deck.theme` (nền, thanh màu nhấn trên cùng, màu chữ chính/phụ)
+  - [ ] Dựng bố cục tương ứng cho `title`, `bullets`, `two_column` (2 cột cân đối), `code_walkthrough` (khung nền tối font monospace), `image_split` / `visual_focus` (nhúng ảnh của slide) và dòng trích dẫn nguồn ở chân trang
+  - [ ] Đổ `speaker_notes` và `narration_script` vào khung `notes_slide` của PowerPoint để hỗ trợ chế độ Presenter View khi đứng lớp
+  - [ ] Mở endpoint `GET /api/v1/lectures/{job_id}/export.pptx` kiểm tra quyền sở hữu bài giảng và trả header `Content-Disposition: attachment`
+  - [ ] Review PR: Trong test phải đọc ngược lại byte trả về bằng `pptx.Presentation(BytesIO(...))` để khẳng định file không bị lỗi cấu trúc XML và giữ đủ tiếng Việt có dấu
+
+---
+
+### `[PR-PIPE-08]` API vẽ lại riêng Hình minh họa cho 1 Slide bất kỳ
+- **Labels**: `backend`, `P1`, `Size-M` (2h · ~140 dòng)
+- **Blocked by**: `PR-TEST-03`
+- **Nhánh Git**: `feat/pr-pipe-08-regenerate-single-slide-image`
+- **Giải thích bối cảnh & Lý do**:
+  Khi giáo viên chỉ chưa ưng bức hình minh họa ở 1 trang (ví dụ Slide 3), cần có API cho phép sửa `image_prompt` và vẽ lại đúng 1 bức hình đó trong vài giây thay vì phải tạo lại cả bài giảng. Endpoint này cũng là điểm nối để gắn Kho Visual Element ở Track 5.
+- **File chạm tới**:
+  - `apps/api/app/domains/lectures/schemas.py`
+  - `apps/api/app/domains/lectures/router.py`
+  - `apps/api/tests/test_regenerate_slide_image.py` *(mới)*
+- **Checklist triển khai & Review PR**:
+  - [ ] Tạo endpoint `POST /api/v1/lectures/{job_id}/slides/{slide_number}/regenerate-image` nhận `image_prompt` mới (hoặc `visual_element_id` tùy chọn để sẵn sàng cho Track 5)
+  - [ ] Kiểm tra trước số dư khả dụng `>= settings.COST_IMAGE_PER_SLIDE` (`2 credits`, thiếu trả `402`), gọi `ImageGenService` vẽ xong ảnh mới rồi mới khóa dòng `CreditService.charge_for_job` và `commit()` trong cùng giao dịch (nếu `ImageGenService` gặp sự cố sẽ văng lỗi trước khi commit trừ tiền, không làm bẩn sổ cái bằng cặp giao dịch trừ–hoàn thừa)
+  - [ ] Upload ảnh lên `lectures/{job_id}/visuals/slide_{slide_number:03d}_{short_hash}.png` (gắn mã hash ngắn để chống dính cache ảnh cũ trên trình duyệt) và lưu cập nhật vào `job.deck_json`
+  - [ ] Viết test kiểm tra: vẽ lại thành công trừ đúng 2 credits và đổi URL mới; `ImageGenService` lỗi không trừ credit; truyền `slide_number` không tồn tại trả `404` không trừ tiền; tài khoản hết tiền trả `402`
+  - [ ] Review PR: Kiểm tra bắt buộc có hậu tố hash ở tên file mới để trình duyệt nhận ra URL thay đổi ngay lập tức
+
+---
+
+### `[PR-PIPE-09]` API Xóa Bài giảng & Học liệu kèm dọn sạch file trên Cloudflare R2 / MinIO
+- **Labels**: `backend`, `P2`, `Size-M` (1.5h · ~150 dòng)
+- **Blocked by**: `PR-TEST-04`
+- **Nhánh Git**: `feat/pr-pipe-09-storage-delete-cleanup`
+- **Giải thích bối cảnh & Lý do**:
+  `StorageProvider` (`app/core/storage.py`) hiện mới chỉ có hàm upload chứ chưa có hàm xóa file theo thư mục. Khi người dùng muốn xóa các bài giảng nháp/cũ, cần dọn sạch cả bản ghi DB lẫn các file MP4/WAV/PNG trên R2/MinIO để tiết kiệm dung lượng lưu trữ.
+- **File chạm tới**:
+  - `apps/api/app/core/storage.py`
+  - `apps/api/app/domains/lectures/router.py`
+  - `apps/api/app/domains/materials/router.py`
+  - `apps/api/tests/test_cleanup_delete.py` *(mới)*
+- **Checklist triển khai & Review PR**:
+  - [ ] Bổ sung `delete_key(key)` và `delete_prefix(prefix)` vào `StorageProvider` (`S3StorageProvider` xóa theo lô S3; `LocalStorageProvider` xóa thư mục con an toàn chống `..` path traversal)
+  - [ ] Thêm `DELETE /api/v1/lectures/{job_id}`: chặn `409 Conflict` nếu job đang chạy dở; nếu đã `completed`/`failed` thì xóa dòng `LectureJob` và gọi `delete_prefix(f"lectures/{job_id}/")`
+  - [ ] Thêm `DELETE /api/v1/materials/{material_id}`: chặn `409` nếu vẫn còn bài giảng tham chiếu tới học liệu đó; nếu không còn thì xóa bản ghi và file gốc trên storage
+  - [ ] Viết test xác nhận sau khi xóa bài giảng, file trên storage biến mất nhưng dòng lịch sử giao dịch trong `credit_transactions` vẫn giữ nguyên (`lecture_job_id = NULL`)
+  - [ ] Review PR: Kiểm tra khóa ngoại `credit_transactions.lecture_job_id` dùng `ondelete="SET NULL"` để sổ cái tài chính không bao giờ bị xóa mất dòng lịch sử
+
+---
+
+## Track 3: Hoàn Thiện Giao Diện Web & Trình Sửa `SlideStudio` (9 Thẻ)
+
+### `[PR-FE-01]` Tự động làm mới JWT (`refresh_token`) ngầm trên trình duyệt khi hết hạn 60 phút
+- **Labels**: `frontend`, `P0`, `Size-M` (2h · ~140 dòng)
+- **Blocked by**: Không
+- **Nhánh Git**: `feat/pr-fe-01-silent-jwt-refresh`
+- **Giải thích bối cảnh & Lý do**:
+  Backend trả về cả `access_token` (60 phút) và `refresh_token` (14 ngày), nhưng `apps/web/src/lib/api.ts` hiện chỉ lưu `access_token`. Giáo viên ngồi biên tập slide trên 60 phút rồi bấm *Lưu* sẽ bị văng lỗi `401` làm mất công sức gõ sửa trên màn hình.
+- **File chạm tới**:
+  - `apps/web/src/lib/api.ts`
+  - `apps/web/src/app/page.tsx`
+- **Checklist triển khai & Review PR**:
+  - [ ] Lưu và xóa đồng bộ `refresh_token` trong `localStorage` khi đăng nhập / đăng xuất
+  - [ ] Trong `apiFetch`, khi gặp mã `401` (ngoại trừ các route `/auth/login`, `/auth/refresh`), tự gọi `POST /api/v1/auth/refresh` lấy token mới và gửi lại request ban đầu trong suốt với người dùng
+  - [ ] Áp dụng khóa `refreshPromise` dùng chung (Single-Flight) để nếu nhiều request gặp `401` cùng lúc thì chỉ gọi `/auth/refresh` đúng 1 lần duy nhất
+  - [ ] Chỉ khi `/auth/refresh` cũng thất bại mới xóa token và đưa người dùng về màn hình đăng nhập
+  - [ ] Review PR: Thử làm hỏng `access_token` trong DevTools `localStorage` và bấm thao tác bất kỳ để xác nhận trang tự phục hồi mượt không nháy về màn Login
+
+---
+
+### `[PR-FE-02]` Tự nối lại luồng tiến độ SSE (`EventSource`) khi mạng Wi-Fi chập chờn
+- **Labels**: `frontend`, `P1`, `Size-S` (1.5h · ~110 dòng)
+- **Blocked by**: `PR-FE-01`
+- **Nhánh Git**: `fix/pr-fe-02-sse-auto-reconnect`
+- **Giải thích bối cảnh & Lý do**:
+  Trong lúc chờ tạo video (1–2 phút), nếu mạng chập chờn 1–2 giây làm ngắt `EventSource`, giao diện hiện tại dừng nhận tiến độ khiến giáo viên tưởng job bị treo.
+- **File chạm tới**:
+  - `apps/web/src/app/page.tsx`
+  - `apps/web/src/features/job-progress/JobProgressPanel.tsx`
+- **Checklist triển khai & Review PR**:
+  - [ ] Khi `EventSource.onerror` xảy ra, đóng kết nối cũ và gọi `GET /api/v1/lectures/{jobId}` kiểm tra trạng thái thực tế của job
+  - [ ] Nếu job vẫn đang xử lý, hiển thị dòng trạng thái nhẹ *"Mạng chập chờn, đang kết nối lại..."* và tự mở lại `EventSource` theo nhịp `2s → 4s → 8s` (tối đa 4 lần)
+  - [ ] Đảm bảo dọn sạch cả `EventSource` lẫn `clearTimeout` trong hàm cleanup khi đổi bài giảng hoặc đóng component
+  - [ ] Review PR: Bật chế độ *Offline* trong Chrome DevTools 3 giây lúc job đang chạy rồi bật *Online* lại → thanh tiến độ và dàn ý tiếp tục chạy đến `100%`
+
+---
+
+### `[PR-FE-03]` Tab *"Chọn từ Học liệu đã tải lên"* trong Form tạo bài giảng mới
+- **Labels**: `frontend`, `P1`, `Size-M` (2h · ~160 dòng)
+- **Blocked by**: Không
+- **Nhánh Git**: `feat/pr-fe-03-reuse-uploaded-materials`
+- **Giải thích bối cảnh & Lý do**:
+  Một cuốn giáo trình PDF tải lên 1 lần có thể dùng để tạo nhiều bài giảng khác nhau (bản tóm tắt ngắn, bản chi tiết, hoặc đổi môn học), nhưng `CreateLectureForm.tsx` hiện bắt người dùng chọn upload lại file từ máy tính mỗi lần tạo bài.
+- **File chạm tới**:
+  - `apps/web/src/lib/api.ts`
+  - `apps/web/src/features/create-lecture/CreateLectureForm.tsx`
+  - `apps/web/src/app/page.tsx`
+- **Checklist triển khai & Review PR**:
+  - [ ] Thêm công tắc chuyển chế độ ở đầu mục Học liệu: **`Tải file mới`** | **`Chọn tài liệu đã có`** (gọi `GET /api/v1/materials`)
+  - [ ] Hiển thị danh sách học liệu cũ gồm tên file, số trang, kích thước, nhãn `OCR` (nếu có) và trạng thái sẵn sàng
+  - [ ] Khi chọn học liệu cũ, bỏ qua bước gọi `POST /materials/upload` mà truyền thẳng `material_id` vào `POST /api/v1/lectures`
+  - [ ] Review PR: Kiểm tra giao diện trên cả nền Sáng và nền Tối, đảm bảo dùng các class token ngữ nghĩa (`bg-surface`, `text-fg`, `border-border`)
+
+---
+
+### `[PR-FE-04]` Hiển thị công thức toán KaTeX trực tiếp trên khung xem trước `SlideStudio`
+- **Labels**: `frontend`, `design-system`, `P1`, `Size-S` (1.5h · ~90 dòng)
+- **Blocked by**: Không
+- **Nhánh Git**: `feat/pr-fe-04-web-katex-preview`
+- **Giải thích bối cảnh & Lý do**:
+  Video MP4 xuất từ `apps/renderer` đã vẽ công thức KaTeX đẹp, nhưng khung xem trước trên trình duyệt (`SlideStudio.tsx`) chưa truyền hàm `renderFormulaHtml` xuống `<ResponsiveSlideViewport />` nên giáo viên chỉ nhìn thấy mã LaTeX thô khi gõ sửa.
+- **File chạm tới**:
+  - `apps/web/package.json` & `pnpm-lock.yaml`
+  - `apps/web/src/app/globals.css`
+  - `apps/web/src/features/slide-studio/SlideStudio.tsx`
+- **Checklist triển khai & Review PR**:
+  - [ ] Cài đặt `katex` và `@types/katex` cho gói `@lecture/web`, nhúng `katex/dist/katex.min.css`
+  - [ ] Truyền callback `renderFormulaHtml` (dùng `katex.renderToString` với `displayMode: true, throwOnError: false`) vào `<ResponsiveSlideViewport />`
+  - [ ] Thêm dòng cảnh báo nhẹ dưới ô nhập LaTeX nếu phát hiện ngoặc `{...}` chưa đóng khít để giáo viên dễ phát hiện lỗi gõ
+  - [ ] Review PR: Chạy `pnpm build:web` xanh và đính kèm ảnh chụp màn hình công thức phân số/tích phân hiển thị sắc nét trên khung 16:9
+
+---
+
+### `[PR-FE-05]` Tự động co cỡ chữ chống tràn khung 16:9 cho Tiêu đề dài, Danh sách dày & Hộp Code
+- **Labels**: `design-system`, `P1`, `Size-S` (1.5h · ~100 dòng)
+- **Blocked by**: Không
+- **Nhánh Git**: `fix/pr-fe-05-slide-canvas-autofit`
+- **Giải thích bối cảnh & Lý do**:
+  Trong `<SlideCanvas />` (`packages/design-system/src/components/SlideCanvas.tsx`), khi gặp tiêu đề học thuật dài trên 85 ký tự hoặc đoạn code 16 dòng, chữ dễ bị đẩy xuống chạm vào dòng trích dẫn nguồn hoặc hộp phụ đề video.
+- **File chạm tới**:
+  - `packages/design-system/src/components/SlideCanvas.tsx`
+- **Checklist triển khai & Review PR**:
+  - [ ] Viết hàm tính thang cỡ chữ tất định theo độ dài chuỗi/số dòng cho Tiêu đề (`52px → 44px → 38px` kèm giới hạn 2 dòng)
+  - [ ] Tự động hạ cỡ chữ và khoảng cách dòng cho hộp `code_block` khi `> 10` dòng và cho danh sách `bullets` khi `>= 6` ý
+  - [ ] Chừa khoảng trống an toàn ở đáy khung (`bottom safe-zone`) khi `subtitleText` khác `null` để phụ đề không bao giờ đè lên chữ cuối cùng của slide
+  - [ ] Review PR: Mọi kích thước đều phải bọc qua hàm `px(...)` để khung `1920×1080` và `1280×720` khớp tỉ lệ tuyệt đối trên cả Web lẫn Remotion
+
+---
+
+### `[PR-FE-06]` Thanh công cụ Thêm, Nhân bản, Đổi vị trí và Xóa Slide trong `SlideStudio`
+- **Labels**: `frontend`, `P1`, `Size-M` (2h · ~150 dòng)
+- **Blocked by**: Không
+- **Nhánh Git**: `feat/pr-fe-06-slide-deck-crud-controls`
+- **Giải thích bối cảnh & Lý do**:
+  Giáo viên cần chủ động chèn thêm 1 slide bài tập về nhà, nhân bản 1 slide công thức để sửa nhanh, đảo thứ tự 2 trang hoặc xóa bớt trang không cần thiết trước khi xuất lại video.
+- **File chạm tới**:
+  - `apps/web/src/features/slide-studio/SlideStudio.tsx`
+- **Checklist triển khai & Review PR**:
+  - [ ] Thêm cụm nút thao tác cho trang đang chọn: `+ Thêm trang sau`, `Nhân bản`, `← Chuyển trái`, `Chuyển phải →`, `Xóa trang` (khóa nút Xóa khi chỉ còn 1 trang)
+  - [ ] Viết hàm chuẩn hóa đánh lại `slide_number` liên tục từ `1..N` sau mỗi thao tác mà vẫn giữ nguyên `image_url`, `audio_url` đi kèm đúng từng đối tượng slide
+  - [ ] Cập nhật `selectedIdx` mượt mà theo trang vừa thêm/di chuyển/xóa
+  - [ ] Review PR: Kiểm tra sau khi đảo chỗ và thêm trang mới, bấm *Lưu & Cập nhật bản xuất* gửi payload hợp lệ qua `PATCH /lectures/{id}/deck`
+
+---
+
+### `[PR-FE-07]` Nút tải `.pptx` và Khung vẽ lại riêng Hình minh họa từng Slide trên `SlideStudio`
+- **Labels**: `frontend`, `P1`, `Size-M` (2h · ~165 dòng)
+- **Blocked by**: `PR-PIPE-07`, `PR-PIPE-08`
+- **Nhánh Git**: `feat/pr-fe-07-studio-pptx-and-regen-image`
+- **Giải thích bối cảnh & Lý do**:
+  Đưa 2 tính năng xuất PowerPoint và vẽ lại ảnh lẻ ở Track 2 lên giao diện chỉnh sửa `SlideStudio` để giáo viên thao tác trực tiếp.
+- **File chạm tới**:
+  - `apps/web/src/lib/api.ts`
+  - `apps/web/src/features/slide-studio/SlideStudio.tsx`
+- **Checklist triển khai & Review PR**:
+  - [ ] Thêm nút **Tải PowerPoint (.pptx)** trên thanh công cụ `SlideStudio` gọi `GET /lectures/{id}/export.pptx` tải file về máy và tự dọn `URL.revokeObjectURL`
+  - [ ] Thêm khu vực **Hình minh họa Slide** ở cột phải `SlideStudio`: cho phép chỉnh sửa `image_prompt` và bấm **Vẽ lại ảnh này (2 credits)**
+  - [ ] Khi API trả về `image_url` mới, cập nhật ngay vào slide đang mở trên khung 16:9 và đồng bộ lại số dư Credit trên `TopBar`
+  - [ ] Review PR: Đảm bảo trong lúc đang chờ vẽ lại ảnh của 1 slide, nút bấm hiện trạng thái loading và không cho bấm đúp trừ tiền 2 lần
+
+---
+
+### `[PR-FE-08]` Hộp thoại tra cứu Sổ cái sử dụng & Hoàn trả Credit (`CreditHistoryModal`)
+- **Labels**: `frontend`, `P2`, `Size-S` (1.5h · ~150 dòng)
+- **Blocked by**: Không
+- **Nhánh Git**: `feat/pr-fe-08-credit-history-modal`
+- **Giải thích bối cảnh & Lý do**:
+  Giúp người dùng minh bạch hoàn toàn về hạn mức: bấm vào số dư trên góc phải `TopBar` là xem được ngay lịch sử cộng/trừ từng bài giảng và các khoản hoàn tiền tự động từ `GET /api/v1/credits`.
+- **File chạm tới**:
+  - `packages/design-system/src/types/api.ts`
+  - `apps/web/src/lib/api.ts`
+  - `apps/web/src/features/credits/CreditHistoryModal.tsx` *(mới)*
+  - `apps/web/src/features/top-bar/TopBar.tsx`
+- **Checklist triển khai & Review PR**:
+  - [ ] Khai báo kiểu `CreditTransactionItem` / `CreditOverview` trong `types/api.ts` và hàm `getCredits(token)` gọi `GET /api/v1/credits` trong `apps/web/src/lib/api.ts`
+  - [ ] Biến huy hiệu Credit trên `TopBar` thành nút mở hộp thoại `CreditHistoryModal`, tự tải danh sách mới nhất mỗi khi mở
+  - [ ] Hiển thị bảng rõ ràng: Thời gian, Nhãn loại giao dịch (màu xanh cho cộng/hoàn tiền, màu trung tính cho trừ phí), Nội dung, Số biến động (`+` / `-`) và Số dư sau đó
+  - [ ] Hỗ trợ đóng bằng phím `Esc` và click ra ngoài hộp thoại
+  - [ ] Review PR: Đính kèm ảnh chụp hộp thoại ở cả chế độ nền Sáng và nền Tối
+
+---
+
+### `[PR-FE-09]` Tách Component Danh sách lịch sử bài giảng có Tìm kiếm nhanh & Xóa bài cũ
+- **Labels**: `frontend`, `P2`, `Size-S` (1.5h · ~140 dòng)
+- **Blocked by**: `PR-PIPE-09`
+- **Nhánh Git**: `feat/pr-fe-09-lecture-history-search-delete`
+- **Giải thích bối cảnh & Lý do**:
+  Khi số lượng bài giảng nhiều lên, cần tách phần danh sách bài cũ ra khỏi `page.tsx` thành component gọn gàng, hỗ trợ lọc nhanh theo tiêu đề/môn học và xóa bớt các bài nháp.
+- **File chạm tới**:
+  - `apps/web/src/features/lecture-history/LectureHistoryList.tsx` *(mới)*
+  - `apps/web/src/lib/api.ts`
+  - `apps/web/src/app/page.tsx`
+- **Checklist triển khai & Review PR**:
+  - [ ] Tách danh sách lịch sử bài giảng sang `LectureHistoryList.tsx` có ô lọc nhanh theo tên bài và môn học
+  - [ ] Thêm nút Xóa bài giảng (chỉ bật cho bài đã `completed` hoặc `failed`) có hộp xác nhận ngắn trước khi gọi `DELETE /api/v1/lectures/{id}`
+  - [ ] Nếu xóa đúng bài đang được mở xem, tự chuyển vùng hiển thị sang bài kế tiếp hoặc trạng thái mặc định an toàn
+  - [ ] Review PR: Kiểm tra không còn lỗi TypeScript (`pnpm typecheck` xanh) và `page.tsx` ngắn gọn dễ đọc hơn
+
+---
+
+## Track 4: Design System 3 Tầng Theo Môn Học (`SlideElement` & Motion) (9 Thẻ)
+
+*(Thiết kế chi tiết xem tại [04-subject-design-and-element-library.md](04-subject-design-and-element-library.md))*
+
+### `[PR-DS-01]` Khai báo kiểu TypeScript `SlideElement` (Union 19 khối chuyên môn) & `BackgroundMotif`
+- **Labels**: `design-system`, `P1`, `Size-S` (1.5h · ~175 dòng)
+- **Blocked by**: Không
+- **Nhánh Git**: `feat/pr-ds-01-ts-slide-element-types`
+- **Giải thích bối cảnh & Lý do**:
+  Bước mở đầu của Design System theo môn học: định nghĩa hợp đồng dữ liệu TypeScript chặt chẽ cho đủ **19 khối thành phần sư phạm** theo đúng mục 2 của `spec/04` (4 STEM + 4 CNTT + 4 Kinh tế–Xã hội + 4 Ngoại ngữ + 3 Chung: `objective_list`, `key_takeaways`, `mini_quiz`) dưới dạng Discriminated Union theo trường `type`, gắn tùy chọn vào `SlideSpec` và `SlideDeckSpec` để giữ tương thích ngược 100% với mọi bài giảng cũ.
+- **File chạm tới**:
+  - `packages/design-system/src/types/elements.ts` *(mới)*
+  - `packages/design-system/src/types/slide.ts`
+  - `packages/design-system/src/types/index.ts`
+- **Checklist triển khai & Review PR**:
+  - [ ] Định nghĩa kiểu `BackgroundMotif = "none" | "blueprint_grid" | "terminal_dots" | "editorial_lines" | "clean_cards"`
+  - [ ] Định nghĩa đủ 19 interface thành phần ghép thành kiểu union `SlideElement` trong `types/elements.ts` kèm bảng hằng số `SLIDE_ELEMENT_META` (nhãn tiếng Việt, nhóm môn gợi ý)
+  - [ ] Thêm `elements?: SlideElement[]` và `visual_element_id?: string | null` vào `SlideSpec`; thêm `background_motif?: BackgroundMotif` vào `SlideDeckSpec` (để cả trình duyệt lẫn container độc lập `apps/renderer` đọc được trực tiếp từ JSON bài giảng); thêm `preferred_elements?: string[]`, `visual_style_prompt?: string`, `background_motif?: BackgroundMotif` vào `SubjectPackDraft` và `SubjectPackInfo`
+  - [ ] Review PR: Chạy `pnpm typecheck` trên toàn monorepo xanh tuyệt đối mà không phải sửa bất kỳ bài giảng cũ nào
+
+---
+
+### `[PR-DS-02]` Đồng bộ Pydantic Schema `SlideElement` & Migration mở rộng bảng `subject_packs`
+- **Labels**: `backend`, `design-system`, `P1`, `Size-M` (2h · ~195 dòng)
+- **Blocked by**: `PR-DS-01`, `PR-CORE-01`
+- **Nhánh Git**: `feat/pr-ds-02-python-element-schema-and-packs`
+- **Giải thích bối cảnh & Lý do**:
+  Backend Python (`apps/api`) cần hiểu đúng cấu trúc 19 khối `SlideElement` vừa khai báo bên TypeScript để validate dữ liệu từ LLM, đồng thời lưu cấu hình `preferred_elements`, `visual_style_prompt` và `background_motif` cho cả 5 gói môn học dựng sẵn lẫn các gói môn học tùy chỉnh trong PostgreSQL.
+- **File chạm tới**:
+  - `apps/api/app/media/slide_spec.py`
+  - `apps/api/app/domains/lectures/models.py` & `schemas.py` & `packs.py` & `composer.py`
+  - `apps/api/alembic/versions/0005_extend_subject_packs_design_preset.py` *(mới)*
+  - `apps/api/tests/test_subject_packs.py`
+- **Checklist triển khai & Review PR**:
+  - [ ] Khai báo đủ 19 model Pydantic ghép thành Discriminated Union `SlideElement = Annotated[Union[...], Field(discriminator="type")]` trong `app/media/slide_spec.py`; gắn `elements: list[SlideElement] = Field(default_factory=list)` vào `SlideSpec` và `background_motif: str = "none"` vào `SlideDeckSpec` (do `LectureComposer` tự gán từ `pack.background_motif`)
+  - [ ] Tạo migration thêm 3 cột `preferred_elements` (`JSONB`, default `[]`), `visual_style_prompt` (`Text`, default `""`) và `background_motif` (`String(32)`, default `"none"`) vào bảng `subject_packs`
+  - [ ] Điền cấu hình chuẩn của 3 trường này cho cả 5 gói mặc định trong `BUILTIN_SUBJECT_PACKS` (`packs.py`)
+  - [ ] Review PR: Kiểm tra cả bài giảng JSON cũ (không có khóa `elements` / `background_motif`) lẫn JSON mới đều parse qua `SlideDeckSpec.model_validate` thành công
+
+---
+
+### `[PR-DS-03]` Lớp vẽ Họa tiết nền mờ theo môn (`SlideBackdropMotif`) trên `<SlideCanvas />`
+- **Labels**: `design-system`, `P1`, `Size-S` (1.5h · ~110 dòng)
+- **Blocked by**: `PR-DS-01`
+- **Nhánh Git**: `feat/pr-ds-03-slide-backdrop-motifs`
+- **Giải thích bối cảnh & Lý do**:
+  Giúp người xem nhận ra ngay "chất" của từng môn học ngay từ ánh nhìn đầu tiên (lưới tọa độ kỹ thuật mờ cho Toán–Lý, chấm bi terminal cho CNTT, đường kẻ tạp chí học thuật cho Kinh tế–Xã hội) mà vẫn đảm bảo độ tương phản chữ cao trên cả nền Sáng và nền Tối.
+- **File chạm tới**:
+  - `packages/design-system/src/components/SlideBackdropMotif.tsx` *(mới)*
+  - `packages/design-system/src/components/SlideCanvas.tsx`
+- **Checklist triển khai & Review PR**:
+  - [ ] Tạo component `<SlideBackdropMotif motif={...} theme={...} scale={...} />` vẽ họa tiết bằng SVG/CSS thuần nhẹ với độ mờ rất tinh tế (`opacity: 0.05..0.09` dựa trên `theme.is_dark`)
+  - [ ] Mở rộng `SlideCanvasProps["deck"]` nhận thêm `"background_motif"` và đặt lớp `<SlideBackdropMotif motif={deck.background_motif ?? "none"} ... />` nằm ngay dưới lớp nội dung (`pointerEvents: "none"`) trong `<SlideCanvas />`
+  - [ ] Review PR: Đính kèm ảnh chụp 4 họa tiết trên cả nền `stem_blueprint` (Tối) và `modern_light` (Sáng), đảm bảo họa tiết không làm rối mắt hay giảm độ rõ của chữ nhỏ
+
+---
+
+### `[PR-DS-04]` Bộ Component `SlideElement` cho nhóm Toán – Lý – Hóa – Kỹ thuật (`stem_math_physics`)
+- **Labels**: `design-system`, `P1`, `Size-M` (2h · ~210 dòng)
+- **Blocked by**: `PR-DS-01`, `PR-FE-04`
+- **Nhánh Git**: `feat/pr-ds-04-stem-elements`
+- **Giải thích bối cảnh & Lý do**:
+  Hiện thực 4 khối sư phạm cốt lõi nhất của môn khoa học tự nhiên để trình bày định lý, giải nghĩa đại lượng kèm đơn vị SI, biến đổi từng bước và cảnh báo lỗi sai dấu/điều kiện.
+- **File chạm tới**:
+  - `packages/design-system/src/components/elements/StemElements.tsx` *(mới)*
+  - `packages/design-system/src/components/elements/ElementRenderer.tsx` *(mới)*
+  - `packages/design-system/src/components/SlideCanvas.tsx`
+- **Checklist triển khai & Review PR**:
+  - [ ] Hiện thực `TheoremBox` (nhãn phân loại *Định lý / Hệ quả*, tách *Giả thiết* & *Kết luận*)
+  - [ ] Hiện thực `FormulaLegend` (khung công thức KaTeX ở trên + lưới thẻ giải thích ký hiệu & đơn vị `[N]`, `[kg]` ở dưới)
+  - [ ] Hiện thực `StepDerivation` (chuỗi `Bước 1 → Bước 2 → Bước 3` kèm ghi chú phép biến đổi) và `PitfallAlert` (hộp cảnh báo lỗi thường mắc)
+  - [ ] Tạo `ElementRenderer.tsx` điều phối theo `element.type` và tích hợp vào `<SlideCanvas />`
+  - [ ] Review PR: Mọi cỡ chữ, bo góc, padding đều nhân qua hàm `px(...)` và hiển thị đẹp ở cả `1080p` lẫn `720p`
+
+---
+
+### `[PR-DS-05]` Bộ Component `SlideElement` cho nhóm CNTT & Lập trình (`computer_science`)
+- **Labels**: `design-system`, `P1`, `Size-M` (2h · ~220 dòng)
+- **Blocked by**: `PR-DS-04`
+- **Nhánh Git**: `feat/pr-ds-05-cs-elements`
+- **Giải thích bối cảnh & Lý do**:
+  Dạy lập trình và kiến trúc phần mềm cần làm nổi bật đúng dòng code đang giảng, thấy rõ dữ liệu Input → Output và vẽ sơ đồ luồng hệ thống bằng SVG sắc nét (thay vì dùng ảnh AI hay viết sai tên hàm/giao thức).
+- **File chạm tới**:
+  - `packages/design-system/src/components/elements/CsElements.tsx` *(mới)*
+  - `packages/design-system/src/components/elements/ElementRenderer.tsx`
+- **Checklist triển khai & Review PR**:
+  - [ ] Hiện thực `CodeSpotlight` (thanh tiêu đề cửa sổ kiểu IDE + badge ngôn ngữ + cột số dòng + làm sáng các dòng trong `highlight_lines`, làm mờ nhẹ các dòng còn lại)
+  - [ ] Hiện thực `IoTrace` (2 khung song song `Input` → `Output` font monospace)
+  - [ ] Hiện thực `FlowDiagram` (vẽ 3–5 nút kiến trúc nối mũi tên SVG có nhãn trên cạnh, tự căn đều ngang/dọc)
+  - [ ] Hiện thực `ComplexityChips` (huy hiệu `Time: O(...)`, `Space: O(...)` kèm thẻ *Ưu điểm vs Đánh đổi*)
+  - [ ] Review PR: Thử với đoạn code Python 14 dòng và sơ đồ 5 bước có chữ tiếng Việt dài xem có bị cắt chữ ở nút cuối không
+
+---
+
+### `[PR-DS-06]` Bộ Component `SlideElement` cho nhóm Kinh tế – Xã hội – Quản trị (`humanities_business`)
+- **Labels**: `design-system`, `P1`, `Size-M` (1.5h · ~180 dòng)
+- **Blocked by**: `PR-DS-04`
+- **Nhánh Git**: `feat/pr-ds-06-humanities-elements`
+- **Giải thích bối cảnh & Lý do**:
+  Các môn Kinh tế, Lịch sử, Luật và Quản trị cần làm nổi bật con số thống kê, tiến trình lịch sử theo mốc thời gian, quan hệ nguyên nhân – hệ quả và hộp trích dẫn điều khoản/văn bản gốc trang trọng.
+- **File chạm tới**:
+  - `packages/design-system/src/components/elements/HumanitiesElements.tsx` *(mới)*
+  - `packages/design-system/src/components/elements/ElementRenderer.tsx`
+- **Checklist triển khai & Review PR**:
+  - [ ] Hiện thực `StatCards` (lưới 2–3 thẻ con số lớn nổi bật kèm mô tả ngắn và nguồn trích dẫn)
+  - [ ] Hiện thực `TimelineStrip` (trục thời gian ngang cho 3–5 mốc giai đoạn/sự kiện)
+  - [ ] Hiện thực `CauseEffectMatrix` (2 cột đối xứng có mũi tên nhân quả ở giữa) và `SourceQuote` (khung trích dẫn nguyên văn có dấu ngoặc kép lớn & mã `sec_XX`)
+  - [ ] Review PR: Kiểm tra độ tương phản chữ đặc biệt trên hai bảng màu sáng `modern_light` và `minimal_slate` (mặc định của nhóm môn này)
+
+---
+
+### `[PR-DS-07]` Bộ Component `SlideElement` cho nhóm Ngoại ngữ (`languages`) & Sư phạm chung (`general`)
+- **Labels**: `design-system`, `P1`, `Size-M` (2h · ~235 dòng)
+- **Blocked by**: `PR-DS-04`
+- **Nhánh Git**: `feat/pr-ds-07-language-and-general-elements`
+- **Giải thích bối cảnh & Lý do**:
+  Hoàn thiện nốt 4 khối dạy từ vựng/ngữ pháp/hội thoại cho môn Ngoại ngữ cùng 3 khối sư phạm nền tảng (`ObjectiveList`, `KeyTakeaways`, `MiniQuiz`) dùng chung cho mọi môn học và `CustomSubjectPack` theo đúng mục 2.4–2.5 của `spec/04`.
+- **File chạm tới**:
+  - `packages/design-system/src/components/elements/LanguageAndGeneralElements.tsx` *(mới)*
+  - `packages/design-system/src/components/elements/ElementRenderer.tsx`
+- **Checklist triển khai & Review PR**:
+  - [ ] Hiện thực `VocabCard` (từ vựng + từ loại + phiên âm `/IPA/` + nghĩa + câu ví dụ) và `GrammarPattern` (các viên thuốc màu ghép thành công thức câu `[S] + [V] + ...`)
+  - [ ] Hiện thực `DialogueBubbles` (bong bóng hội thoại 2 vai A/B căn trái/phải) và `ErrorCorrectionPair` (câu Sai gạch đỏ ✗ đặt cạnh câu Đúng tô xanh ✓)
+  - [ ] Hiện thực 3 khối dùng chung: `ObjectiveList` (mục tiêu đầu bài gắn nhãn bậc Bloom), `KeyTakeaways` (thẻ tóm tắt ghi nhớ cuối chương có dấu tích `✓`) và `MiniQuiz` (câu hỏi trắc nghiệm 3–4 đáp án A/B/C/D tô sáng đáp án đúng khi `revealAnswer = true`)
+  - [ ] Review PR: Kiểm tra font chữ hiển thị đầy đủ các ký tự phiên âm quốc tế IPA (`/ˈʃedjuːl/`, `/θ/`, `/ð/`) và đủ 19 case trong `ElementRenderer.tsx`
+
+---
+
+### `[PR-DS-08]` Hiệu ứng chuyển động theo Frame trên Remotion cho các `SlideElement`
+- **Labels**: `design-system`, `P2`, `Size-M` (2h · ~150 dòng)
+- **Blocked by**: `PR-DS-05`, `PR-DS-06`, `PR-DS-07`
+- **Nhánh Git**: `feat/pr-ds-08-remotion-element-motion`
+- **Giải thích bối cảnh & Lý do**:
+  Trên Video MP4, thay vì cả trang bài giải Toán hay đoạn hội thoại bung ra tĩnh ngay từ giây thứ 0, các phần tử con trong `SlideElement` nên xuất hiện nhịp nhàng theo tiến trình thời gian của slide để giữ sự tập trung của người học.
+- **File chạm tới**:
+  - `packages/design-system/src/components/SlideCanvas.tsx` (mở rộng `SlideMotionState`)
+  - `packages/design-system/src/components/elements/*`
+  - `apps/renderer/src/LectureComposition.tsx`
+- **Checklist triển khai & Review PR**:
+  - [ ] Mở rộng `SlideMotionState` thêm `progressRatio` (`0..1`) và `getStepProgress(stepIndex, totalSteps)` (mặc định bằng `1` trên trình duyệt Web để lúc gõ sửa luôn thấy đầy đủ mọi phần tử!)
+  - [ ] Bên `LectureComposition.tsx` (chế độ `animation_style === "smooth"`): cho từng bước của `StepDerivation`, từng mốc của `TimelineStrip` và từng lượt thoại của `DialogueBubbles` hiện tuần tự theo thời lượng slide
+  - [ ] Với `MiniQuiz`: giữ ẩn đáp án đúng trong 70% thời lượng đầu của slide và tự bật `revealAnswer = true` ở 30% thời lượng cuối khi thầy/cô chốt đáp án
+  - [ ] Review PR: Đảm bảo khi giáo viên chọn `animation_style === "none"`, mọi phần tử hiển thị tức thì 100% không có hiệu ứng thừa
+
+---
+
+### `[PR-DS-09]` Hướng dẫn LLM sinh `SlideElement` theo môn & Khung sửa nhanh trong `SlideStudio`
+- **Labels**: `backend`, `frontend`, `P1`, `Size-L` (2.5h · ~230 dòng)
+- **Blocked by**: `PR-DS-02`, `PR-DS-07`
+- **Nhánh Git**: `feat/pr-ds-09-composer-and-studio-elements`
+- **Giải thích bối cảnh & Lý do**:
+  Khép kín vòng lặp từ AI đến tay giáo viên: cập nhật prompt của `LectureComposer` và `PackAssistantService` để AI biết chọn đúng `preferred_elements` của từng môn khi soạn bài, đồng thời cho phép giáo viên sửa nội dung các khối element đó ngay trên `SlideStudio` (và hỗ trợ hiển thị fallback trên bản HTML5/PNG của Python).
+- **File chạm tới**:
+  - `apps/api/app/domains/lectures/composer.py` & `pack_assistant.py`
+  - `apps/api/app/media/slide_renderer.py`
+  - `apps/web/src/features/slide-studio/SlideStudio.tsx`
+- **Checklist triển khai & Review PR**:
+  - [ ] Đưa danh sách `pack.preferred_elements` kèm ví dụ JSON ngắn gọn vào prompt soạn chương của `LectureComposer` (và cập nhật Mock Mode sinh thử ít nhất 1 `SlideElement` mẫu đúng môn học để dễ test local)
+  - [ ] Cập nhật `PackAssistantService` để khi giáo viên tạo môn mới, LLM tự chọn luôn `preferred_elements`, `background_motif` và `visual_style_prompt` phù hợp
+  - [ ] Trong `SlideStudio.tsx`, hiển thị khung chỉnh sửa các trường văn bản của `activeSlide.elements` (và nút xóa/thêm nhanh element mẫu)
+  - [ ] Bổ sung khối render HTML/text tương ứng trong `slide_renderer.py` để bản trình chiếu HTML5 độc lập cũng hiển thị đầy đủ dữ liệu trong `elements`
+  - [ ] Review PR: Tạo thử 1 bài môn Toán và 1 bài môn Ngoại ngữ ở chế độ Mock, kiểm tra cả Web Studio, HTML5 lẫn MP4 đều lên đúng khối chuyên môn
+
+---
+
+## Track 5: Kho Visual Element AI Tách Nền & Tái Sử Dụng (`pgvector`) (7 Thẻ)
+
+*(Thiết kế chi tiết xem tại Mục 3–5 của [04-subject-design-and-element-library.md](04-subject-design-and-element-library.md))*
+
+### `[PR-LIB-01]` Tách nền PNG trong suốt (`RGBA`) trên Runpod `image_worker` & Mock Mode
+- **Labels**: `ai-runpod`, `backend`, `P1`, `Size-M` (2h · ~140 dòng)
+- **Blocked by**: Không
+- **Nhánh Git**: `feat/pr-lib-01-transparent-png-sticker-gen`
+- **Giải thích bối cảnh & Lý do**:
+  Hình minh họa loại `sticker`, `character`, `icon` cần được tách nền thành **PNG kênh Alpha trong suốt (`RGBA`)** ngay trên GPU để khi đặt lên slide nền Tối hay đổi sang slide nền Sáng đều tiệp màu tự nhiên, không bị dính khung nền chữ nhật lạc tông.
+- **File chạm tới**:
+  - `infra/runpod/image_worker/Dockerfile` & `handler.py`
+  - `apps/api/app/media/image_gen.py`
+  - `apps/api/tests/test_transparent_placeholder.py` *(mới)*
+- **Checklist triển khai & Review PR**:
+  - [ ] Trong `infra/runpod/image_worker/handler.py`, nạp sẵn bộ tách nền nhẹ (`rembg` / `BiRefNet-lite`) một lần lúc khởi động worker; khi input có `transparent_bg: true`, xóa phông và trả về PNG `RGBA`
+  - [ ] Mở rộng `ImageGenService.generate_image(..., transparent_bg: bool = False)` truyền cờ này sang Runpod worker
+  - [ ] Cập nhật `ImageGenService._draw_placeholder`: khi `transparent_bg=True`, vẽ sticker hình học mẫu trên nền `RGBA` trong suốt (`(0, 0, 0, 0)`) để lập trình viên test giao diện Sáng/Tối ở máy local không cần GPU!
+  - [ ] Review PR: Viết unit test kiểm tra ảnh trả về từ Mock Mode khi `transparent_bg=True` có `Image.open(...).mode == "RGBA"` và góc ảnh có `alpha == 0`
+
+---
+
+### `[PR-LIB-02]` Bảng `visual_elements` (`pgvector` HNSW) & Trang kiểm duyệt trên SQLAdmin (`/admin`)
+- **Labels**: `backend`, `P1`, `Size-M` (2h · ~180 dòng)
+- **Blocked by**: `PR-CORE-01`
+- **Nhánh Git**: `feat/pr-lib-02-visual-elements-model-and-admin`
+- **Giải thích bối cảnh & Lý do**:
+  Tạo kho lưu trữ trong PostgreSQL cho toàn bộ các Visual Element hình ảnh đã sinh ra, đi kèm chỉ mục vector `HNSW` để tra cứu ngữ nghĩa tốc độ cao và tích hợp ngay vào giao diện `/admin` để Admin duyệt hình chuẩn (`verified`) hoặc ẩn hình lỗi (`hidden`).
+- **File chạm tới**:
+  - `apps/api/app/domains/elements/__init__.py` & `models.py` & `schemas.py` *(mới)*
+  - `apps/api/app/domains/__init__.py`
+  - `apps/api/app/admin/views.py`
+  - `apps/api/alembic/versions/0007_create_visual_elements_table.py` *(mới)*
+- **Checklist triển khai & Review PR**:
+  - [ ] Tạo model `VisualElement` (`visual_elements`) với đầy đủ các cột theo `spec/04`: `subject_pack`, `kind` (`sticker`|`character`|`scene`|`motif`), `concept_key`, `title`, `tags`, `prompt_used`, `storage_key`, `width`, `height`, `has_alpha`, `embedding Vector(1024)`, `usage_count`, `status` (`auto`|`verified`|`hidden`), `is_public`, `created_by_id`
+  - [ ] Gắn chỉ mục `HNSW` (`vector_cosine_ops`) trên cột `embedding` và chỉ mục B-Tree trên `(subject_pack, status)`
+  - [ ] Đăng ký `VisualElementAdmin` vào `app/admin/views.py` hiển thị ảnh thu nhỏ, số lượt tái sử dụng `usage_count`, bộ lọc theo `subject_pack` và trạng thái `status`
+  - [ ] Review PR: Chạy `alembic upgrade head` & `downgrade -1` mượt và mở `/admin` thấy mục quản lý `Visual Elements` hoạt động
+
+---
+
+### `[PR-LIB-03]` Dịch vụ `ElementLibraryService`: "Tìm trước bằng `pgvector` — Sinh sau bằng FLUX"
+- **Labels**: `backend`, `P1`, `Size-M` (2h · ~190 dòng)
+- **Blocked by**: `PR-LIB-01`, `PR-LIB-02`, `PR-DS-02`
+- **Nhánh Git**: `feat/pr-lib-03-element-lookup-or-generate-service`
+- **Giải thích bối cảnh & Lý do**:
+  Trái tim của cơ chế tiết kiệm chi phí GPU tích lũy: mỗi khi cần hình minh họa cho một khái niệm thuộc môn học, tìm trong kho `visual_elements` trước; nếu đạt độ tương đồng ngữ nghĩa `>= 0.86` thì dùng lại ngay, chưa có mới ghép `visual_style_prompt` gọi FLUX sinh mới và cất vào kho.
+- **File chạm tới**:
+  - `apps/api/app/domains/elements/service.py` *(mới)*
+  - `apps/api/app/core/config.py` (thêm `ELEMENT_REUSE_SIMILARITY_THRESHOLD: float = 0.86`)
+- **Checklist triển khai & Review PR**:
+  - [ ] Viết hàm `find_matching_element(db, concept_text, subject_pack, kind)`: tìm bằng `pgvector` cosine similarity (nếu bật `EMBEDDING_ENABLED=true`, ưu tiên bản ghi `verified` và cùng `subject_pack` hoặc `'shared'`) + fallback khớp chuẩn hóa `concept_key` khi chạy local tắt embedding
+  - [ ] Viết hàm `get_or_create_visual_element(...) -> tuple[VisualElement, bool]` (trả về `(element, is_cache_hit)`):
+    - Khi `Hit`: tăng `usage_count += 1` và trả ngay URL ảnh trên R2/MinIO (`0s` chờ GPU)
+    - Khi `Miss`: tự động ghép `concept_prompt + pack.visual_style_prompt + "isolated subject, no text, no labels, no watermark"`, gọi `ImageGenService` (`transparent_bg=True` cho `sticker`/`character`), lưu lên `elements/{subject_pack}/{uuid}.png` và ghi vào `visual_elements`
+  - [ ] Review PR: Đảm bảo các bản ghi có `status == "hidden"` bị loại bỏ hoàn toàn khỏi mọi câu truy vấn tìm kiếm
+
+---
+
+### `[PR-LIB-04]` Tích hợp Kho Element vào Worker tạo bài giảng & Hoàn/Miễn phí Credit khi Cache Hit
+- **Labels**: `backend`, `P1`, `Size-M` (1.5h · ~130 dòng)
+- **Blocked by**: `PR-LIB-03`
+- **Nhánh Git**: `feat/pr-lib-04-worker-element-reuse-flywheel`
+- **Giải thích bối cảnh & Lý do**:
+  Nối `ElementLibraryService` trực tiếp vào bước `GENERATING_IMAGES` của `process_lecture_job` (`app/workers/lecture_jobs.py`), giúp bài giảng càng về sau chạy càng nhanh và hoàn lại phần phí credit hình ảnh của những slide tái sử dụng được từ kho sẵn có.
+- **File chạm tới**:
+  - `apps/api/app/workers/lecture_jobs.py`
+- **Checklist triển khai & Review PR**:
+  - [ ] Thay lời gọi `image_gen.generate_image` trực tiếp trong `process_lecture_job` bằng `ElementLibraryService.get_or_create_visual_element(...)` và lưu `slide.visual_element_id = str(element.id)`
+  - [ ] Ghi nhận vào `agent_trace` và dòng tiến độ SSE số lượng hình lấy nhanh từ kho vs số lượng hình vẽ mới (ví dụ: *"Đã dùng lại 2 element sẵn có, vẽ mới 1 element..."*)
+  - [ ] Nếu có `K` hình lấy từ kho (`is_cache_hit=True`) mà lúc đầu đã tạm thu dự kiến, tự động hoàn phần tiết kiệm tương ứng với khóa riêng `idempotency_key=f"elem_reuse_refund:{job.id}"` (tách biệt với khóa `job_fail_refund:{job.id}` của `PR-CORE-02`) để minh bạch trong sổ cái Credit
+  - [ ] Review PR: Kiểm tra khi chạy song song `MAX_MEDIA_CONCURRENCY = 3` không bị lỗi xung đột session SQLAlchemy (mỗi lượt ghi kho mở session ngắn độc lập hoặc ghi tuần tự sau khi nhận ảnh)
+
+---
+
+### `[PR-LIB-05]` Nhóm REST API `/api/v1/elements` (Tra cứu kho, Vẽ mới lưu kho & Admin duyệt)
+- **Labels**: `backend`, `P1`, `Size-M` (1.5h · ~150 dòng)
+- **Blocked by**: `PR-LIB-03`
+- **Nhánh Git**: `feat/pr-lib-05-elements-rest-endpoints`
+- **Giải thích bối cảnh & Lý do**:
+  Cung cấp các endpoint theo đúng đặc tả tại [06-api-and-realtime-events.md](06-api-and-realtime-events.md) để giao diện Web `SlideStudio` có thể duyệt tìm kho hình theo môn học hoặc yêu cầu AI vẽ bổ sung element mới.
+- **File chạm tới**:
+  - `apps/api/app/domains/elements/router.py` *(mới)*
+  - `apps/api/app/main.py` (gắn router `/api/v1/elements`)
+  - `apps/api/app/domains/lectures/router.py` (hỗ trợ gắn miễn phí `visual_element_id` vào 1 slide)
+- **Checklist triển khai & Review PR**:
+  - [ ] Mở `GET /api/v1/elements?subject_pack=...&kind=...&q=...` trả danh sách element công khai (`status != 'hidden'`), sắp xếp theo độ khớp từ khóa/ngữ nghĩa, ưu tiên `verified` và `usage_count` cao
+  - [ ] Mở `POST /api/v1/elements/generate` (thu `COST_IMAGE_PER_SLIDE = 2 credits`, gọi vẽ mới theo `subject_pack` + `kind` và lưu vào kho)
+  - [ ] Mở `PATCH /api/v1/admin/elements/{element_id}` (chỉ Admin) để đổi nhanh `status` (`verified` / `hidden`), `title` và `tags`
+  - [ ] Hỗ trợ chọn gắn một `visual_element_id` có sẵn vào slide bất kỳ với chi phí **0 credit**
+  - [ ] Review PR: Kiểm tra phân trang (`limit <= 50`, `offset`) trên `GET /api/v1/elements` để phản hồi luôn nhẹ
+
+---
+
+### `[PR-LIB-06]` Hộp thoại *"Thư viện Visual Element của môn"* (`ElementLibraryModal`) trong `SlideStudio`
+- **Labels**: `frontend`, `P1`, `Size-M` (2h · ~195 dòng)
+- **Blocked by**: `PR-LIB-05`, `PR-FE-07`
+- **Nhánh Git**: `feat/pr-lib-06-studio-element-library-modal`
+- **Giải thích bối cảnh & Lý do**:
+  Trải nghiệm trực quan cho giáo viên khi biên tập slide: bấm một nút là mở được kho Sticker/Minh họa tách nền sẵn của đúng môn đang dạy để chọn thay miễn phí tức thì, hoặc bấm vẽ mới bổ sung vào kho khi chưa có hình ưng ý.
+- **File chạm tới**:
+  - `apps/web/src/features/slide-studio/ElementLibraryModal.tsx` *(mới)*
+  - `apps/web/src/features/slide-studio/SlideStudio.tsx`
+  - `apps/web/src/lib/api.ts`
+- **Checklist triển khai & Review PR**:
+  - [ ] Tạo `ElementLibraryModal.tsx` có thanh tìm kiếm `q`, bộ lọc theo môn học (mặc định chọn sẵn môn của bài giảng hiện tại + kho dùng chung) và lọc theo loại (`Sticker tách nền`, `Nhân vật`, `Cảnh minh họa`)
+  - [ ] Hiển thị lưới ảnh trên nền caro mờ để giáo viên nhận biết rõ các ảnh PNG đã tách nền trong suốt, kèm huy hiệu `✓ Đã duyệt` cho hình `verified` và nhãn `Miễn phí (0 credit)`
+  - [ ] Thêm tab/khung nhỏ *"Chưa thấy hình cần tìm? Nhập mô tả để AI vẽ mới (2 credits)"* ngay trong modal gọi `POST /api/v1/elements/generate` rồi tự gắn luôn vào slide đang chọn
+  - [ ] Review PR: Đính kèm ảnh chụp modal trên cả giao diện Sáng và Tối, kiểm tra chọn hình từ kho cập nhật khung 16:9 ngay lập tức không trừ credit
+
+---
+
+### `[PR-LIB-07]` Bộ test tích hợp trọn vòng quay Cache Hit / Cache Miss & Ẩn hình lỗi của Kho Element
+- **Labels**: `backend`, `testing`, `P1`, `Size-S` (1.5h · ~160 dòng)
+- **Blocked by**: `PR-LIB-04`, `PR-LIB-05`
+- **Nhánh Git**: `test/pr-lib-07-element-library-e2e-tests`
+- **Giải thích bối cảnh & Lý do**:
+  Đảm bảo toàn bộ chu trình tích lũy tài sản hình ảnh hoạt động chính xác: bài đầu sinh mới, bài hai dùng lại không tốn GPU, Admin ẩn hình xấu thì bài ba tự động sinh hình thay thế mới.
+- **File chạm tới**:
+  - `apps/api/tests/test_element_library.py` *(mới)*
+- **Checklist triển khai & Review PR**:
+  - [ ] Kịch bản 1 (Miss → Hit): Gọi tạo hình cho khái niệm `"cấu tạo ti thể"` lần 1 gọi `ImageGenService` và lưu DB (`usage_count = 1`); gọi lần 2 tái sử dụng bản ghi cũ, mock `ImageGenService` không bị gọi thêm, `usage_count` tăng lên `2`
+  - [ ] Kịch bản 2 (Kiểm duyệt Admin): Admin gọi `PATCH /api/v1/admin/elements/{id}` đổi `status = "hidden"` → `GET /api/v1/elements` không còn trả ra hình đó và lượt tạo bài tiếp theo tự vẽ hình mới thay thế
+  - [ ] Kịch bản 3 (Tính phí): Chọn gắn `visual_element_id` có sẵn không phát sinh giao dịch trừ credit; gọi `POST /elements/generate` trừ đúng `2 credits`
+  - [ ] Review PR: Toàn bộ bộ test chạy xanh với `uv run pytest` mà không cần mạng hay GPU thật
+
+---
+
+## Track 6: Tích Hợp & Tối Ưu Model AI Thật Trên Runpod Serverless (6 Thẻ)
+
+### `[PR-AI-01]` Chuyển Dockerfile `image_worker` & `tts_worker` sang Base Image `runpod/pytorch` giảm Cold Start
+- **Labels**: `ai-runpod`, `devops`, `P1`, `Size-S` (1.5h · ~85 dòng)
+- **Blocked by**: Không
+- **Nhánh Git**: `perf/pr-ai-01-runpod-cached-base-images`
+- **Giải thích bối cảnh & Lý do**:
+  Theo mục 5 của [07-technical-challenges-and-solutions.md](07-technical-challenges-and-solutions.md), việc dùng `nvidia/cuda` gốc rồi tự `pip install torch` tạo ra layer mới nặng ~3.5 GB làm Cold Start trên Runpod kéo dài ~60 giây. Đổi sang base image chính thức `runpod/pytorch` (đã nằm sẵn trong ổ cứng của mọi máy chủ Runpod) giúp kéo thời gian bật container xuống dưới 12 giây.
+- **File chạm tới**:
+  - `infra/runpod/image_worker/Dockerfile`
+  - `infra/runpod/tts_worker/Dockerfile`
+  - `infra/runpod/README.md`
+- **Checklist triển khai & Review PR**:
+  - [ ] Đổi lệnh `FROM` của cả 2 worker sang tag cố định `runpod/pytorch:2.4.0-py3.11-cuda12.4.1-devel-ubuntu22.04` (bỏ cài lại `torch` đã có sẵn trong base image)
+  - [ ] Cấu hình biến môi trường `HF_HOME` để tự động nhận diện thư mục `/runpod-volume/huggingface-cache` khi bật tính năng *Cached Models* của Runpod
+  - [ ] Cập nhật hướng dẫn bật *Cached Models* trong `infra/runpod/README.md`
+  - [ ] Review PR: Kiểm tra `docker build --platform=linux/amd64` thành công và kích thước layer mới đẩy lên registry nhẹ hơn rõ rệt
+
+---
+
+### `[PR-AI-02]` Gia cố chống tràn VRAM, Khóa kích thước & Nghiệm thu `FLUX.1-schnell` thật trên Runpod
+- **Labels**: `ai-runpod`, `P1`, `Size-S` (2h · ~100 dòng)
+- **Blocked by**: `PR-AI-01`, `PR-LIB-01`
+- **Nhánh Git**: `feat/pr-ai-02-flux-worker-hardening`
+- **Giải thích bối cảnh & Lý do**:
+  Khi đưa `image_worker` lên card 24 GB VRAM (`ADA_24` / RTX 4090), cần chặn các tham số kích thước bất thường làm tràn VRAM (`OutOfMemoryError`) gây chết worker và đảm bảo dọn cache CUDA sạch sẽ giữa các job.
+- **File chạm tới**:
+  - `infra/runpod/image_worker/handler.py`
+- **Checklist triển khai & Review PR**:
+  - [ ] Giới hạn `width` và `height` nằm trong khoảng `256..1280` và tự làm tròn về bội số của `16` (yêu cầu bắt buộc của kiến trúc DiT trong FLUX)
+  - [ ] Bọc lời gọi `pipe(...)` trong `torch.inference_mode()` và bắt riêng `torch.cuda.OutOfMemoryError` → tự gọi `torch.cuda.empty_cache()` rồi trả JSON lỗi gọn để worker vẫn sống nhận job kế tiếp
+  - [ ] Build, đẩy image lên registry và chạy kiểm thử thực tế trên Runpod Serverless với `IMAGE_GEN_MOCK_MODE=false` cho cả ảnh cảnh nền và ảnh sticker tách nền `RGBA`
+  - [ ] Review PR: Đính kèm log thời gian phản hồi thực tế ở trạng thái warm (<5 giây/ảnh) và ảnh mẫu sinh ra vào mô tả PR
+
+---
+
+### `[PR-AI-03]` Tích hợp Model TTS tiếng Việt thật (`VieNeu-TTS` / `F5-TTS`) vào `tts_worker`
+- **Labels**: `ai-runpod`, `P0`, `Size-L` (2.5h · ~180 dòng)
+- **Blocked by**: `PR-AI-01`
+- **Nhánh Git**: `feat/pr-ai-03-real-vietnamese-tts-worker`
+- **Giải thích bối cảnh & Lý do**:
+  Hiện tại hàm `_synthesize_pcm()` trong `infra/runpod/tts_worker/handler.py` mới là khung mẫu trả mảng âm thanh im lặng (`np.zeros`). Cần cắm model đọc giọng tiếng Việt tự nhiên (hỗ trợ tốt thuật ngữ tiếng Anh xen kẽ) để xuất video bài giảng thật.
+- **File chạm tới**:
+  - `infra/runpod/tts_worker/Dockerfile`
+  - `infra/runpod/tts_worker/handler.py`
+- **Checklist triển khai & Review PR**:
+  - [ ] Cài đặt thư viện và nạp sẵn model TTS tiếng Việt đã chọn (`VieNeu-TTS` hoặc `F5-TTS-Vietnamese`) ở cấp module (ngoài hàm `handler`) để giữ nóng trong VRAM giữa các lượt gọi
+  - [ ] Ánh xạ bảng mã giọng (`vi-female-1`, `vi-male-1`, `en-female-1`) và tham số tốc độ đọc `speed` (`0.75..1.5`), chuẩn hóa âm lượng đầu ra tránh bị rè (clipping)
+  - [ ] Chia câu dài thành các mệnh đề ngắn khi tổng hợp rồi nối mượt kèm khoảng nghỉ tự nhiên `150ms` để tránh hụt hơi ở đoạn văn dài >120 từ
+  - [ ] Review PR: Đính kèm file âm thanh WAV mẫu đọc thử 1 đoạn bài giảng CNTT có trộn từ tiếng Anh (*"Cơ chế Self-Attention trong Transformer..."*) nghe rõ, tự nhiên
+
+---
+
+### `[PR-AI-04]` Căn chỉnh mốc thời gian phụ đề từng cụm từ bằng `WhisperX` & Đồng bộ trên Remotion
+- **Labels**: `ai-runpod`, `design-system`, `P2`, `Size-M` (2.5h · ~190 dòng)
+- **Blocked by**: `PR-AI-03`
+- **Nhánh Git**: `feat/pr-ai-04-whisperx-caption-alignment`
+- **Giải thích bối cảnh & Lý do**:
+  Hiện `LectureComposition.tsx` đang chia đều thời gian hiển thị từng câu phụ đề theo độ dài chuỗi. Khi giọng đọc thực tế dừng nghỉ ở dấu phẩy hoặc nhấn giọng, việc gắn thêm bước Forced Alignment nhẹ (~0.25s/slide) trả về `captions: [{text, start, end}]` giúp phụ đề khớp chính xác 100% tới từng nhịp đọc.
+- **File chạm tới**:
+  - `infra/runpod/tts_worker/handler.py`
+  - `packages/design-system/src/types/slide.ts` & `apps/api/app/media/slide_spec.py`
+  - `apps/api/app/media/tts.py` & `apps/api/app/workers/lecture_jobs.py`
+  - `apps/renderer/src/LectureComposition.tsx`
+- **Checklist triển khai & Review PR**:
+  - [ ] Thêm trường tùy chọn `captions?: Array<{ text: string; start: number; end: number }>` vào `SlideSpec`
+  - [ ] Trong `tts_worker`, chạy căn chỉnh mốc thời gian trên mảng âm thanh vừa sinh để trả thêm mảng `captions` (theo cụm 8–14 từ dễ đọc trên màn hình)
+  - [ ] Bên `LectureComposition.tsx`: nếu `slide.captions` có dữ liệu thì tra theo `currentTime = frame / fps` để lấy câu phụ đề; nếu không có (hoặc đang chạy Mock Mode) thì tự fallback về hàm chia câu `splitSubtitleChunks` hiện tại
+  - [ ] Review PR: Xác nhận tương thích ngược hoàn toàn khi `slide.captions` rỗng hoặc `undefined`
+
+---
+
+### `[PR-AI-05]` Đánh thức sớm GPU (`Pre-warm Ping` chạy ngầm) ngay lúc người dùng tải Học liệu lên
+- **Labels**: `backend`, `ai-runpod`, `P2`, `Size-S` (1h · ~75 dòng)
+- **Blocked by**: Không
+- **Nhánh Git**: `perf/pr-ai-05-runpod-prewarm-ping`
+- **Giải thích bối cảnh & Lý do**:
+  Giữa lúc người dùng upload xong tài liệu và lúc họ chọn xong cấu hình bấm *Tạo bài giảng* thường cách nhau 10–25 giây. Bắn ngầm một tín hiệu kiểm tra sức khỏe không chặn (`fire-and-forget`) sang endpoint Runpod ngay lúc upload giúp FlashBoot khởi động trước card GPU, xóa gần hết cảm giác chờ Cold Start.
+- **File chạm tới**:
+  - `apps/api/app/core/runpod.py`
+  - `apps/api/app/domains/materials/router.py`
+- **Checklist triển khai & Review PR**:
+  - [ ] Thêm hàm `prewarm_endpoints_background()` trong `app/core/runpod.py`: chỉ kích hoạt khi các cờ `*_MOCK_MODE` bằng `False`, kèm khóa chống gọi lặp trong vòng 3 phút trên Redis để không bắn ping thừa khi hệ thống đang nóng sẵn
+  - [ ] Gắn vào `BackgroundTasks` của FastAPI ở cuối route `POST /api/v1/materials/upload`
+  - [ ] Bọc toàn bộ trong `try...except` im lặng (ghi `logger.debug`) để lỗi mạng tới Runpod không bao giờ ảnh hưởng tới kết quả upload tài liệu
+  - [ ] Review PR: Kiểm tra ở chế độ `*_MOCK_MODE=true` hàm thoát ngay lập tức không tạo bất kỳ request HTTP nào
+
+---
+
+### `[PR-AI-06]` Nghiệm thu đầu–cuối với vLLM `Qwen/Qwen4-35B-A3B` thật cho cả Soạn bài & Vision OCR
+- **Labels**: `ai-runpod`, `testing`, `P1`, `Size-M` (2h · ~90 dòng)
+- **Blocked by**: `PR-PIPE-01`, `PR-PIPE-04`
+- **Nhánh Git**: `test/pr-ai-06-live-qwen4-smoke-script`
+- **Giải thích bối cảnh & Lý do**:
+  Kiểm chứng thực tế toàn bộ prompt soạn dàn ý, sinh `SlideElement`, chấm điểm kiểm tra chéo và đọc ảnh công thức Toán trên model thật `Qwen/Qwen4-35B-A3B` chạy vLLM trên Runpod.
+- **File chạm tới**:
+  - `apps/api/scripts/verify_live_llm.py` *(mới)*
+  - `infra/runpod/README.md` (cập nhật tham số `--reasoning-parser` và `--structured-outputs-config.backend xgrammar` đã kiểm chứng)
+- **Checklist triển khai & Review PR**:
+  - [ ] Viết script kiểm tra tự động `apps/api/scripts/verify_live_llm.py` (chỉ chạy thủ công khi cấu hình `.env` thật, không chạy trong CI): gửi thử 1 ảnh công thức Toán qua `OCRService` và 1 tài liệu ngắn 3 mục `sec_01..sec_03` qua `LectureComposer`
+  - [ ] Tinh chỉnh lại câu chữ trong system prompt (nếu cần) để điểm `PedagogicalCritic` ổn định và trích dẫn `[sec_XX]` khớp 100%
+  - [ ] Review PR: Đính kèm kết quả JSON `SlideDeckSpec` sinh ra từ endpoint thật vào mô tả PR để cả nhóm cùng đánh giá chất lượng câu chữ tiếng Việt
+
+---
+
+## Track 7: Tối Ưu RAM Chromium, CI/CD & Vận Hành Production (6 Thẻ)
+
+### `[PR-OPS-01]` Giới hạn 60% mức ngốn RAM của Headless Chromium trong `apps/renderer` & Docker
+- **Labels**: `devops`, `design-system`, `P0`, `Size-S` (1h · ~65 dòng)
+- **Blocked by**: Không
+- **Nhánh Git**: `perf/pr-ops-01-remotion-chromium-memory-caps`
+- **Giải thích bối cảnh & Lý do**:
+  Theo mục 4 của [07-technical-challenges-and-solutions.md](07-technical-challenges-and-solutions.md), mặc định `renderMedia()` của Remotion lấy tới 50% tổng RAM máy chủ làm cache media và Docker chỉ cấp 64 MB `/dev/shm` khiến Chromium dễ crash ngang trên VPS 8 GB RAM.
+- **File chạm tới**:
+  - `apps/renderer/src/server.ts`
+  - `docker-compose.yml`
+  - `docker-compose.prod.yml`
+- **Checklist triển khai & Review PR**:
+  - [ ] Trong `apps/renderer/src/server.ts`, cấu hình rõ `concurrency: 2`, `mediaCacheSizeInBytes: 256 * 1024 * 1024` (256 MB) và `chromiumOptions: { disableWebSecurity: true, gl: "swiftshader", args: ["--disable-dev-shm-usage", "--no-zygote"] }`
+  - [ ] Thêm `shm_size: "1gb"` cho service `renderer` trong cả `docker-compose.yml` và `docker-compose.prod.yml`
+  - [ ] Review PR: Chạy xuất thử 1 video MP4 1080p và theo dõi `docker stats` xác nhận mức RAM đỉnh của container `renderer` giữ ổn định dưới 2.2 GB
+
+---
+
+### `[PR-OPS-02]` Mở rộng `/health` kiểm tra DB/Redis & Khóa `mem_limit` + `healthcheck` cho Production
+- **Labels**: `devops`, `backend`, `P1`, `Size-S` (1.5h · ~100 dòng)
+- **Blocked by**: `PR-OPS-01`
+- **Nhánh Git**: `feat/pr-ops-02-prod-healthchecks-and-mem-limits`
+- **Giải thích bối cảnh & Lý do**:
+  Trong `docker-compose.prod.yml`, hiện mới chỉ có `postgres` và `redis` khai báo `healthcheck`. Cần bổ sung kiểm tra sức khỏe và đặt trần RAM (`mem_limit`) cho từng container ứng dụng để nếu 1 file video quá nặng làm phình RAM thì chỉ riêng `renderer` tự khởi động lại chứ không kéo sập PostgreSQL hay FastAPI.
+- **File chạm tới**:
+  - `apps/api/app/main.py`
+  - `docker-compose.prod.yml`
+- **Checklist triển khai & Review PR**:
+  - [ ] Mở rộng `GET /health` của FastAPI thêm tùy chọn kiểm tra nhanh `SELECT 1` trên Postgres và `PING` trên Redis (trả `503` nếu đứt kết nối hạ tầng lõi)
+  - [ ] Bổ sung `healthcheck` trong `docker-compose.prod.yml`: với `api` dùng `curl -fsS http://127.0.0.1:8000/health`; với `renderer` (`node:22-bookworm-slim` không cài `curl`/`wget`) và `web` (`node:22-alpine`) dùng `node -e "fetch('http://127.0.0.1:4000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"` (và cổng `:3000` cho `web`, dùng `127.0.0.1` tránh lỗi phân giải IPv6 `::1` trên Alpine)
+  - [ ] Đặt `mem_limit` hợp lý cho cấu hình VPS 8 GB RAM (ví dụ `renderer: 3500m`, `api: 1024m`, `worker: 1200m`, `web: 768m`)
+  - [ ] Review PR: Chạy `docker compose -f docker-compose.prod.yml config -q` hợp lệ không báo lỗi cú pháp Compose
+
+---
+
+### `[PR-OPS-03]` Thiết lập GitHub Actions CI tự kiểm tra Lint, Typecheck, Test & Docker trên mỗi PR
+- **Labels**: `devops`, `testing`, `P0`, `Size-S` (1.5h · ~110 dòng)
+- **Blocked by**: `PR-TEST-01`
+- **Nhánh Git**: `ci/pr-ops-03-github-actions-pipeline`
+- **Giải thích bối cảnh & Lý do**:
+  Khi cả nhóm cùng mở hàng chục PR nhỏ từ bảng Trello, phải có tích xanh CI tự động kiểm tra để người review không mất thời gian bắt lỗi cú pháp, lỗi kiểu TypeScript hay thiếu biến import.
+- **File chạm tới**:
+  - `.github/workflows/ci.yml` *(mới)*
+  - `pnpm-lock.yaml` *(sinh mới & commit vào Git)*
+  - `apps/api/uv.lock` *(sinh mới & commit vào Git)*
+- **Checklist triển khai & Review PR**:
+  - [ ] Sinh và commit `pnpm-lock.yaml` (ở thư mục gốc) cùng `apps/api/uv.lock` để khóa cứng phiên bản thư viện đồng nhất giữa máy dev, CI và Docker
+  - [ ] Tạo job 1 (`backend`): bật service container `pgvector/pgvector:pg16` + `redis:7-alpine`, cài `uv`, chạy `uv sync --frozen`, `uv run ruff check app`, `uv run alembic upgrade head` và `uv run pytest`
+  - [ ] Tạo job 2 (`frontend-and-renderer`): cài Node 22 + `pnpm@10`, chạy `pnpm install --frozen-lockfile`, `pnpm typecheck` và `pnpm build:web`
+  - [ ] Tạo job 3 (`compose-validate`): sao chép `.env.example` → `.env` và chạy `docker compose config -q` cho cả 2 file compose
+  - [ ] Bật cache cho `uv` và `pnpm` để tổng thời gian chạy CI hoàn tất trong dưới 3 phút
+  - [ ] Review PR: PR này chính là bài test thực tế — chỉ merge khi cả 3 job trên tab *Actions* của PR đều hiện tích xanh!
+
+---
+
+### `[PR-OPS-04]` Script Sao lưu PostgreSQL tự động lên Cloudflare R2 & Hướng dẫn Phục hồi (`pg_restore`)
+- **Labels**: `devops`, `P1`, `Size-S` (1.5h · ~110 dòng)
+- **Blocked by**: Không
+- **Nhánh Git**: `feat/pr-ops-04-r2-postgres-backup-script`
+- **Giải thích bối cảnh & Lý do**:
+  Dữ liệu tài khoản, sổ cái `credit_transactions`, gói môn học và kho `visual_elements` nằm toàn bộ trong PostgreSQL trên VPS. Cần script tự động nén bản sao lưu mỗi ngày đẩy lên bucket R2 riêng để an toàn tuyệt đối nếu ổ đĩa VPS gặp sự cố.
+- **File chạm tới**:
+  - `infra/vps/backup-db.sh` *(mới)*
+  - `Makefile` (thêm target `backup-db`)
+  - `spec/08-local-dev-and-deployment.md`
+- **Checklist triển khai & Review PR**:
+  - [ ] Viết `infra/vps/backup-db.sh` bật `set -euo pipefail`, chạy `pg_dump -Fc` xuất bản nén kèm nhãn thời gian UTC (`lecture_db_YYYYMMDD_HHMMSS.dump`)
+  - [ ] Đẩy file backup lên prefix `backups/postgres/` trên S3/Cloudflare R2 (qua AWS CLI / `rclone` hoặc container `minio/mc`) và tự động dọn các bản cũ quá `BACKUP_RETENTION_DAYS` (mặc định 14 ngày)
+  - [ ] Ghi rõ câu lệnh khôi phục `pg_restore` từng bước vào `spec/08-local-dev-and-deployment.md`
+  - [ ] Review PR: Chạy thử dump và `pg_restore` vào một DB nháp local xác nhận khôi phục nguyên vẹn cả các cột `Vector(1024)` của `pgvector`
+
+---
+
+### `[PR-OPS-05]` Gia cố Bảo mật `Caddyfile` Production (SSE Streaming, Giới hạn Upload & Security Headers)
+- **Labels**: `devops`, `P1`, `Size-S` (1h · ~75 dòng)
+- **Blocked by**: Không
+- **Nhánh Git**: `feat/pr-ops-05-caddyfile-hardening`
+- **Giải thích bối cảnh & Lý do**:
+  Tinh chỉnh cấu hình reverse proxy Caddy trên VPS để luồng SSE không bao giờ bị giữ đệm (buffering), khóa kích thước body khớp với ngưỡng 25 MB của ứng dụng và bổ sung các header bảo mật chuẩn web.
+- **File chạm tới**:
+  - `infra/vps/Caddyfile`
+  - `spec/08-local-dev-and-deployment.md` (bổ sung mẫu JSON cấu hình CORS cho bucket Cloudflare R2)
+- **Checklist triển khai & Review PR**:
+  - [ ] Đảm bảo route `/api/v1/lectures/*/stream` tắt nén và bật `flush_interval -1` để từng chunk SSE bay về trình duyệt tức thì
+  - [ ] Khai báo `request_body { max_size 26MB }`, bật nén `encode zstd gzip` cho tài nguyên tĩnh và thêm bộ header an toàn (`X-Content-Type-Options nosniff`, `Referrer-Policy strict-origin-when-cross-origin`, `X-Frame-Options SAMEORIGIN`)
+  - [ ] Ghi sẵn đoạn cấu hình CORS chuẩn cho Cloudflare R2 (cho phép `GET`, `HEAD` và `Range` header để trình phát `<video>` tua mượt trên Safari/iOS!)
+  - [ ] Review PR: Kiểm tra cú pháp bằng `docker run --rm -v ./infra/vps/Caddyfile:/etc/caddy/Caddyfile caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile`
+
+---
+
+### `[PR-OPS-06]` Script Smoke Test tự động kiểm tra Sức khỏe sau mỗi đợt Deploy Production
+- **Labels**: `devops`, `testing`, `P2`, `Size-S` (1.5h · ~120 dòng)
+- **Blocked by**: `PR-OPS-02`
+- **Nhánh Git**: `test/pr-ops-06-post-deploy-smoke-test`
+- **Giải thích bối cảnh & Lý do**:
+  Sau mỗi lần chạy `make prod-up` cập nhật phiên bản mới trên VPS, team cần một lệnh kiểm tra tự động trong 20 giây để chắc chắn HTTPS, đăng nhập, kết nối R2 và luồng SSE đều thông suốt trước khi thông báo cho người dùng.
+- **File chạm tới**:
+  - `infra/vps/smoke-test.sh` *(mới)*
+  - `Makefile` (thêm target `smoke-test`)
+- **Checklist triển khai & Review PR**:
+  - [ ] Viết script kiểm tra tuần tự 5 bước bằng `curl`: (1) Trang chủ Web trả `200`, (2) `/health` của API báo DB & Redis khỏe, (3) `GET /api/v1/packs` trả đủ danh sách gói môn học, (4) Đăng nhập bằng tài khoản test lấy được JWT, (5) `GET /api/v1/credits` trả số dư hợp lệ
+  - [ ] In kết quả từng bước rõ ràng (`[PASS]` / `[FAIL]`) và trả mã thoát `!= 0` ngay nếu có bước thất bại
+  - [ ] Review PR: Chạy thử `make smoke-test` chống vào stack Docker local đang bật (`http://localhost:3000` / `:8000`) thấy cả 5 bước `[PASS]`
+
+---
+
+## Gợi Ý Kế Hoạch Kéo Thẻ Trello Theo 4 Sprint (Dành cho nhóm 2–4 người)
+
+### Sprint 1 — Khóa chặt Nền tảng, CI & Sửa trải nghiệm sát sườn (13 Thẻ)
+- **Backend**: `PR-TEST-01` → `PR-TEST-02` → `PR-TEST-03` → `PR-TEST-04` → `PR-CORE-02`
+- **Frontend & Design System**: `PR-FE-01` → `PR-FE-02` → `PR-FE-04` → `PR-FE-05` → `PR-FE-03`
+- **DevOps & Renderer**: `PR-OPS-01` → `PR-OPS-03` → `PR-OPS-02`
+
+### Sprint 2 — Nâng cấp Pipeline, Studio nâng cao & Mở khung Design System môn học (15 Thẻ)
+- **Backend Pipeline**: `PR-TEST-05` → `PR-CORE-01` → `PR-CORE-03` → `PR-CORE-04` → `PR-CORE-05` → `PR-PIPE-05` → `PR-PIPE-06` → `PR-PIPE-07` → `PR-PIPE-08`
+- **Frontend & Design System**: `PR-FE-06` → `PR-FE-07` → `PR-FE-08` → `PR-DS-01` → `PR-DS-02` → `PR-DS-03`
+
+### Sprint 3 — Hoàn chỉnh Bộ `SlideElement` 5 nhóm môn & Cắm Model Runpod thật (15 Thẻ)
+- **Design System & Remotion**: `PR-DS-04` → `PR-DS-05` → `PR-DS-06` → `PR-DS-07` → `PR-DS-08` → `PR-DS-09`
+- **Backend Tài liệu lớn**: `PR-PIPE-01` → `PR-PIPE-02` → `PR-PIPE-03` → `PR-PIPE-04`
+- **AI Runpod**: `PR-AI-01` → `PR-LIB-01` → `PR-AI-02` → `PR-AI-03` → `PR-AI-06`
+
+### Sprint 4 — Vận hành Kho Visual Element AI Tái sử dụng & Đưa lên Production (13 Thẻ)
+- **Kho Visual Element (`pgvector`)**: `PR-LIB-02` → `PR-LIB-03` → `PR-LIB-04` → `PR-LIB-05` → `PR-LIB-06` → `PR-LIB-07`
+- **Hoàn thiện & Go-Live**: `PR-PIPE-09` → `PR-FE-09` → `PR-AI-04` → `PR-AI-05` → `PR-OPS-04` → `PR-OPS-05` → `PR-OPS-06`

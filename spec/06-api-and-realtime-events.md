@@ -1,4 +1,4 @@
-# 05. Danh Sách REST API & Sự Kiện Thời Gian Thực (SSE)
+# 06. Danh Sách REST API & Sự Kiện Thời Gian Thực (SSE)
 
 - **Địa chỉ gốc khi chạy local**: `http://localhost:8000/api/v1`
 - **Tài liệu thử nghiệm trực tiếp**: `http://localhost:8000/docs`
@@ -37,8 +37,10 @@
 ### 1.4. Tài liệu đầu vào (`/api/v1/materials`)
 | Method | Đường dẫn | Quyền | Chức năng |
 | :--- | :--- | :---: | :--- |
-| `POST` | `/materials/upload` | Đã đăng nhập | Gửi `multipart/form-data` (`file` ≤ 25 MB: `.pdf`, `.docx`, `.pptx`, `.png`, `.jpg`, `.jpeg`, `.webp`, `.md`, `.txt`) → đọc chữ, quét OCR và đánh mục lục `sec_XX` |
+| `POST` | `/materials/upload` | Đã đăng nhập | Gửi `multipart/form-data` (`file` ≤ 25 MB: `.pdf`, `.docx`, `.pptx`, `.png`, `.jpg`, `.jpeg`, `.webp`, `.md`, `.txt`) → đọc chữ, quét OCR và đánh mục lục `sec_XX` (PDF scan > 3 trang xử lý nền, thẻ `PR-PIPE-02`) |
 | `GET` | `/materials` | Đã đăng nhập | Liệt kê các tài liệu đã tải lên của tài khoản |
+| `GET` | `/materials/{material_id}` | Đã đăng nhập | Tra cứu chi tiết và trạng thái quét OCR nền `indexing_status` của tài liệu (thẻ `PR-PIPE-02`) |
+| `DELETE` | `/materials/{material_id}` | Đã đăng nhập | Xóa tài liệu không còn bài giảng tham chiếu và dọn file gốc trên R2/MinIO (thẻ `PR-PIPE-09`) |
 
 ### 1.5. Bài giảng & Chỉnh sửa Slide (`/api/v1/lectures`)
 | Method | Đường dẫn | Quyền | Chức năng |
@@ -48,6 +50,16 @@
 | `GET` | `/lectures/{job_id}` | Đã đăng nhập | Xem chi tiết tiến trình, dàn ý, cấu trúc `deck_json`, nhật ký soạn và link file HTML5 / MP4 |
 | `PATCH` | `/lectures/{job_id}/deck` | Đã đăng nhập | Lưu nội dung slide đã sửa trên web và chạy xuất lại Slide / Video (không gọi lại LLM) → `202 Accepted` |
 | `GET` | `/lectures/{job_id}/stream` | Đã đăng nhập | Luồng **SSE** trả tiến độ và nội dung đang soạn theo thời gian thực (nhận JWT qua header hoặc `?token=`) |
+| `GET` | `/lectures/{job_id}/export.pptx` | Đã đăng nhập | Tải bài giảng dưới dạng file PowerPoint `.pptx` Widescreen 16:9 kèm Speaker Notes (thẻ `PR-PIPE-07`) |
+| `POST` | `/lectures/{job_id}/slides/{slide_number}/regenerate-image` | Đã đăng nhập | Vẽ lại hình minh họa riêng cho 1 slide (`2 credits`) hoặc gắn miễn phí `visual_element_id` từ kho (thẻ `PR-PIPE-08`, `PR-LIB-05`) |
+| `DELETE` | `/lectures/{job_id}` | Đã đăng nhập | Xóa bài giảng đã kết thúc và dọn sạch thư mục media trên R2/MinIO, giữ nguyên sổ cái Credit (thẻ `PR-PIPE-09`) |
+
+### 1.6. Kho Visual Element tái sử dụng (`/api/v1/elements`) — Lộ trình mở rộng (thẻ `PR-LIB-05` theo thiết kế tại [spec/04](04-subject-design-and-element-library.md))
+| Method | Đường dẫn | Quyền | Chức năng |
+| :--- | :--- | :---: | :--- |
+| `GET` | `/elements` | Đã đăng nhập | Tìm kiếm / lọc kho Visual Element theo `subject_pack`, `kind` (`sticker`, `character`, `scene`) và từ khóa ngữ nghĩa `q` |
+| `POST` | `/elements/generate` | Đã đăng nhập | Gọi Runpod `FLUX.1` sinh Visual Element mới theo phong cách môn học (+ tách nền PNG trong suốt), trừ `COST_IMAGE_PER_SLIDE` và lưu vào kho tái sử dụng |
+| `PATCH` | `/admin/elements/{element_id}` | Admin | Duyệt chuẩn (`status = verified`) hoặc ẩn hình kém chất lượng (`status = hidden`) |
 
 ---
 
@@ -103,5 +115,7 @@ Ngay khi trình duyệt mở kết nối `EventSource`, máy chủ gửi bản c
 - `402 Payment Required`: Tài khoản không đủ credit cho cấu hình vừa chọn.
 - `403 Forbidden`: Tài khoản bị khóa, gọi API `/admin` bằng tài khoản thường, hoặc chức năng tự đăng ký đang tắt.
 - `404 Not Found`: Không tìm thấy tài liệu / bài giảng (hoặc ID đó thuộc về người dùng khác).
+- `409 Conflict`: Tài liệu nguồn vẫn đang quét OCR nền (`processing`), xóa bài giảng đang chạy dở, hoặc xóa học liệu vẫn còn bài giảng tham chiếu.
 - `413 Request Entity Too Large`: File tải lên nặng quá 25 MB.
 - `422 Unprocessable Entity`: File không đọc ra được chữ nào hoặc JSON gửi lên thiếu trường bắt buộc.
+- `429 Too Many Requests`: Gọi vượt ngưỡng giới hạn tần suất (`RateLimiter` — kèm header `Retry-After`).

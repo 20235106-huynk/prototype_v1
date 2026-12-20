@@ -1,0 +1,167 @@
+# 04. Design System Theo Môn Học & Kho Visual Element Tái Sử Dụng
+
+> **Trạng thái**: Đặc tả thiết kế mở rộng nối tiếp [`03-design-system-and-ui.md`](03-design-system-and-ui.md), tương ứng với các thẻ Trello `PR-DS-01` → `PR-DS-09` (Design System) và `PR-LIB-01` → `PR-LIB-07` (Kho Visual Element) trong [`10-implementation-tasks.md`](10-implementation-tasks.md).
+
+Tài liệu này mô tả kiến trúc mở rộng giúp mỗi môn học có bản sắc trình bày riêng trên cả **Slide** lẫn **Video MP4**, đồng thời kết hợp **khối thành phần vẽ bằng React/Code** với **kho hình ảnh Element sinh bằng AI (`FLUX.1`) có lưu trữ tái sử dụng**.
+
+---
+
+## 1. Kiến trúc Design System 3 tầng (1 Core + N Subject Presets)
+
+Thay vì tách mỗi môn học thành một Design System độc lập hoàn toàn (dễ vỡ bố cục, khó bảo trì và không tương thích với các môn học do giáo viên tự tạo), hệ thống chia làm **3 tầng rõ ràng**:
+
+```mermaid
+flowchart TB
+    subgraph L1["Tầng 1: Core Slide Foundation (Cố định cho mọi môn)"]
+        Grid["Khung chuẩn 1920×1080 (tự co giãn 720p qua px())"]
+        SafeZone["Vùng an toàn cho phụ đề Video & trích dẫn nguồn sec_XX"]
+        TypeScale["Thang cỡ chữ & giới hạn số dòng chống tràn khung"]
+    end
+
+    subgraph L2["Tầng 2: Subject Visual & Motion Preset (Theo từng môn)"]
+        Palette["Cặp bảng màu gợi ý (Bản Tối cho Video / Bản Sáng cho máy chiếu)"]
+        Motif["Họa tiết nền mờ đặc trưng (Lưới tọa độ, chấm terminal, giấy học thuật...)"]
+        Motion["Nhịp chuyển động trên Remotion + Phong cách vẽ ảnh AI (visual_style_prompt)"]
+    end
+
+    subgraph L3["Tầng 3: Thư viện Domain Elements (Lắp ghép theo ngữ cảnh bài giảng)"]
+        CodeBlocks["Structural Elements (React / SVG / KaTeX)\nĐịnh lý, công thức, hộp code, sơ đồ luồng, thẻ từ vựng, trục thời gian"]
+        AIVisuals["AI Visual Elements (FLUX.1 + Tách nền PNG trong suốt)\nSticker khái niệm, mô hình khoa học không chữ, nhân vật hội thoại"]
+    end
+
+    L1 --> L2 --> L3
+```
+
+### Nguyên tắc tách bạch quan trọng
+1. **Đổi nền Sáng/Tối không làm mất đặc trưng môn học**: Giáo viên dạy Toán mặc định dùng nền tối `stem_blueprint` khi xuất video, nhưng khi chiếu trên lớp nhiều ánh sáng vẫn đổi sang nền sáng `modern_light` mà **giữ nguyên** được Khung Định lý, Bảng giải nghĩa công thức và Bước biến đổi của môn Toán.
+2. **Chữ và cấu trúc vẽ bằng Code — Hình họa không chữ vẽ bằng AI**:
+   - Mọi thành phần chứa chữ tiếng Việt, ký hiệu Toán hoặc sơ đồ mũi tên có nhãn đều dựng bằng **React / SVG / KaTeX** trong [`packages/design-system`](../packages/design-system) để sắc nét tuyệt đối.
+   - Model sinh ảnh (`FLUX.1-schnell`) chuyên trách sinh **hình minh họa vật thể/khái niệm không chứa chữ (`text-free`)** và được tách nền PNG trong suốt để ghép đẹp lên mọi bảng màu.
+
+---
+
+## 2. Danh mục Element mẫu theo từng nhóm môn học
+
+Mỗi tờ slide (`SlideSpec`) giữ nguyên một trong 8 bố cục nền (`layout`), đồng thời có thể chứa mảng `elements?: SlideElement[]` để hiển thị các khối sư phạm chuyên sâu. Mỗi gói môn học (`SubjectPack`) khai báo danh sách `preferred_elements` để LLM ưu tiên sử dụng.
+
+### 2.1. Toán – Lý – Hóa – Kỹ thuật (`stem_math_physics`)
+- **Họa tiết nền & Font**: Lưới tọa độ kỹ thuật mờ (`blueprint_grid`), font chữ không chân kết hợp **KaTeX** và `JetBrains Mono` cho đơn vị đo.
+- **Các Element đặc trưng**:
+  1. `theorem_box` *(Khung Định lý / Định luật)*: Header gắn nhãn màu (`Định lý`, `Định nghĩa`, `Hệ quả`), tách rõ hai phần **Giả thiết** và **Kết luận**.
+  2. `formula_legend` *(Giải phẫu công thức)*: Khung công thức KaTeX đặt nổi bật phía trên + lưới thẻ giải thích ý nghĩa và **đơn vị chuẩn SI** của từng đại lượng bên dưới (ví dụ: $F$ — Lực tác dụng $[\text{N}]$). *Trên video: làm sáng lần lượt từng đại lượng khớp với lời giảng.*
+  3. `step_derivation` *(Biến đổi / Giải mẫu từng bước)*: Chuỗi `Bước 1 → Bước 2 → Bước 3` kèm ghi chú phép biến đổi ngắn ở mũi tên. *Trên video: xuất hiện tuần tự từng bước để người học kịp theo dõi.*
+  4. `pitfall_alert` *(Cảnh báo lỗi thường gặp)*: Hộp cảnh báo màu hổ phách/đỏ nhấn mạnh lỗi sai dấu, quên đổi đơn vị hoặc thiếu điều kiện xác định.
+
+### 2.2. CNTT & Lập trình (`computer_science`)
+- **Họa tiết nền & Font**: Lưới chấm mờ (`terminal_dots`), khung cửa sổ kiểu trình soạn code với `JetBrains Mono`.
+- **Các Element đặc trưng**:
+  1. `code_spotlight` *(Khung mã nguồn có tô sáng dòng trọng tâm)*: Nâng cấp từ `code_block` với cột đánh số dòng, thanh tiêu đề tên file/ngôn ngữ và mảng `highlight_lines`. *Trên video: làm mờ nhẹ các dòng phụ, giữ sáng rõ cụm dòng đang phân tích.*
+  2. `io_trace` *(Hộp Input → Output / Chạy thử)*: Cặp thẻ dữ liệu đầu vào và kết quả đầu ra đặt cạnh hoặc ngay dưới khung code.
+  3. `flow_diagram` *(Sơ đồ khối kiến trúc 3–5 nút)*: Vẽ trực tiếp các nút và mũi tên có nhãn (`Client → API → Queue → Worker`) bằng React/SVG thay vì nhờ AI vẽ ảnh dễ sai chữ.
+  4. `complexity_chips` *(Nhãn độ phức tạp & Đánh đổi)*: Cụm huy hiệu `Time: O(n log n)`, `Space: O(n)` đi kèm thẻ đối chiếu *Ưu điểm vs Đánh đổi (Trade-offs)*.
+
+### 2.3. Kinh tế – Xã hội – Quản trị (`humanities_business`)
+- **Họa tiết nền & Font**: Nền phẳng trang nhã hoặc đường kẻ mảnh kiểu tạp chí học thuật (`editorial_lines`).
+- **Các Element đặc trưng**:
+  1. `stat_cards` *(Cụm 2–3 thẻ số liệu / mốc nổi bật)*: Con số hoặc mốc quan trọng cỡ lớn (`+18.5%`, `Năm 1986`, `Điều 14`) kèm dòng mô tả ngắn và mã trích nguồn.
+  2. `timeline_strip` *(Trục thời gian / Chuỗi giai đoạn)*: Các mốc sự kiện lịch sử, chu kỳ kinh tế hoặc quy trình quản trị nối tiếp nhau. *Trên video: đường tiến trình sáng dần qua từng mốc.*
+  3. `cause_effect_matrix` *(Khung Nhân – Quả / Đối chiếu góc nhìn)*: Hai vế đặt đối xứng có mũi tên nhân quả (`Nguyên nhân ➔ Hệ quả`) hoặc nhãn đối lập (`Góc nhìn A vs Góc nhìn B`).
+  4. `source_quote` *(Khung trích dẫn nguyên văn / Điều khoản)*: Hộp trích dẫn có dấu ngoặc kép lớn và nhãn mục nguồn `sec_XX` ở chân hộp.
+
+### 2.4. Ngoại ngữ (`languages`)
+- **Họa tiết nền & Font**: Không gian thoáng (`clean_cards`), khoảng cách dòng rộng giúp dễ đọc song ngữ và phiên âm IPA.
+- **Các Element đặc trưng**:
+  1. `vocab_card` *(Thẻ từ vựng chuẩn)*: Từ mục tiêu + từ loại (`n`, `v`, `adj`) + phiên âm `/IPA/` + nghĩa tiếng Việt + câu ví dụ có in đậm từ khóa.
+  2. `grammar_pattern` *(Thanh công thức cấu trúc câu)*: Ghép các khối màu theo vai trò ngữ pháp: `[Chủ ngữ]` + `[have / has + V3]` + `[since + mốc thời gian]`.
+  3. `dialogue_bubbles` *(Hội thoại phân vai A – B)*: Bong bóng lời thoại 2 nhân vật kèm hình đại diện nhỏ để minh họa ngữ cảnh giao tiếp. *Trên video: từng lượt thoại hiện lên theo nhịp đọc.*
+  4. `error_correction_pair` *(Cặp đối chiếu Sai ✗ → Đúng ✓)*: Đặt câu sai phổ biến (gạch ngang phần lỗi màu đỏ) sát cạnh câu tự nhiên (tô xanh phần sửa đúng).
+
+### 2.5. Nhóm sư phạm dùng chung cho mọi môn (`general` & `CustomSubjectPack`)
+1. `objective_list` *(Danh sách mục tiêu bài học đầu bài gắn bậc Bloom)*.
+2. `key_takeaways` *(Thẻ tóm tắt ghi nhớ cuối chương có dấu tích `✓`)*.
+3. `mini_quiz` *(Câu hỏi tự kiểm tra nhanh 3–4 đáp án)*: *Trên video dừng nhịp ngắn rồi tự tô sáng đáp án đúng kèm giải thích 1 câu.*
+
+---
+
+## 3. Kho Visual Element Sinh Bằng AI & Lưu Tái Sử Dụng ("Tìm trước — Sinh sau")
+
+### 3.1. Bài toán giải quyết
+Nếu 100 giáo viên cùng soạn bài có khái niệm *"Cấu tạo ti thể"*, *"Tán sắc ánh sáng qua lăng kính"* hay *"Nhân vật hội thoại tại sân bay"*, việc gọi Runpod `FLUX.1-schnell` vẽ lại 100 lần vừa tốn phí GPU, vừa mất thời gian chờ khởi động worker, vừa thiếu đồng nhất.
+
+Hệ thống biến model sinh ảnh thành **công cụ bồi đắp thư viện Visual Element**: lần đầu chưa có thì gọi GPU sinh ảnh chuẩn hóa rồi lưu lại; các bài giảng sau tìm thấy trong kho sẽ lấy ra dùng ngay trong vài mili-giây.
+
+### 3.2. Luồng hoạt động chi tiết
+
+```mermaid
+flowchart TD
+    Need["LLM soạn Slide cần hình minh họa\ncho khái niệm X (thuộc môn subject_pack)"] --> Embed["Tạo vector truy vấn (BAAI/bge-m3, 1024 chiều)\ntừ concept_key + mô tả ngắn"]
+    Embed --> Search["Truy vấn bảng visual_elements bằng pgvector\n(lọc status != 'hidden', ưu tiên cùng subject_pack hoặc 'shared')"]
+
+    Search -->|"Cosine Similarity >= 0.86\n(CACHE HIT)"| Reuse["Lấy ngay storage_key trên R2/MinIO\n• 0 giây chờ GPU\n• Tăng usage_count + 1"]
+
+    Search -->|"Chưa có hình phù hợp\n(CACHE MISS)"| Style["Ghép prompt chuẩn:\nconcept_prompt + SubjectPack.visual_style_prompt\n+ 'no text, no labels, no watermark'"]
+    Style --> Flux["Gọi Runpod image_worker:\n1. FLUX.1-schnell vẽ hình\n2. Nếu kind là sticker/character/icon -> Tách nền PNG (RGBA)"]
+    Flux --> Save["Upload PNG lên R2/MinIO (elements/{pack}/{uuid}.png)\n+ Lưu dòng mới vào bảng visual_elements kèm vector"]
+    Save --> Done["Gắn image_url vào SlideSpec"]
+    Reuse --> Done
+```
+
+### 3.3. Khóa phong cách vẽ theo môn (`visual_style_prompt`) & Tách nền PNG trong suốt
+1. **Không chứa chữ trong ảnh AI**: Prompt gửi xuống `image_worker` luôn ép quy tắc không vẽ chữ/nhãn bên trong hình. Mọi nhãn chú thích tiếng Việt đều do React vẽ bên ngoài ảnh — nhờ đó 1 hình minh họa dùng lại được cho cả bài Tiếng Việt lẫn Tiếng Anh.
+2. **Phong cách riêng theo môn (`visual_style_prompt` trên `SubjectPack`)**:
+   - `stem_math_physics`: *"clean scientific vector illustration, crisp edges, isolated object on solid plain background, high contrast, no text, no numbers"*
+   - `computer_science`: *"minimalist isometric tech vector icon, clean geometric shapes, isolated subject on plain background, no text"*
+   - `languages`: *"friendly modern textbook character illustration, expressive, flat vector style, isolated on plain background, no speech bubbles"*
+   - `humanities_business`: *"clean editorial infographic illustration, balanced warm academic palette, isolated subject, no text"*
+3. **Tách nền PNG trong suốt (`RGBA`) ngay trên Runpod Worker**:
+   - Với các hình loại `sticker`, `character`, `icon` (chiếm đa số element gắn vào slide), `infra/runpod/image_worker/handler.py` chạy thêm bước tách nền nhẹ (`rembg` / `BiRefNet-lite`, tốn ~0.2–0.4 giây trên GPU) trước khi trả ảnh về.
+   - Nhờ nền trong suốt, cùng một element *"Quả tim"* hay *"Lăng kính"* đặt lên slide nền Tối (`stem_blueprint`) hay đổi sang nền Sáng (`modern_light`) đều ăn khớp tự nhiên, không bị viền hộp chữ nhật khác màu.
+
+---
+
+## 4. Thiết kế Dữ liệu & Schema Mở Rộng
+
+### 4.1. Bảng mới `visual_elements` trong PostgreSQL
+
+| Cột | Kiểu dữ liệu | Ý nghĩa |
+| :--- | :--- | :--- |
+| `id` | `UUID` (PK) | Khóa chính `UUID v4` |
+| `subject_pack` | `String(64)` (Index) | Mã môn học (`stem_math_physics`, `slug` gói tự tạo, hoặc `"shared"` dùng chung) |
+| `kind` | `Enum` | `sticker` (vật thể tách nền) · `character` (nhân vật) · `scene` (cảnh nền đầy đủ) · `motif` (họa tiết) |
+| `concept_key` | `String(160)` (Index) | Khái niệm chuẩn hóa ngắn gọn (ví dụ: `"mitochondria"`, `"convex_lens"`) |
+| `title` | `String(200)` | Tên hiển thị tiếng Việt trong thư viện Studio (ví dụ: `"Cấu tạo Ti thể"`) |
+| `tags` | `JSONB` | Mảng từ khóa tìm kiếm nhanh `["sinh học", "tế bào", "ti thể"]` |
+| `prompt_used` | `Text` | Câu lệnh prompt thực tế đã dùng để sinh ảnh |
+| `storage_key` | `String(500)` | Đường dẫn file PNG trên MinIO / Cloudflare R2 |
+| `width` / `height` | `Integer` | Kích thước ảnh gốc (pixel) |
+| `has_alpha` | `Boolean` | `true` nếu đã tách nền trong suốt (`RGBA`) |
+| `embedding` | `Vector(1024)` | Vector ngữ nghĩa (`BAAI/bge-m3`, gắn chỉ mục `HNSW`) để tìm kiếm Việt – Anh |
+| `usage_count` | `Integer` | Số lần đã được tái sử dụng trong các bài giảng |
+| `status` | `Enum` | `auto` (mới sinh tự động) · `verified` (Admin duyệt chuẩn) · `hidden` (ẩn hình xấu/lỗi) |
+| `is_public` | `Boolean` | Mặc định `true` cho kho chung; có thể đặt `false` cho tài sản riêng của tổ chức |
+| `created_by_id` | `UUID` (FK, nullable) | Người dùng đầu tiên kích hoạt tạo element này |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | Thời gian chuẩn UTC |
+
+### 4.2. Các trường mở rộng trên `SubjectPack` & `SlideSpec`
+
+- **Trên `SubjectPack` và bảng `subject_packs`**:
+  - `preferred_elements`: `list[str]` — danh sách loại `SlideElement` ưu tiên của môn (ví dụ `["theorem_box", "formula_legend", "step_derivation"]`).
+  - `visual_style_prompt`: `str` — hậu tố khóa phong cách mỹ thuật khi sinh element mới cho môn học đó (khi giáo viên dùng Trợ lý AI tạo môn mới qua `POST /packs/generate-draft`, LLM tự gợi ý luôn trường này).
+  - `background_motif`: `"none" | "blueprint_grid" | "terminal_dots" | "editorial_lines" | "clean_cards"`.
+- **Trên `SlideSpec` (`packages/design-system/src/types/slide.ts` & `apps/api/app/media/slide_spec.py`)**:
+  - `elements?: SlideElement[]` — mảng các khối thành phần chuyên môn đặt trong vùng nội dung chính của slide (tương thích ngược 100%: nếu `elements` rỗng hoặc không truyền, `SlideCanvas` vẽ theo `bullets` / `left_column` / `formula_latex` như hiện tại).
+  - `visual_element_id?: string | null` — tham chiếu tới bản ghi `visual_elements.id` nếu hình trên slide lấy từ kho tái sử dụng.
+
+---
+
+## 5. Trải nghiệm trong Slide Studio & Chính sách Credit
+
+1. **Khi hệ thống tự tạo bài giảng mới**:
+   - Nếu tái sử dụng được element sẵn có trong kho (`CACHE HIT`): tốc độ gần như tức thì và **hoàn toàn có thể miễn phí hoặc hoàn lại phần credit ảnh của slide đó** (khuyến khích kho học liệu chung).
+   - Nếu chưa có trong kho (`CACHE MISS`): hệ thống gọi GPU vẽ mới, thu `COST_IMAGE_PER_SLIDE` (2 credits) như bình thường và lưu vào kho chung.
+2. **Trong màn hình chỉnh sửa `SlideStudio` (`apps/web`)**:
+   - Giáo viên bấm vào khung hình minh họa trên slide sẽ có 2 lựa chọn rõ ràng:
+     - **Chọn từ Thư viện Element của môn** *(0 credit)*: Tìm kiếm theo từ khóa/môn học và thay ảnh tức thì trên khung xem trước 16:9.
+     - **Vẽ Element mới bằng AI** *(2 credits)*: Nhập mô tả mới + chọn kiểu (`Sticker tách nền` hoặc `Ảnh minh họa đầy đủ`), gọi Runpod vẽ mới và tự lưu bổ sung vào thư viện.
+3. **Kiểm duyệt chất lượng nhanh qua `/admin`**:
+   - Trong trang quản trị `SQLAdmin`, Admin có thể lọc danh sách `visual_elements` có `usage_count` cao để đánh dấu `verified` (ưu tiên cộng điểm khi tìm kiếm), hoặc đổi các hình AI vẽ chưa đẹp sang `hidden` để không bao giờ xuất hiện lại ở các bài giảng sau.

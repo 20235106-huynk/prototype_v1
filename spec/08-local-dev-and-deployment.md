@@ -1,4 +1,4 @@
-# 06. Phát Triển Trên Máy Local, Cẩm Nang Sửa Code & Triển Khai Server
+# 08. Phát Triển Trên Máy Local, Cẩm Nang Sửa Code & Triển Khai Server
 
 ## 1. Chạy dự án khi phát triển
 
@@ -26,6 +26,7 @@ Bạn có thể chỉ bật Postgres + Redis + MinIO bằng Docker (`docker comp
 | **Thêm một môn học mặc định cho toàn hệ thống** | Người dùng cuối có thể tự tạo trực tiếp trên Web qua nút **+ Tạo môn mới bằng AI** ([PackBuilderModal.tsx](../apps/web/src/features/subject-packs/PackBuilderModal.tsx) → [pack_assistant.py](../apps/api/app/domains/lectures/pack_assistant.py)); hoặc nếu muốn đóng cứng thành gói mặc định trong code thì thêm vào `BUILTIN_SUBJECT_PACKS` tại [domains/lectures/packs.py](../apps/api/app/domains/lectures/packs.py). |
 | **Thêm hoặc chỉnh màu một giao diện Slide** | Sửa bảng màu tại [themes.json](../packages/design-system/src/tokens/themes.json) và thêm tên theme vào kiểu `SlideThemeName` ở [types/slide.ts](../packages/design-system/src/types/slide.ts) cùng [media/slide_spec.py](../apps/api/app/media/slide_spec.py). |
 | **Sửa bố cục hiển thị của một tờ Slide 16:9** | Sửa component [SlideCanvas.tsx](../packages/design-system/src/components/SlideCanvas.tsx) — thay đổi sẽ áp dụng cho cả khung xem trước trên Web lẫn video MP4 của Remotion. (Nếu muốn bản HTML5 độc lập cũng giống vậy thì cập nhật thêm template trong [media/slide_renderer.py](../apps/api/app/media/slide_renderer.py)). |
+| **Thêm khối thành phần chuyên môn (`SlideElement`) cho môn học** | Xem thiết kế tại [04-subject-design-and-element-library.md](04-subject-design-and-element-library.md): khai báo kiểu trong [types/slide.ts](../packages/design-system/src/types/slide.ts) & [media/slide_spec.py](../apps/api/app/media/slide_spec.py), dựng component React trong `packages/design-system/src/components/` và gắn vào `preferred_elements` của [domains/lectures/packs.py](../apps/api/app/domains/lectures/packs.py). |
 | **Đổi màu sắc chế độ Sáng / Tối của trang Web** | Sửa các biến `--ds-*` trong [ui-tokens.css](../packages/design-system/src/tokens/ui-tokens.css). |
 | **Điều chỉnh prompt lên dàn ý hoặc chấm điểm kiểm tra chéo** | Sửa trong [domains/lectures/composer.py](../apps/api/app/domains/lectures/composer.py). |
 | **Đổi công thức tính phí Credit** | Cập nhật `estimate_job_cost` ở [domains/credits/service.py](../apps/api/app/domains/credits/service.py) và hàm `estimateLectureCredits` ở [tokens/slide-themes.ts](../packages/design-system/src/tokens/slide-themes.ts). |
@@ -69,8 +70,6 @@ Làm theo hướng dẫn từng lệnh trong [infra/runpod/README.md](../infra/r
 
 ---
 
-## 5. Hướng phát triển tiếp theo
+## 5. Lộ trình công việc tiếp theo
 
-- **Xuất file PowerPoint `.pptx` và `.pdf` tải về máy**: Viết thêm bộ chuyển từ `SlideDeckSpec` sang file `.pptx` có thể sửa từng hộp chữ bằng `python-pptx` cho giáo viên thích dạy offline không cần mạng.
-- **Đưa bước quét OCR sách dày sang chạy nền**: Với sách PDF scan dài trên 30 trang, chuyển bước OCR từ lúc upload sang hàng đợi ARQ để trình duyệt không phải chờ lâu.
-- **Nạp Credit tự động & Câu hỏi trắc nghiệm cuối bài**: Nối webhook thanh toán VietQR (SePay / PayOS) vào `CreditService` và thêm tính năng sinh bộ câu hỏi ôn tập tương tác ngay dưới mỗi video bài giảng.
+Toàn bộ danh sách công việc mở rộng (kiểm thử tự động, xuất `.pptx`, OCR chạy nền, tích hợp TTS/FLUX thật trên Runpod, Design System theo môn học và Kho Visual Element tái sử dụng) được quản lý tập trung và chia nhỏ theo từng task 1–4 giờ tại **[10-implementation-tasks.md](10-implementation-tasks.md)**.

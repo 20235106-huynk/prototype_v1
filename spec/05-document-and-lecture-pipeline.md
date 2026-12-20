@@ -1,4 +1,4 @@
-# 04. Luồng Đọc Tài Liệu, Chia Mục Lục & Soạn Bài Giảng
+# 05. Luồng Đọc Tài Liệu, Chia Mục Lục & Soạn Bài Giảng
 
 Khi dùng LLM để soạn bài giảng từ sách giáo trình, hai lỗi rất hay gặp là:
 1. **Đứt đoạn ở tài liệu dài**: Cắt cứng vài chục nghìn ký tự đầu khiến AI bỏ quên toàn bộ các chương cuối.
@@ -86,3 +86,11 @@ Class `LectureComposer` trong [composer.py](../apps/api/app/domains/lectures/com
    Đọc nguyên văn các mục `sec_XX` của phần đang xét, soạn danh sách slide theo đúng mật độ chữ người dùng chọn (`concise`, `balanced`, `detailed`), tự động gắn dòng nguồn trang ở cuối slide và viết riêng lời thuyết minh tự nhiên cho TTS.
 3. **Bước 3 — Kiểm tra chéo với văn bản gốc (`_review_chapter`)**:
    Dùng một lượt gọi LLM ở `temperature=0.0` đối chiếu bản nháp slide với nguyên văn tài liệu nguồn. Nếu phát hiện số liệu/công thức không có trong bài gốc hoặc điểm dưới ngưỡng `AGENT_MIN_APPROVAL_SCORE` (mặc định `8.0/10`), hệ thống gửi danh sách lỗi quay lại Bước 2 để viết lại phần đó (tối đa `AGENT_MAX_REVISION_LOOPS` vòng).
+
+---
+
+## 5. Khối thành phần theo môn (`SlideElement`) & Kho hình ảnh tái sử dụng
+
+Sau khi có cấu trúc `SlideDeckSpec` đã qua kiểm duyệt:
+- Các khối thành phần có chữ/công thức/sơ đồ của môn học (`preferred_elements` như khung định lý, bảng giải nghĩa công thức, hộp code tô sáng dòng, thẻ từ vựng IPA, bong bóng hội thoại...) được vẽ trực tiếp bằng React/SVG/KaTeX trong `<SlideCanvas />`.
+- Với các slide cần hình minh họa vật thể/khái niệm (`image_prompt`), worker thực hiện cơ chế **"Tìm trước — Sinh sau"**: truy vấn kho `visual_elements` bằng `pgvector` theo môn học; nếu chưa có hình đạt ngưỡng tương đồng mới gọi Runpod `FLUX.1-schnell` (kèm `visual_style_prompt` của môn và tách nền PNG trong suốt cho sticker/nhân vật) rồi lưu lại lên R2/MinIO để dùng chung cho các bài giảng sau. Xem chi tiết tại [04-subject-design-and-element-library.md](04-subject-design-and-element-library.md).

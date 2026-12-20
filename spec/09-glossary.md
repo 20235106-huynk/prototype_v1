@@ -1,4 +1,4 @@
-# 07. Bảng Thuật Ngữ Dự Án (Glossary)
+# 09. Bảng Thuật Ngữ Dự Án (Glossary)
 
 Bảng dưới đây thống nhất các khái niệm dùng chung giữa tài liệu, giao diện người dùng và tên biến/bảng trong code để mọi thành viên trong nhóm đọc hoặc trao đổi không bị lệch ý.
 
@@ -30,6 +30,9 @@ Bảng dưới đây thống nhất các khái niệm dùng chung giữa tài li
 | **Đặc tả từng tờ Slide** | `SlideSpec` | Dữ liệu của một trang chiếu đơn lẻ: số thứ tự, kiểu bố cục `layout`, tiêu đề, danh sách ý, công thức LaTeX, đoạn code, link ảnh minh họa, link âm thanh và lời đọc. |
 | **Bảng màu Slide (Theme Preset)** | `ThemeTokens`, `themes.json` | 4 gói màu chuẩn của tờ slide: `academic_dark` (nền tối học thuật), `stem_blueprint` (xanh kỹ thuật làm nổi công thức), `modern_light` (nền sáng cho máy chiếu) và `minimal_slate` (xám dịu mắt). |
 | **Kiểu bố cục (Slide Layout)** | `SlideLayout` (`layout`) | 8 cách sắp xếp nội dung trên khung 16:9: `title`, `bullets`, `two_column`, `image_split`, `visual_focus`, `formula_walkthrough`, `code_walkthrough`, `summary`. |
+| **Khối thành phần chuyên môn (Domain Element)** | `SlideElement` (`elements`), `preferred_elements` | Các khối sư phạm chuyên biệt theo môn được vẽ bằng React/SVG/KaTeX bên trong tờ slide (như `theorem_box`, `formula_legend`, `code_spotlight`, `flow_diagram`, `vocab_card`, `dialogue_bubbles`, `timeline_strip`...). |
+| **Kho Visual Element tái sử dụng** | `VisualElement` (`visual_elements`), `visual_element_id` | Thư viện hình họa/sticker không chứa chữ (ưu tiên PNG tách nền trong suốt `RGBA`) do model `FLUX.1` sinh ra và lưu trên R2/MinIO kèm vector `pgvector` để tìm kiếm và tái sử dụng cho các bài giảng sau. |
+| **Khuôn phong cách vẽ theo môn** | `visual_style_prompt`, `background_motif` | Cấu hình gắn trên từng `SubjectPack` để khóa đồng nhất nét vẽ khi gọi AI sinh ảnh mới cho môn học đó và chọn họa tiết nền mờ đặc trưng của môn. |
 | **Khung vẽ Slide dùng chung** | `<SlideCanvas />`, `<ResponsiveSlideViewport />` | Component React vẽ tờ slide chuẩn `1920×1080` trong `packages/design-system`, được dùng đồng thời để xem trước trực tiếp khi sửa trên trình duyệt và để xuất video MP4 bên Remotion. |
 | **Tùy chọn xuất bản** | `RenderOptions` (`render_options`) | Nhóm cấu hình người dùng tùy chỉnh thêm cho Slide (bảng màu, số lượng slide, độ chi tiết, ẩn/hiện trích dẫn) và Video (tốc độ đọc, độ phân giải `720p`/`1080p`, hiệu ứng chuyển động, phụ đề). |
 
