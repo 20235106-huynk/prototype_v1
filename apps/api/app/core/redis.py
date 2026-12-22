@@ -36,20 +36,21 @@ async def close_redis() -> None:
         _arq_pool = None
 
 
-def lecture_channel(job_id: str) -> str:
-    return f"lecture:events:{job_id}"
+def lecture_channel(lecture_id: str) -> str:
+    return f"lecture:events:{lecture_id}"
 
 
-async def publish_lecture_event(job_id: str, event_type: str, data: dict[str, Any]) -> None:
+async def publish_lecture_event(lecture_id: str, event_type: str, data: dict[str, Any]) -> None:
     client = get_redis()
     payload = json.dumps({"event": event_type, "data": data}, ensure_ascii=False)
-    await client.publish(lecture_channel(job_id), payload)
+    await client.publish(lecture_channel(lecture_id), payload)
 
 
-async def subscribe_lecture_events(job_id: str) -> AsyncGenerator[dict[str, Any], None]:
+async def subscribe_lecture_events(lecture_id: str) -> AsyncGenerator[dict[str, Any], None]:
+    """Phát sự kiện của một bài cho tới khi lần chạy kết thúc."""
     client = get_redis()
     pubsub = client.pubsub()
-    channel = lecture_channel(job_id)
+    channel = lecture_channel(lecture_id)
     await pubsub.subscribe(channel)
     try:
         async for message in pubsub.listen():
@@ -59,8 +60,7 @@ async def subscribe_lecture_events(job_id: str) -> AsyncGenerator[dict[str, Any]
             try:
                 parsed = json.loads(raw)
                 yield parsed
-                # TODO(PR-FLOW-11): Thêm "cancelled", nếu không luồng SSE sẽ treo khi giáo viên bấm Dừng.
-                if parsed.get("event") in {"completed", "failed"}:
+                if parsed.get("event") in {"completed", "failed", "cancelled"}:
                     break
             except json.JSONDecodeError:
                 continue

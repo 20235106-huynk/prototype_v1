@@ -1,17 +1,19 @@
 """Mở, dừng và hoàn tiền cho một lần chạy AI của bài giảng.
 
-Mọi lần trừ credit cho bài giảng đều đi qua `start_run`. Chưa nối vào app.
+Mọi lần trừ credit cho bài giảng đều đi qua `start_run`. Chưa route nào gọi.
+Tên job trong hàng đợi là `run_<kind>` (xem app/workers/runs/).
 """
 
-from typing import Literal
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.domains.lectures.models import LectureJob
+from app.domains.lectures.models import LectureJob, LectureJobStatus, RunKind
 
-# TODO(PR-FLOW-01): Chuyển kiểu này sang models.py khi lecture_jobs có cột kind.
-RunKind = Literal["outline", "slides", "slide_rewrite", "image", "narration", "video"]
+# Lần chạy ở ba trạng thái này đã kết thúc; còn lại là đang hoạt động.
+FINISHED_STATUSES = frozenset(
+    {LectureJobStatus.COMPLETED, LectureJobStatus.FAILED, LectureJobStatus.CANCELLED}
+)
 
 
 async def start_run(db: AsyncSession, *, lecture_id: UUID, kind: RunKind, cost: int) -> LectureJob:

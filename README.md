@@ -4,6 +4,8 @@
 
 Dự án được thiết kế theo mô hình tiết kiệm chi phí: chạy phần lõi trên CPU VPS thông thường, lưu trữ media trên Cloudflare R2 (không tốn phí egress khi xem video) và chỉ gọi GPU trên Runpod Serverless (scale-to-zero) đúng lúc tạo bài.
 
+> **Trạng thái:** code đang ở mức **bộ khung** của luồng giáo viên mới ([spec/11](spec/11-user-flow.md)). Đăng nhập, tải tài liệu, gói môn học và xem bài giảng chạy được. Tạo bài, soạn slide và làm video chưa viết: bấm vào sẽ báo "đang được xây dựng" kèm mã thẻ cần làm.
+
 ---
 
 ## Mục lục
@@ -153,7 +155,7 @@ prototype_v1/
 │       └── src/
 │           ├── app/            # App Router pages
 │           ├── ui/             # Component UI cơ bản dùng chung (Button, Input, Card, Badge...)
-│           ├── features/       # Tính năng theo màn hình (auth, top-bar, create-lecture, subject-packs, job-progress, slide-studio)
+│           ├── features/       # Tính năng theo màn hình (create-lecture, outline-review, slide-studio, presenter, video-branch, curricula...)
 │           └── lib/            # API client & quản lý theme Sáng/Tối
 │
 ├── infra/
@@ -171,7 +173,7 @@ prototype_v1/
 
 ## Biến môi trường & Chế độ Mock
 
-Mặc định [.env.example](.env.example) bật sẵn chế độ giả lập AI để team chạy được trọn luồng **không cần API key hay GPU**:
+Mặc định [.env.example](.env.example) bật sẵn chế độ giả lập AI để team phát triển và chạy thử **không cần API key hay GPU**:
 
 - `LLM_MOCK_MODE=true` — giả lập soạn dàn ý & nội dung bài giảng
 - `IMAGE_GEN_MOCK_MODE=true` — giả lập tạo ảnh minh họa slide

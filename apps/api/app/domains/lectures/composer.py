@@ -3,16 +3,17 @@ import json
 import re
 from collections.abc import Awaitable, Callable
 from typing import Any
-from uuid import UUID
 
 from openai import AsyncOpenAI
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.domains.lectures.models import Lecture
 from app.domains.lectures.packs import SubjectPack, resolve_subject_pack
-from app.domains.lectures.schemas import RenderOptions
+from app.domains.lectures.schemas import OutlineSection, RenderOptions
 from app.domains.materials.indexer import MaterialIndexer
+from app.domains.materials.models import LearningMaterial
 from app.media.slide_spec import SlideDeckSpec, SlideSpec, resolve_theme
 
 EventCallback = Callable[[str, dict[str, Any]], Awaitable[None]]
@@ -38,7 +39,7 @@ class ChapterBlueprint(BaseModel):
     chapter_index: int = Field(ge=1)
     chapter_title: str
     learning_goal: str
-    slide_count: int = Field(default=2, ge=1, le=8)
+    slide_count: int = Field(default=2, ge=1, le=20)
     source_section_ids: list[str] = Field(default_factory=list)
 
 
@@ -50,7 +51,7 @@ class CurriculumBlueprint(BaseModel):
 
 
 class ChapterSlidesDraft(BaseModel):
-    slides: list[SlideSpec] = Field(min_length=1, max_length=10)
+    slides: list[SlideSpec] = Field(min_length=1, max_length=20)
 
 
 class CriticReview(BaseModel):
@@ -64,7 +65,9 @@ class CriticReview(BaseModel):
 # TODO(PR-AI-06): Chưa có script apps/api/scripts/verify_live_llm.py để thử model thật; thử xong thì
 # chỉnh lại system prompt ở lớp này nếu trích dẫn [sec_XX] sai hoặc điểm kiểm tra chập chờn.
 class LectureComposer:
-    """Three-role lecture composition loop (Architect -> Teacher -> Critic).
+    """Ba việc gọi riêng được: propose_outline, write_slides, write_narration.
+
+    Three-role lecture composition loop (Architect -> Teacher -> Critic).
 
     1. Architect reads the full document map and outlines chapters tied to `sec_XX` IDs.
     2. Teacher writes slides for one chapter at a time from verbatim source sections.
@@ -79,154 +82,212 @@ class LectureComposer:
             timeout=180.0,
         )
 
-    # TODO(PR-FLOW-04): Soạn theo dàn ý giáo viên đã duyệt (outline_json), không tự lập dàn ý mới.
-    async def compose(
+    # TODO(PR-FLOW-03): Dàn ý có thêm số phút, loại hoạt động, yêu cầu cần đạt cho từng phần
+    # (hiện để minutes = 0). Chỉ dùng mục sec_XX trong khoảng trang của bài.
+    async def propose_outline(
         self,
         *,
         db: AsyncSession,
-        material_id: UUID,
-        fallback_text: str,
-        title: str,
-        subject_pack_id: str,
-        include_images: bool,
-        language: str,
+        lecture: Lecture,
         on_event: EventCallback,
-        user_id: UUID | None = None,
-        render_options: RenderOptions | None = None,
-    ) -> tuple[str, SlideDeckSpec, list[dict[str, Any]]]:
-        pack = await resolve_subject_pack(db, subject_pack_id, user_id=user_id)
-        opts = render_options or RenderOptions()
-        target_slides = opts.slide.target_slide_count
-        detail_level = opts.slide.detail_level
-        selected_theme = resolve_theme(opts.slide.theme_name, fallback=pack.default_theme)
-
+    ) -> tuple[list[OutlineSection], list[dict[str, Any]]]:
+        """Việc 1: đề xuất dàn ý. Trả (các phần, nhật ký soạn)."""
+        pack = await resolve_subject_pack(db, lecture.subject_pack, user_id=lecture.user_id)
+        target_slides = self._render_options(lecture).slide.target_slide_count
         trace: list[dict[str, Any]] = []
-        document_map = await self.indexer.get_document_map(db, material_id)
+        document_map = await self.indexer.get_document_map(db, lecture.material_id)
 
         await self._log_step(
             trace,
             on_event,
             agent="CurriculumArchitect",
             action="start",
-            detail=(
-                f"Chọn môn '{pack.name}' · Mục tiêu khoảng {target_slides} slide · "
-                f"Bảng màu '{selected_theme.name}'."
-            ),
+            detail=f"Chọn môn '{pack.name}' · Mục tiêu khoảng {target_slides} slide.",
         )
-
-        # TODO(PR-FLOW-03): Tách bước lên dàn ý thành lần chạy outline riêng rồi dừng chờ giáo viên
-        # duyệt.
-        lesson_plan_md, blueprint = await self._plan_curriculum(
+        # Bản dàn ý dạng chữ đã được gửi dần qua sự kiện plan_chunk, không cần lưu.
+        _, blueprint = await self._plan_curriculum(
             document_map=document_map,
-            title=title,
+            title=lecture.title,
             pack=pack,
-            language=language,
+            language=lecture.language,
             target_slide_count=target_slides,
             on_event=on_event,
         )
-        planned_total = sum(c.slide_count for c in blueprint.chapters)
+        sections = [
+            OutlineSection(
+                title=chapter.chapter_title,
+                learning_goal=chapter.learning_goal,
+                minutes=0,
+                slide_count=chapter.slide_count,
+                source_section_ids=chapter.source_section_ids,
+            )
+            for chapter in blueprint.chapters
+        ]
+        planned_total = sum(section.slide_count for section in sections)
         await self._log_step(
             trace,
             on_event,
             agent="CurriculumArchitect",
             action="blueprint_ready",
-            detail=f"Chia thành {len(blueprint.chapters)} phần ({planned_total} slide bám mục lục gốc).",
+            detail=f"Chia thành {len(sections)} phần ({planned_total} slide bám mục lục gốc).",
         )
+        return sections, trace
+
+    # TODO(PR-FLOW-04): Đưa số phút, loại hoạt động, yêu cầu cần đạt của từng phần vào prompt.
+    async def write_slides(
+        self,
+        *,
+        db: AsyncSession,
+        lecture: Lecture,
+        outline: list[OutlineSection],
+        on_event: EventCallback,
+    ) -> tuple[SlideDeckSpec, list[dict[str, Any]]]:
+        """Việc 2: soạn slide đúng theo dàn ý đã duyệt. Trả (bộ slide, nhật ký soạn)."""
+        pack = await resolve_subject_pack(db, lecture.subject_pack, user_id=lecture.user_id)
+        options = self._render_options(lecture).slide
+        material = await db.get(LearningMaterial, lecture.material_id)
+        fallback_text = material.extracted_text if material else ""
+        trace: list[dict[str, Any]] = []
 
         all_slides: list[SlideSpec] = []
-        # TODO(PR-PIPE-03): Đọc trước nguồn sec_XX ra bộ nhớ, rồi soạn các chương song song bằng
+        # TODO(PR-PIPE-03): Đọc trước nguồn sec_XX ra bộ nhớ, rồi soạn các phần song song bằng
         # asyncio.gather + Semaphore. Không dùng chung AsyncSession giữa các coroutine.
-        for chapter in blueprint.chapters:
+        for index, section in enumerate(outline, start=1):
+            chapter = ChapterBlueprint(
+                chapter_index=index,
+                chapter_title=section.title,
+                learning_goal=section.learning_goal,
+                slide_count=section.slide_count,
+                source_section_ids=section.source_section_ids,
+            )
             grounded_context, citations = await self.indexer.fetch_grounded_context(
                 db,
-                material_id=material_id,
+                material_id=lecture.material_id,
                 section_codes=chapter.source_section_ids,
                 semantic_query=f"{chapter.chapter_title}: {chapter.learning_goal}",
             )
-            if not grounded_context:
-                grounded_context = fallback_text[:12000]
-
-            feedback = ""
-            approved_slides: list[SlideSpec] = []
-            max_loops = max(1, settings.AGENT_MAX_REVISION_LOOPS)
-
-            for attempt in range(1, max_loops + 1):
-                await self._log_step(
-                    trace,
-                    on_event,
-                    agent="SubjectTeacher",
-                    action="draft_chapter",
-                    detail=(
-                        f"Soạn phần {chapter.chapter_index}: '{chapter.chapter_title}' "
-                        f"(lượt {attempt}/{max_loops}, nguồn: {', '.join(chapter.source_section_ids) or 'tự động'})."
-                    ),
-                )
-                draft = await self._draft_chapter_slides(
+            all_slides.extend(
+                await self._write_checked_chapter(
                     chapter=chapter,
                     pack=pack,
-                    grounded_context=grounded_context,
+                    grounded_context=grounded_context or fallback_text[:12000],
                     citations=citations,
-                    include_images=include_images,
-                    language=language,
-                    detail_level=detail_level,
-                    revision_feedback=feedback,
+                    include_images=lecture.include_images,
+                    language=lecture.language,
+                    detail_level=options.detail_level,
                     start_slide_num=len(all_slides) + 1,
+                    trace=trace,
+                    on_event=on_event,
                 )
+            )
 
-                await self._log_step(
-                    trace,
-                    on_event,
-                    agent="PedagogicalCritic",
-                    action="review_chapter",
-                    detail=f"Đối chiếu nội dung phần {chapter.chapter_index} với tài liệu gốc...",
-                )
-                review = await self._review_chapter(
-                    chapter=chapter,
-                    pack=pack,
-                    draft=draft,
-                    grounded_context=grounded_context,
-                )
-                await self._log_step(
-                    trace,
-                    on_event,
-                    agent="PedagogicalCritic",
-                    action="review_result",
-                    detail=(
-                        f"Phần {chapter.chapter_index} đạt {review.score:.1f}/10 "
-                        f"({'đạt yêu cầu' if review.approved else 'cần chỉnh lại'})."
-                    ),
-                    extra={"score": review.score, "issues": review.issues},
-                )
-
-                # TODO(PR-FLOW-04): Hết số vòng mà chưa đạt thì đặt grounding_status = needs_review
-                # cho slide.
-                approved_slides = draft.slides
-                if review.approved and review.score >= settings.AGENT_MIN_APPROVAL_SCORE:
-                    break
-                feedback = (
-                    f"Điểm chưa đạt: {'; '.join(review.issues)}. "
-                    f"Gợi ý sửa: {review.revision_instructions}"
-                )
-
-            all_slides.extend(approved_slides)
-
-        # TODO(PR-FLOW-04): Cấp slide_id cố định cho từng slide.
-        for idx, slide in enumerate(all_slides, start=1):
-            slide.slide_number = idx
+        # slide_id được SlideSpec tự cấp; ở đây chỉ đánh lại số thứ tự.
+        for number, slide in enumerate(all_slides, start=1):
+            slide.slide_number = number
 
         deck = SlideDeckSpec(
-            deck_title=blueprint.deck_title or title,
+            deck_title=lecture.title,
             subject_pack=pack.id,
             pedagogical_framework=pack.pedagogical_framework,
-            target_audience=blueprint.target_audience,
-            learning_objectives=blueprint.learning_objectives,
-            theme=selected_theme,
+            target_audience=lecture.grade_level or "Sinh viên / Người học",
+            learning_objectives=lecture.objectives,
+            theme=resolve_theme(options.theme_name, fallback=pack.default_theme),
             slides=all_slides,
         )
-        return lesson_plan_md, deck, trace
+        return deck, trace
+
+    async def write_narration(self, *, slide: SlideSpec, language: str) -> str:
+        """Việc 3: viết lời đọc từ phần chữ nhìn thấy trên một slide đã duyệt."""
+        # TODO(PR-FLOW-06): Lời đọc là lời giảng đầy đủ, không có ký hiệu LaTeX hay Markdown.
+        # Không dùng ghi chú đứng lớp làm đầu vào.
+        raise NotImplementedError("PR-FLOW-06")
+
+    async def _write_checked_chapter(
+        self,
+        *,
+        chapter: ChapterBlueprint,
+        pack: SubjectPack,
+        grounded_context: str,
+        citations: list[str],
+        include_images: bool,
+        language: str,
+        detail_level: str,
+        start_slide_num: int,
+        trace: list[dict[str, Any]],
+        on_event: EventCallback,
+    ) -> list[SlideSpec]:
+        """Soạn một phần, đối chiếu với tài liệu, chưa đạt thì soạn lại."""
+        feedback = ""
+        slides: list[SlideSpec] = []
+        max_loops = max(1, settings.AGENT_MAX_REVISION_LOOPS)
+
+        for attempt in range(1, max_loops + 1):
+            await self._log_step(
+                trace,
+                on_event,
+                agent="SubjectTeacher",
+                action="draft_chapter",
+                detail=(
+                    f"Soạn phần {chapter.chapter_index}: '{chapter.chapter_title}' "
+                    f"(lượt {attempt}/{max_loops}, nguồn: {', '.join(chapter.source_section_ids) or 'tự động'})."
+                ),
+            )
+            draft = await self._draft_chapter_slides(
+                chapter=chapter,
+                pack=pack,
+                grounded_context=grounded_context,
+                citations=citations,
+                include_images=include_images,
+                language=language,
+                detail_level=detail_level,
+                revision_feedback=feedback,
+                start_slide_num=start_slide_num,
+            )
+
+            await self._log_step(
+                trace,
+                on_event,
+                agent="PedagogicalCritic",
+                action="review_chapter",
+                detail=f"Đối chiếu nội dung phần {chapter.chapter_index} với tài liệu gốc...",
+            )
+            review = await self._review_chapter(
+                chapter=chapter,
+                pack=pack,
+                draft=draft,
+                grounded_context=grounded_context,
+            )
+            await self._log_step(
+                trace,
+                on_event,
+                agent="PedagogicalCritic",
+                action="review_result",
+                detail=(
+                    f"Phần {chapter.chapter_index} đạt {review.score:.1f}/10 "
+                    f"({'đạt yêu cầu' if review.approved else 'cần chỉnh lại'})."
+                ),
+                extra={"score": review.score, "issues": review.issues},
+            )
+
+            # TODO(PR-FLOW-04): Đặt grounding_status, grounding_issues cho slide; hết số vòng mà
+            # chưa đạt thì needs_review.
+            slides = draft.slides
+            if review.approved and review.score >= settings.AGENT_MIN_APPROVAL_SCORE:
+                break
+            feedback = (
+                f"Điểm chưa đạt: {'; '.join(review.issues)}. "
+                f"Gợi ý sửa: {review.revision_instructions}"
+            )
+
+        return slides
+
+    @staticmethod
+    def _render_options(lecture: Lecture) -> RenderOptions:
+        return RenderOptions.model_validate(lecture.render_options or {})
 
     # TODO(PR-FLOW-03): Gợi ý số slide theo loại hoạt động (3 hoặc 5 phút/slide, trong khoảng 5-20).
     # Chỉ dùng mục sec_XX nằm trong khoảng trang của bài.
+    # TODO(PR-FLOW-03): Gợi ý số slide theo loại hoạt động (3 hoặc 5 phút/slide, trong khoảng 5-20).
     # TODO(PR-FLOW-13): Dàn ý đi theo khung tiết dạy (choose_lesson_structure), không theo mục lục.
     async def _plan_curriculum(
         self,
@@ -391,8 +452,6 @@ class LectureComposer:
         raw = self._extract_json(resp.choices[0].message.content or "{}")
         return ChapterSlidesDraft.model_validate_json(raw)
 
-    # TODO(PR-FLOW-06): Thêm hàm viết narration_script từ phần chữ nhìn thấy của slide, không có ký
-    # hiệu LaTeX hay Markdown; lưu kèm narration_source_hash.
     async def _review_chapter(
         self,
         *,

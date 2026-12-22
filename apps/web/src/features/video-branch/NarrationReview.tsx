@@ -21,7 +21,6 @@ export function NarrationReview({
   onChange,
   onPreview,
 }: NarrationReviewProps) {
-  // TODO(PR-FE-14): Thêm chọn giọng đọc và tốc độ, dùng chung cho nghe thử và dựng video.
   // TODO(PR-FE-14): Slide có lời cũ cần ba lựa chọn: viết lại, tự sửa, xác nhận vẫn đúng.
   return (
     <div className="space-y-4">

@@ -1,0 +1,297 @@
+/**
+ * Bài giảng theo từng bước và sự kiện SSE (spec/11, spec/06 mục 1.6 và 3).
+ * Bản Python tương ứng: apps/api/app/domains/lectures/schemas.py.
+ */
+import type {
+  RenderOptions,
+  SlideDeckSpec,
+  SlideSpec,
+  SlideThemeName,
+  VideoCustomization,
+} from "./slide";
+
+export type LectureStatus = "draft" | "outline_ready" | "slides_ready";
+
+export type RunKind =
+  | "outline"
+  | "slides"
+  | "slide_rewrite"
+  | "image"
+  | "narration"
+  | "video";
+
+export type LectureJobStatus =
+  | "queued"
+  | "analyzing"
+  | "planning"
+  | "generating_deck"
+  | "generating_images"
+  | "rendering_slides"
+  | "synthesizing_audio"
+  | "assembling_video"
+  | "completed"
+  | "failed"
+  | "cancelled";
+
+export interface AgentTraceEntry {
+  agent: "CurriculumArchitect" | "SubjectTeacher" | "PedagogicalCritic" | string;
+  action: string;
+  detail: string;
+  score?: number;
+  issues?: string[];
+}
+
+/** Một lần AI chạy cho một bài giảng. */
+export interface LectureRun {
+  id: string;
+  lecture_id: string;
+  kind: RunKind;
+  status: LectureJobStatus;
+  progress: number;
+  credit_cost: number;
+  target_slide_ids: string[] | null;
+  agent_trace: AgentTraceEntry[] | null;
+  error_message: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** Câu trả lời của mọi lệnh chạy AI (202). */
+export interface RunAccepted {
+  job: LectureRun;
+}
+
+/** Nội dung "detail" của lỗi 409. */
+export interface ConflictDetail {
+  code:
+    | "run_active"
+    | "content_locked"
+    | "version_conflict"
+    | "not_ready"
+    | "narration_not_ready";
+  message: string;
+  slide_ids?: string[] | null;
+}
+
+/** Một dòng trong danh sách bài giảng. */
+export interface LectureSummary {
+  id: string;
+  material_id: string;
+  title: string;
+  grade_level: string;
+  duration_minutes: number;
+  subject_pack: string;
+  language: string;
+  status: LectureStatus;
+  has_video: boolean;
+  active_run: LectureRun | null;
+  last_failed_run: LectureRun | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface LectureVideo {
+  job_id: string;
+  video_url: string;
+  created_at: string;
+}
+
+/** Toàn bộ một bài giảng (LectureDetail ở Python). */
+export interface Lecture extends LectureSummary {
+  include_images: boolean;
+  teaching_goals: string;
+  objectives: string[];
+  source_page_start: number | null;
+  source_page_end: number | null;
+  curriculum_item_id: string | null;
+  source_lecture_id: string | null;
+  outline: OutlineSection[] | null;
+  deck: SlideDeckSpec | null;
+  has_previous_deck: boolean;
+  content_version: number;
+  render_options: RenderOptions | null;
+  latest_video: LectureVideo | null;
+  video_outdated: boolean;
+  missing_narration_slide_ids: string[];
+  stale_narration_slide_ids: string[];
+  /** Số lượt nghe thử còn lại. */
+  narration_previews_left: number;
+  share_token: string | null;
+  missing_inputs: string[];
+  missing_outputs: string[];
+}
+
+/** POST /lectures: tạo bài nháp. */
+export interface CreateLecturePayload {
+  material_id: string;
+  source_page_start?: number | null;
+  source_page_end?: number | null;
+  curriculum_item_id?: string | null;
+  title?: string | null;
+  grade_level?: string;
+  duration_minutes?: number;
+  teaching_goals?: string;
+  objectives?: string[];
+  subject_pack?: string;
+  language?: string;
+  include_images?: boolean;
+  render_options?: RenderOptions;
+}
+
+/** PATCH /lectures/{id}. Trường không gửi thì giữ nguyên. */
+export interface UpdateLecturePayload
+  extends Partial<Omit<CreateLecturePayload, "material_id" | "curriculum_item_id">> {
+  content_version: number;
+}
+
+export interface OutlineSection {
+  title: string;
+  activity: string;
+  learning_goal: string;
+  /** Yêu cầu cần đạt mà phần này phụ trách. */
+  objectives: string[];
+  minutes: number;
+  slide_count: number;
+  source_section_ids: string[];
+}
+
+/** PUT /lectures/{id}/outline */
+export interface SaveOutlinePayload {
+  content_version: number;
+  sections: OutlineSection[];
+}
+
+/** Một slide lúc lưu: chỉ có nội dung, không có URL, key hay kết quả đối chiếu. */
+export interface SlideInput
+  extends Pick<
+    SlideSpec,
+    | "layout"
+    | "title"
+    | "subtitle"
+    | "bloom_level"
+    | "bullets"
+    | "left_column"
+    | "right_column"
+    | "formula_latex"
+    | "code_block"
+    | "code_language"
+    | "callout"
+    | "image_prompt"
+    | "image_hint"
+    | "speaker_notes"
+    | "narration_script"
+    | "teacher_reviewed"
+  > {
+  /** Để trống là slide mới. */
+  slide_id?: string | null;
+  /** Nút xác nhận lời đọc cũ vẫn đúng. */
+  narration_confirmed?: boolean;
+}
+
+/** PATCH /lectures/{id}/deck */
+export interface SaveDeckPayload {
+  content_version: number;
+  deck_title: string;
+  theme_name?: SlideThemeName | null;
+  slides: SlideInput[];
+}
+
+/** POST /lectures/{id}/images */
+export interface CreateImagesPayload {
+  slides: { slide_id: string; image_prompt?: string | null }[];
+}
+
+/** PUT /lectures/{id}/slides/{slide_id}/image (multipart/form-data). Gửi đúng một trường. */
+export interface AttachImagePayload {
+  file?: File;
+  material_image_id?: string;
+}
+
+/** POST /lectures/{id}/narration */
+export interface NarrationPayload {
+  overwrite_slide_ids?: string[];
+}
+
+export interface NarrationPreviewPayload {
+  slide_id: string;
+  voice?: string;
+  speech_rate?: number;
+}
+
+export interface NarrationPreview {
+  slide_id: string;
+  audio_url: string;
+}
+
+/** Phần của một slide mà bước duyệt lời đọc cần tới. */
+export type NarrationSlide = Pick<SlideSpec, "slide_id" | "title" | "narration_script">;
+
+/** POST /lectures/{id}/videos */
+export type CreateVideoPayload = VideoCustomization;
+
+export interface VideoUpdatePlan {
+  rewrite_slide_ids: string[];
+  revoice_slide_ids: string[];
+  cost: number;
+}
+
+/** GET /lectures/{id}/estimate. Web chỉ hiển thị, không tự tính tiền. */
+export interface LectureEstimate {
+  slides_cost: number;
+  slide_rewrite_cost: number;
+  image_cost_per_slide: number;
+  missing_image_slide_ids: string[];
+  video_cost: number;
+  video_update: VideoUpdatePlan | null;
+}
+
+export interface ShareLink {
+  share_token: string;
+  url: string;
+}
+
+/** GET /share/{token}: thứ duy nhất học sinh thấy. */
+export interface SharedVideo {
+  title: string;
+  video_url: string;
+}
+
+// Sự kiện SSE. Sự kiện "snapshot" gửi nguyên đối tượng Lecture.
+
+export interface PlanChunkEvent {
+  job_id: string;
+  delta: string;
+}
+
+export interface AgentStreamEvent extends AgentTraceEntry {
+  job_id: string;
+}
+
+export interface ProgressStreamEvent {
+  job_id: string;
+  kind: RunKind;
+  status: LectureJobStatus;
+  progress: number;
+  message?: string;
+}
+
+export interface CompletedStreamEvent {
+  job_id: string;
+  kind: RunKind;
+  status: "completed";
+  progress: 100;
+}
+
+export interface FailedStreamEvent {
+  job_id: string;
+  kind: RunKind;
+  status: "failed";
+  error: string;
+}
+
+export interface CancelledStreamEvent {
+  job_id: string;
+  kind: RunKind;
+  status: "cancelled";
+  refunded: number;
+}

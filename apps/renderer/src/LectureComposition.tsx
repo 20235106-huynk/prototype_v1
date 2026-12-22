@@ -171,7 +171,7 @@ export function LectureComposition({
         const from = offsetFrames;
         offsetFrames += durationFrames;
         return (
-          <Sequence key={slide.slide_number} from={from} durationInFrames={durationFrames}>
+          <Sequence key={slide.slide_id} from={from} durationInFrames={durationFrames}>
             <SlideScene
               slide={slide}
               deck={deck}

@@ -10,6 +10,19 @@ from app.core.config import settings
 from app.core.runpod import RunpodQueueClient
 
 
+def wav_duration_sec(audio_bytes: bytes, ext: str, fallback: float) -> float:
+    """Đo độ dài thật của file WAV, để khung hình video khớp với giọng đọc."""
+    if ext == "wav":
+        try:
+            with wave.open(io.BytesIO(audio_bytes), "rb") as wf:
+                rate = wf.getframerate()
+                if rate > 0:
+                    return round(wf.getnframes() / float(rate), 2)
+        except Exception:
+            pass
+    return fallback
+
+
 class TTSService:
     async def synthesize(
         self,

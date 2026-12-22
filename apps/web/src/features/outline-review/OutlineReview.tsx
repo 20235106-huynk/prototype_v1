@@ -8,7 +8,8 @@ import { Alert, Button, Card, CardContent, CardHeader, CardTitle, Input } from "
 export interface OutlineReviewProps {
   sections: OutlineSection[];
   lessonMinutes: number;
-  slideCost: number;
+  slideCost: number | null;
+  approveDisabled: boolean;
   onChange: (sections: OutlineSection[]) => void;
   onApprove: () => void;
 }
@@ -17,6 +18,7 @@ export function OutlineReview({
   sections,
   lessonMinutes,
   slideCost,
+  approveDisabled,
   onChange,
   onApprove,
 }: OutlineReviewProps) {
@@ -45,10 +47,8 @@ export function OutlineReview({
             Tổng {totalMinutes} phút, lệch với tiết {lessonMinutes} phút.
           </Alert>
         )}
-        {/* TODO(PR-FE-11): Nếu bài đã có slide, cảnh báo slide sẽ được thay trước khi soạn lại.
-            */}
-        <Button type="button" onClick={onApprove}>
-          Duyệt và soạn slide ({slideCost} credits)
+        <Button type="button" disabled={approveDisabled} onClick={onApprove}>
+          Duyệt và soạn slide{slideCost !== null && ` (${slideCost} credit)`}
         </Button>
       </CardContent>
     </Card>

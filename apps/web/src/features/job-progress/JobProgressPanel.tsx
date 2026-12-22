@@ -1,30 +1,18 @@
 "use client";
 
+/** Tiến độ của lần AI đang chạy, dùng chung cho mọi loại việc. */
 import React from "react";
-import type {
-  AgentTraceEntry,
-  LectureJob,
-  Material,
-} from "@lecture/design-system";
-import {
-  Badge,
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-  Progress,
-} from "@/ui";
+import type { AgentTraceEntry, LectureRun, RunKind } from "@lecture/design-system";
+import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Progress } from "@/ui";
 
-// TODO(PR-FE-11): Các chặng phải đổi theo kind của lần chạy, không cố định cho luồng video.
-const STAGES: Array<{ key: string; label: string; minProgress: number }> = [
-  { key: "planning", label: "Soạn nội dung", minProgress: 10 },
-  { key: "generating_images", label: "Tạo hình ảnh", minProgress: 50 },
-  { key: "rendering_slides", label: "Dựng slide", minProgress: 65 },
-  { key: "synthesizing_audio", label: "Đọc lời giảng", minProgress: 80 },
-  { key: "assembling_video", label: "Xuất video", minProgress: 90 },
-  { key: "completed", label: "Hoàn tất", minProgress: 100 },
-];
+const KIND_TITLES: Record<RunKind, string> = {
+  outline: "Đang đề xuất dàn ý",
+  slides: "Đang soạn slide",
+  slide_rewrite: "Đang soạn lại một slide",
+  image: "Đang tạo hình",
+  narration: "Đang viết lời đọc",
+  video: "Đang làm video",
+};
 
 const AGENT_LABELS: Record<string, string> = {
   CurriculumArchitect: "Lên dàn ý",
@@ -39,89 +27,54 @@ function agentBadgeVariant(agent: string): "brand" | "accent" | "success" | "neu
   return "neutral";
 }
 
-// TODO(PR-FE-02): Hiện dòng "Mạng chập chờn, đang kết nối lại..." khi đang nối lại SSE.
-// TODO(PR-FE-11): Dùng chung cho mọi kind: thời gian dự kiến khi đủ dữ liệu, nút Dừng kèm số
-//   credit được hoàn.
+// TODO(PR-FE-02): Hiện dòng "Mạng chập chờn, đang kết nối lại..." khi đang nối lại.
+// TODO(PR-FE-11): Hiện thời gian dự kiến khi có đủ dữ liệu.
 export function JobProgressPanel({
-  job,
-  material,
-  statusMessage,
-  streamedPlan,
+  run,
+  message,
+  planText,
   agentEvents,
+  onCancel,
 }: {
-  job: LectureJob | null;
-  material: Material | null;
-  statusMessage: string;
-  streamedPlan: string;
+  run: LectureRun;
+  message: string;
+  planText: string;
   agentEvents: AgentTraceEntry[];
+  onCancel: () => void;
 }) {
-  const progress = job?.progress ?? 5;
-  const planText = job?.lesson_plan_md || streamedPlan;
-  const traceList =
-    agentEvents.length > 0 ? agentEvents : job?.agent_trace || [];
+  const traceList = agentEvents.length > 0 ? agentEvents : run.agent_trace || [];
+
+  function confirmCancel() {
+    const refund = run.credit_cost
+      ? ` Nếu việc chưa bắt đầu, bạn được hoàn ${run.credit_cost} credit; đã bắt đầu thì không hoàn.`
+      : "";
+    if (window.confirm(`Dừng việc đang làm?${refund}`)) onCancel();
+  }
 
   return (
     <Card>
       <CardHeader>
-        <div>
-          <CardTitle>Tiến độ xử lý</CardTitle>
-          <CardDescription>
-            {statusMessage || "Đang nhận cập nhật trực tiếp từ máy chủ..."}
-          </CardDescription>
+        <CardTitle>{KIND_TITLES[run.kind]}</CardTitle>
+        <div className="flex items-center gap-2">
+          <Badge variant="brand">{run.progress}%</Badge>
+          <Button type="button" variant="danger" size="sm" onClick={confirmCancel}>
+            Dừng
+          </Button>
         </div>
-        {job && (
-          <Badge
-            variant={
-              job.status === "completed"
-                ? "success"
-                : job.status === "failed"
-                  ? "danger"
-                  : "brand"
-            }
-          >
-            {job.progress}%
-          </Badge>
-        )}
       </CardHeader>
 
-      <CardContent className="space-y-5">
-        <Progress value={progress} label="Tiến độ tạo bài giảng" />
-
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-6">
-          {STAGES.map((stage) => {
-            const reached = progress >= stage.minProgress;
-            return (
-              <div
-                key={stage.key}
-                className={`rounded-xl border px-3 py-2 text-xs transition-colors ${
-                  reached
-                    ? "border-brand/40 bg-brand-subtle font-medium text-brand-text"
-                    : "border-border bg-canvas-subtle text-fg-muted"
-                }`}
-              >
-                {stage.label}
-              </div>
-            );
-          })}
-        </div>
-
-        {material && (
-          <div className="flex flex-wrap items-center gap-2 text-xs text-fg-muted">
-            <span>Tài liệu:</span>
-            <Badge variant="neutral">{material.filename}</Badge>
-            <Badge variant="neutral">{material.page_count} trang</Badge>
-            <Badge variant="neutral">{material.section_count} mục</Badge>
-            <Badge variant="neutral">{material.char_count.toLocaleString()} ký tự</Badge>
-            {material.ocr_used && <Badge variant="accent">Đã quét OCR</Badge>}
-          </div>
-        )}
+      <CardContent className="space-y-4">
+        <Progress value={run.progress} label={KIND_TITLES[run.kind]} />
+        <p className="text-sm text-fg-muted">
+          {message || "Bạn có thể đóng trang, mở lại vẫn thấy tiến độ."}
+        </p>
 
         <div className="grid gap-4 lg:grid-cols-2">
           {traceList.length > 0 && (
             <div className="rounded-xl border border-border bg-canvas-subtle p-4">
               <div className="mb-3 flex items-center justify-between">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-fg-secondary">
-                  Các bước biên soạn &amp; đối chiếu nguồn
+                  Các bước đang làm
                 </h3>
                 <Badge variant="neutral">{traceList.length} bước</Badge>
               </div>
@@ -147,20 +100,9 @@ export function JobProgressPanel({
           )}
 
           {planText && (
-            <div
-              className={`rounded-xl border border-border bg-canvas-subtle p-4 ${
-                traceList.length === 0 ? "lg:col-span-2" : ""
-              }`}
-            >
-              <div className="mb-3 flex items-center justify-between">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-fg-secondary">
-                  Dàn ý bài giảng
-                </h3>
-              </div>
-              <pre className="max-h-64 overflow-y-auto whitespace-pre-wrap font-sans text-xs leading-relaxed text-fg">
-                {planText}
-              </pre>
-            </div>
+            <pre className="max-h-64 overflow-y-auto whitespace-pre-wrap rounded-xl border border-border bg-canvas-subtle p-4 font-sans text-xs">
+              {planText}
+            </pre>
           )}
         </div>
       </CardContent>

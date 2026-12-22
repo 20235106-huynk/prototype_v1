@@ -1,0 +1,40 @@
+/** Đổi slide đang sửa thành dữ liệu lưu: chỉ gửi nội dung, không gửi hình hay âm thanh. */
+import type {
+  SaveDeckPayload,
+  SlideDeckSpec,
+  SlideInput,
+  SlideSpec,
+} from "@lecture/design-system";
+
+const nonEmpty = (lines: string[]) => lines.filter((line) => line.trim());
+
+function toSlideInput(slide: SlideSpec): SlideInput {
+  return {
+    slide_id: slide.slide_id,
+    layout: slide.layout,
+    title: slide.title,
+    subtitle: slide.subtitle,
+    bloom_level: slide.bloom_level,
+    bullets: nonEmpty(slide.bullets),
+    left_column: nonEmpty(slide.left_column),
+    right_column: nonEmpty(slide.right_column),
+    formula_latex: slide.formula_latex,
+    code_block: slide.code_block,
+    code_language: slide.code_language,
+    callout: slide.callout,
+    image_prompt: slide.image_prompt,
+    image_hint: slide.image_hint,
+    speaker_notes: slide.speaker_notes,
+    narration_script: slide.narration_script,
+    teacher_reviewed: slide.teacher_reviewed,
+  };
+}
+
+export function toSaveDeckPayload(deck: SlideDeckSpec, contentVersion: number): SaveDeckPayload {
+  return {
+    content_version: contentVersion,
+    deck_title: deck.deck_title,
+    theme_name: deck.theme.name,
+    slides: deck.slides.map(toSlideInput),
+  };
+}

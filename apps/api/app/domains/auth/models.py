@@ -31,6 +31,7 @@ class User(TimestampMixin, Base):
     credit_balance: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
 
     materials = relationship("LearningMaterial", back_populates="user", cascade="all, delete-orphan")
+    lectures = relationship("Lecture", back_populates="user", cascade="all, delete-orphan")
     lecture_jobs = relationship("LectureJob", back_populates="user", cascade="all, delete-orphan")
     custom_packs = relationship("CustomSubjectPack", back_populates="user", cascade="all, delete-orphan")
     credit_transactions = relationship(

@@ -64,6 +64,22 @@ flowchart LR
 
 ---
 
+## Bộ khung đã có sẵn trong code
+
+Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng mới. Nhận thẻ nào thì tìm `TODO(PR-...)` của thẻ đó: `git grep -n "TODO(PR-FLOW-03)"`.
+
+- **Đã xong phần cấu trúc**: bảng và migration `0003` → `0006`, kiểu dữ liệu vào ra của API, đường dẫn API, các trang web. Thẻ có nhắc tới những việc này thì chỉ cần làm phần còn lại.
+- **Một số file trong thẻ đã đổi chỗ**:
+
+| Thẻ ghi | Nay nằm ở |
+| :--- | :--- |
+| `lectures/router.py` | `lectures/routes_lecture.py`, `routes_outline.py`, `routes_slides.py`, `routes_video.py`, `routes_share.py`, `routes_packs.py` |
+| `workers/lecture_jobs.py` | `workers/runs/<loại lần chạy>.py` và `workers/common.py` |
+| `apps/web/src/lib/api.ts` | `apps/web/src/lib/api/`, chia theo nhóm |
+| `apps/web/src/app/page.tsx` | `apps/web/src/app/(teacher)/`; trang một bài giảng ở `features/lecture-workspace/` |
+
+---
+
 ## Track 0: Luồng Sử Dụng Của Giáo Viên (13 Thẻ)
 
 *(Thiết kế chi tiết xem tại [11-user-flow.md](11-user-flow.md) và [ADR 005](decisions/005-stepwise-lecture-flow.md))*

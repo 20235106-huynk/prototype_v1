@@ -16,8 +16,14 @@ const DEFAULT_DECK: SlideDeckSpec = {
   theme: SLIDE_THEME_PRESETS.academic_dark,
   slides: [
     {
+      slide_id: "intro",
       slide_number: 1,
       layout: "title",
+      grounding_status: "grounded",
+      grounding_issues: [],
+      teacher_edited: false,
+      teacher_reviewed: false,
+      narration_edited: false,
       title: "AI Lecture Studio",
       bullets: [],
       left_column: [],

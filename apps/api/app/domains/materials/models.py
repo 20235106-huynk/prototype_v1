@@ -25,9 +25,9 @@ class LearningMaterial(Base):
     storage_key: Mapped[str] = mapped_column(String(500), nullable=False)
     extracted_text: Mapped[str] = mapped_column(Text, nullable=False, default="")
     char_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    # TODO(PR-FLOW-10): Thêm cột pages_read (các khoảng trang đã đọc).
-    # Cột được tạo trong migration 0004_split_lectures_from_jobs.py.
     page_count: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    # Các khoảng trang đã đọc, dạng [{"page_start": 84, "page_end": 88}].
+    pages_read: Mapped[list[dict[str, int]]] = mapped_column(JSONB, nullable=False, default=list)
     ocr_used: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     sections_json: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB, nullable=True)
     # TODO(PR-PIPE-02): Thêm indexing_status (ready | processing | failed, server_default="ready")
@@ -39,7 +39,8 @@ class LearningMaterial(Base):
     )
 
     user = relationship("User", back_populates="materials")
-    lecture_jobs = relationship("LectureJob", back_populates="material")
+    lectures = relationship("Lecture", back_populates="material")
+    images = relationship("MaterialImage", back_populates="material", cascade="all, delete-orphan")
     sections = relationship(
         "MaterialSection",
         back_populates="material",
@@ -66,9 +67,10 @@ class MaterialSection(Base):
     section_code: Mapped[str] = mapped_column(String(32), index=True, nullable=False)
     section_index: Mapped[int] = mapped_column(Integer, nullable=False)
     heading: Mapped[str] = mapped_column(String(255), nullable=False, default="")
-    # TODO(PR-FLOW-10): Thêm page_start, page_end để lọc và sắp mục theo trang.
-    # Cột được tạo trong migration 0004_split_lectures_from_jobs.py.
     page_label: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    # Số trang đầu và cuối của mục, để lọc và sắp theo trang. File không có trang thì để trống.
+    page_start: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    page_end: Mapped[int | None] = mapped_column(Integer, nullable=True)
     summary: Mapped[str] = mapped_column(Text, nullable=False, default="")
     key_concepts: Mapped[list[str] | None] = mapped_column(JSONB, nullable=True)
     content: Mapped[str] = mapped_column(Text, nullable=False, default="")
@@ -88,5 +90,31 @@ class MaterialSection(Base):
         return f"{self.section_code}: {self.heading[:40]}"
 
 
-# TODO(PR-PIPE-10): Thêm bảng material_images (material_id, section_code, page_label,
-# storage_key, width, height). Migration 0006_material_images.py.
+class MaterialImage(Base):
+    """Hình gốc lấy ra từ tài liệu, ưu tiên đưa lên slide trước hình AI."""
+
+    __tablename__ = "material_images"
+    # TODO(PR-PIPE-10): parser.py lấy hình từ PDF, DOCX, PPTX rồi ghi vào bảng này.
+    # Bỏ logo, hình lặp và hình quá nhỏ.
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    material_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("learning_materials.id", ondelete="CASCADE"),
+        index=True,
+        nullable=False,
+    )
+    section_code: Mapped[str] = mapped_column(String(32), nullable=False, default="")
+    page_label: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    storage_key: Mapped[str] = mapped_column(String(500), nullable=False)
+    width: Mapped[int] = mapped_column(Integer, nullable=False)
+    height: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        nullable=False,
+    )
+
+    material = relationship("LearningMaterial", back_populates="images")

@@ -34,7 +34,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# TODO(PR-FLOW-12): Router chương trình dạy (/curricula) được gắn qua api_router.
 # TODO(PR-LIB-05): Gắn router /elements và PATCH /admin/elements/{id}.
 app.include_router(api_router, prefix=settings.API_V1_PREFIX)
 setup_admin(app)

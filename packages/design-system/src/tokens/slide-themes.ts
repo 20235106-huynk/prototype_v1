@@ -1,7 +1,6 @@
 import rawThemes from "./themes.json";
 import type {
   BloomLevel,
-  LectureOutputMode,
   SlideLayout,
   SlideThemeName,
   SlideThemePreset,
@@ -91,26 +90,3 @@ export const BLOOM_LEVEL_META: Record<
   evaluate: { label: "Đánh giá", order: 5 },
   create: { label: "Sáng tạo", order: 6 },
 };
-
-// TODO(PR-FE-10): Xóa hàm này; web lấy chi phí từ /estimate.
-export function estimateLectureCredits(params: {
-  outputMode: LectureOutputMode;
-  includeImages: boolean;
-  targetSlideCount?: number;
-  costSlides?: number;
-  costVideo?: number;
-  costImagePerSlide?: number;
-}): number {
-  const {
-    outputMode,
-    includeImages,
-    targetSlideCount = 6,
-    costSlides = 10,
-    costVideo = 25,
-    costImagePerSlide = 2,
-  } = params;
-  const base = outputMode === "video" ? costVideo : costSlides;
-  if (!includeImages) return base;
-  const estimatedIllustratedSlides = Math.max(1, Math.min(10, Math.ceil(targetSlideCount * 0.5)));
-  return base + estimatedIllustratedSlides * costImagePerSlide;
-}

@@ -110,15 +110,16 @@ class Settings(BaseSettings):
     DEFAULT_USER_CREDITS: int = 100
     COST_SLIDE_GENERATION: int = 10
     COST_IMAGE_PER_SLIDE: int = 2
-    # TODO(PR-FLOW-02): Thay bằng COST_VIDEO_EXPORT = 15 (sửa cả .env.example).
-    COST_VIDEO_GENERATION: int = 25
-    # TODO(PR-FLOW-05): Thêm COST_SLIDE_REWRITE = 1 (tạm).
-    # TODO(PR-FLOW-07): Thêm COST_VIDEO_UPDATE_BASE = 2, COST_VIDEO_UPDATE_PER_SLIDE = 1; trần phí
-    # cập nhật bằng COST_VIDEO_EXPORT.
-    # TODO(PR-FLOW-03): Thêm MAX_OUTLINE_RUNS = 5 mỗi bài (tạm).
-    # TODO(PR-FLOW-06): Thêm MAX_FULL_NARRATION_RUNS = 3 mỗi bài, NARRATION_PREVIEW_EXTRA = 10
-    # (cộng số slide) (tạm).
-    # TODO(PR-FLOW-12): Thêm MAX_CURRICULUM_EXTRACTIONS_PER_DAY = 5 mỗi tài khoản (tạm).
+    COST_VIDEO_EXPORT: int = 15
+    COST_SLIDE_REWRITE: int = 1  # tạm
+    # Cập nhật video: phí cố định + phí mỗi slide đọc lại, tối đa bằng COST_VIDEO_EXPORT.
+    COST_VIDEO_UPDATE_BASE: int = 2
+    COST_VIDEO_UPDATE_PER_SLIDE: int = 1
+    # Giới hạn số lần (tạm). Chỉ đếm lần chạy thành công.
+    MAX_OUTLINE_RUNS: int = 5  # mỗi bài
+    MAX_FULL_NARRATION_RUNS: int = 3  # mỗi bài
+    NARRATION_PREVIEW_EXTRA: int = 10  # lượt nghe thử = số slide + số này
+    MAX_CURRICULUM_EXTRACTIONS_PER_DAY: int = 5  # mỗi tài khoản
     COST_PACK_ASSISTANT: int = 0
 
     @property

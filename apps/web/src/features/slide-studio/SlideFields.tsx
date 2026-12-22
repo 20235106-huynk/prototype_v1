@@ -1,0 +1,148 @@
+"use client";
+
+/** Các ô sửa chữ của một slide. */
+import React from "react";
+import {
+  BLOOM_LEVEL_META,
+  SLIDE_LAYOUT_META,
+  type BloomLevel,
+  type SlideLayout,
+  type SlideSpec,
+} from "@lecture/design-system";
+import { FieldLabel, Input, Select, Textarea } from "@/ui";
+
+/** Ô nhiều dòng, mỗi dòng là một ý. Dòng trống được bỏ lúc lưu. */
+function LinesField({
+  label,
+  lines,
+  onChange,
+}: {
+  label: string;
+  lines: string[];
+  onChange: (lines: string[]) => void;
+}) {
+  return (
+    <div>
+      <FieldLabel>{label}</FieldLabel>
+      <Textarea
+        rows={4}
+        value={lines.join("\n")}
+        onChange={(e) => onChange(e.target.value.split("\n"))}
+      />
+    </div>
+  );
+}
+
+export function SlideFields({
+  slide,
+  onChange,
+}: {
+  slide: SlideSpec;
+  onChange: (patch: Partial<SlideSpec>) => void;
+}) {
+  return (
+    <>
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <FieldLabel>Kiểu bố cục</FieldLabel>
+          <Select
+            value={slide.layout}
+            onChange={(e) => onChange({ layout: e.target.value as SlideLayout })}
+          >
+            {Object.entries(SLIDE_LAYOUT_META).map(([key, meta]) => (
+              <option key={key} value={key}>
+                {meta.label}
+              </option>
+            ))}
+          </Select>
+        </div>
+        <div>
+          <FieldLabel>Mức nhận thức</FieldLabel>
+          <Select
+            value={slide.bloom_level || "understand"}
+            onChange={(e) => onChange({ bloom_level: e.target.value as BloomLevel })}
+          >
+            {Object.entries(BLOOM_LEVEL_META).map(([key, meta]) => (
+              <option key={key} value={key}>
+                {meta.label}
+              </option>
+            ))}
+          </Select>
+        </div>
+      </div>
+
+      <div>
+        <FieldLabel>Tiêu đề</FieldLabel>
+        <Input value={slide.title} onChange={(e) => onChange({ title: e.target.value })} />
+      </div>
+      <div>
+        <FieldLabel hint="Không bắt buộc">Dòng mô tả phụ</FieldLabel>
+        <Input
+          value={slide.subtitle || ""}
+          onChange={(e) => onChange({ subtitle: e.target.value || null })}
+        />
+      </div>
+
+      {slide.layout === "two_column" ? (
+        <div className="grid grid-cols-2 gap-3">
+          <LinesField
+            label="Cột trái (mỗi dòng 1 ý)"
+            lines={slide.left_column}
+            onChange={(left_column) => onChange({ left_column })}
+          />
+          <LinesField
+            label="Cột phải (mỗi dòng 1 ý)"
+            lines={slide.right_column}
+            onChange={(right_column) => onChange({ right_column })}
+          />
+        </div>
+      ) : (
+        <LinesField
+          label="Các ý trên slide (mỗi dòng 1 ý)"
+          lines={slide.bullets}
+          onChange={(bullets) => onChange({ bullets })}
+        />
+      )}
+
+      {(slide.layout === "formula_walkthrough" || slide.formula_latex) && (
+        <div>
+          <FieldLabel hint="Viết theo kiểu LaTeX">Công thức toán</FieldLabel>
+          {/* TODO(PR-FE-04): Cảnh báo dưới ô này khi ngoặc { } chưa đóng đủ. */}
+          <Input
+            value={slide.formula_latex || ""}
+            onChange={(e) => onChange({ formula_latex: e.target.value || null })}
+          />
+        </div>
+      )}
+
+      {(slide.layout === "code_walkthrough" || slide.code_block) && (
+        <div>
+          <FieldLabel hint={slide.code_language || undefined}>Đoạn mã minh họa</FieldLabel>
+          <Textarea
+            rows={3}
+            className="font-mono text-xs"
+            value={slide.code_block || ""}
+            onChange={(e) => onChange({ code_block: e.target.value || null })}
+          />
+        </div>
+      )}
+
+      {/* TODO(PR-DS-09): Thêm khung sửa chữ cho slide.elements, có nút thêm/xóa khối mẫu. */}
+      <div>
+        <FieldLabel hint="Hiện cuối slide">Dòng ghi nhớ đóng khung</FieldLabel>
+        <Input
+          value={slide.callout || ""}
+          onChange={(e) => onChange({ callout: e.target.value || null })}
+        />
+      </div>
+      <div>
+        <FieldLabel hint="Chỉ bạn thấy lúc đứng lớp">Ghi chú cho người dạy</FieldLabel>
+        <Textarea
+          rows={3}
+          value={slide.speaker_notes}
+          onChange={(e) => onChange({ speaker_notes: e.target.value })}
+        />
+      </div>
+    </>
+  );
+}

@@ -115,7 +115,7 @@ Khi soạn bài, hai nguồn này kết hợp như sau:
 
 ## 4. Ba bước soạn và kiểm tra chéo (`domains/lectures/composer.py`)
 
-Class `LectureComposer` trong [composer.py](../apps/api/app/domains/lectures/composer.py) chia việc soạn bài thành 3 vai trò. Theo luồng mục tiêu, **Bước 1 là một lần chạy riêng (`kind = outline`) và dừng lại chờ giáo viên duyệt**; Bước 2 và 3 thuộc lần chạy `slides`. Code hiện tại vẫn chạy cả ba bước liền nhau (tách ở `PR-FLOW-03`, `PR-FLOW-04`):
+Class `LectureComposer` trong [composer.py](../apps/api/app/domains/lectures/composer.py) chia việc soạn bài thành 3 vai trò. Theo luồng mục tiêu, **Bước 1 là một lần chạy riêng (`kind = outline`) và dừng lại chờ giáo viên duyệt**; Bước 2 và 3 thuộc lần chạy `slides`. Trong code, `propose_outline` làm Bước 1, `write_slides` làm Bước 2 và 3; phần còn thiếu nằm ở `PR-FLOW-03`, `PR-FLOW-04`:
 
 1. **Bước 1 — Lên dàn ý (`_plan_curriculum`)**:
    Đọc toàn bộ Mục lục tóm tắt, lớp, thời lượng tiết dạy và số slide gợi ý (`target_slide_count`), rồi chia bài học thành danh sách các phần. Mỗi phần có tên, loại hoạt động (`activity`), mục tiêu, yêu cầu cần đạt được gắn, số phút, số slide và mã nguồn `[sec_XX]`. Kết quả lưu vào `outline_json` để giáo viên sửa và duyệt.

@@ -7,20 +7,19 @@ from uuid import UUID
 from fastapi import UploadFile
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.domains.curricula.models import CurriculumStatus
 from app.domains.lectures.standards_check import LessonActivity
-
-CurriculumStatus = Literal["extracting", "draft", "ready", "failed"]
 
 
 class CurriculumItem(BaseModel):
     """Một bài trong chương trình. Ô không có trong file thì để trống."""
 
     item_index: int = Field(ge=0)
-    topic: str = ""
-    lesson_title: str = ""
+    topic: str = Field(default="", max_length=255)
+    lesson_title: str = Field(default="", max_length=255)
     periods: int | None = Field(default=None, ge=1, description="Số tiết")
     objectives: list[str] = Field(default_factory=list, description="Yêu cầu cần đạt")
-    page_label: str | None = None
+    page_label: str | None = Field(default=None, max_length=64)
 
 
 class CurriculumItemResponse(CurriculumItem):
@@ -33,9 +32,9 @@ class CurriculumItemResponse(CurriculumItem):
 class CreateCurriculumForm(BaseModel):
     """Gửi file (kèm khoảng trang) hoặc chữ dán vào. Không gửi gì thì tạo bảng rỗng để nhập tay."""
 
-    name: str
-    subject_name: str = ""
-    grade_level: str = ""
+    name: str = Field(min_length=1, max_length=200)
+    subject_name: str = Field(default="", max_length=140)
+    grade_level: str = Field(default="", max_length=80)
     file: UploadFile | None = None
     page_start: int | None = Field(default=None, ge=1)
     page_end: int | None = Field(default=None, ge=1)
@@ -45,9 +44,9 @@ class CreateCurriculumForm(BaseModel):
 class UpdateCurriculumRequest(BaseModel):
     """Bảng giáo viên đã sửa. Đặt status = ready khi duyệt."""
 
-    name: str
-    subject_name: str = ""
-    grade_level: str = ""
+    name: str = Field(min_length=1, max_length=200)
+    subject_name: str = Field(default="", max_length=140)
+    grade_level: str = Field(default="", max_length=80)
     lesson_structure: list[LessonActivity] | None = None
     items: list[CurriculumItem] = Field(default_factory=list)
     status: Literal["draft", "ready"] = "draft"
