@@ -247,7 +247,7 @@ Logic tính phí nằm tại [domains/credits/service.py](../apps/api/app/domain
    - Soạn slide: **10 credits** (`COST_SLIDE_GENERATION`), trừ khi giáo viên duyệt dàn ý hoặc xác nhận "Tạo nhanh".
    - Lần chạy này **không tạo hình AI**. Chỗ thiếu hình để khung chờ, không thu tiền.
 2. **Khi sửa và dùng**:
-   - Lưu slide (`PATCH /lectures/{id}/deck`), trình chiếu, tải PowerPoint, nhân bản hoặc **đổi hình từ tài liệu gốc / Kho Visual Element**: **miễn phí (0 credit)**. Lưu slide không kéo theo việc xuất file.
+   - Lưu slide (`PATCH /lectures/{id}/deck`), trình chiếu, tải PowerPoint, nhân bản, **vẽ hoặc sửa hình khoa học từ thông số**, hoặc **đổi hình từ tài liệu gốc / Kho Visual Element**: **miễn phí (0 credit)**. Lưu slide không kéo theo việc xuất file.
    - AI soạn lại một slide: **1 credit** (mức tạm), là lần chạy `slide_rewrite`.
    - Bấm **Tạo bằng AI** ở một hoặc nhiều khung chờ hình: lần chạy `image`, thu `COST_IMAGE_PER_SLIDE` (**2 credits**) mỗi hình; hình nào lỗi thì hoàn hình đó, hình mới sinh ra được lưu bổ sung vào bảng `visual_elements` để tái sử dụng cho các bài sau.
    - Dựng **video lần đầu**: **15 credits** (`COST_VIDEO_EXPORT`). Tổng một bài có video vẫn là 25 credits, cộng tiền các hình AI giáo viên đã bấm tạo.

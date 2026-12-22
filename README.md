@@ -265,5 +265,5 @@ Khi mới vào team hoặc cần tra cứu sâu trước khi làm task, hãy b�
 - [07-technical-challenges-and-solutions.md](spec/07-technical-challenges-and-solutions.md) — Giải pháp thực chiến cho 7 bài toán kỹ thuật khó của dự án
 - [08-local-dev-and-deployment.md](spec/08-local-dev-and-deployment.md) — Cẩm nang sửa code nhanh & hướng dẫn deploy VPS + R2 + Runpod
 - [09-glossary.md](spec/09-glossary.md) — Bảng thuật ngữ dự án (nghiệp vụ ↔ tên class/bảng trong code)
-- [10-implementation-tasks.md](spec/10-implementation-tasks.md) — Backlog 78 thẻ Trello (1 thẻ = 1 Pull Request nhỏ) & kế hoạch 6 Sprint
-- [spec/decisions/](spec/decisions/) — Các ghi chú quyết định kiến trúc (ADR `001`..`005`)
+- [10-implementation-tasks.md](spec/10-implementation-tasks.md) — Backlog 83 thẻ Trello (1 thẻ = 1 Pull Request nhỏ) & kế hoạch 6 Sprint
+- [spec/decisions/](spec/decisions/) — Các ghi chú quyết định kiến trúc (ADR `001`..`006`)

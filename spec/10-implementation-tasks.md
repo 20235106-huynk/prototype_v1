@@ -1,6 +1,6 @@
-# 10. Danh Sách Công Việc Chi Tiết Theo Thẻ Trello & Pull Request (78 Cards)
+# 10. Danh Sách Công Việc Chi Tiết Theo Thẻ Trello & Pull Request (83 Cards)
 
-Tài liệu này chia nhỏ toàn bộ lộ trình phát triển từ `prototype_v1` lên sản phẩm thực tế thành **78 thẻ Trello nguyên tử**. Track 0 (luồng sử dụng của giáo viên, theo [11-user-flow.md](11-user-flow.md)) được ưu tiên trước các phần mở rộng.
+Tài liệu này chia nhỏ toàn bộ lộ trình phát triển từ `prototype_v1` lên sản phẩm thực tế thành **83 thẻ Trello nguyên tử**. Track 0 (luồng sử dụng của giáo viên, theo [11-user-flow.md](11-user-flow.md)) được ưu tiên trước các phần mở rộng.
 **Nguyên tắc vàng**: **1 Thẻ Trello = 1 Nhánh Git = 1 Pull Request nhỏ** (80–300 dòng code, làm trong 1–2.5 giờ) để người review đọc hiểu toàn bộ diff bằng mắt trong **5–15 phút**.
 
 ---
@@ -44,8 +44,8 @@ Dự án có **8 thẻ sinh file migration mới** nối tiếp `0002_custom_sub
 flowchart LR
     T0["Track 0: PR-FLOW-01..13\n(Luồng sử dụng của giáo viên)"]
     T1["Track 1: PR-TEST-01..05 & PR-CORE-01..06\n(Test & Gia cố lõi Backend)"]
-    T2["Track 2: PR-PIPE-01..10\n(PDF 2 cột, hình gốc, OCR nền, PPTX, Cache TTS)"]
-    T3["Track 3: PR-FE-01..16\n(Web UX & Trình sửa SlideStudio)"]
+    T2["Track 2: PR-PIPE-01..14\n(PDF 2 cột, hình gốc, hình khoa học, OCR nền, PPTX, Cache TTS)"]
+    T3["Track 3: PR-FE-01..17\n(Web UX & Trình sửa SlideStudio)"]
     T4["Track 4: PR-DS-01..09\n(Design System 3 tầng theo môn)"]
     T5["Track 5: PR-LIB-01..07\n(Kho Visual Element AI tái sử dụng)"]
     T6["Track 6: PR-AI-01..06\n(Model thật trên Runpod GPU)"]
@@ -572,7 +572,7 @@ Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng m�
 
 ---
 
-## Track 2: Nâng Cấp Pipeline Tài Liệu, Xuất File & Quản Lý Media (10 Thẻ)
+## Track 2: Nâng Cấp Pipeline Tài Liệu, Xuất File & Quản Lý Media (14 Thẻ)
 
 ### `[PR-PIPE-01]` Bộ định tuyến độ phức tạp trang PDF (`Page Complexity Router`) cho PDF 2 cột & Công thức
 - **Labels**: `backend`, `P1`, `Size-M` (2h · ~140 dòng)
@@ -715,7 +715,7 @@ Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng m�
 - **Blocked by**: `PR-FLOW-05`
 - **Nhánh Git**: `feat/pr-pipe-08-slide-images`
 - **Giải thích bối cảnh & Lý do**:
-  Lần chạy `slides` không tự vẽ hình. Chỗ thiếu hình là khung chờ, giáo viên tạo bằng AI hoặc tự tải hình lên. Endpoint này cũng là điểm nối để gắn Kho Visual Element ở Track 5.
+  Lần chạy `slides` không gọi model sinh ảnh. Chỗ thiếu hình là khung chờ, giáo viên tạo bằng AI hoặc tự tải hình lên. Endpoint này cũng là điểm nối để gắn Kho Visual Element ở Track 5.
 - **File chạm tới**:
   - `apps/api/app/domains/lectures/schemas.py` & `router.py`
   - `apps/api/app/workers/lecture_jobs.py`
@@ -772,7 +772,93 @@ Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng m�
 
 ---
 
-## Track 3: Hoàn Thiện Giao Diện Web & Trình Sửa `SlideStudio` (16 Thẻ)
+### `[PR-PIPE-11]` Khung vẽ hình khoa học bằng TikZ, đồ thị hàm số và bảng biến thiên
+- **Labels**: `backend`, `design-system`, `devops`, `P1`, `Size-L` (2.5h · ~290 dòng)
+- **Blocked by**: `PR-FLOW-04`
+- **Nhánh Git**: `feat/pr-pipe-11-figure-core`
+- **Giải thích bối cảnh & Lý do**:
+  Model sinh ảnh dễ vẽ sai hình khoa học. AI chỉ điền thông số, SymPy tính, TikZ vẽ. Thiết kế ở mục 6 của [04](04-subject-design-and-element-library.md).
+- **File chạm tới**:
+  - `apps/api/app/media/figures/__init__.py`, `spec.py`, `expression.py`, `renderer.py`, `functions.py` *(mới)*
+  - `apps/api/app/media/figures/templates/function_graph.tex`, `variation_table.tex` *(mới)*
+  - `apps/api/app/media/slide_spec.py` & `packages/design-system/src/types/slide.ts`
+  - `apps/api/pyproject.toml` & `apps/api/Dockerfile`
+  - `apps/api/tests/test_figures_core.py` *(mới)*
+- **Checklist triển khai & Review PR**:
+  - [ ] Khai báo `figure` (union theo `kind`) và `image_source = "drawn"` ở cả Python và TypeScript; bài cũ không có `figure` vẫn đọc được
+  - [ ] Cài Tectonic vào ảnh Docker với phiên bản và mã kiểm tra cố định; build vẽ sẵn mọi mẫu để nạp bộ nhớ đệm; lúc chạy dùng `--only-cached --untrusted`
+  - [ ] `render_figure(figure)` điền mẫu, chạy trong tiến trình riêng ở thư mục tạm với biến môi trường rỗng và giới hạn thời gian, đổi PDF sang PNG nền trắng bằng PyMuPDF; tên file là mã băm của thông số và phiên bản bộ vẽ
+  - [ ] Hàm thoát ký tự đặc biệt của LaTeX dùng cho **mọi** nhãn; bộ phân tích biểu thức theo danh sách phép toán cho phép
+  - [ ] `function_graph` nhận dãy điểm do Python tính và ngắt nét ở điểm không xác định; `variation_table` lấy nghiệm, dấu, giới hạn từ SymPy. SymPy không giải được thì từ chối, không đoán
+  - [ ] Viết test: `__import__('os')` và `9**9**9` bị từ chối; nhãn `\input{/etc/hostname}` chỉ hiện thành chữ; `1/x` không có nét nối qua x = 0; y = x³ − 3x + 1 có cực đại 3 tại −1 và cực tiểu −1 tại 1
+  - [ ] Review PR: Ngắt mạng vẫn vẽ được trong container Docker, nhãn tiếng Việt đủ dấu; ghi dung lượng ảnh Docker tăng thêm
+
+---
+
+### `[PR-PIPE-12]` Hình học phẳng, hình không gian và biểu đồ số liệu
+- **Labels**: `backend`, `P1`, `Size-L` (2.5h · ~270 dòng)
+- **Blocked by**: `PR-PIPE-11`
+- **Nhánh Git**: `feat/pr-pipe-12-geometry-charts`
+- **Giải thích bối cảnh & Lý do**:
+  `tkz-euclide` và PGFPlots lo phần dựng hình phẳng và biểu đồ. Hình không gian không có gói tự tính nét khuất, nên mỗi khối là một mẫu có sẵn góc nhìn.
+- **File chạm tới**:
+  - `apps/api/app/media/figures/templates/geometry_2d.tex`, `solid_geometry.tex`, `data_chart.tex` *(mới)*
+  - `apps/api/app/media/figures/geometry.py` *(mới)* & `spec.py`
+  - `apps/api/tests/test_figures_geometry.py` *(mới)*
+- **Checklist triển khai & Review PR**:
+  - [ ] `geometry_2d`: tam giác, tứ giác, đường tròn nội và ngoại tiếp, đường cao, trung tuyến; ký hiệu trái với tọa độ thì từ chối
+  - [ ] `solid_geometry`: chóp tam giác và tứ giác, lăng trụ, hộp, nón, trụ, cầu; cạnh khuất vẽ nét đứt
+  - [ ] `data_chart`: cột, đường, quạt; số nhãn phải bằng số giá trị
+  - [ ] Nhãn đặt ra phía ngoài hình để không đè lên cạnh
+  - [ ] Viết test: chân đường cao và tâm đường tròn ngoại tiếp đúng với đáp án; ba điểm thẳng hàng bị từ chối
+  - [ ] Review PR: Người dạy Toán xem ảnh mẫu của từng khối, chú ý nét khuất
+
+---
+
+### `[PR-PIPE-13]` Sơ đồ lực, thấu kính, mạch điện, phân tử và bảng tuần hoàn
+- **Labels**: `backend`, `P1`, `Size-L` (2.5h · ~290 dòng)
+- **Blocked by**: `PR-PIPE-11`
+- **Nhánh Git**: `feat/pr-pipe-13-physics-chemistry`
+- **Giải thích bối cảnh & Lý do**:
+  CircuiTikZ và chemfig là gói chuyên dụng cho mạch điện và phân tử. Sơ đồ lực và thấu kính chỉ cần vài công thức lớp 10–11, dự án tự tính.
+- **File chạm tới**:
+  - `apps/api/app/media/figures/templates/force_diagram.tex`, `lens_ray.tex`, `circuit.tex`, `molecule.tex`, `periodic_table.tex` *(mới)*
+  - `apps/api/app/media/figures/physics.py`, `data/molecules.json`, `data/elements.json` *(mới)* & `spec.py`
+  - `apps/api/tests/test_figures_science.py` *(mới)*
+- **Checklist triển khai & Review PR**:
+  - [ ] `force_diagram`: mặt ngang, mặt nghiêng, dây treo; tính hướng lực và trạng thái trượt hay đứng yên từ góc, khối lượng, ma sát
+  - [ ] `lens_ray`: thấu kính hội tụ và phân kỳ; ảnh ảo vẽ nét đứt; vật nằm đúng tiêu điểm thì vẽ tia ló song song
+  - [ ] `circuit`: nguồn, điện trở, tụ, bóng đèn, công tắc, ampe kế, vôn kế; nối tiếp và song song lồng nhau tối đa 2 tầng; chữ A và V trên đồng hồ luôn đứng thẳng
+  - [ ] `molecule`: chỉ chọn theo tên trong `molecules.json`, mỗi chất có mã chemfig đã kiểm tra; chất ngoài danh sách thì để khung chờ hình
+  - [ ] `periodic_table`: 118 nguyên tố, tên nhóm bằng tiếng Việt, tô nổi được nguyên tố
+  - [ ] Viết test: phản lực vuông góc với mặt nghiêng; f = 2, d = 3 cho ảnh thật ở 6, cao gấp 2 lần và ngược chiều; chất lạ bị từ chối
+  - [ ] Review PR: Người dạy Lý và Hóa xem ảnh mẫu và duyệt danh sách chất
+
+---
+
+### `[PR-PIPE-14]` AI chọn hình khoa học khi soạn slide và API sửa thông số
+- **Labels**: `backend`, `P1`, `Size-L` (2.5h · ~230 dòng)
+- **Blocked by**: `PR-PIPE-10`, `PR-PIPE-12`, `PR-PIPE-13`, `PR-FLOW-05`, `PR-FLOW-13`
+- **Nhánh Git**: `feat/pr-pipe-14-figure-composer`
+- **Giải thích bối cảnh & Lý do**:
+  Nối bộ vẽ vào luồng soạn slide theo thứ tự: hình trong tài liệu, hình vẽ từ thông số, kho hình, rồi khung chờ.
+- **File chạm tới**:
+  - `apps/api/app/domains/lectures/composer.py` & `routes_slides.py` & `schemas.py`
+  - `apps/api/app/domains/lectures/standards/defaults.json`
+  - `apps/api/app/workers/runs/slides.py` & `image.py`
+  - `apps/api/tests/test_figure_flow.py` *(mới)*
+- **Checklist triển khai & Review PR**:
+  - [ ] Thêm `figure_kinds` vào tiêu chuẩn gói môn; prompt chỉ liệt kê các loại gói đó cho phép
+  - [ ] Lần chạy `slides` vẽ các `figure`; thông số sai thì AI được sửa một lần, vẫn sai thì để khung chờ, lần chạy không lỗi
+  - [ ] Bước kiểm tra chéo nhận thông số hình; số liệu không có trong tài liệu thì `needs_review` kèm lý do
+  - [ ] `PUT /lectures/{id}/slides/{slide_id}/figure` vẽ lại ngay, kiểm tra `content_version` và khóa sửa, không trừ credit; lỗi `422` ghi tên trường
+  - [ ] Thay bằng hình khác thì xóa `figure`; đổi bảng màu slide thì không vẽ lại
+  - [ ] Viết test: tài liệu có hình phù hợp thì không vẽ thêm; sửa góc 30 thành 45 thì hình đổi và số dư không đổi; sửa hình không làm lời đọc bị coi là cũ
+  - [ ] Review PR: Soạn thử một bài Toán, một bài Lý, một bài Hóa bằng model thật và ghi tỷ lệ thông số đúng
+
+---
+
+## Track 3: Hoàn Thiện Giao Diện Web & Trình Sửa `SlideStudio` (17 Thẻ)
 
 ### `[PR-FE-01]` Tự động làm mới JWT (`refresh_token`) ngầm trên trình duyệt khi hết hạn 60 phút
 - **Labels**: `frontend`, `P0`, `Size-M` (2h · ~140 dòng)
@@ -1065,6 +1151,25 @@ Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng m�
 
 ---
 
+### `[PR-FE-17]` Khung sửa thông số hình khoa học trong `SlideStudio`
+- **Labels**: `frontend`, `P1`, `Size-M` (2h · ~190 dòng)
+- **Blocked by**: `PR-PIPE-14`, `PR-FE-12`
+- **Nhánh Git**: `feat/pr-fe-17-figure-editor`
+- **Giải thích bối cảnh & Lý do**:
+  Thông số do AI điền có thể sai. Giáo viên cần sửa được bằng ô nhập quen thuộc, không phải đọc JSON.
+- **File chạm tới**:
+  - `apps/web/src/features/slide-studio/FigureEditor.tsx` *(mới)*
+  - `apps/web/src/features/slide-studio/SlideImageBox.tsx`
+  - `apps/web/src/lib/api/`
+- **Checklist triển khai & Review PR**:
+  - [ ] Nút **Sửa hình** chỉ hiện khi `image_source = "drawn"`; mỗi `kind` có ô nhập riêng, tên ô bằng tiếng Việt
+  - [ ] Vẽ lại sau khi ngừng gõ; lỗi hiện ngay tại ô sai và hình cũ còn nguyên
+  - [ ] Vẫn thay được bằng hình của giáo viên hoặc hình AI
+  - [ ] Ở gói môn có `figure_kinds`, nút **Tạo bằng AI** kèm lời nhắc hình có thể sai chi tiết
+  - [ ] Review PR: Một người không biết lập trình tự đổi được góc nghiêng và trị số điện trở
+
+---
+
 ## Track 4: Design System 3 Tầng Theo Môn Học (`SlideElement` & Motion) (9 Thẻ)
 
 *(Thiết kế chi tiết xem tại [04-subject-design-and-element-library.md](04-subject-design-and-element-library.md))*
@@ -1293,7 +1398,7 @@ Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng m�
 - **Blocked by**: `PR-LIB-03`
 - **Nhánh Git**: `feat/pr-lib-04-worker-element-reuse-flywheel`
 - **Giải thích bối cảnh & Lý do**:
-  Nối `ElementLibraryService` vào worker để slide dùng lại hình có sẵn miễn phí. Kho không có hình thì để khung chờ, không tự vẽ.
+  Nối `ElementLibraryService` vào worker để slide dùng lại hình có sẵn miễn phí. Kho không có hình thì để khung chờ, không tự gọi model sinh ảnh.
 - **File chạm tới**:
   - `apps/api/app/workers/lecture_jobs.py`
 - **Checklist triển khai & Review PR**:
@@ -1577,13 +1682,14 @@ Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng m�
 - **DevOps & Renderer**: `PR-OPS-01` → `PR-OPS-03` → `PR-OPS-02`
 - **Song song**: phỏng vấn 3–5 giáo viên (mục 8 của [11-user-flow.md](11-user-flow.md))
 
-### Sprint 2 — Backend của luồng mới, tới slide đứng lớp (14 Thẻ)
+### Sprint 2 — Backend của luồng mới, tới slide đứng lớp (18 Thẻ)
 - **Nền dữ liệu**: `PR-FLOW-01` → `PR-FLOW-02` → `PR-CORE-05` → `PR-FLOW-10` → `PR-FLOW-13`
 - **Dàn ý tới slide**: `PR-FLOW-03` → `PR-FLOW-12` → `PR-FLOW-04` → `PR-FLOW-05` → `PR-FLOW-11`
 - **Hình, PowerPoint, dùng lại**: `PR-PIPE-10` → `PR-PIPE-08` → `PR-PIPE-07` → `PR-FLOW-09`
+- **Hình khoa học**: `PR-PIPE-11` → `PR-PIPE-12` → `PR-PIPE-13` → `PR-PIPE-14`
 
-### Sprint 3 — Giao diện của luồng mới & nhánh video (14 Thẻ)
-- **Web tới slide đứng lớp**: `PR-FE-10` → `PR-FE-03` → `PR-FE-11` → `PR-FE-12` → `PR-FE-06` → `PR-FE-07` → `PR-FE-13` → `PR-FE-16`
+### Sprint 3 — Giao diện của luồng mới & nhánh video (15 Thẻ)
+- **Web tới slide đứng lớp**: `PR-FE-10` → `PR-FE-03` → `PR-FE-11` → `PR-FE-12` → `PR-FE-06` → `PR-FE-07` → `PR-FE-13` → `PR-FE-16` → `PR-FE-17`
 - **Nhánh video**: `PR-PIPE-05` → `PR-FLOW-06` → `PR-FLOW-07` → `PR-FLOW-08` → `PR-FE-14` → `PR-FE-15`
 - **Điều kiện kết thúc**: giáo viên đi trọn từ bước 1 tới trình chiếu và gửi video trên web mới, rồi gộp `feat/user-flow` vào `main`
 

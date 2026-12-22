@@ -72,6 +72,7 @@ Thiết kế theo [11-user-flow.md](11-user-flow.md), làm ở các thẻ `PR-FL
 | `POST` | `/lectures/{lecture_id}/slides/{slide_id}/rewrite` | 1 (tạm) | AI soạn lại một slide |
 | `POST` | `/lectures/{lecture_id}/images` | 2 mỗi hình | Tạo hình AI cho danh sách `slide_id`, kèm gợi ý đã sửa (`PR-PIPE-08`) |
 | `PUT` | `/lectures/{lecture_id}/slides/{slide_id}/image` | 0 | Tải hình của giáo viên hoặc gắn hình có sẵn theo ID, thay hình đang có (`PR-PIPE-08`, `PR-LIB-05`) |
+| `PUT` | `/lectures/{lecture_id}/slides/{slide_id}/figure` | 0 | Sửa thông số hình khoa học và vẽ lại ngay, không qua lần chạy. Kèm `content_version`; thông số sai trả `422` kèm tên trường (`PR-PIPE-14`) |
 | `POST` | `/lectures/{lecture_id}/runs/{job_id}/cancel` | 0 | Dừng lần chạy (`PR-FLOW-11`) |
 | `GET` | `/lectures/{lecture_id}/export.pptx` | 0 | Tải PowerPoint 16:9 kèm ghi chú đứng lớp (`PR-PIPE-07`) |
 | `POST` | `/lectures/{lecture_id}/narration` | 0 | AI viết lời đọc cho slide còn thiếu hoặc đã cũ (giới hạn số lần viết toàn bài) |
