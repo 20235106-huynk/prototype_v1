@@ -108,20 +108,21 @@ class Settings(BaseSettings):
     PARSER_BACKEND: Literal["hybrid_pymupdf", "docling_http", "mineru_http"] = "hybrid_pymupdf"
     PARSER_SERVICE_URL: str = ""
 
-    # Credit pricing
+    # Credit pricing & daily free quotas per account (UTC day, successful runs only)
     DEFAULT_USER_CREDITS: int = 100
     COST_SLIDE_GENERATION: int = 10
     COST_IMAGE_PER_SLIDE: int = 2
     COST_VIDEO_EXPORT: int = 15
-    COST_SLIDE_REWRITE: int = 1  # tạm
+    COST_SLIDE_REWRITE: int = 1
+    COST_OVER_QUOTA_RUN: int = 1
     # Cập nhật video: phí cố định + phí mỗi slide đọc lại, tối đa bằng COST_VIDEO_EXPORT.
     COST_VIDEO_UPDATE_BASE: int = 2
     COST_VIDEO_UPDATE_PER_SLIDE: int = 1
-    # Giới hạn số lần (tạm). Chỉ đếm lần chạy thành công.
-    MAX_OUTLINE_RUNS: int = 5  # mỗi bài
-    MAX_FULL_NARRATION_RUNS: int = 3  # mỗi bài
-    NARRATION_PREVIEW_EXTRA: int = 10  # lượt nghe thử = số slide + số này
-    MAX_CURRICULUM_EXTRACTIONS_PER_DAY: int = 5  # mỗi tài khoản
+    # Hạn mức miễn phí mỗi ngày theo tài khoản (vượt ngưỡng thu COST_OVER_QUOTA_RUN).
+    DAILY_FREE_CURRICULUM_EXTRACTIONS: int = 5
+    DAILY_FREE_OUTLINE_RUNS: int = 15
+    DAILY_FREE_NARRATION_RUNS: int = 10
+    DAILY_FREE_NARRATION_PREVIEWS: int = 30
     COST_PACK_ASSISTANT: int = 0
 
     @property

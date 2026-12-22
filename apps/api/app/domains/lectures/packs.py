@@ -33,7 +33,7 @@ class SubjectPack:
     is_public: bool = True
 
 
-# TODO(PR-DS-02): Điền 3 trường đó cho cả 5 gói dựng sẵn.
+# TODO(PR-DS-02): Điền 3 trường thiết kế mới cho cả 7 gói dựng sẵn.
 BUILTIN_SUBJECT_PACKS: dict[str, SubjectPack] = {
     "general": SubjectPack(
         id="general",
@@ -87,6 +87,37 @@ BUILTIN_SUBJECT_PACKS: dict[str, SubjectPack] = {
         ],
         default_theme=resolve_theme("stem_blueprint"),
     ),
+    "natural_sciences": SubjectPack(
+        id="natural_sciences",
+        name="Sinh học – Địa lý – KHTN (5E & Quan sát)",
+        description=(
+            "Dành cho bài học về hiện tượng tự nhiên, cấu tạo, cơ chế, phân bố và thực tiễn."
+        ),
+        pedagogical_framework=(
+            "Mô hình 5E (Quan sát hiện tượng → Cấu tạo/Cơ chế → Liên hệ thực tiễn)"
+        ),
+        competency_standards=[
+            "Mô tả đúng hiện tượng, cấu tạo hoặc cơ chế/quá trình theo tài liệu gốc",
+            "Đọc hiểu sơ đồ, hình ảnh hoặc số liệu quan sát được cung cấp",
+            "Liên hệ kiến thức tự nhiên vào tình huống thực tiễn",
+        ],
+        slide_blueprint_rules=(
+            "1. Quan sát hiện tượng (title / visual_focus) "
+            "→ 2. Cấu tạo / cơ chế / phân bố (image_split / visual_focus) "
+            "→ 3. So sánh hoặc chuỗi quá trình (two_column) "
+            "→ 4. Liên hệ thực tiễn & câu hỏi củng cố (summary)."
+        ),
+        teacher_style_guidelines=(
+            "Dẫn dắt từ hiện tượng gần gũi sang cơ chế giải thích. "
+            "Không bật hình vẽ TikZ Toán–Lý–Hóa; ưu tiên hình gốc trong tài liệu hoặc ảnh minh họa."
+        ),
+        preferred_layouts=["title", "visual_focus", "image_split", "two_column", "summary"],
+        critic_rubric=[
+            "Cơ chế, đặc điểm cấu tạo và số liệu quan sát bám sát nguyên văn tài liệu.",
+            "Có kết nối rõ ràng giữa kiến thức và hiện tượng thực tế.",
+        ],
+        default_theme=resolve_theme("modern_light"),
+    ),
     "computer_science": SubjectPack(
         id="computer_science",
         name="CNTT & Lập trình (CDIO + Đọc hiểu code)",
@@ -113,10 +144,39 @@ BUILTIN_SUBJECT_PACKS: dict[str, SubjectPack] = {
         ],
         default_theme=resolve_theme("academic_dark"),
     ),
+    "literature_history": SubjectPack(
+        id="literature_history",
+        name="Ngữ văn – Lịch sử (Tư liệu & Phân tích)",
+        description=(
+            "Dành cho tác phẩm văn học, sự kiện lịch sử, diễn biến và dẫn chứng tư liệu gốc."
+        ),
+        pedagogical_framework="Khám phá tư liệu (Bối cảnh → Trích dẫn gốc → Phân tích & Ý nghĩa)",
+        competency_standards=[
+            "Nắm đúng bối cảnh tác phẩm hoặc sự kiện lịch sử và các mốc thời gian chính",
+            "Trích dẫn chính xác dẫn chứng nguyên văn từ tài liệu nguồn",
+            "Phân tích được nội dung, diễn biến và ý nghĩa kèm câu hỏi suy ngẫm",
+        ],
+        slide_blueprint_rules=(
+            "1. Bối cảnh tác phẩm / sự kiện (title) "
+            "→ 2. Trích dẫn tư liệu / văn bản gốc (two_column / bullets) "
+            "→ 3. Phân tích diễn biến / giá trị nội dung, nghệ thuật (two_column / bullets) "
+            "→ 4. Ý nghĩa & câu hỏi suy ngẫm (summary)."
+        ),
+        teacher_style_guidelines=(
+            "Ưu tiên trích dẫn ngắn gọn đúng nguyên văn, giữ chính xác mốc năm và nhân vật. "
+            "Lời giảng giàu mạch kể và gợi mở câu hỏi cảm nhận, suy ngẫm."
+        ),
+        preferred_layouts=["title", "two_column", "bullets", "summary"],
+        critic_rubric=[
+            "Mốc thời gian, tên nhân vật, tác phẩm và câu trích dẫn đúng nguyên văn tài liệu.",
+            "Không tự suy diễn thêm sự kiện hay nhận định lịch sử không có căn cứ nguồn.",
+        ],
+        default_theme=resolve_theme("minimal_slate"),
+    ),
     "humanities_business": SubjectPack(
         id="humanities_business",
-        name="Kinh tế – Xã hội – Quản trị (Phân tích tình huống)",
-        description="Dành cho kinh tế học, quản trị kinh doanh, lịch sử, luật và khoa học xã hội.",
+        name="Kinh tế – Xã hội – Pháp luật – Quản trị (Phân tích tình huống)",
+        description="Dành cho kinh tế học, quản trị kinh doanh, pháp luật và khoa học xã hội.",
         pedagogical_framework="Học qua tình huống (Case-Based Learning)",
         competency_standards=[
             "Nắm vững bối cảnh và khung lý thuyết nền tảng",

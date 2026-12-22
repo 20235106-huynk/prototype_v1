@@ -20,8 +20,9 @@ async def create_outline(
     lecture: Lecture = Depends(get_owned_lecture),
     db: AsyncSession = Depends(get_db),
 ) -> RunAccepted:
-    """AI đề xuất dàn ý (0 credit)."""
-    # TODO(PR-FLOW-03): Quá MAX_OUTLINE_RUNS lần thành công thì từ chối; gọi start_run.
+    """AI đề xuất dàn ý (0 credit trong hạn mức ngày, vượt ngưỡng thu COST_OVER_QUOTA_RUN)."""
+    # TODO(PR-FLOW-03): Kiểm tra hạn mức ngày DAILY_FREE_OUTLINE_RUNS theo tài khoản (UTC, chỉ
+    # đếm lần thành công); vượt ngưỡng thì thu COST_OVER_QUOTA_RUN rồi gọi start_run.
     not_implemented("PR-FLOW-03", "đề xuất dàn ý")
 
 
@@ -55,7 +56,8 @@ async def quick_create(
     lecture: Lecture = Depends(get_owned_lecture),
     db: AsyncSession = Depends(get_db),
 ) -> RunAccepted:
-    """Tạo nhanh: đề xuất dàn ý rồi soạn slide luôn."""
-    # TODO(PR-FLOW-04): Kiểm tra số dư ngay, chỉ trừ khi bắt đầu soạn slide. Thiếu credit lúc đó
-    # thì dừng ở outline_ready.
+    """Tạo nhanh: thu luôn COST_SLIDE_GENERATION ngay từ đầu trên một lần chạy slides."""
+    # TODO(PR-FLOW-04): Gọi start_run(kind="slides", run_input={"propose_outline": True}),
+    # thu COST_SLIDE_GENERATION ngay từ đầu; tự lên dàn ý rồi soạn slide liền mạch, lỗi chặng nào
+    # cũng hoàn đủ 10 credit.
     not_implemented("PR-FLOW-04", "tạo nhanh")

@@ -24,7 +24,7 @@ from app.media.slide_spec import (
 
 class SlideCustomization(BaseModel):
     theme_name: SlideThemeName | None = None
-    target_slide_count: int = Field(default=6, ge=3, le=30)
+    target_slide_count: int = Field(default=13, ge=3, le=30)
     detail_level: Literal["concise", "balanced", "detailed"] = "balanced"
     show_citations: bool = True
 
@@ -94,9 +94,9 @@ class SubjectPackResponse(BaseModel):
 
 
 class CreateLectureRequest(BaseModel):
-    """Tạo bài nháp. Chưa chạy AI, chưa trừ credit."""
+    """Tạo bài nháp. Cho phép chưa gắn học liệu; chưa chạy AI, chưa trừ credit."""
 
-    material_id: UUID
+    material_id: UUID | None = None
     source_page_start: int | None = Field(default=None, ge=1)
     source_page_end: int | None = Field(default=None, ge=1)
     # Có curriculum_item_id thì tên bài, lớp, yêu cầu cần đạt còn trống được chép từ chương trình.
@@ -116,6 +116,8 @@ class UpdateLectureRequest(BaseModel):
     """Sửa thông tin tiết dạy. Trường không gửi thì giữ nguyên."""
 
     content_version: int
+    material_id: UUID | None = None
+    curriculum_item_id: UUID | None = None
     source_page_start: int | None = Field(default=None, ge=1)
     source_page_end: int | None = Field(default=None, ge=1)
     title: str | None = Field(default=None, min_length=1, max_length=200)
@@ -185,7 +187,7 @@ class SaveDeckRequest(BaseModel):
     content_version: int
     deck_title: str = Field(min_length=1, max_length=200)
     theme_name: SlideThemeName | None = None  # để trống là giữ màu hiện tại
-    slides: list[SlideInput] = Field(min_length=1, max_length=40)
+    slides: list[SlideInput] = Field(min_length=1, max_length=30)
 
 
 class ImageRequestItem(BaseModel):
@@ -196,7 +198,7 @@ class ImageRequestItem(BaseModel):
 class CreateImagesRequest(BaseModel):
     """Tạo hình AI cho các khung chờ đã chọn."""
 
-    slides: list[ImageRequestItem] = Field(min_length=1, max_length=40)
+    slides: list[ImageRequestItem] = Field(min_length=1, max_length=30)
 
 
 class AttachImageForm(BaseModel):
@@ -245,12 +247,25 @@ class VideoUpdatePlan(BaseModel):
     cost: int
 
 
+class DailyFreeQuota(BaseModel):
+    """Số lượt miễn phí còn lại trong ngày UTC của tài khoản."""
+
+    curriculum_extractions: int
+    outline_runs: int
+    narration_runs: int
+    narration_previews: int
+
+
 class LectureEstimate(BaseModel):
     """Chi phí dự kiến. Web chỉ hiển thị, không tự tính tiền."""
 
+    outline_cost: int = 0
     slides_cost: int
     slide_rewrite_cost: int
     image_cost_per_slide: int
+    narration_cost: int = 0
+    preview_cost: int = 0
+    daily_free_remaining: DailyFreeQuota
     missing_image_slide_ids: list[str] = Field(default_factory=list)
     video_cost: int  # phí nếu bấm dựng hoặc cập nhật video bây giờ
     video_update: VideoUpdatePlan | None = None  # None khi chưa có video nào
@@ -264,11 +279,19 @@ class ShareLink(BaseModel):
     url: str
 
 
+class VideoChapter(BaseModel):
+    """Mốc thời gian một phần/slide trong video chia sẻ."""
+
+    title: str
+    start_sec: float = Field(ge=0.0)
+
+
 class SharedVideo(BaseModel):
     """Thứ duy nhất học sinh thấy khi mở link."""
 
     title: str
     video_url: str
+    chapters: list[VideoChapter] = Field(default_factory=list)
 
 
 # --- Bài giảng và lần chạy trả về ---------------------------------------------------------------
@@ -318,7 +341,7 @@ class LectureSummary(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
-    material_id: UUID
+    material_id: UUID | None = None
     title: str
     grade_level: str
     duration_minutes: int
@@ -351,7 +374,9 @@ class LectureDetail(LectureSummary):
     curriculum_item_id: UUID | None = None
     source_lecture_id: UUID | None = None
     outline: list[OutlineSection] | None = None
+    outline_outdated: bool = False
     deck: SlideDeckSpec | None = None
+    slides_outdated: bool = False
     has_previous_deck: bool = False
     content_version: int
     render_options: RenderOptions | None = None
@@ -359,7 +384,7 @@ class LectureDetail(LectureSummary):
     video_outdated: bool = False
     missing_narration_slide_ids: list[str] = Field(default_factory=list)
     stale_narration_slide_ids: list[str] = Field(default_factory=list)
-    narration_previews_left: int  # số lượt nghe thử còn lại
+    narration_previews_left: int  # số lượt nghe thử miễn phí còn lại hôm nay của tài khoản
     share_token: str | None = None
     missing_inputs: list[str] = Field(default_factory=list)  # tài liệu nên có mà thiếu
     missing_outputs: list[str] = Field(default_factory=list)  # slide phải có mà thiếu

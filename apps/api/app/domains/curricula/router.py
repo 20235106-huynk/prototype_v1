@@ -37,7 +37,10 @@ async def create_curriculum(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> CurriculumDetailResponse:
-    # TODO(PR-FLOW-12): Có file hoặc chữ thì trả 202 vì AI tách bảng chạy nền.
+    """Nạp chương trình dạy từ file (.xlsx/.docx/.pdf/.txt/.md), chữ dán hoặc bảng rỗng."""
+    # TODO(PR-FLOW-12): Hỗ trợ đọc .xlsx bằng openpyxl; tách theo chặng cho bảng dài cả năm.
+    # Có file hoặc chữ thì trả 202 vì AI tách bảng chạy nền. Áp hạn mức ngày
+    # DAILY_FREE_CURRICULUM_EXTRACTIONS theo tài khoản (UTC); vượt ngưỡng thu COST_OVER_QUOTA_RUN.
     not_implemented("PR-FLOW-12", "nạp chương trình dạy")
 
 

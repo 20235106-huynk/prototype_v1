@@ -30,7 +30,10 @@ class CurriculumItemResponse(CurriculumItem):
 
 
 class CreateCurriculumForm(BaseModel):
-    """Gửi file (kèm khoảng trang) hoặc chữ dán vào. Không gửi gì thì tạo bảng rỗng để nhập tay."""
+    """Gửi file (.xlsx, .docx, .pdf, .txt, .md kèm khoảng trang) hoặc chữ dán vào.
+
+    Không gửi gì thì tạo bảng rỗng để nhập tay. Bảng dài cả năm sẽ được AI tách theo chặng.
+    """
 
     name: str = Field(min_length=1, max_length=200)
     subject_name: str = Field(default="", max_length=140)

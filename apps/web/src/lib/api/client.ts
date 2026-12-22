@@ -68,11 +68,17 @@ export function json(method: "POST" | "PUT" | "PATCH", body: unknown): RequestIn
   return { method, body: JSON.stringify(body) };
 }
 
-/** Thân multipart. Trường để trống thì không gửi. */
-export function form(fields: Record<string, string | number | Blob | undefined>): RequestInit {
+/** Thân multipart. Trường để trống thì không gửi; mảng Blob được append lặp theo cùng key. */
+export function form(
+  fields: Record<string, string | number | Blob | Blob[] | undefined>
+): RequestInit {
   const data = new FormData();
   for (const [key, value] of Object.entries(fields)) {
     if (value === undefined || value === "") continue;
+    if (Array.isArray(value)) {
+      for (const item of value) data.append(key, item);
+      continue;
+    }
     data.append(key, typeof value === "number" ? String(value) : value);
   }
   return { method: "POST", body: data };

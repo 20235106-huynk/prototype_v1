@@ -7,7 +7,7 @@ import type { Material } from "@lecture/design-system";
 import { usePacks } from "@/features/subject-packs/use-packs";
 import {
   createLecture,
-  getEstimate,
+  proposeOutline,
   quickCreate,
   readMaterialPages,
   uploadMaterial,
@@ -27,10 +27,10 @@ export function NewLecture() {
   const [pages, setPages] = useState<PageSelection>({ pageStart: 1, pageEnd: 1 });
   const { busy, error, run } = useAction();
 
-  const upload = (file: File) =>
+  const upload = (files: File[]) =>
     run(async () => {
       setMaterial(null);
-      const uploaded = await uploadMaterial(token, file);
+      const uploaded = await uploadMaterial(token, files);
       setMaterial(uploaded);
       setPages({ pageStart: 1, pageEnd: Math.min(uploaded.page_count, 30) });
     });
@@ -51,19 +51,36 @@ export function NewLecture() {
     run(async () => {
       if (!material) return;
       const lecture = await createDraft(material);
-      router.push(`/lectures/${lecture.id}`);
-    });
-
-  const submitQuick = () =>
-    run(async () => {
-      if (!material) return;
-      const lecture = await createDraft(material);
-      const { slides_cost } = await getEstimate(token, lecture.id);
-      if (window.confirm(`Soạn slide ngay sẽ trừ ${slides_cost} credit. Bạn đồng ý?`)) {
-        await quickCreate(token, lecture.id);
+      // Gọi đề xuất dàn ý ngay để sang trang là thấy tiến độ; nếu khung còn trả 501 hoặc lỗi thì
+      // vẫn mở trang bài giảng để xem hoặc tự viết dàn ý.
+      try {
+        await proposeOutline(token, lecture.id);
+      } catch {
+        // Bỏ qua ở giai đoạn khung chưa nối AI.
       }
       router.push(`/lectures/${lecture.id}`);
     });
+
+  const submitManual = () =>
+    run(async () => {
+      if (!material) return;
+      const lecture = await createDraft(material);
+      router.push(`/lectures/${lecture.id}`);
+    });
+
+  const submitQuick = () => {
+    if (!material) return;
+    // TODO(PR-FE-10): Lấy giá slides_cost từ cấu hình/API và thay window.confirm bằng modal chi phí.
+    const confirmed = window.confirm(
+      "Tạo nhanh sẽ tự lên dàn ý và soạn slide liền mạch (thu phí soạn slide từ đầu, lỗi hoàn đủ). Bạn đồng ý?"
+    );
+    if (!confirmed) return;
+    run(async () => {
+      const lecture = await createDraft(material);
+      await quickCreate(token, lecture.id);
+      router.push(`/lectures/${lecture.id}`);
+    });
+  };
 
   return (
     <Card>
@@ -79,9 +96,10 @@ export function NewLecture() {
           material={material}
           pages={pages}
           onPagesChange={setPages}
-          onFileChange={upload}
+          onFilesChange={upload}
           busy={busy}
           onSubmit={submit}
+          onManualOutline={submitManual}
           onQuickCreate={submitQuick}
         />
       </CardContent>

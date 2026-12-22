@@ -8,10 +8,8 @@ async def run_outline(ctx: dict[str, Any], job_id: str) -> str:
 
     1. Đọc job và bài giảng.
     2. Gọi LectureComposer.propose_outline, chuyển từng sự kiện lên kênh của bài.
-    3. Ghi lectures.outline_json; bài đang draft chuyển sang outline_ready.
-    4. Nếu là "Tạo nhanh" (cờ trong job.run_input) thì mở tiếp lần chạy slides.
+    3. Ghi lectures.outline_json và outline_source_hash; bài đang draft chuyển sang outline_ready.
     """
     # TODO(PR-FLOW-03): Đề xuất lại bị lỗi thì dàn ý cũ còn nguyên; bài đã slides_ready giữ trạng
-    # thái.
-    # TODO(PR-FLOW-04): Nối "Tạo nhanh" sang lần chạy slides.
+    # thái. Chỉ đếm hạn mức ngày DAILY_FREE_OUTLINE_RUNS khi chạy thành công.
     raise NotImplementedError("PR-FLOW-03")

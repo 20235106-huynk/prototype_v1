@@ -1,7 +1,10 @@
 """Đổi bản ghi Lecture (đã nạp kèm jobs) thành dữ liệu trả về cho web."""
 
+from datetime import UTC, datetime
+
 from app.core.config import settings
 from app.core.storage import get_storage
+from app.domains.auth.models import User
 from app.domains.lectures.models import Lecture, LectureJob, LectureJobStatus, RunKind
 from app.domains.lectures.runs import FINISHED_STATUSES
 from app.domains.lectures.schemas import (
@@ -25,11 +28,13 @@ def _latest_video_run(lecture: Lecture) -> LectureJob | None:
     return max(videos, key=lambda job: job.created_at, default=None)
 
 
-def _narration_previews_left(lecture: Lecture, deck: SlideDeckSpec | None) -> int:
-    """Mỗi bài được nghe thử bằng số slide cộng thêm vài lượt."""
-    slide_count = len(deck.slides) if deck else 0
-    allowed = slide_count + settings.NARRATION_PREVIEW_EXTRA
-    return max(0, allowed - lecture.narration_preview_count)
+def _daily_narration_previews_left(owner: User | None) -> int:
+    """Số lượt nghe thử miễn phí còn lại hôm nay (UTC) của chủ bài."""
+    if owner is None:
+        return settings.DAILY_FREE_NARRATION_PREVIEWS
+    today = datetime.now(UTC).date()
+    used = owner.daily_preview_count if owner.preview_quota_date == today else 0
+    return max(0, settings.DAILY_FREE_NARRATION_PREVIEWS - used)
 
 
 def to_lecture_summary(lecture: Lecture) -> LectureSummary:
@@ -54,8 +59,8 @@ def to_lecture_summary(lecture: Lecture) -> LectureSummary:
     )
 
 
-def to_lecture_detail(lecture: Lecture) -> LectureDetail:
-    """Toàn bộ một bài giảng."""
+def to_lecture_detail(lecture: Lecture, owner: User | None = None) -> LectureDetail:
+    """Toàn bộ một bài giảng. Truyền `owner` để tính lượt nghe thử mà không lazy-load quan hệ."""
     deck = SlideDeckSpec.model_validate(lecture.deck_json) if lecture.deck_json else None
     if deck:
         fill_media_urls(deck)
@@ -70,8 +75,11 @@ def to_lecture_detail(lecture: Lecture) -> LectureDetail:
             created_at=video_run.created_at,
         )
 
+    # TODO(PR-FLOW-03): Tính outline_outdated (so outline_source_hash với thông tin nguồn/tiết).
+    # TODO(PR-FLOW-04): Tính slides_outdated (so slides_source_hash với outline_json hiện tại).
     # TODO(PR-FLOW-07): Tính video_outdated (so input_hash với nội dung hiện tại).
-    # TODO(PR-FLOW-06): Tính stale_narration_slide_ids (so narration_source_hash).
+    # TODO(PR-FLOW-06): Tính stale_narration_slide_ids (so narration_source_hash) và dùng chung
+    # helper hạn mức miễn phí ngày trên tài khoản.
     # TODO(PR-FLOW-13): Tính missing_inputs, missing_outputs bằng standards_check.py.
     return LectureDetail(
         **to_lecture_summary(lecture).model_dump(),
@@ -83,7 +91,9 @@ def to_lecture_detail(lecture: Lecture) -> LectureDetail:
         curriculum_item_id=lecture.curriculum_item_id,
         source_lecture_id=lecture.source_lecture_id,
         outline=lecture.outline_json,
+        outline_outdated=False,
         deck=deck,
+        slides_outdated=False,
         has_previous_deck=lecture.deck_previous_json is not None,
         content_version=lecture.content_version,
         render_options=lecture.render_options,
@@ -91,6 +101,6 @@ def to_lecture_detail(lecture: Lecture) -> LectureDetail:
         missing_narration_slide_ids=[
             slide.slide_id for slide in (deck.slides if deck else []) if not slide.narration_script
         ],
-        narration_previews_left=_narration_previews_left(lecture, deck),
+        narration_previews_left=_daily_narration_previews_left(owner),
         share_token=lecture.share_token,
     )

@@ -1,7 +1,8 @@
 import enum
 import uuid
+from datetime import date
 
-from sqlalchemy import Boolean, Enum, Integer, String
+from sqlalchemy import Boolean, Date, Enum, Integer, String
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -29,6 +30,8 @@ class User(TimestampMixin, Base):
     )
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     credit_balance: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    daily_preview_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    preview_quota_date: Mapped[date | None] = mapped_column(Date, nullable=True)
 
     materials = relationship("LearningMaterial", back_populates="user", cascade="all, delete-orphan")
     lectures = relationship("Lecture", back_populates="user", cascade="all, delete-orphan")

@@ -4,7 +4,7 @@
 import React, { useEffect, useState } from "react";
 import type { Lecture, OutlineSection } from "@lecture/design-system";
 import type { LectureState } from "@/features/lecture-workspace/use-lecture";
-import { writingContent } from "@/features/lecture-workspace/writing";
+import { writingWholeLecture } from "@/features/lecture-workspace/writing";
 import { createSlides, proposeOutline, saveOutline } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useAction } from "@/lib/use-action";
@@ -30,6 +30,20 @@ export function OutlineStep({ state, lecture }: { state: LectureState; lecture: 
       await state.reload();
     });
 
+  const startManualOutline = () => {
+    setSections([
+      {
+        title: "Phần 1: Mở đầu",
+        activity: "opening",
+        learning_goal: "",
+        objectives: [],
+        minutes: Math.min(lecture.duration_minutes, 10),
+        slide_count: 2,
+        source_section_ids: [],
+      },
+    ]);
+  };
+
   const approve = () => {
     const warning = "Cả bộ slide hiện tại sẽ được thay và tính phí lại. Bạn đồng ý?";
     if (lecture.deck && !window.confirm(warning)) return;
@@ -44,20 +58,33 @@ export function OutlineStep({ state, lecture }: { state: LectureState; lecture: 
   return (
     <div className="space-y-3">
       {error && <Alert variant="danger">{error}</Alert>}
+      {lecture.outline_outdated && (
+        <Alert variant="warning">
+          Thông tin tiết dạy hoặc học liệu đã thay đổi sau lần lập dàn ý trước. Bạn nên xem lại
+          hoặc đề xuất lại dàn ý.
+        </Alert>
+      )}
       {aiBusy && (
         <p className="text-sm text-fg-muted">Hệ thống đang làm việc, các nút AI tạm khóa.</p>
       )}
       {sections.length === 0 ? (
         <Card>
           <CardContent className="space-y-3">
-            <p className="text-sm">Chưa có dàn ý. Đề xuất dàn ý không tốn credit.</p>
-            <Button type="button" loading={busy} disabled={aiBusy} onClick={propose}>
-              Đề xuất dàn ý
-            </Button>
+            <p className="text-sm">
+              Chưa có dàn ý. Đề xuất dàn ý miễn phí trong hạn mức ngày; tự viết dàn ý luôn miễn phí.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" loading={busy} disabled={aiBusy} onClick={propose}>
+                Đề xuất dàn ý
+              </Button>
+              <Button type="button" variant="secondary" disabled={busy} onClick={startManualOutline}>
+                Tự viết dàn ý
+              </Button>
+            </div>
           </CardContent>
         </Card>
       ) : (
-        <fieldset disabled={busy || writingContent(lecture)} className="space-y-3">
+        <fieldset disabled={busy || writingWholeLecture(lecture)} className="space-y-3">
           <OutlineReview
             sections={sections}
             lessonMinutes={lecture.duration_minutes}

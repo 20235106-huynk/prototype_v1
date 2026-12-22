@@ -34,12 +34,13 @@ export function CurriculumImportForm({
         />
       </div>
       <div>
-        <FieldLabel htmlFor="curriculum-file" hint="Không bắt buộc">
+        <FieldLabel htmlFor="curriculum-file" hint="Không bắt buộc (.xlsx, .docx, .pdf, .txt, .md)">
           File phân phối chương trình
         </FieldLabel>
         <Input
           id="curriculum-file"
           type="file"
+          accept=".xlsx,.docx,.pdf,.txt,.md"
           onChange={(e) => setInput({ ...input, file: e.target.files?.[0] })}
         />
       </div>

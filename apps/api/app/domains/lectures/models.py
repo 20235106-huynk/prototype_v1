@@ -97,11 +97,11 @@ class Lecture(TimestampMixin, Base):
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
     )
-    material_id: Mapped[uuid.UUID] = mapped_column(
+    material_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
-        ForeignKey("learning_materials.id", ondelete="CASCADE"),
+        ForeignKey("learning_materials.id", ondelete="SET NULL"),
         index=True,
-        nullable=False,
+        nullable=True,
     )
     # Khoảng trang của tài liệu dùng cho bài này. Để trống là dùng cả file.
     source_page_start: Mapped[int | None] = mapped_column(Integer, nullable=True)
@@ -134,14 +134,16 @@ class Lecture(TimestampMixin, Base):
     )
     # Danh sách OutlineSection (schemas.py).
     outline_json: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB, nullable=True)
-    # SlideDeckSpec (media/slide_spec.py). Bản trước được giữ để khôi phục.
+    outline_source_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # SlideDeckSpec (media/slide_spec.py). Bản trước được giữ để khôi phục cả bộ slide;
+    # từng slide giữ previous_slide riêng cho slide_rewrite.
     deck_json: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    slides_source_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     deck_previous_json: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     # RenderOptions (schemas.py).
     render_options: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     # Tăng mỗi lần lưu, để hai tab không ghi đè nhau.
     content_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
-    narration_preview_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     # Để trống nghĩa là link chia sẻ đang tắt.
     share_token: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True)
 
@@ -206,6 +208,7 @@ class LectureJob(TimestampMixin, Base):
     # Kết quả.
     agent_trace: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB, nullable=True)
     video_key: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    video_chapters: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB, nullable=True)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     user = relationship("User", back_populates="lecture_jobs")

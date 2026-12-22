@@ -12,6 +12,7 @@ export function SlideImageBox({
   disabled,
   onCreate,
   onAttach,
+  onRemove,
   onUpdateFigure,
 }: {
   slide: SlideSpec;
@@ -19,8 +20,11 @@ export function SlideImageBox({
   disabled: boolean;
   onCreate: () => void;
   onAttach: (file: File) => void;
+  onRemove: () => void;
   onUpdateFigure: (figure: Figure) => void;
 }) {
+  const hasImage = Boolean(slide.image_url || slide.image_key || slide.figure);
+
   // TODO(PR-FE-07): Sửa được gợi ý trước khi tạo, chọn nhiều slide tạo một lượt, khóa bấm đúp.
   // TODO(PR-FE-17): Gói môn có figure_kinds thì nút tạo bằng AI kèm lời nhắc hình có thể sai chi
   //   tiết.
@@ -39,9 +43,19 @@ export function SlideImageBox({
           onSave={onUpdateFigure}
         />
       )}
-      <Button type="button" variant="secondary" size="sm" disabled={disabled} onClick={onCreate}>
-        Tạo bằng AI{costPerImage !== null && ` (${costPerImage} credit)`}
-      </Button>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" variant="secondary" size="sm" disabled={disabled} onClick={onCreate}>
+          Tạo bằng AI{costPerImage !== null && ` (${costPerImage} credit)`}
+        </Button>
+        {hasImage && (
+          <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={onRemove}>
+            Gỡ hình
+          </Button>
+        )}
+      </div>
+      <p className="text-xs text-fg-muted">
+        Hình minh họa AI không có chữ và sẽ được lưu vào kho hình chung của môn học.
+      </p>
       <FieldLabel htmlFor="slide-image">Thêm hình của tôi (miễn phí)</FieldLabel>
       <Input
         id="slide-image"
