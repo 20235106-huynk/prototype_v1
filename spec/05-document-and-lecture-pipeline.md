@@ -54,7 +54,7 @@ Sau khi có văn bản Markdown sạch, [domains/materials/indexer.py](../apps/a
 
 Mỗi môn học có cách dẫn dắt rất khác nhau (dạy Toán cần giải mẫu từng bước, dạy Sinh–Địa cần mô tả cơ chế/bản đồ, dạy Ngữ văn–Lịch sử cần trích dẫn tư liệu gốc, dạy Lập trình cần chỉ vào từng dòng code). Hệ thống kết hợp **7 gói môn học dựng sẵn** với tính năng **tùy chỉnh hoặc tự tạo gói môn học mới**:
 
-> Mục 3.1 (hiện code đang có 5 gói, sẽ mở rộng đủ 7 gói ở `PR-FLOW-13`) và 3.2 là phần đã có nền tảng trong code. Mục 3.3 là thiết kế mục tiêu.
+> Mục 3.1 (code đã có đủ 7 gói) và 3.2 là phần đã có nền tảng trong code. Mục 3.3 là thiết kế mục tiêu.
 
 ### 3.1. Bảy gói môn học cung cấp sẵn (`BUILTIN_SUBJECT_PACKS` tại [packs.py](../apps/api/app/domains/lectures/packs.py))
 
