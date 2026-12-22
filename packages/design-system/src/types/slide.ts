@@ -1,3 +1,5 @@
+import type { Figure } from "./figure";
+
 export type SlideThemeName =
   | "academic_dark"
   | "modern_light"
@@ -42,8 +44,8 @@ export interface SlideThemePreset extends ThemeTokens {
   is_dark: boolean;
 }
 
-/** Nguồn của hình trên slide: lấy từ tài liệu, AI tạo, hoặc giáo viên tự thêm. */
-export type ImageSource = "material" | "ai" | "teacher";
+/** Nguồn của hình: lấy từ tài liệu, AI tạo, giáo viên tự thêm, hoặc vẽ từ thông số. */
+export type ImageSource = "material" | "ai" | "teacher" | "drawn";
 
 /** Kết quả đối chiếu với tài liệu. needs_review gồm cả trường hợp bước kiểm tra bị lỗi. */
 export type GroundingStatus = "grounded" | "needs_review";
@@ -79,6 +81,8 @@ export interface SlideSpec extends SlideTrustInfo {
   // TODO(PR-DS-01): Thêm elements?: SlideElement[] và visual_element_id?: string | null.
   image_key?: string | null;
   image_source?: ImageSource | null;
+  /** Thông số của hình khoa học, có khi image_source là "drawn". */
+  figure?: Figure | null;
   /** Máy chủ điền khi trả về. */
   image_url?: string | null;
   audio_key?: string | null;

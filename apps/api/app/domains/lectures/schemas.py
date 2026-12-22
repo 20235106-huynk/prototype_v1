@@ -11,6 +11,7 @@ from fastapi import UploadFile
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.domains.lectures.models import LectureJobStatus, LectureStatus, RunKind
+from app.media.figures import Figure
 from app.media.slide_spec import (
     BloomLevel,
     SlideDeckSpec,
@@ -154,6 +155,7 @@ class SaveOutlineRequest(BaseModel):
 class SlideInput(BaseModel):
     """Một slide giáo viên gửi lên khi lưu. Chỉ có nội dung.
 
+    Không nhận figure: sửa thông số hình qua PUT .../figure để hình luôn khớp thông số.
     Không nhận URL hay key của hình, âm thanh (worker sẽ tải địa chỉ đó, kể cả địa chỉ nội bộ),
     cũng không nhận kết quả đối chiếu. Máy chủ giữ các trường đó theo slide_id.
     Số thứ tự slide lấy theo vị trí trong danh sách.
@@ -204,6 +206,13 @@ class AttachImageForm(BaseModel):
     # TODO(PR-LIB-05): Thêm element_id để chọn hình từ kho.
     file: UploadFile | None = None
     material_image_id: UUID | None = None
+
+
+class UpdateFigureRequest(BaseModel):
+    """Thông số mới của hình khoa học. Thông số sai thì 422 kèm tên trường."""
+
+    content_version: int
+    figure: Figure
 
 
 class NarrationRequest(BaseModel):

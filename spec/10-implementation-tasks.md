@@ -69,6 +69,7 @@ flowchart LR
 Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng mới. Nhận thẻ nào thì tìm `TODO(PR-...)` của thẻ đó: `git grep -n "TODO(PR-FLOW-03)"`.
 
 - **Đã xong phần cấu trúc**: bảng và migration `0003` → `0006`, kiểu dữ liệu vào ra của API, đường dẫn API, các trang web. Thẻ có nhắc tới những việc này thì chỉ cần làm phần còn lại.
+- **Hình khoa học (`PR-PIPE-11` → `PR-PIPE-14`, `PR-FE-17`)**: đã có kiểu dữ liệu 10 loại hình, đường dẫn `PUT .../figure` (trả `501`), nút **Sửa hình** và các hàm rỗng trong `media/figures/`. Chưa có mẫu TikZ, chưa cài Tectonic và SymPy. Trường `figure` đang được ẩn khỏi prompt, `PR-PIPE-14` mới mở ra cho AI điền.
 - **Một số file trong thẻ đã đổi chỗ**:
 
 | Thẻ ghi | Nay nằm ở |
@@ -781,7 +782,7 @@ Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng m�
 - **File chạm tới**:
   - `apps/api/app/media/figures/__init__.py`, `spec.py`, `expression.py`, `renderer.py`, `functions.py` *(mới)*
   - `apps/api/app/media/figures/templates/function_graph.tex`, `variation_table.tex` *(mới)*
-  - `apps/api/app/media/slide_spec.py` & `packages/design-system/src/types/slide.ts`
+  - `apps/api/app/media/slide_spec.py` & `packages/design-system/src/types/figure.ts`, `slide.ts`
   - `apps/api/pyproject.toml` & `apps/api/Dockerfile`
   - `apps/api/tests/test_figures_core.py` *(mới)*
 - **Checklist triển khai & Review PR**:

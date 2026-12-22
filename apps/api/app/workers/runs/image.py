@@ -29,6 +29,7 @@ async def generate_slide_images(
             await storage.upload_bytes(key, image_bytes, content_type="image/png")
             slide.image_key = key
             slide.image_source = "ai"
+            slide.figure = None  # hình đã thay, thông số cũ không còn đúng
 
     await asyncio.gather(*(generate_one(slide) for slide in slides))
 

@@ -2,6 +2,7 @@
 
 from pydantic import BaseModel, Field
 
+from app.media.figures import FigureKind
 from app.media.slide_spec import SlideDeckSpec
 
 # TODO(PR-FLOW-13): Tiêu chuẩn mặc định của 5 gói sẽ nằm ở standards/defaults.json (chưa tạo),
@@ -19,6 +20,9 @@ class SubjectStandards(BaseModel):
     lesson_structure: list[LessonActivity] = Field(default_factory=list)
     required_inputs: list[str] = Field(default_factory=list)
     required_outputs: list[str] = Field(default_factory=list)
+    # Loại hình khoa học môn này được vẽ. Để trống thì không vẽ.
+    # TODO(PR-PIPE-14): Khai báo cho các gói Toán, Lý, Hóa trong standards/defaults.json.
+    figure_kinds: list[FigureKind] = Field(default_factory=list)
 
 
 def choose_lesson_structure(

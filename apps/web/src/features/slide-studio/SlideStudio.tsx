@@ -7,6 +7,7 @@ import {
   resolveSlideTheme,
   SLIDE_LAYOUT_META,
   SLIDE_THEME_LIST,
+  type Figure,
   type LectureEstimate,
   type SlideDeckSpec,
   type SlideSpec,
@@ -34,6 +35,7 @@ export function SlideStudio({
   onRewrite,
   onCreateImage,
   onAttachImage,
+  onUpdateFigure,
 }: {
   deck: SlideDeckSpec;
   onDeckChange: (next: SlideDeckSpec) => void;
@@ -52,6 +54,7 @@ export function SlideStudio({
   onRewrite: (slideId: string) => void;
   onCreateImage: (slideId: string) => void;
   onAttachImage: (slideId: string, file: File) => void;
+  onUpdateFigure: (slideId: string, figure: Figure) => void;
 }) {
   const [selectedIdx, setSelectedIdx] = useState(0);
   const slides = deck.slides;
@@ -150,6 +153,7 @@ export function SlideStudio({
               disabled={aiBusy || busy}
               onCreate={() => onCreateImage(slide.slide_id)}
               onAttach={(file) => onAttachImage(slide.slide_id, file)}
+              onUpdateFigure={(figure) => onUpdateFigure(slide.slide_id, figure)}
             />
           </div>
 
