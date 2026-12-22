@@ -80,8 +80,14 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # GHCR đôi khi báo "unknown blob" giữa chừng; layer đã lên thì lần sau được bỏ qua.
       - name: Push
         if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
         run: |
-          docker push "$IMAGE:$COMMIT_SHA"
+          for attempt in 1 2 3 4; do
+            docker push --quiet "$IMAGE:$COMMIT_SHA" && break
+            [ "$attempt" -lt 4 ] || exit 1
+            echo "Push attempt $attempt failed, retrying"
+            sleep 15
+          done
           echo "\`$IMAGE:$COMMIT_SHA\`" >> "$GITHUB_STEP_SUMMARY"
