@@ -137,6 +137,7 @@ class MaterialSectionAdmin(ModelView, model=MaterialSection):
     column_default_sort = [(MaterialSection.section_index, False)]
 
 
+# TODO(PR-FLOW-01): Thêm LectureAdmin; bảng job hiện lecture, kind thay cho title, output_mode.
 class LectureJobAdmin(ModelView, model=LectureJob):
     name = "Lecture Job"
     name_plural = "Lecture Jobs"
@@ -170,6 +171,8 @@ class CustomSubjectPackAdmin(ModelView, model=CustomSubjectPack):
     column_default_sort = [(CustomSubjectPack.created_at, True)]
 
 
+# TODO(PR-FLOW-12): Thêm trang quản lý chương trình dạy.
+# TODO(PR-LIB-02): Thêm VisualElementAdmin: ảnh nhỏ, usage_count, lọc theo subject_pack và status.
 def setup_admin(app: Any) -> Admin:
     auth_backend = AdminAuth(secret_key=settings.SECRET_KEY)
     admin = Admin(

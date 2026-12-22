@@ -49,6 +49,9 @@ async def upload_material(
             detail="File exceeds 25MB limit.",
         )
 
+    # TODO(PR-FLOW-10): PDF dài hơn OCR_MAX_PAGES thì chỉ trả page_count, chưa đọc chữ.
+    # TODO(PR-PIPE-02): PDF cần OCR hơn 3 trang thì lưu file, đẩy index_material_job sang ARQ
+    # rồi trả ngay indexing_status="processing".
     processed = await DocumentProcessor().process(
         filename=filename,
         content=raw,
@@ -61,6 +64,7 @@ async def upload_material(
         )
 
     material_id = uuid.uuid4()
+    # TODO(PR-FLOW-08): Lưu tài liệu gốc vào bucket riêng tư, không để tải công khai.
     storage_key = f"materials/{current_user.id}/{material_id}/{filename}"
     await get_storage().upload_bytes(
         storage_key,
@@ -92,6 +96,8 @@ async def upload_material(
 
     await db.commit()
     await db.refresh(material)
+    # TODO(PR-AI-05): Đánh thức sớm GPU bằng BackgroundTasks (prewarm_endpoints_background),
+    # để lỗi ping không ảnh hưởng tới việc tải lên.
     return _to_response(material)
 
 
@@ -107,3 +113,10 @@ async def list_materials(
         .limit(50)
     )
     return [_to_response(m) for m in result.scalars().all()]
+
+
+# TODO(PR-FLOW-10): Thêm POST /{material_id}/pages (đọc khoảng trang đã chọn, sai thì 422)
+# và GET /{material_id}/pages/{page}/preview (ảnh nhỏ, kiểm tra quyền sở hữu).
+# TODO(PR-PIPE-02): Thêm GET /{material_id} để web hỏi trạng thái đọc tài liệu.
+# TODO(PR-PIPE-09): Thêm DELETE /{material_id}: còn bài giảng dùng thì 409,
+# không thì xóa bản ghi và file gốc trên storage.

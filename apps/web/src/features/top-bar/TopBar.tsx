@@ -48,6 +48,8 @@ export function TopBar({
 
         {user && (
           <>
+            {/* TODO(PR-FE-08): Cho huy hiệu credit thành nút mở CreditHistoryModal, tải lại danh
+                sách mỗi lần mở. */}
             <Badge variant="success" className="px-3 py-1 text-xs">
               <span className="inline-block h-1.5 w-1.5 rounded-full bg-current" />
               {user.credit_balance} credits

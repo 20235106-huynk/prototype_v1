@@ -44,6 +44,7 @@ export default function HomePage() {
   const [selectedPackId, setSelectedPackId] = useState("general");
   const [packModalOpen, setPackModalOpen] = useState(false);
   const [editingPack, setEditingPack] = useState<SubjectPackInfo | null>(null);
+  // TODO(PR-FE-09): Chuyển danh sách lịch sử sang LectureHistoryList.
   const [recentJobs, setRecentJobs] = useState<LectureJob[]>([]);
 
   const [outputMode, setOutputMode] = useState<LectureOutputMode>("video");
@@ -63,6 +64,7 @@ export default function HomePage() {
   const eventSourceRef = useRef<EventSource | null>(null);
 
   useEffect(() => {
+    // TODO(PR-FE-01): Đọc và kiểm tra cả refresh_token khi mở lại trang.
     const saved = localStorage.getItem("access_token");
     if (saved) {
       setToken(saved);
@@ -103,6 +105,8 @@ export default function HomePage() {
     setEditableDeck(selected.deck_json ? structuredClone(selected.deck_json) : null);
   }
 
+  // TODO(PR-FE-11): Nghe tiến độ theo ID bài giảng cho mọi loại lần chạy, gồm snapshot và
+  //   cancelled.
   function watchJobEvents(jobId: string, accessToken: string) {
     eventSourceRef.current?.close();
     const sseUrl = `${API_BASE}/api/v1/lectures/${jobId}/stream?token=${encodeURIComponent(accessToken)}`;
@@ -146,6 +150,8 @@ export default function HomePage() {
       refreshHistory(accessToken);
     });
 
+    // TODO(PR-FE-02): Đóng kết nối, hỏi lại trạng thái job; còn chạy thì nối lại sau 2s, 4s, 8s
+    //   (tối đa 4 lần) và nhớ hủy hẹn giờ nối lại khi đổi bài hoặc rời trang.
     es.onerror = () => {
       es.close();
       setBusy(false);
@@ -156,6 +162,7 @@ export default function HomePage() {
     setAuthError("");
     try {
       const res = await login(email, password);
+      // TODO(PR-FE-01): Lưu thêm res.refresh_token.
       localStorage.setItem("access_token", res.access_token);
       setToken(res.access_token);
       const me = await getMe(res.access_token);
@@ -167,6 +174,7 @@ export default function HomePage() {
     }
   }
 
+  // TODO(PR-FE-01): Xóa cả refresh_token khi đăng xuất.
   function handleLogout() {
     eventSourceRef.current?.close();
     localStorage.removeItem("access_token");
@@ -209,6 +217,8 @@ export default function HomePage() {
     }
   }
 
+  // TODO(PR-FE-10): Đổi thành tạo bài nháp rồi sang bước dàn ý; không trừ credit ở đây.
+  // TODO(PR-FE-03): Nếu chọn học liệu cũ thì bỏ bước upload, truyền thẳng material_id.
   async function handleCreateLecture(values: CreateLectureValues) {
     if (!token) return;
     setError("");
@@ -241,6 +251,7 @@ export default function HomePage() {
     }
   }
 
+  // TODO(PR-FE-12): Bỏ luồng lưu kèm xuất lại; slide tự lưu trong SlideStudio.
   async function handleRerender() {
     if (!token || !job || !editableDeck) return;
     setError("");
@@ -345,6 +356,7 @@ export default function HomePage() {
             />
           )}
 
+          {/* TODO(PR-FE-11): Thêm bước OutlineReview giữa form tạo bài và SlideStudio. */}
           {job?.status === "completed" && editableDeck && (
             <SlideStudio
               job={job}

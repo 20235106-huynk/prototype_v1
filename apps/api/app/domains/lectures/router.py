@@ -76,6 +76,7 @@ async def get_packs(
     return [_pack_to_response(p, current_user) for p in packs]
 
 
+# TODO(PR-CORE-03): Gắn rate_limit 8 lần/phút theo user_id.
 @packs_router.post("/generate-draft", response_model=SubjectPackDraft)
 async def generate_pack_draft(
     body: GeneratePackDraftRequest,
@@ -95,6 +96,7 @@ async def generate_pack_draft(
     return await PackAssistantService().generate_draft(body)
 
 
+# TODO(PR-FLOW-13): Cho tạo gói riêng từ gói có sẵn ("Tạo bản của tôi") và lưu được standards_json.
 @packs_router.post("", response_model=SubjectPackResponse, status_code=status.HTTP_201_CREATED)
 async def create_custom_pack(
     body: SaveCustomPackRequest,
@@ -181,6 +183,7 @@ async def delete_custom_pack(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+# TODO(PR-FLOW-01): Trả dữ liệu từ bảng lectures, kèm lần chạy đang hoạt động hoặc lần lỗi gần nhất.
 def _to_response(job: LectureJob) -> LectureJobResponse:
     storage = get_storage()
     return LectureJobResponse(
@@ -201,6 +204,8 @@ def _to_response(job: LectureJob) -> LectureJobResponse:
         agent_trace=job.agent_trace,
         slide_html_url=storage.get_public_url(job.slide_html_key) if job.slide_html_key else None,
         slide_image_urls=[storage.get_public_url(k) for k in (job.slide_image_keys or [])],
+        # TODO(PR-FLOW-07): Trả thêm cờ video_outdated (so input_hash với nội dung hiện tại).
+        # TODO(PR-FLOW-08): Video nằm ở bucket riêng tư: trả URL có hạn, không trả URL công khai.
         video_url=storage.get_public_url(job.video_key) if job.video_key else None,
         error_message=job.error_message,
         created_at=job.created_at,
@@ -208,6 +213,11 @@ def _to_response(job: LectureJob) -> LectureJobResponse:
     )
 
 
+# TODO(PR-FLOW-03): Chỉ tạo bài nháp (201): không trừ credit, không chạy AI. Thêm PATCH /{id},
+# POST /{id}/outline (giới hạn số lần) và PUT /{id}/outline (kiểm content_version, mã sec_XX).
+# TODO(PR-FLOW-02): Thêm GET /{id}/estimate để web hỏi phí, không tự tính.
+# TODO(PR-FLOW-04): Thêm POST /{id}/slides và POST /{id}/quick-create (outline rồi slides).
+# TODO(PR-CORE-03): Các lệnh chạy AI dùng chung giới hạn 10 lần/phút theo user_id.
 @lectures_router.post("", response_model=LectureJobResponse, status_code=status.HTTP_202_ACCEPTED)
 async def create_lecture_job(
     body: CreateLectureRequest,
@@ -223,6 +233,7 @@ async def create_lecture_job(
 
     pack = await resolve_subject_pack(db, body.subject_pack, user_id=current_user.id)
     title = (body.title or Path(material.filename).stem).strip()[:255]
+    # TODO(PR-FLOW-02): Bỏ đoạn tự tạo job và trừ tiền này, gọi start_run trong runs.py.
     cost = CreditService.estimate_job_cost(
         body.output_mode,
         body.include_images,
@@ -231,6 +242,8 @@ async def create_lecture_job(
 
     job = LectureJob(
         user_id=current_user.id,
+        # TODO(PR-FLOW-12): Nếu có curriculum_item_id thì chép tên bài, lớp, objectives sang bài
+        # giảng.
         material_id=material.id,
         title=title,
         subject_pack=pack.id,
@@ -262,6 +275,11 @@ async def create_lecture_job(
     return _to_response(job)
 
 
+# TODO(PR-FLOW-09): Thêm POST /{id}/duplicate: chép thông tin, dàn ý, slide và file hình; không chép
+# video, lần chạy, link chia sẻ. Chỉ chủ bài được nhân bản.
+# TODO(PR-FLOW-06): Thêm POST /{id}/narration và /{id}/narration/preview (giới hạn số lần).
+# TODO(PR-FLOW-07): Thêm POST /{id}/videos: chụp slide vào deck_snapshot; lời đọc thiếu hoặc cũ thì
+# trả 409 kèm danh sách slide_id.
 @lectures_router.get("", response_model=list[LectureJobResponse])
 async def list_lecture_jobs(
     current_user: User = Depends(get_current_user),
@@ -276,6 +294,14 @@ async def list_lecture_jobs(
     return [_to_response(job) for job in result.scalars().all()]
 
 
+# TODO(PR-FLOW-08): Thêm PUT/DELETE /{id}/share, GET /{id}/video.mp4 và GET /share/{token} (không
+# đăng nhập, chỉ trả tên bài và URL có hạn, giới hạn tần suất theo IP).
+# TODO(PR-FLOW-11): Thêm POST /{id}/runs/{job_id}/cancel, gọi cancel_run trong runs.py.
+# TODO(PR-PIPE-07): Thêm GET /{id}/export.pptx, kiểm tra quyền sở hữu, trả file đính kèm.
+# TODO(PR-PIPE-08): Thêm POST /{id}/images (lần chạy image, 2 credit/hình) và PUT
+# /{id}/slides/{slide_id}/image (tải file hoặc ID hình, không nhận URL).
+# TODO(PR-PIPE-09): Thêm DELETE /{id}: đang có lần chạy thì 409, xóa xong dọn file trên storage.
+# TODO(PR-LIB-05): Cho gắn visual_element_id có sẵn vào slide, 0 credit.
 @lectures_router.get("/{job_id}", response_model=LectureJobResponse)
 async def get_lecture_job(
     job_id: UUID,
@@ -288,6 +314,8 @@ async def get_lecture_job(
     return _to_response(job)
 
 
+# TODO(PR-FLOW-05): Chỉ lưu, trả 200, tăng content_version; AI đang ghi hoặc bản cũ thì 409.
+# Thêm POST /{id}/slides/{slide_id}/rewrite và POST /{id}/deck/restore.
 @lectures_router.patch("/{job_id}/deck", response_model=LectureJobResponse, status_code=status.HTTP_202_ACCEPTED)
 async def update_deck_and_rerender(
     job_id: UUID,
@@ -299,6 +327,7 @@ async def update_deck_and_rerender(
     if not job or (job.user_id != current_user.id and current_user.role != UserRole.ADMIN):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lecture job not found.")
 
+    # TODO(PR-FLOW-02): Bỏ phí nâng cấp; lưu slide không trừ credit.
     if body.output_mode is not None and body.output_mode != job.output_mode:
         upgrade_delta = CreditService.estimate_upgrade_delta(job.output_mode, body.output_mode)
         if upgrade_delta > 0:
@@ -312,6 +341,8 @@ async def update_deck_and_rerender(
             job.credit_cost += upgrade_delta
         job.output_mode = body.output_mode
 
+    # TODO(PR-FLOW-05): Máy chủ tự giữ media theo ID. Slide đổi nội dung thì teacher_edited = true,
+    # không đổi grounding_status; chỉ nút "Tôi đã kiểm tra" đặt teacher_reviewed.
     job.deck_json = body.deck.model_dump(mode="json")
     if body.voice is not None:
         job.voice = body.voice
@@ -325,10 +356,13 @@ async def update_deck_and_rerender(
     await db.refresh(job)
 
     arq_pool = await get_arq_pool()
+    # TODO(PR-FLOW-07): Bỏ việc xuất lại khi lưu (rerender_lecture_job bị xóa).
     await arq_pool.enqueue_job("rerender_lecture_job", str(job.id))
     return _to_response(job)
 
 
+# TODO(PR-FLOW-03): SSE theo bài giảng: đăng ký kênh Redis trước, rồi mới đọc DB gửi snapshot.
+# Không giữ phiên DB trong lúc phát.
 @lectures_router.get("/{job_id}/stream")
 async def stream_lecture_job(
     job_id: UUID,
@@ -343,6 +377,7 @@ async def stream_lecture_job(
         snapshot = _to_response(job).model_dump(mode="json")
         yield f"event: snapshot\ndata: {json.dumps(snapshot, ensure_ascii=False)}\n\n"
 
+        # TODO(PR-FLOW-11): Lần chạy đã cancelled cũng phải kết thúc luồng.
         if job.status in {LectureJobStatus.COMPLETED, LectureJobStatus.FAILED}:
             return
 

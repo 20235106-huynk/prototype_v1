@@ -18,6 +18,10 @@ class StorageProvider(ABC):
     async def download_bytes(self, key: str) -> bytes:
         ...
 
+    # TODO(PR-FLOW-08): Thêm cách lấy URL có hạn cho file riêng tư (video, tài liệu gốc).
+    # URL phải ký theo địa chỉ mà trình duyệt mở được, không phải địa chỉ nội bộ của Docker.
+    # TODO(PR-FLOW-09): Thêm hàm chép file sang khóa mới, để bản sao bài giảng có hình riêng.
+    # TODO(PR-PIPE-09): Thêm delete_key(key) và delete_prefix(prefix).
     @abstractmethod
     def get_public_url(self, key: str) -> str:
         ...
@@ -36,6 +40,7 @@ class S3StorageProvider(StorageProvider):
             "region_name": settings.S3_REGION,
         }
 
+    # TODO(PR-FLOW-08): Tạo và kiểm tra cả bucket riêng tư.
     async def ensure_bucket(self) -> None:
         async with self._session.client(**self._client_kwargs()) as client:
             try:
@@ -62,6 +67,7 @@ class S3StorageProvider(StorageProvider):
             response = await client.get_object(Bucket=settings.S3_BUCKET_NAME, Key=clean_key)
             return await response["Body"].read()
 
+    # TODO(PR-PIPE-09): Xóa theo lô (S3 delete_objects), trên cả hai bucket.
     def get_public_url(self, key: str) -> str:
         clean_key = key.lstrip("/")
         base = settings.S3_PUBLIC_URL.rstrip("/")
@@ -70,6 +76,8 @@ class S3StorageProvider(StorageProvider):
         return f"{base}/{clean_key}"
 
 
+# TODO(PR-FLOW-08): /storage đang mở công khai cả thư mục; file riêng tư phải để chỗ khác.
+# TODO(PR-PIPE-09): Xóa thư mục con an toàn, chặn đường dẫn có ".." thoát ra ngoài.
 class LocalStorageProvider(StorageProvider):
     def __init__(self) -> None:
         self.root = Path(settings.LOCAL_STORAGE_DIR)

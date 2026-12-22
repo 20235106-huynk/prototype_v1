@@ -92,6 +92,7 @@ export const BLOOM_LEVEL_META: Record<
   create: { label: "Sáng tạo", order: 6 },
 };
 
+// TODO(PR-FE-10): Xóa hàm này; web lấy chi phí từ /estimate.
 export function estimateLectureCredits(params: {
   outputMode: LectureOutputMode;
   includeImages: boolean;

@@ -36,6 +36,8 @@ class GeneratePackDraftRequest(BaseModel):
     language: str = Field(default="vi", max_length=16)
 
 
+# TODO(PR-FLOW-13): Thêm standards (lesson_structure, required_inputs, required_outputs) cho gói
+# môn, dùng kiểu SubjectStandards trong standards_check.py.
 class SubjectPackDraft(BaseModel):
     name: str = Field(min_length=2, max_length=140)
     description: str = Field(default="", max_length=500)
@@ -45,6 +47,8 @@ class SubjectPackDraft(BaseModel):
     teacher_style_guidelines: str = Field(min_length=10, max_length=1500)
     preferred_layouts: list[SlideLayout] = Field(min_length=1, max_length=8)
     critic_rubric: list[str] = Field(min_length=1, max_length=8)
+    # TODO(PR-DS-02): Thêm preferred_elements, visual_style_prompt, background_motif (cả ở
+    # response).
     default_theme_name: SlideThemeName = "academic_dark"
 
 
@@ -68,6 +72,10 @@ class SubjectPackResponse(BaseModel):
     is_owned: bool = False
 
 
+# TODO(PR-FLOW-03): Thêm schema cho dàn ý (lưu kèm content_version) và PATCH thông tin bài.
+# TODO(PR-FLOW-03): Đổi sang tạo bài nháp: thêm grade_level, duration_minutes, teaching_goals.
+# Giới hạn độ dài title phải khớp SlideDeckSpec.deck_title.
+# TODO(PR-FLOW-12): Nhận thêm curriculum_item_id (tùy chọn).
 class CreateLectureRequest(BaseModel):
     material_id: UUID
     title: str | None = Field(default=None, max_length=255)
@@ -79,6 +87,9 @@ class CreateLectureRequest(BaseModel):
     render_options: RenderOptions = Field(default_factory=RenderOptions)
 
 
+# TODO(PR-FLOW-05): Chỉ còn lưu slide: nhận deck và content_version. Không nhận image_url, audio_url
+# từ client, vì worker sẽ tải địa chỉ đó (kể cả địa chỉ nội bộ).
+# TODO(PR-PIPE-08): Thêm schema tạo hình (danh sách slide_id kèm gợi ý) và gắn hình cho một slide.
 class UpdateDeckAndRerenderRequest(BaseModel):
     deck: SlideDeckSpec
     output_mode: LectureOutputMode | None = None
@@ -86,6 +97,7 @@ class UpdateDeckAndRerenderRequest(BaseModel):
     render_options: RenderOptions | None = None
 
 
+# TODO(PR-FLOW-01): Tách response: bài giảng (nội dung) và lần chạy (kind, tiến độ, phí, lỗi).
 class LectureJobResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

@@ -14,6 +14,7 @@ from app.domains.lectures.packs import (
     resolve_subject_pack,
 )
 
+# TODO(PR-FLOW-01): Xuất thêm bảng Lecture và loại lần chạy (kind) sau khi models.py có chúng.
 __all__ = [
     "BUILTIN_SUBJECT_PACKS",
     "CustomSubjectPack",

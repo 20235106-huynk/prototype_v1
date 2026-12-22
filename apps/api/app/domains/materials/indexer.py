@@ -43,6 +43,8 @@ class MaterialIndexer:
         raw_sections: list[dict[str, Any]],
     ) -> list[MaterialSection]:
         created: list[MaterialSection] = []
+        # TODO(PR-FLOW-10): Khi đọc thêm trang, mã sec_XX nối tiếp mã đã có, không đổi mã cũ.
+        # Lưu page_start, page_end cho từng mục.
         for idx, sec in enumerate(raw_sections, start=1):
             code = f"sec_{idx:02d}"
             heading = str(sec.get("heading") or f"Section {idx}")[:255]
@@ -70,6 +72,7 @@ class MaterialIndexer:
         return created
 
     async def get_document_map(self, db: AsyncSession, material_id: UUID) -> str:
+        # TODO(PR-FLOW-10): Sắp mục lục theo số trang, vì mục đọc thêm sau có thể nằm trước.
         result = await db.execute(
             select(MaterialSection)
             .where(MaterialSection.material_id == material_id)

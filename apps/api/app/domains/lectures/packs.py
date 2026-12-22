@@ -23,7 +23,9 @@ class SubjectPack:
     competency_standards: list[str]
     slide_blueprint_rules: str
     teacher_style_guidelines: str
+    # TODO(PR-FLOW-13): Thêm standards (đọc mặc định từ standards/defaults.json).
     preferred_layouts: list[str]
+    # TODO(PR-DS-02): Thêm preferred_elements, visual_style_prompt, background_motif.
     critic_rubric: list[str]
     default_theme: ThemeTokens = field(default_factory=ThemeTokens)
     source: Literal["builtin", "custom"] = "builtin"
@@ -31,6 +33,7 @@ class SubjectPack:
     is_public: bool = True
 
 
+# TODO(PR-DS-02): Điền 3 trường đó cho cả 5 gói dựng sẵn.
 BUILTIN_SUBJECT_PACKS: dict[str, SubjectPack] = {
     "general": SubjectPack(
         id="general",
@@ -165,6 +168,8 @@ BUILTIN_SUBJECT_PACKS: dict[str, SubjectPack] = {
 }
 
 
+# TODO(PR-FLOW-13): Chuyển cả record.standards_json sang SubjectPack.
+# TODO(PR-DS-02): Chuyển cả 3 cột thiết kế mới sang SubjectPack.
 def custom_record_to_pack(record: CustomSubjectPack) -> SubjectPack:
     return SubjectPack(
         id=record.slug,

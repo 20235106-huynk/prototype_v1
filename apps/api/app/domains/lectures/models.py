@@ -28,10 +28,13 @@ class CustomSubjectPack(TimestampMixin, Base):
     description: Mapped[str] = mapped_column(String(500), nullable=False, default="")
     pedagogical_framework: Mapped[str] = mapped_column(String(180), nullable=False)
     competency_standards: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
+    # TODO(PR-FLOW-01): Thêm cột standards_json (khung tiết, đầu vào, đầu ra). Migration 0004.
     slide_blueprint_rules: Mapped[str] = mapped_column(Text, nullable=False)
     teacher_style_guidelines: Mapped[str] = mapped_column(Text, nullable=False)
     preferred_layouts: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
     critic_rubric: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
+    # TODO(PR-DS-02): Thêm 3 cột preferred_elements, visual_style_prompt, background_motif.
+    # Migration 0008_extend_subject_packs_design_preset.
     default_theme_name: Mapped[str] = mapped_column(
         String(32), nullable=False, default="academic_dark"
     )
@@ -43,6 +46,11 @@ class CustomSubjectPack(TimestampMixin, Base):
         return f"{self.name} ({self.slug})"
 
 
+# TODO(PR-FLOW-01): Thêm bảng Lecture (lectures) giữ nội dung của giáo viên: thông tin bài, dàn ý,
+# slide, trang nguồn, share_token, content_version... Migration 0004; job cũ tách thành bài + lần
+# chạy.
+# TODO(PR-FLOW-01): Thêm kiểu loại lần chạy: outline, slides, slide_rewrite, image, narration,
+# video.
 class LectureOutputMode(str, enum.Enum):
     SLIDES = "slides"
     VIDEO = "video"
@@ -57,10 +65,13 @@ class LectureJobStatus(str, enum.Enum):
     RENDERING_SLIDES = "rendering_slides"
     SYNTHESIZING_AUDIO = "synthesizing_audio"
     ASSEMBLING_VIDEO = "assembling_video"
+    # TODO(PR-FLOW-01): Thêm trạng thái cancelled (migration 0004).
     COMPLETED = "completed"
     FAILED = "failed"
 
 
+# TODO(PR-FLOW-01): Bảng này chỉ còn là một lần chạy. Thêm chỉ mục duy nhất trên lecture_id cho job
+# chưa kết thúc (NOT IN completed, failed, cancelled) để mỗi bài chỉ có một lần chạy.
 class LectureJob(TimestampMixin, Base):
     __tablename__ = "lecture_jobs"
 
@@ -70,6 +81,7 @@ class LectureJob(TimestampMixin, Base):
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
     )
+    # TODO(PR-FLOW-01): Thêm lecture_id và kind cho mỗi lần chạy (migration 0004).
     material_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("learning_materials.id", ondelete="CASCADE"),
@@ -104,6 +116,8 @@ class LectureJob(TimestampMixin, Base):
     credit_cost: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
 
     lesson_plan_md: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # TODO(PR-FLOW-01): Thêm deck_snapshot, input_hash, target_slide_ids. Nội dung bài (deck_json,
+    # deck_previous_json) chuyển sang bảng lectures.
     deck_json: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     render_options: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     agent_trace: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB, nullable=True)

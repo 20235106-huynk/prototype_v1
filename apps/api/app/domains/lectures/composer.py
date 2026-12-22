@@ -33,6 +33,7 @@ DETAIL_RULES: dict[str, str] = {
 }
 
 
+# TODO(PR-FLOW-03): Thêm minutes, activity, objectives cho mỗi phần của dàn ý.
 class ChapterBlueprint(BaseModel):
     chapter_index: int = Field(ge=1)
     chapter_title: str
@@ -60,6 +61,8 @@ class CriticReview(BaseModel):
     revision_instructions: str = ""
 
 
+# TODO(PR-AI-06): Chưa có script apps/api/scripts/verify_live_llm.py để thử model thật; thử xong thì
+# chỉnh lại system prompt ở lớp này nếu trích dẫn [sec_XX] sai hoặc điểm kiểm tra chập chờn.
 class LectureComposer:
     """Three-role lecture composition loop (Architect -> Teacher -> Critic).
 
@@ -76,6 +79,7 @@ class LectureComposer:
             timeout=180.0,
         )
 
+    # TODO(PR-FLOW-04): Soạn theo dàn ý giáo viên đã duyệt (outline_json), không tự lập dàn ý mới.
     async def compose(
         self,
         *,
@@ -110,6 +114,8 @@ class LectureComposer:
             ),
         )
 
+        # TODO(PR-FLOW-03): Tách bước lên dàn ý thành lần chạy outline riêng rồi dừng chờ giáo viên
+        # duyệt.
         lesson_plan_md, blueprint = await self._plan_curriculum(
             document_map=document_map,
             title=title,
@@ -128,6 +134,8 @@ class LectureComposer:
         )
 
         all_slides: list[SlideSpec] = []
+        # TODO(PR-PIPE-03): Đọc trước nguồn sec_XX ra bộ nhớ, rồi soạn các chương song song bằng
+        # asyncio.gather + Semaphore. Không dùng chung AsyncSession giữa các coroutine.
         for chapter in blueprint.chapters:
             grounded_context, citations = await self.indexer.fetch_grounded_context(
                 db,
@@ -190,6 +198,8 @@ class LectureComposer:
                     extra={"score": review.score, "issues": review.issues},
                 )
 
+                # TODO(PR-FLOW-04): Hết số vòng mà chưa đạt thì đặt grounding_status = needs_review
+                # cho slide.
                 approved_slides = draft.slides
                 if review.approved and review.score >= settings.AGENT_MIN_APPROVAL_SCORE:
                     break
@@ -200,6 +210,7 @@ class LectureComposer:
 
             all_slides.extend(approved_slides)
 
+        # TODO(PR-FLOW-04): Cấp slide_id cố định cho từng slide.
         for idx, slide in enumerate(all_slides, start=1):
             slide.slide_number = idx
 
@@ -214,6 +225,9 @@ class LectureComposer:
         )
         return lesson_plan_md, deck, trace
 
+    # TODO(PR-FLOW-03): Gợi ý số slide theo loại hoạt động (3 hoặc 5 phút/slide, trong khoảng 5-20).
+    # Chỉ dùng mục sec_XX nằm trong khoảng trang của bài.
+    # TODO(PR-FLOW-13): Dàn ý đi theo khung tiết dạy (choose_lesson_structure), không theo mục lục.
     async def _plan_curriculum(
         self,
         *,
@@ -307,6 +321,9 @@ class LectureComposer:
         raw = self._extract_json(bp_resp.choices[0].message.content or "{}")
         return lesson_plan_md, CurriculumBlueprint.model_validate_json(raw)
 
+    # TODO(PR-PIPE-10): Cho AI chọn hình gốc theo ID; không có hình hợp thì giữ image_prompt,
+    # image_hint.
+    # TODO(PR-DS-09): Đưa pack.preferred_elements kèm ví dụ JSON ngắn vào prompt soạn chương.
     async def _draft_chapter_slides(
         self,
         *,
@@ -345,6 +362,7 @@ class LectureComposer:
             "Nguyên tắc bắt buộc:\n"
             "- Chỉ dùng kiến thức, công thức, code, số liệu có sẵn trong NGUYÊN VĂN TÀI LIỆU.\n"
             "- Ghi rõ `source_section_ids` và `source_citations` cho từng slide.\n"
+            # TODO(PR-FLOW-04): Ngừng sinh narration_script ở bước này (để rỗng).
             "- Điền cả `speaker_notes` (ghi chú dành cho người đứng lớp) lẫn `narration_script` "
             "(lời đọc tự nhiên cho giọng AI, không chứa ký hiệu Markdown hay LaTeX thô; "
             "công thức toán viết ra thành lời đọc).\n"
@@ -359,6 +377,8 @@ class LectureComposer:
             f"{revision_note}\n"
             f"NGUYÊN VĂN TÀI LIỆU:\n{grounded_context[:16000]}"
         )
+        # TODO(PR-PIPE-04): Gom vào _call_structured_llm: hỗ trợ json_schema, lọc <think> và khung
+        # json, lỗi validate thì gọi sửa đúng 1 lần ở temperature=0.
         resp = await self._client.chat.completions.create(
             model=settings.LLM_MODEL,
             messages=[
@@ -371,6 +391,8 @@ class LectureComposer:
         raw = self._extract_json(resp.choices[0].message.content or "{}")
         return ChapterSlidesDraft.model_validate_json(raw)
 
+    # TODO(PR-FLOW-06): Thêm hàm viết narration_script từ phần chữ nhìn thấy của slide, không có ký
+    # hiệu LaTeX hay Markdown; lưu kèm narration_source_hash.
     async def _review_chapter(
         self,
         *,
@@ -409,6 +431,7 @@ class LectureComposer:
             raw = self._extract_json(resp.choices[0].message.content or "{}")
             return CriticReview.model_validate_json(raw)
         except Exception:
+            # TODO(PR-FLOW-04): Bước kiểm tra bị lỗi thì không được cho đạt: đánh dấu needs_review.
             return CriticReview(approved=True, score=8.0, grounding_ok=True)
 
     @staticmethod
@@ -434,6 +457,8 @@ class LectureComposer:
         return fence.group(1) if fence else without_think
 
     @staticmethod
+    # TODO(PR-FLOW-04): Mock sinh đúng số slide trong dàn ý (hiện luôn 2 slide mỗi phần).
+    # TODO(PR-DS-09): Mock sinh ít nhất 1 SlideElement mẫu đúng môn.
     def _mock_chapter_slides(
         *,
         chapter: ChapterBlueprint,

@@ -28,6 +28,8 @@ class CreditTransaction(Base):
     lecture_job_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("lecture_jobs.id", ondelete="SET NULL"), nullable=True
     )
+    # TODO(PR-CORE-02): Thêm cột idempotency_key String(120), nullable, unique index
+    # uq_credit_transactions_idempotency_key. Migration 0003_credit_tx_idempotency_key.
     amount: Mapped[int] = mapped_column(Integer, nullable=False)
     balance_after: Mapped[int] = mapped_column(Integer, nullable=False)
     tx_type: Mapped[CreditTransactionType] = mapped_column(

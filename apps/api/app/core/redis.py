@@ -59,6 +59,7 @@ async def subscribe_lecture_events(job_id: str) -> AsyncGenerator[dict[str, Any]
             try:
                 parsed = json.loads(raw)
                 yield parsed
+                # TODO(PR-FLOW-11): Thêm "cancelled", nếu không luồng SSE sẽ treo khi giáo viên bấm Dừng.
                 if parsed.get("event") in {"completed", "failed"}:
                     break
             except json.JSONDecodeError:

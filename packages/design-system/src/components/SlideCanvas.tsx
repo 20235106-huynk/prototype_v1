@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import type { SlideDeckSpec, SlideSpec } from "../types/slide";
 import { BLOOM_LEVEL_META, resolveSlideTheme } from "../tokens/slide-themes";
 
+// TODO(PR-DS-08): Thêm progressRatio và getStepProgress(step, total), mặc định 1 khi xem trên web.
 export interface SlideMotionState {
   headerOpacity?: number;
   headerTranslateY?: number;
@@ -9,6 +10,8 @@ export interface SlideMotionState {
   getItemOpacity?: (index: number) => number;
 }
 
+// TODO(PR-PIPE-08): Nhận chế độ hiển thị: soạn thì vẽ khung chờ hình, trình chiếu và video thì ẩn.
+// TODO(PR-DS-03): Cho prop deck nhận thêm background_motif.
 export interface SlideCanvasProps {
   slide: SlideSpec;
   deck: Pick<
@@ -63,6 +66,7 @@ export function SlideCanvas({
   const isTitleSlide = slide.layout === "title";
   const isVisualFocus = slide.layout === "visual_focus";
 
+  // TODO(PR-PIPE-08): Slide thiếu hình ở chế độ soạn thì vẽ khung xám kèm gợi ý, không trả null.
   const imageElement = (maxH: number) => {
     if (!slide.image_url) return null;
     const imgStyle: React.CSSProperties = {
@@ -96,6 +100,7 @@ export function SlideCanvas({
         boxSizing: "border-box",
       }}
     >
+      {/* TODO(PR-DS-03): Đặt <SlideBackdropMotif> dưới lớp nội dung, pointerEvents: "none". */}
       {/* Top Brand Gradient Accent Bar */}
       <div
         style={{
@@ -148,6 +153,7 @@ export function SlideCanvas({
 
         <h1
           style={{
+            // TODO(PR-FE-05): Hạ cỡ tiêu đề theo độ dài (52 → 44 → 38px), tối đa 2 dòng.
             fontSize: px(isTitleSlide ? 68 : 50),
             fontWeight: 700,
             lineHeight: 1.18,
@@ -261,6 +267,15 @@ export function SlideCanvas({
           ) : (
             <>
               <div style={{ flex: 1, minWidth: 0 }}>
+                {/* TODO(PR-DS-04): Vẽ slide.elements qua ElementRenderer (theorem_box,
+                    formula_legend, step_derivation, pitfall_alert); không có elements thì vẽ như
+                    cũ. */}
+                {/* TODO(PR-DS-05): Thêm code_spotlight, io_trace, flow_diagram, complexity_chips
+                    vào ElementRenderer. */}
+                {/* TODO(PR-DS-06): Thêm stat_cards, timeline_strip, cause_effect_matrix,
+                    source_quote. */}
+                {/* TODO(PR-DS-07): Thêm khối Ngoại ngữ và khối dùng chung; đủ 19 case trong
+                    ElementRenderer. */}
                 {/* Formula Block (STEM) */}
                 {slide.formula_latex && (
                   <div
@@ -289,6 +304,7 @@ export function SlideCanvas({
                   </div>
                 )}
 
+                {/* TODO(PR-FE-05): Code trên 10 dòng thì hạ cỡ chữ và khoảng cách dòng. */}
                 {/* Code Block (Computer Science) */}
                 {slide.code_block && (
                   <div
@@ -331,6 +347,7 @@ export function SlideCanvas({
                   </div>
                 )}
 
+                {/* TODO(PR-FE-05): Từ 6 ý trở lên thì hạ cỡ chữ và khoảng cách giữa các ý. */}
                 {/* Bullets / Summary Cards */}
                 {slide.bullets.length > 0 && (
                   <div style={{ fontSize: px(29), lineHeight: 1.52 }}>
@@ -379,6 +396,8 @@ export function SlideCanvas({
         </div>
       )}
 
+      {/* TODO(PR-FE-05): Khi có phụ đề thì chừa vùng an toàn ở đáy, không để phụ đề đè lên chữ.
+          */}
       {/* Subtitle Overlay (Broadcast-grade caption bar when enabled) */}
       {subtitleText && (
         <div
@@ -458,6 +477,7 @@ export function SlideCanvas({
  * Responsive 16:9 wrapper that scales the canonical 1920x1080 SlideCanvas smoothly
  * into any container width inside the Next.js Studio Live Preview.
  */
+// TODO(PR-FE-13): Trình chiếu dùng khung này: truyền chế độ ẩn khung chờ hình.
 export function ResponsiveSlideViewport({
   className,
   ...canvasProps

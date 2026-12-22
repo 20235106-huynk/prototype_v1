@@ -65,6 +65,10 @@ export function SlideStudio({
   const isUpgradingToVideo =
     job.output_mode === "slides" && outputMode === "video";
 
+  // TODO(PR-FE-12): Tự lưu sau khi ngừng gõ; gặp 409 thì mời tải bản mới, không làm mất chữ đang
+  //   gõ.
+  // TODO(PR-FE-12): Khóa ô sửa khi AI đang ghi nội dung và nói rõ lý do; lúc dựng video vẫn sửa
+  //   được.
   function updateSlide(patch: Partial<SlideSpec>) {
     const nextSlides = slides.map((s, idx) =>
       idx === safeIdx ? { ...s, ...patch } : s
@@ -123,6 +127,9 @@ export function SlideStudio({
         {activeTab === "editor" && (
           <div className="space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-canvas-subtle p-3">
+              {/* TODO(PR-FE-06): Thêm nút thêm, nhân bản, chuyển trái/phải, xóa (khóa khi còn 1
+                  slide); đánh lại slide_number, giữ slide_id (slide mới để trống), chuyển
+                  selectedIdx theo. */}
               <div className="flex flex-wrap items-center gap-1.5">
                 {slides.map((s, idx) => {
                   const selected = idx === safeIdx;
@@ -159,6 +166,10 @@ export function SlideStudio({
                   ))}
                 </Select>
 
+                {/* TODO(PR-FE-07): Thêm nút "Tải PowerPoint (.pptx)", tải xong thì
+                    revokeObjectURL. */}
+                {/* TODO(PR-FE-12): Bỏ nút lưu kèm xuất lại; thêm "Khôi phục bản trước" khi có bản
+                    trước. */}
                 <Button
                   type="button"
                   variant="success"
@@ -193,6 +204,8 @@ export function SlideStudio({
                   </span>
                 </div>
 
+                {/* TODO(PR-FE-04): Truyền renderFormulaHtml dùng KaTeX (displayMode, throwOnError:
+                    false). */}
                 <ResponsiveSlideViewport
                   slide={activeSlide}
                   deck={editableDeck}
@@ -207,6 +220,11 @@ export function SlideStudio({
                   className="border border-border shadow-elevated"
                 />
 
+                {/* TODO(PR-FE-07): Thêm khu "Hình minh họa": "Tạo bằng AI" (2 credits, sửa gợi ý,
+                    chọn nhiều khung, không bấm đúp) và "Thêm hình của tôi"; xong thì cập nhật
+                    slide và số dư credit. */}
+                {/* TODO(PR-LIB-06): Thêm nút mở ElementLibraryModal để chọn hình có sẵn của môn.
+                    */}
                 {activeSlide.audio_url && (
                   <div className="rounded-xl border border-border bg-canvas-subtle p-3">
                     <div className="mb-1.5 flex items-center justify-between text-xs text-fg-muted">
@@ -218,6 +236,8 @@ export function SlideStudio({
                 )}
               </div>
 
+              {/* TODO(PR-FE-12): Hiện GroundingPanel của slide đang chọn và nút "AI soạn lại slide
+                  này" kèm số credit. */}
               <div className="space-y-3.5 rounded-2xl border border-border bg-canvas-subtle p-4 lg:col-span-5">
                 <div className="grid grid-cols-2 gap-3">
                   <div>
@@ -326,6 +346,7 @@ export function SlideStudio({
                       onChange={(e) =>
                         updateSlide({ formula_latex: e.target.value || null })
                       }
+                      // TODO(PR-FE-04): Cảnh báo dưới ô này khi ngoặc { } chưa đóng đủ.
                       placeholder="\mathcal{L}(\theta) = ..."
                     />
                   </div>
@@ -348,6 +369,8 @@ export function SlideStudio({
                   </div>
                 )}
 
+                {/* TODO(PR-DS-09): Thêm khung sửa chữ cho activeSlide.elements, có nút thêm/xóa
+                    khối mẫu. */}
                 <div>
                   <FieldLabel hint="Hiển thị cuối slide">Dòng ghi chú đóng khung</FieldLabel>
                   <Input
@@ -369,6 +392,7 @@ export function SlideStudio({
                   />
                 </div>
 
+                {/* TODO(PR-FE-14): Chuyển việc sửa lời đọc sang NarrationReview ở nhánh video. */}
                 <div>
                   <FieldLabel hint="Dùng để đọc thành tiếng trong video">
                     Lời thuyết minh (TTS)

@@ -46,7 +46,10 @@ class ThemeTokens(BaseModel):
     mono_font_family: str = "'JetBrains Mono', 'DejaVu Sans Mono', monospace"
 
 
+# TODO(PR-DS-02): Khai báo 19 kiểu SlideElement, gộp thành union phân biệt bằng trường "type".
 class SlideSpec(BaseModel):
+    # TODO(PR-FLOW-04): Thêm slide_id cố định (không đổi khi sắp xếp lại), làm giống ở slide.ts.
+    # Bài cũ chưa có thì cấp khi đọc lên lần đầu và lưu lại.
     slide_number: int = Field(ge=1)
     layout: SlideLayout = "bullets"
     title: str = Field(min_length=1, max_length=160)
@@ -59,13 +62,21 @@ class SlideSpec(BaseModel):
     code_block: str | None = None
     code_language: str | None = Field(default=None, max_length=32)
     callout: str | None = Field(default=None, max_length=280)
+    # TODO(PR-FLOW-04): Thêm image_hint: gợi ý hiện ở khung chờ hình, viết bằng ngôn ngữ của bài.
     image_prompt: str | None = None
     image_url: str | None = None
+    # TODO(PR-PIPE-05): Thêm audio_hash (str | None) để biết âm thanh cũ còn dùng lại được không.
     audio_url: str | None = None
     speaker_notes: str = ""
+    # TODO(PR-FLOW-04): Cho phép để trống, vì bước soạn slide không còn viết lời đọc.
+    # TODO(PR-FLOW-06): Thêm narration_source_hash, tính từ chữ nhìn thấy trên slide lúc viết lời
+    # đọc (không tính ghi chú, hình, màu, số thứ tự).
+    # TODO(PR-AI-04): Thêm captions (danh sách {text, start, end}, không bắt buộc) cho phụ đề.
     narration_script: str = Field(min_length=1)
+    # TODO(PR-FLOW-04): Thêm grounding_status, grounding_issues, teacher_edited, teacher_reviewed.
     source_section_ids: list[str] = Field(default_factory=list)
     source_citations: list[str] = Field(default_factory=list)
+    # TODO(PR-DS-02): Thêm elements: list[SlideElement], mặc định rỗng để JSON cũ vẫn đọc được.
     estimated_duration_sec: float = Field(default=8.0, ge=2.0, le=180.0)
 
 
@@ -75,6 +86,7 @@ class SlideDeckSpec(BaseModel):
     pedagogical_framework: str = "Bloom's Taxonomy"
     target_audience: str = "Sinh viên / Người học"
     learning_objectives: list[str] = Field(default_factory=list)
+    # TODO(PR-DS-02): Thêm background_motif (mặc định "none"), LectureComposer gán theo gói môn.
     theme: ThemeTokens = Field(default_factory=ThemeTokens)
     slides: list[SlideSpec] = Field(min_length=1, max_length=40)
 
@@ -131,6 +143,8 @@ _FALLBACK_THEMES: dict[str, dict[str, Any]] = {
 
 def _load_theme_presets() -> dict[SlideThemeName, ThemeTokens]:
     raw = dict(_FALLBACK_THEMES)
+    # TODO(PR-CORE-06): parents[4] không có trong container nên app chết với IndexError.
+    # Dò themes.json qua các thư mục cha có thật; không thấy thì dùng _FALLBACK_THEMES.
     shared_json = (
         Path(__file__).resolve().parents[4]
         / "packages"

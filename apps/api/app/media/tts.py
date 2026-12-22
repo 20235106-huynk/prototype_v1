@@ -20,6 +20,7 @@ class TTSService:
         speech_rate: float = 1.0,
         fallback_duration_sec: float = 4.0,
     ) -> tuple[bytes, str]:
+        # TODO(PR-PIPE-06): Gọi normalize_for_tts(text, language) (tts_normalizer.py) trước khi đọc.
         rate = max(0.75, min(1.35, speech_rate))
         if settings.TTS_MOCK_MODE:
             duration = max(2.0, min(12.0, fallback_duration_sec / rate))
@@ -56,6 +57,7 @@ class TTSService:
                 "format": "wav",
             }
         )
+        # TODO(PR-AI-04): Lấy thêm captions (mốc thời gian phụ đề) do worker trả về, nếu có.
         ext = str(output.get("format", "wav")).lower()
         if output.get("audio_base64"):
             return base64.b64decode(output["audio_base64"]), ext

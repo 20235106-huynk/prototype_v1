@@ -34,6 +34,7 @@ logger = logging.getLogger(__name__)
 MAX_MEDIA_CONCURRENCY = 3
 
 
+# TODO(PR-CORE-05): Mỗi chặng phải làm mới job.updated_at để job dài không bị thu hồi nhầm.
 async def _update_progress(
     db: Any,
     job: LectureJob,
@@ -41,6 +42,7 @@ async def _update_progress(
     progress: int,
     message: str,
 ) -> None:
+    # TODO(PR-FLOW-11): Trước mỗi chặng, đọc lại trạng thái; đã cancelled thì dừng.
     job.status = status
     job.progress = progress
     await db.commit()
@@ -78,6 +80,7 @@ def _parse_render_options(raw: dict[str, Any] | None) -> RenderOptions:
         return RenderOptions()
 
 
+# TODO(PR-FLOW-05): Tải hình từ storage theo key của bài, không tải URL lưu trong slide.
 async def _download_existing_images(slides: list[SlideSpec]) -> dict[int, bytes]:
     slides_with_urls = [s for s in slides if s.image_url]
     if not slides_with_urls:
@@ -94,6 +97,8 @@ async def _download_existing_images(slides: list[SlideSpec]) -> dict[int, bytes]
     return downloaded
 
 
+# TODO(PR-PIPE-05): Thêm _compute_audio_hash(lời đọc, giọng, tốc độ); hash khớp thì dùng lại âm
+# thanh.
 async def _synthesize_all_slides(
     *,
     job: LectureJob,
@@ -105,6 +110,8 @@ async def _synthesize_all_slides(
 ) -> list[tuple[bytes, bytes, str]]:
     sem = asyncio.Semaphore(MAX_MEDIA_CONCURRENCY)
 
+    # TODO(PR-CORE-04): Bỏ qua slide đã có âm thanh đúng audio_hash, lưu checkpoint vào
+    # deck_snapshot.
     async def synth_one(slide: SlideSpec) -> tuple[bytes, str]:
         async with sem:
             audio_bytes, ext = await tts.synthesize(
@@ -117,6 +124,7 @@ async def _synthesize_all_slides(
             audio_key = f"lectures/{job.id}/audio/slide_{slide.slide_number:03d}.{ext}"
             mime = "audio/mpeg" if ext == "mp3" else "audio/wav"
             await storage.upload_bytes(audio_key, audio_bytes, content_type=mime)
+            # TODO(PR-AI-04): Lưu thêm captions (mốc thời gian từng cụm từ) do TTS trả về vào slide.
             slide.audio_url = storage.get_public_url(audio_key)
             actual_dur = _wav_duration_sec(audio_bytes, ext, slide.estimated_duration_sec)
             slide.estimated_duration_sec = round(actual_dur + 0.6, 2)
@@ -129,6 +137,10 @@ async def _synthesize_all_slides(
     ]
 
 
+# TODO(PR-FLOW-03): Tách lần chạy outline: lưu outline_json, bài draft chuyển sang outline_ready.
+# TODO(PR-FLOW-04): Lần chạy slides: soạn từ outline_json, chỉ thay deck_json khi cả lần chạy xong.
+# TODO(PR-FLOW-06): Thêm lần chạy narration: chỉ viết slide thiếu hoặc cũ, giữ lời giáo viên đã sửa.
+# TODO(PR-PIPE-02): Thêm job index_material_job: OCR tài liệu dài, đặt indexing_status ready/failed.
 async def process_lecture_job(ctx: dict[str, Any], job_id_str: str) -> str:
     job_id = UUID(job_id_str)
     composer = LectureComposer(indexer=MaterialIndexer())
@@ -165,6 +177,8 @@ async def process_lecture_job(ctx: dict[str, Any], job_id_str: str) -> str:
                 15,
                 f"Đang lên dàn ý và soạn nội dung theo môn '{job.subject_pack}'...",
             )
+            # TODO(PR-CORE-04): Lưu bản nháp vào deck_snapshot ngay khi soạn xong chữ; chạy lại thì
+            # khỏi gọi LLM.
             lesson_plan_md, deck, agent_trace = await composer.compose(
                 db=db,
                 material_id=material.id,
@@ -181,6 +195,10 @@ async def process_lecture_job(ctx: dict[str, Any], job_id_str: str) -> str:
             job.agent_trace = agent_trace
             await db.commit()
 
+            # TODO(PR-FLOW-04): Lần chạy slides không vẽ hình; chỗ thiếu giữ image_prompt và
+            # image_hint.
+            # TODO(PR-LIB-04): Slide chưa có hình tài liệu thì tìm find_matching_element trong kho,
+            # lưu visual_element_id; báo số hình lấy từ kho và số khung chờ vào agent_trace, SSE.
             generated_images: dict[int, bytes] = {}
             if job.include_images:
                 slides_needing_img = [s for s in deck.slides if s.image_prompt]
@@ -194,6 +212,13 @@ async def process_lecture_job(ctx: dict[str, Any], job_id_str: str) -> str:
                     )
                     sem = asyncio.Semaphore(MAX_MEDIA_CONCURRENCY)
 
+                    # TODO(PR-PIPE-08): Chuyển sang lần chạy image: chỉ vẽ slide được chọn; hình lỗi
+                    # thì hoàn riêng hình đó (khóa image_failed_refund:{job_id}). Tên file có mã
+                    # hash.
+                    # TODO(PR-LIB-04): Hình mới vẽ được lưu vào kho; ghi DB bằng session riêng hoặc
+                    # ghi lần lượt.
+                    # TODO(PR-CORE-04): Lưu checkpoint sau từng hình, chạy lại thì bỏ qua hình đã
+                    # có.
                     async def gen_one(slide: SlideSpec) -> None:
                         async with sem:
                             img_bytes = await image_gen.generate_image(
@@ -235,6 +260,8 @@ async def process_lecture_job(ctx: dict[str, Any], job_id_str: str) -> str:
                 slide_pngs.append(png_bytes)
                 slide_image_keys.append(png_key)
 
+            # TODO(PR-FLOW-07): Chuyển phần video sang lần chạy riêng, dựng từ deck_snapshot; lưu
+            # file theo ID lần chạy để video cũ còn nguyên; tính input_hash.
             if job.output_mode == LectureOutputMode.VIDEO:
                 await _update_progress(
                     db,
@@ -280,6 +307,8 @@ async def process_lecture_job(ctx: dict[str, Any], job_id_str: str) -> str:
                 await storage.upload_bytes(video_key, mp4_bytes, content_type="video/mp4")
                 job.video_key = video_key
 
+            # TODO(PR-FLOW-04): Cất slide cũ vào deck_previous_json trong cùng giao dịch.
+            # TODO(PR-FLOW-11): Khóa dòng job và kiểm tra chưa cancelled trước khi ghi kết quả.
             job.deck_json = deck.model_dump(mode="json")
             job.slide_html_key = html_key
             job.slide_image_keys = slide_image_keys
@@ -301,10 +330,14 @@ async def process_lecture_job(ctx: dict[str, Any], job_id_str: str) -> str:
             )
             return "completed"
 
+        # TODO(PR-FLOW-02): Bắt cả CancelledError khi quá giờ để hoàn tiền; worker tắt chủ động để
+        # ARQ chạy lại thì không hoàn.
         except Exception as exc:
             logger.exception("LectureJob %s failed", job_id_str)
             job.status = LectureJobStatus.FAILED
             job.error_message = str(exc)[:1000]
+            # TODO(PR-FLOW-02): Hoàn đúng phí của lần chạy, cho mọi kind (dùng refund_failed_run
+            # trong runs.py).
             if job.credit_cost > 0:
                 await CreditService.refund_for_job(
                     db,
@@ -326,6 +359,7 @@ async def process_lecture_job(ctx: dict[str, Any], job_id_str: str) -> str:
             return "failed"
 
 
+# TODO(PR-FLOW-07): Bỏ hàm này; video là lần chạy riêng.
 async def rerender_lecture_job(ctx: dict[str, Any], job_id_str: str) -> str:
     """Rebuilds slides, audio, and video from user edits without re-running the LLM."""
     job_id = UUID(job_id_str)

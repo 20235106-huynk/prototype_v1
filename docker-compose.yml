@@ -47,6 +47,7 @@ services:
       timeout: 5s
       retries: 10
 
+  # TODO(PR-FLOW-08): Tạo thêm bucket riêng tư (lecture-private) và không mở anonymous cho nó.
   minio-init:
     image: minio/mc:latest
     depends_on:
@@ -109,6 +110,7 @@ services:
         condition: service_started
     command: uv run arq app.workers.settings.WorkerSettings
 
+  # TODO(PR-OPS-01): Thêm shm_size: "1gb" cho renderer, vì 64 MB mặc định làm Chromium crash.
   renderer:
     build:
       context: .

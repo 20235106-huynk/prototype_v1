@@ -13,6 +13,7 @@ from app.domains.lectures.models import LectureOutputMode
 
 class CreditService:
     @staticmethod
+    # TODO(PR-FLOW-02): Thay phí gộp bằng phí theo từng lần chạy; video dùng COST_VIDEO_EXPORT.
     def estimate_job_cost(
         output_mode: LectureOutputMode,
         include_images: bool,
@@ -30,6 +31,9 @@ class CreditService:
         return cost
 
     @staticmethod
+    # TODO(PR-FLOW-02): Bỏ hàm này.
+    # TODO(PR-FLOW-07): Thêm plan_video_update: slide phải viết lại lời, phải đọc lại giọng và phí
+    # (2 + 1 mỗi slide, tối đa 15). /estimate dùng chung hàm này.
     def estimate_upgrade_delta(
         previous_mode: LectureOutputMode,
         next_mode: LectureOutputMode,
@@ -42,6 +46,8 @@ class CreditService:
         return 0
 
     @staticmethod
+    # TODO(PR-CORE-02): Nhận thêm idempotency_key; sau khi khóa dòng user mà khóa đã có thì trả giao
+    # dịch cũ.
     async def adjust_credits(
         db: AsyncSession,
         *,
@@ -90,6 +96,7 @@ class CreditService:
         return tx
 
     @staticmethod
+    # TODO(PR-FLOW-02): Chỉ start_run (runs.py) được trừ credit cho bài giảng.
     async def charge_for_job(
         db: AsyncSession,
         *,
@@ -108,6 +115,7 @@ class CreditService:
         )
 
     @staticmethod
+    # TODO(PR-CORE-02): Nhận idempotency_key, mặc định job_fail_refund:{lecture_job_id}.
     async def refund_for_job(
         db: AsyncSession,
         *,

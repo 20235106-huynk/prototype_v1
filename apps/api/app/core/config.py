@@ -40,6 +40,7 @@ class Settings(BaseSettings):
     S3_ACCESS_KEY: str = "minioadmin"
     S3_SECRET_KEY: str = "minioadmin"
     S3_BUCKET_NAME: str = "lecture-assets"
+    # TODO(PR-FLOW-08): Thêm tên bucket riêng tư cho video, tài liệu gốc và hạn của URL ký.
     S3_REGION: str = "auto"
     LOCAL_STORAGE_DIR: str = "/tmp/lecture-storage"
 
@@ -50,6 +51,8 @@ class Settings(BaseSettings):
     LLM_BASE_URL: str = "http://localhost:8001/v1"
     LLM_API_KEY: str = ""
     LLM_MODEL: str = "Qwen/Qwen4-35B-A3B"
+    # TODO(PR-PIPE-04): Thêm LLM_STRUCTURED_OUTPUT_MODE: "json_object" (mặc định) hoặc
+    # "json_schema".
     LLM_MOCK_MODE: bool = True
 
     # Slide illustration generator (FLUX.1-schnell)
@@ -85,9 +88,13 @@ class Settings(BaseSettings):
     ENABLE_SEMANTIC_SECTION_SUMMARY: bool = True
     ENABLE_GROUNDING_VERIFIER: bool = True
 
+    # TODO(PR-LIB-03): Thêm ELEMENT_REUSE_SIMILARITY_THRESHOLD: float = 0.86.
     # Lecture composition & review thresholds
     AGENT_MAX_REVISION_LOOPS: int = 2
     AGENT_MIN_APPROVAL_SCORE: float = 8.0
+    # TODO(PR-PIPE-03): Dùng biến này làm số chương soạn song song.
+    # TODO(PR-FLOW-03): Thêm hệ số gợi ý số slide: 3 phút/slide (mở đầu, kiến thức mới), 5 phút
+    # (luyện tập, vận dụng), trong khoảng 5-20.
     AGENT_CHAPTER_BATCH_SIZE: int = 3
 
     # Video rendering service (Remotion primary, FFmpeg fallback)
@@ -103,7 +110,15 @@ class Settings(BaseSettings):
     DEFAULT_USER_CREDITS: int = 100
     COST_SLIDE_GENERATION: int = 10
     COST_IMAGE_PER_SLIDE: int = 2
+    # TODO(PR-FLOW-02): Thay bằng COST_VIDEO_EXPORT = 15 (sửa cả .env.example).
     COST_VIDEO_GENERATION: int = 25
+    # TODO(PR-FLOW-05): Thêm COST_SLIDE_REWRITE = 1 (tạm).
+    # TODO(PR-FLOW-07): Thêm COST_VIDEO_UPDATE_BASE = 2, COST_VIDEO_UPDATE_PER_SLIDE = 1; trần phí
+    # cập nhật bằng COST_VIDEO_EXPORT.
+    # TODO(PR-FLOW-03): Thêm MAX_OUTLINE_RUNS = 5 mỗi bài (tạm).
+    # TODO(PR-FLOW-06): Thêm MAX_FULL_NARRATION_RUNS = 3 mỗi bài, NARRATION_PREVIEW_EXTRA = 10
+    # (cộng số slide) (tạm).
+    # TODO(PR-FLOW-12): Thêm MAX_CURRICULUM_EXTRACTIONS_PER_DAY = 5 mỗi tài khoản (tạm).
     COST_PACK_ASSISTANT: int = 0
 
     @property

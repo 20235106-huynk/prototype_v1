@@ -7,6 +7,9 @@ from PIL import Image, ImageDraw, ImageFont
 
 from app.media.slide_spec import SlideDeckSpec, SlideSpec, ThemeTokens, resolve_theme
 
+# TODO(PR-FLOW-05): Bật autoescape khi dựng HTML, để nội dung như vector<int> hiện đúng
+# và chữ do người dùng nhập không chạy được thành mã.
+# TODO(PR-DS-09): Thêm khối HTML hiển thị s.elements trong mẫu này.
 HTML_DECK_TEMPLATE = Template(
     """<!DOCTYPE html>
 <html lang="vi">
@@ -338,6 +341,7 @@ class SlideRenderer:
     WIDTH = 1280
     HEIGHT = 720
 
+    # TODO(PR-FLOW-05): HTML chỉ dựng khi có người cần xem, không dựng lại mỗi lần lưu slide.
     def render_html_deck(self, deck: SlideDeckSpec, *, show_citations: bool = True) -> bytes:
         resolved_theme = resolve_theme(deck.theme.name, fallback=deck.theme)
         html = HTML_DECK_TEMPLATE.render(
@@ -450,6 +454,8 @@ class SlideRenderer:
                     cy += 24
                 y += box_h + 16
 
+            # TODO(PR-DS-09): Vẽ cả slide.elements (dạng chữ) lên ảnh PNG,
+            # để video dự phòng không thiếu.
             if slide.bullets and y < 540:
                 self._draw_bullets(
                     draw, slide.bullets, margin_x, y + 4, wrap_w, body_font, text_color, primary

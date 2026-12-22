@@ -114,6 +114,7 @@ export function CreateLectureForm({
   onSubmit: (values: CreateLectureValues) => Promise<void>;
 }) {
   const availablePacks = packs.length > 0 ? packs : DEFAULT_PACKS;
+  // TODO(PR-FE-10): Thêm lớp, thời lượng, yêu cầu cần đạt; bài nháp còn nguyên khi tải lại trang.
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState("");
   const [includeImages, setIncludeImages] = useState(true);
@@ -125,12 +126,15 @@ export function CreateLectureForm({
   const selectedPack =
     availablePacks.find((p) => p.id === selectedPackId) || availablePacks[0];
 
+  // TODO(PR-FE-10): Lấy chi phí từ /estimate, bỏ estimateLectureCredits.
   const estimatedCredits = estimateLectureCredits({
     outputMode,
     includeImages,
     targetSlideCount: renderOptions.slide.target_slide_count,
   });
 
+  // TODO(PR-PIPE-02): Tài liệu đang "processing" thì hỏi lại mỗi 2 giây, chờ "ready" mới lên dàn
+  //   ý.
   async function handleFormSubmit(e: FormEvent) {
     e.preventDefault();
     if (!file) return;
@@ -170,6 +174,10 @@ export function CreateLectureForm({
       <CardContent>
         <form onSubmit={handleFormSubmit} className="space-y-5">
           <div className="grid gap-4 md:grid-cols-3">
+            {/* TODO(PR-FE-03): Thêm công tắc "Tải file mới" / "Chọn tài liệu đã có"; hiện tên, số
+                trang, dung lượng, nhãn OCR, trạng thái. */}
+            {/* TODO(PR-FE-10): Sau khi có tài liệu, hiện PageRangePicker và phần còn thiếu so với
+                tiêu chuẩn môn. */}
             <div>
               <FieldLabel htmlFor="material-file" hint="PDF, DOCX, PPTX, Ảnh, MD">
                 Tài liệu đầu vào
@@ -244,6 +252,8 @@ export function CreateLectureForm({
               </div>
             </div>
 
+            {/* TODO(PR-FE-16): Thêm ô chọn chương trình và bài; chọn xong điền sẵn, vẫn cho nhập
+                tay. */}
             <div>
               <FieldLabel htmlFor="lecture-title" hint="Không bắt buộc">
                 Tên bài giảng
@@ -259,6 +269,7 @@ export function CreateLectureForm({
           </div>
 
           <div className="grid gap-3 md:grid-cols-3">
+            {/* TODO(PR-FE-10): Bỏ chọn kiểu xuất ở bước này; video làm sau khi đã có slide. */}
             <button
               type="button"
               onClick={() => onOutputModeChange("video")}
@@ -541,6 +552,7 @@ export function CreateLectureForm({
             <span className="text-xs text-fg-muted">
               Nếu quá trình xử lý gặp lỗi kỹ thuật, số credit đã trừ sẽ tự động hoàn lại vào tài khoản.
             </span>
+            {/* TODO(PR-FE-10): Thêm nút "Tạo nhanh" có hộp xác nhận chi phí. */}
             <Button type="submit" size="lg" loading={busy} disabled={!file}>
               {busy ? "Đang xử lý..." : "Bắt đầu tạo bài giảng"}
             </Button>

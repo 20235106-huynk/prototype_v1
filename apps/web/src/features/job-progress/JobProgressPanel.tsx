@@ -16,6 +16,7 @@ import {
   Progress,
 } from "@/ui";
 
+// TODO(PR-FE-11): Các chặng phải đổi theo kind của lần chạy, không cố định cho luồng video.
 const STAGES: Array<{ key: string; label: string; minProgress: number }> = [
   { key: "planning", label: "Soạn nội dung", minProgress: 10 },
   { key: "generating_images", label: "Tạo hình ảnh", minProgress: 50 },
@@ -38,6 +39,9 @@ function agentBadgeVariant(agent: string): "brand" | "accent" | "success" | "neu
   return "neutral";
 }
 
+// TODO(PR-FE-02): Hiện dòng "Mạng chập chờn, đang kết nối lại..." khi đang nối lại SSE.
+// TODO(PR-FE-11): Dùng chung cho mọi kind: thời gian dự kiến khi đủ dữ liệu, nút Dừng kèm số
+//   credit được hoàn.
 export function JobProgressPanel({
   job,
   material,

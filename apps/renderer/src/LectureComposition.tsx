@@ -19,6 +19,7 @@ import {
   type SlideSpec,
 } from "@lecture/design-system";
 
+// TODO(PR-AI-04): Chỉ còn là phương án dự phòng khi slide không có captions.
 function splitSubtitleChunks(script: string, maxChars = 95): string[] {
   const cleaned = (script || "").trim();
   if (!cleaned) return [];
@@ -65,6 +66,8 @@ function SlideScene({
   const { fps, width, height } = useVideoConfig();
 
   const animStyle = options.video.animation_style;
+  // TODO(PR-DS-08): Chế độ "smooth": hiện lần lượt từng bước, mốc, lượt thoại; mini_quiz lộ đáp án
+  //   ở 30% cuối. Chế độ "none": hiện đủ ngay.
   let motion: SlideMotionState;
 
   if (animStyle === "none") {
@@ -103,6 +106,7 @@ function SlideScene({
     [options.video.include_subtitles, slide.narration_script]
   );
 
+  // TODO(PR-AI-04): Có slide.captions thì chọn câu theo currentTime = frame / fps.
   let activeSubtitle: string | null = null;
   if (subtitleChunks.length > 0 && durationFrames > 0) {
     const progressRatio = Math.min(0.999, Math.max(0, frame / durationFrames));
@@ -118,6 +122,7 @@ function SlideScene({
     }
   }, []);
 
+  // TODO(PR-PIPE-08): Truyền chế độ video cho SlideCanvas để ẩn khung chờ hình và dàn lại chữ.
   const renderImage = React.useCallback(
     (src: string, alt: string, style: React.CSSProperties) => (
       <Img src={src} alt={alt} style={style} />

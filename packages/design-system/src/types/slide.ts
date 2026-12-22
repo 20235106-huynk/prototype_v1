@@ -42,7 +42,9 @@ export interface SlideThemePreset extends ThemeTokens {
   is_dark: boolean;
 }
 
+// TODO(PR-DS-01): Khai báo SlideElement (19 khối) trong types/elements.ts và BackgroundMotif.
 export interface SlideSpec {
+  // TODO(PR-FLOW-04): Thêm slide_id cố định; hình, âm thanh và so sánh cũ/mới dựa vào mã này.
   slide_number: number;
   layout: SlideLayout;
   title: string;
@@ -56,11 +58,16 @@ export interface SlideSpec {
   code_language?: string | null;
   callout?: string | null;
   image_prompt?: string | null;
+  // TODO(PR-FLOW-04): Thêm image_hint: gợi ý nên minh họa gì khi slide còn khung chờ hình.
+  // TODO(PR-DS-01): Thêm elements?: SlideElement[] và visual_element_id?: string | null.
   image_url?: string | null;
+  // TODO(PR-PIPE-05): Thêm audio_hash?: string | null để dùng lại giọng đọc của slide không đổi.
+  // TODO(PR-AI-04): Thêm captions?: Array<{ text; start; end }> để phụ đề khớp giọng đọc.
   audio_url?: string | null;
   speaker_notes: string;
   narration_script: string;
   source_section_ids: string[];
+  // TODO(PR-FLOW-04): Thêm grounding_status, grounding_issues, teacher_edited, teacher_reviewed.
   source_citations: string[];
   estimated_duration_sec: number;
 }
@@ -71,6 +78,7 @@ export interface SlideDeckSpec {
   pedagogical_framework: string;
   target_audience: string;
   learning_objectives: string[];
+  // TODO(PR-DS-01): Thêm background_motif?: BackgroundMotif.
   theme: ThemeTokens;
   slides: SlideSpec[];
 }
@@ -99,6 +107,8 @@ export interface RenderOptions {
   video: VideoCustomization;
 }
 
+// TODO(PR-DS-01): Thêm preferred_elements, visual_style_prompt, background_motif ở đây và
+//   SubjectPackInfo.
 export interface SubjectPackDraft {
   name: string;
   description: string;

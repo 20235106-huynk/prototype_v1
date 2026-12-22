@@ -27,6 +27,7 @@ auth_router = APIRouter(prefix="/auth", tags=["Auth"])
 admin_router = APIRouter(prefix="/admin", tags=["Admin"])
 
 
+# TODO(PR-CORE-03): Gắn rate_limit 10 lần/phút theo IP thật của client (X-Forwarded-For).
 @auth_router.post("/login", response_model=TokenResponse)
 async def login(body: LoginRequest, db: AsyncSession = Depends(get_db)) -> TokenResponse:
     user = await AuthService.authenticate(db, body.email, body.password)

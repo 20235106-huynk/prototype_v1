@@ -34,6 +34,8 @@ class PackAssistantService:
             return self._build_mock_draft(req)
 
         schema_str = json.dumps(SubjectPackDraft.model_json_schema(), ensure_ascii=False)
+        # TODO(PR-FLOW-13): Bản nháp gói môn có thêm khung tiết, đầu vào và đầu ra.
+        # TODO(PR-DS-09): Cho LLM chọn preferred_elements, background_motif, visual_style_prompt.
         system_prompt = (
             "Bạn là chuyên gia thiết kế chương trình giảng dạy. Dựa trên tên môn học, đối tượng "
             "người học và mong muốn của giáo viên, hãy thiết kế một Gói cấu hình môn học (SubjectPack) "
