@@ -2,25 +2,35 @@
 
 Kiến trúc chuẩn tách 3 model AI thành **3 Runpod Serverless Endpoint** độc lập (chọn **Secure Cloud**, bật **FlashBoot**, `--workers-min 0` để **scale-to-zero** không tốn tiền lúc nhàn rỗi).
 
-## 1. LLM Endpoint — `Qwen/Qwen4-35B-A3B` (vLLM OpenAI-compatible)
+> Lý do chọn từng model: [ADR 007](../../spec/decisions/007-ai-model-choices.md). Các model này **chưa được chạy thử trên Runpod**; việc nghiệm thu nằm ở thẻ `PR-AI-02`, `PR-AI-03` và `PR-AI-06`.
+>
+> `image_worker` hiện vẫn dùng pipeline của FLUX.1. Chỉ đặt `IMAGE_MODEL_ID` sang FLUX.2 như lệnh mẫu bên dưới sau khi `PR-AI-02` xong.
+
+## 1. LLM Endpoint — `Qwen/Qwen4-35B-A3B-FP8` (vLLM OpenAI-compatible)
 - **Lý do chọn**: MoE 35B tổng / 3B kích hoạt (streaming rất nhanh), hỗ trợ đa phương thức (Vision-Language), Apache 2.0, chạy gọn trên 1 GPU đơn.
-- **GPU Pool khuyến nghị**: `ADA_48_PRO` (L40S 48GB) → dự phòng `AMPERE_48` (A40/A6000 48GB). *(Hoặc `ADA_32_PRO` RTX 5090 / `ADA_24` RTX 4090 nếu dùng bản quant 4-bit AWQ/FP4).*
+- **Bộ nhớ cần có**: bản FP8 chiếm 39,7 GB VRAM và thêm 20,5 GB RAM máy chủ cho bảng N-gram ([hướng dẫn của vLLM](https://recipes.vllm.ai/Qwen/Qwen4-35B-A3B)). Bản gốc BF16 cần 72,7 GB VRAM nên không vừa card 48 GB.
+- **GPU Pool khuyến nghị**: thử `ADA_48_PRO` (L40S 48GB) trước. Card này vừa về lý thuyết nhưng khá sát và không có trong danh sách của vLLM; nếu tràn VRAM thì chuyển sang `ADA_80_PRO` (H100 80GB). Không dùng A40/A6000 đời Ampere vì không hỗ trợ FP8 bằng phần cứng.
 - **Cách tạo nhanh trên Runpod**:
   - Dùng template **Runpod vLLM Worker** (hoặc Load-Balanced vLLM image) với biến môi trường:
-    - `MODEL_NAME=Qwen/Qwen4-35B-A3B`
+    - `MODEL_NAME=Qwen/Qwen4-35B-A3B-FP8`
     - `MAX_MODEL_LEN=32768`
     - `ENABLE_AUTO_TOOL_CHOICE=true`
-  - Bật **Cached Models** cho `Qwen/Qwen4-35B-A3B` để giảm cold start.
+    - `TOOL_CALL_PARSER=qwen4`
+    - `REASONING_PARSER=qwen4`
+  - Cần vLLM `0.36.0` trở lên. Kiểm tra phiên bản vLLM trong template trước khi tạo endpoint.
+  - Bật **Cached Models** cho `Qwen/Qwen4-35B-A3B-FP8` để giảm cold start.
   - Điền vào `.env` trên VPS:
     ```env
     LLM_MOCK_MODE=false
     LLM_BASE_URL="https://api.runpod.ai/v2/<LLM_ENDPOINT_ID>/openai/v1"
-    LLM_MODEL="Qwen/Qwen4-35B-A3B"
+    LLM_MODEL="Qwen/Qwen4-35B-A3B-FP8"
     ```
 
 > Nếu bạn muốn dùng **DeepSeek-V4.1-Flash** (763B tổng, cần 614+ GB VRAM), hãy gọi qua API của hãng/OpenRouter bằng cách đổi `LLM_BASE_URL` và `LLM_API_KEY` thay vì tự host trên Serverless.
 
-## 2. Image Generation Endpoint — `FLUX.1-schnell`
+## 2. Image Generation Endpoint — `FLUX.2-klein-4B`
+- **Bộ nhớ cần có**: khoảng 13 GB VRAM. `FLUX.1-schnell` cũ nặng khoảng 33,5 GB nên không nạp hết được lên card 24 GB.
+- **Phiên bản CUDA**: chọn máy hỗ trợ CUDA 12.8 trở lên, vì base image dùng CUDA 12.8.1.
 - **GPU Pool khuyến nghị**: `ADA_24` (RTX 4090 24GB) → dự phòng `AMPERE_24` (L4/A5000 24GB).
 - Build & push image (luôn dùng `--platform=linux/amd64` và pin version tag):
   ```bash
@@ -31,7 +41,7 @@ Kiến trúc chuẩn tách 3 model AI thành **3 Runpod Serverless Endpoint** đ
   ```bash
   runpodctl template create --name lecture-flux-v1 --serverless \
     --image <docker-user>/lecture-flux-worker:v1.0.0 --container-disk-in-gb 30 \
-    --env '{"IMAGE_MODEL_ID":"black-forest-labs/FLUX.1-schnell"}'
+    --env '{"IMAGE_MODEL_ID":"black-forest-labs/FLUX.2-klein-4B"}'
 
   runpodctl serverless create --template-id <TEMPLATE_ID> --name lecture-image-gen \
     --gpu-id "NVIDIA GeForce RTX 4090" --workers-min 0 --workers-max 3
@@ -43,9 +53,11 @@ Kiến trúc chuẩn tách 3 model AI thành **3 Runpod Serverless Endpoint** đ
   IMAGE_GEN_BASE_URL="https://api.runpod.ai/v2/<IMAGE_ENDPOINT_ID>"
   ```
 
-## 3. TTS Endpoint — Vietnamese TTS (`F5-TTS` / `Kokoro` / `VieNeu-TTS`)
+## 3. TTS Endpoint — `VieNeu-TTS-v3-Turbo`
+- **Model**: [`pnnbao-ump/VieNeu-TTS-v3-Turbo`](https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo), âm thanh 48 kHz, 23 giọng ba miền, đọc xen Anh–Việt, Apache 2.0. Dự phòng: `openbmb/VoxCPM2` (Apache 2.0, khoảng 8 GB VRAM). Không dùng `F5-TTS` vì giấy phép cấm dùng thương mại.
+- **Phiên bản CUDA**: chọn máy hỗ trợ CUDA 12.8 trở lên.
 - **GPU Pool khuyến nghị**: `AMPERE_16` (A4000 / RTX 4000 Ada 16GB) → dự phòng `AMPERE_24` (L4 24GB).
-- Cắm model TTS tiếng Việt bạn chọn vào `_synthesize_pcm()` trong `infra/runpod/tts_worker/handler.py`, build & push:
+- Cắm model vào `_synthesize_pcm()` trong `infra/runpod/tts_worker/handler.py`, build & push:
   ```bash
   docker build --platform=linux/amd64 -t <docker-user>/lecture-tts-worker:v1.0.0 ./infra/runpod/tts_worker
   docker push <docker-user>/lecture-tts-worker:v1.0.0

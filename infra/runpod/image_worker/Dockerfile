@@ -1,6 +1,6 @@
 # Build for Runpod x86_64 GPU hosts:
 # docker build --platform=linux/amd64 -t <docker-user>/lecture-flux-worker:v1.0.0 .
-# TODO(PR-AI-01): Đổi sang runpod/pytorch:2.4.0-py3.11-cuda12.4.1-devel-ubuntu22.04 để bật nhanh.
+# TODO(PR-AI-01): Đổi sang runpod/pytorch:3.1.1-cu1281-torch280-ubuntu2404 để bật nhanh.
 FROM nvidia/cuda:12.4.1-runtime-ubuntu22.04
 
 # TODO(PR-AI-01): Đặt HF_HOME để dùng được /runpod-volume/huggingface-cache.

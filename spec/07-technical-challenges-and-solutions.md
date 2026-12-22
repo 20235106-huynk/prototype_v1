@@ -27,7 +27,7 @@ Tài liệu này tổng hợp các giải pháp thực chiến (kết hợp đ�
 Thay vì chỉ dùng `response_format={"type": "json_object"}` rồi cắt thẻ `<think>` bằng regex ở [composer.py](../apps/api/app/domains/lectures/composer.py), cấu hình trực tiếp trên Runpod vLLM worker:
 1. **Tham số khởi chạy vLLM**:
    ```bash
-   --reasoning-parser qwen3 --structured-outputs-config.backend xgrammar
+   --reasoning-parser qwen4 --structured-outputs-config.backend xgrammar
    ```
    Cơ chế này cho phép model suy nghĩ tự do bên trong `<think>...</think>` (`message.reasoning`), và ngay khi thẻ `</think>` đóng lại, động cơ **XGrammar** sẽ khóa xác suất token (logit masking) theo đúng JSON Schema — triệt tiêu 100% lỗi thiếu dấu phẩy, sai tên trường hay dư chữ ngoài ngoặc.
 2. **Cập nhật lời gọi OpenAI client trong Python**:
@@ -51,8 +51,8 @@ Thư viện `@remotion/layout-utils` là các hàm đo khung chữ thuần JS/DO
 
 ## 3. Đồng bộ Giọng đọc Song ngữ Việt–Anh & Phụ đề khớp tới từng cụm từ
 
-### Giải pháp A: Chọn `VieNeu-TTS` (hoặc `F5-TTS-Vietnamese`) + Tiền xử lý chuỗi đọc
-1. **Model đọc song ngữ (Code-Switching)**: Tại [tts_worker/handler.py](../infra/runpod/tts_worker/handler.py), ưu tiên dùng **`VieNeu-TTS`** (được huấn luyện trên >1.000 giờ tiếng Việt trộn thuật ngữ tiếng Anh CNTT/kinh tế, chạy rất nhẹ qua ONNX hoặc PyTorch) hoặc bản fine-tune **`F5-TTS-Vietnamese-ViVoice`**.
+### Giải pháp A: Chọn `VieNeu-TTS-v3-Turbo` + Tiền xử lý chuỗi đọc
+1. **Model đọc song ngữ (Code-Switching)**: Tại [tts_worker/handler.py](../infra/runpod/tts_worker/handler.py), dùng **`pnnbao-ump/VieNeu-TTS-v3-Turbo`** (huấn luyện trên khoảng 10.000 giờ tiếng Anh–Việt, 48 kHz, chạy trên CPU qua ONNX hoặc GPU qua PyTorch). Không dùng `F5-TTS` và bản ViVoice vì giấy phép cấm dùng thương mại. Xem [ADR 007](decisions/007-ai-model-choices.md).
 2. **Bộ lọc chuẩn hóa văn bản (`tts_normalizer.py`)** chạy trước khi gửi sang TTS:
    - Xóa ký hiệu Markdown còn sót (`**`, `` ` ``, `#`).
    - Đổi ký hiệu số học/đơn vị sang chữ đọc tiếng Việt (`15%` → `15 phần trăm`, `>=` → `lớn hơn hoặc bằng`, `O(n^2)` → `ô nờ bình phương`).
@@ -105,9 +105,9 @@ Theo tài liệu vận hành trên Linux/Docker của Remotion, có 3 nguyên nh
 
 ### Ba bước tối ưu tốc độ bật GPU
 1. **Đổi sang Base Image có sẵn trong cache của máy chủ Runpod**:
-   Dùng `FROM runpod/pytorch:2.4.0-py3.11-cuda12.4.1-devel-ubuntu22.04` (hoặc tag cố định mới nhất của Runpod). Các layer PyTorch + CUDA nặng nhất đã nằm sẵn trên ổ đĩa cứng của mọi host Runpod nên thời gian kéo image gần như bằng 0, chỉ tải phần code Python mỏng bên trên.
+   Dùng `FROM runpod/pytorch:3.1.1-cu1281-torch280-ubuntu2404`. Máy nào đã có sẵn các layer PyTorch + CUDA thì chỉ phải tải phần code Python mỏng bên trên; tag này có sẵn trên bao nhiêu máy Runpod thì chưa kiểm chứng, nên `PR-AI-01` phải đo cold start thật. Chọn máy hỗ trợ CUDA 12.8 trở lên.
 2. **Bật tính năng `Cached Models` trên Runpod Endpoint**:
-   Khai báo sẵn `Qwen/Qwen4-35B-A3B` và `black-forest-labs/FLUX.1-schnell` trong mục *Cached Models* khi tạo Serverless Endpoint. Runpod sẽ ưu tiên điều phối job vào các máy vật lý đã có sẵn trọng số model trên ổ NVMe nội bộ (`/runpod-volume/huggingface-cache`), bỏ qua hoàn toàn bước tải hàng chục GB qua mạng.
+   Khai báo sẵn `Qwen/Qwen4-35B-A3B-FP8` và `black-forest-labs/FLUX.2-klein-4B` trong mục *Cached Models* khi tạo Serverless Endpoint. Runpod sẽ ưu tiên điều phối job vào các máy vật lý đã có sẵn trọng số model trên ổ NVMe nội bộ (`/runpod-volume/huggingface-cache`), bỏ qua hoàn toàn bước tải hàng chục GB qua mạng.
 3. **Đánh thức sớm GPU (`Pre-warm Ping`)**:
    Ngay khoảnh khắc người dùng chọn xong file và bắt đầu upload ở Bước 1, Backend có thể bắn ngầm một request kiểm tra sức khỏe nhẹ tới endpoint Runpod để FlashBoot đánh thức worker trước ~5–10 giây trong lúc chờ đọc PDF.
 
@@ -136,7 +136,7 @@ Khác với lỗi Python thông thường (vào được khối `except` để h
 
 ## 7. Chống lỗi chữ tiếng Việt trên hình AI, tách nền PNG trong suốt & khử phí GPU lặp lại
 
-Khi dùng `FLUX.1-schnell` sinh hình minh họa cho slide, có 3 vấn đề thực tế: (1) model sinh ảnh viết chữ tiếng Việt có dấu hoặc ký hiệu toán bên trong ảnh rất hay sai chính tả, (2) ảnh chữ nhật có nền màu cố định sẽ bị lạc tông khi giáo viên đổi slide từ nền Tối sang nền Sáng, và (3) nhiều bài giảng cùng môn thường lặp lại các khái niệm giống nhau (*ti thể*, *lăng kính*, *nhân vật hội thoại*).
+Khi dùng `FLUX.2-klein-4B` sinh hình minh họa cho slide, có 3 vấn đề thực tế: (1) model sinh ảnh viết chữ tiếng Việt có dấu hoặc ký hiệu toán bên trong ảnh rất hay sai chính tả, (2) ảnh chữ nhật có nền màu cố định sẽ bị lạc tông khi giáo viên đổi slide từ nền Tối sang nền Sáng, và (3) nhiều bài giảng cùng môn thường lặp lại các khái niệm giống nhau (*ti thể*, *lăng kính*, *nhân vật hội thoại*).
 
 ### Giải pháp kết hợp 3 bước (chi tiết kiến trúc tại [04-subject-design-and-element-library.md](04-subject-design-and-element-library.md))
 1. **Tách chữ ra khỏi ảnh (`Text-Free Prompt` + React Overlay)**:

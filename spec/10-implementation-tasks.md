@@ -21,7 +21,7 @@ Tạo 6 cột theo thứ tự từ trái sang phải:
   - 🟢 `backend` — FastAPI, SQLAlchemy, Alembic, ARQ Worker (`apps/api`)
   - 🔵 `frontend` — Next.js 15, Giao diện người dùng & Studio (`apps/web`)
   - 🟣 `design-system` — `<SlideCanvas />`, `SlideElement`, Remotion (`packages/design-system`, `apps/renderer`)
-  - 🟠 `ai-runpod` — Worker GPU `FLUX.1`, `TTS`, `WhisperX`, `vLLM` (`infra/runpod`)
+  - 🟠 `ai-runpod` — Worker GPU `FLUX.2`, `TTS`, `WhisperX`, `vLLM` (`infra/runpod`)
   - ⚫ `devops` — Docker, Caddy, CI/CD, Backup, R2 (`infra/vps`, `.github`)
   - 🟡 `testing` — Kiểm thử tự động Pytest / Integration
 - **Theo độ ưu tiên & Độ lớn PR**:
@@ -1473,28 +1473,30 @@ Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng m�
 - **Blocked by**: Không
 - **Nhánh Git**: `perf/pr-ai-01-runpod-cached-base-images`
 - **Giải thích bối cảnh & Lý do**:
-  Theo mục 5 của [07-technical-challenges-and-solutions.md](07-technical-challenges-and-solutions.md), việc dùng `nvidia/cuda` gốc rồi tự `pip install torch` tạo ra layer mới nặng ~3.5 GB làm Cold Start trên Runpod kéo dài ~60 giây. Đổi sang base image chính thức `runpod/pytorch` (đã nằm sẵn trong ổ cứng của mọi máy chủ Runpod) giúp kéo thời gian bật container xuống dưới 12 giây.
+  Theo mục 5 của [07-technical-challenges-and-solutions.md](07-technical-challenges-and-solutions.md), việc dùng `nvidia/cuda` gốc rồi tự `pip install torch` tạo ra layer mới nặng ~3.5 GB làm Cold Start trên Runpod kéo dài ~60 giây. Đổi sang base image chính thức `runpod/pytorch` để tận dụng layer có sẵn trên máy chủ Runpod, mục tiêu là bật container dưới 12 giây. Dùng bản CUDA 12.8.1 + torch 2.8 vì `VieNeu-TTS-v3-Turbo` cần CUDA từ 12.8 (xem [ADR 007](decisions/007-ai-model-choices.md)).
 - **File chạm tới**:
   - `infra/runpod/image_worker/Dockerfile`
   - `infra/runpod/tts_worker/Dockerfile`
   - `infra/runpod/README.md`
 - **Checklist triển khai & Review PR**:
-  - [ ] Đổi lệnh `FROM` của cả 2 worker sang tag cố định `runpod/pytorch:2.4.0-py3.11-cuda12.4.1-devel-ubuntu22.04` (bỏ cài lại `torch` đã có sẵn trong base image)
+  - [ ] Đổi lệnh `FROM` của cả 2 worker sang tag cố định `runpod/pytorch:3.1.1-cu1281-torch280-ubuntu2404`; bỏ cài lại `torch`, `torchaudio` và bỏ cài `python3.11` qua `apt` vì base image đã có sẵn
   - [ ] Cấu hình biến môi trường `HF_HOME` để tự động nhận diện thư mục `/runpod-volume/huggingface-cache` khi bật tính năng *Cached Models* của Runpod
-  - [ ] Cập nhật hướng dẫn bật *Cached Models* trong `infra/runpod/README.md`
-  - [ ] Review PR: Kiểm tra `docker build --platform=linux/amd64` thành công và kích thước layer mới đẩy lên registry nhẹ hơn rõ rệt
+  - [ ] Cập nhật hướng dẫn bật *Cached Models* và cách chọn máy hỗ trợ CUDA 12.8 trở lên trong `infra/runpod/README.md`
+  - [ ] Review PR: Kiểm tra `docker build --platform=linux/amd64` thành công, `torch.__version__` trong image vẫn là 2.8, kích thước layer mới nhẹ hơn rõ rệt và ghi lại thời gian cold start đo được
 
 ---
 
-### `[PR-AI-02]` Gia cố chống tràn VRAM, Khóa kích thước & Nghiệm thu `FLUX.1-schnell` thật trên Runpod
+### `[PR-AI-02]` Gia cố chống tràn VRAM, Khóa kích thước & Nghiệm thu `FLUX.2-klein-4B` thật trên Runpod
 - **Labels**: `ai-runpod`, `P1`, `Size-S` (2h · ~100 dòng)
 - **Blocked by**: `PR-AI-01`, `PR-LIB-01`
 - **Nhánh Git**: `feat/pr-ai-02-flux-worker-hardening`
 - **Giải thích bối cảnh & Lý do**:
-  Khi đưa `image_worker` lên card 24 GB VRAM (`ADA_24` / RTX 4090), cần chặn các tham số kích thước bất thường làm tràn VRAM (`OutOfMemoryError`) gây chết worker và đảm bảo dọn cache CUDA sạch sẽ giữa các job.
+  `FLUX.1-schnell` nặng khoảng 33,5 GB nên không nạp hết được lên card 24 GB; dự án chuyển sang `FLUX.2-klein-4B` (khoảng 13 GB VRAM, xem [ADR 007](decisions/007-ai-model-choices.md)). Khi đưa `image_worker` lên card 24 GB VRAM (`ADA_24` / RTX 4090), cần chặn các tham số kích thước bất thường làm tràn VRAM (`OutOfMemoryError`) gây chết worker và đảm bảo dọn cache CUDA sạch sẽ giữa các job.
 - **File chạm tới**:
-  - `infra/runpod/image_worker/handler.py`
+  - `infra/runpod/image_worker/handler.py` & `Dockerfile`
+  - `apps/api/app/core/config.py` & `.env.example`
 - **Checklist triển khai & Review PR**:
+  - [ ] Đổi `FluxPipeline` sang `Flux2KleinPipeline` với `black-forest-labs/FLUX.2-klein-4B` (4 bước, `guidance_scale=1.0`), ghim phiên bản `diffusers` có pipeline này; đổi giá trị mặc định của `IMAGE_MODEL_ID` và `IMAGE_GEN_MODEL`
   - [ ] Giới hạn `width` và `height` nằm trong khoảng `256..1280` và tự làm tròn về bội số của `16` (yêu cầu bắt buộc của kiến trúc DiT trong FLUX)
   - [ ] Bọc lời gọi `pipe(...)` trong `torch.inference_mode()` và bắt riêng `torch.cuda.OutOfMemoryError` → tự gọi `torch.cuda.empty_cache()` rồi trả JSON lỗi gọn để worker vẫn sống nhận job kế tiếp
   - [ ] Build, đẩy image lên registry và chạy kiểm thử thực tế trên Runpod Serverless với `IMAGE_GEN_MOCK_MODE=false` cho cả ảnh cảnh nền và ảnh sticker tách nền `RGBA`
@@ -1502,18 +1504,19 @@ Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng m�
 
 ---
 
-### `[PR-AI-03]` Tích hợp Model TTS tiếng Việt thật (`VieNeu-TTS` / `F5-TTS`) vào `tts_worker`
+### `[PR-AI-03]` Tích hợp Model TTS tiếng Việt thật (`VieNeu-TTS-v3-Turbo`) vào `tts_worker`
 - **Labels**: `ai-runpod`, `P0`, `Size-L` (2.5h · ~180 dòng)
 - **Blocked by**: `PR-AI-01`
 - **Nhánh Git**: `feat/pr-ai-03-real-vietnamese-tts-worker`
 - **Giải thích bối cảnh & Lý do**:
-  Hiện tại hàm `_synthesize_pcm()` trong `infra/runpod/tts_worker/handler.py` mới là khung mẫu trả mảng âm thanh im lặng (`np.zeros`). Cần cắm model đọc giọng tiếng Việt tự nhiên (hỗ trợ tốt thuật ngữ tiếng Anh xen kẽ) để xuất video bài giảng thật.
+  Hiện tại hàm `_synthesize_pcm()` trong `infra/runpod/tts_worker/handler.py` mới là khung mẫu trả mảng âm thanh im lặng (`np.zeros`). Cần cắm model đọc giọng tiếng Việt tự nhiên (hỗ trợ tốt thuật ngữ tiếng Anh xen kẽ) để xuất video bài giảng thật. Dự án chọn `pnnbao-ump/VieNeu-TTS-v3-Turbo` (48 kHz, Apache 2.0, xem [ADR 007](decisions/007-ai-model-choices.md)).
 - **File chạm tới**:
   - `infra/runpod/tts_worker/Dockerfile`
   - `infra/runpod/tts_worker/handler.py`
 - **Checklist triển khai & Review PR**:
-  - [ ] Cài đặt thư viện và nạp sẵn model TTS tiếng Việt đã chọn (`VieNeu-TTS` hoặc `F5-TTS-Vietnamese`) ở cấp module (ngoài hàm `handler`) để giữ nóng trong VRAM giữa các lượt gọi
-  - [ ] Ánh xạ bảng mã giọng (`vi-female-1`, `vi-male-1`, `en-female-1`) và tham số tốc độ đọc `speed` (`0.75..1.5`), chuẩn hóa âm lượng đầu ra tránh bị rè (clipping)
+  - [ ] Nghe thử trên CPU vài câu bài giảng có thuật ngữ tiếng Anh và công thức trước khi thuê GPU; không đạt thì so với `openbmb/VoxCPM2`
+  - [ ] Cài thư viện `vieneu` và nạp sẵn `pnnbao-ump/VieNeu-TTS-v3-Turbo` ở cấp module (ngoài hàm `handler`) để giữ nóng trong VRAM giữa các lượt gọi
+  - [ ] Ánh xạ bảng mã giọng (`vi-female-1`, `vi-male-1`, `en-female-1`) sang giọng dựng sẵn của model, trả đúng `sample_rate` 48000 và hỗ trợ tham số tốc độ đọc `speed` (`0.75..1.5`), chuẩn hóa âm lượng đầu ra tránh bị rè (clipping)
   - [ ] Chia câu dài thành các mệnh đề ngắn khi tổng hợp rồi nối mượt kèm khoảng nghỉ tự nhiên `150ms` để tránh hụt hơi ở đoạn văn dài >120 từ
   - [ ] Review PR: Đính kèm file âm thanh WAV mẫu đọc thử 1 đoạn bài giảng CNTT có trộn từ tiếng Anh (*"Cơ chế Self-Attention trong Transformer..."*) nghe rõ, tự nhiên
 
@@ -1555,16 +1558,18 @@ Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng m�
 
 ---
 
-### `[PR-AI-06]` Nghiệm thu đầu–cuối với vLLM `Qwen/Qwen4-35B-A3B` thật cho cả Soạn bài & Vision OCR
+### `[PR-AI-06]` Nghiệm thu đầu–cuối với vLLM `Qwen/Qwen4-35B-A3B-FP8` thật cho cả Soạn bài & Vision OCR
 - **Labels**: `ai-runpod`, `testing`, `P1`, `Size-M` (2h · ~90 dòng)
 - **Blocked by**: `PR-PIPE-01`, `PR-PIPE-04`
 - **Nhánh Git**: `test/pr-ai-06-live-qwen4-smoke-script`
 - **Giải thích bối cảnh & Lý do**:
-  Kiểm chứng thực tế toàn bộ prompt soạn dàn ý, sinh `SlideElement`, chấm điểm kiểm tra chéo và đọc ảnh công thức Toán trên model thật `Qwen/Qwen4-35B-A3B` chạy vLLM trên Runpod.
+  Kiểm chứng thực tế toàn bộ prompt soạn dàn ý, sinh `SlideElement`, chấm điểm kiểm tra chéo và đọc ảnh công thức Toán trên model thật `Qwen/Qwen4-35B-A3B-FP8` chạy vLLM trên Runpod. Bản FP8 chiếm 39,7 GB VRAM nên cần xác nhận card 48 GB có đủ chỗ (xem [ADR 007](decisions/007-ai-model-choices.md)).
 - **File chạm tới**:
   - `apps/api/scripts/verify_live_llm.py` *(mới)*
   - `infra/runpod/README.md` (cập nhật tham số `--reasoning-parser` và `--structured-outputs-config.backend xgrammar` đã kiểm chứng)
+  - `apps/api/app/core/config.py` & `.env.example`
 - **Checklist triển khai & Review PR**:
+  - [ ] Chạy bản FP8 trên L40S 48 GB với `MAX_MODEL_LEN=32768`, ghi lại VRAM và RAM thực tế; tràn thì chuyển sang H100. Đổi giá trị mặc định của `LLM_MODEL` theo bản đã chạy được
   - [ ] Viết script kiểm tra tự động `apps/api/scripts/verify_live_llm.py` (chỉ chạy thủ công khi cấu hình `.env` thật, không chạy trong CI): gửi thử 1 ảnh công thức Toán qua `OCRService` và 1 tài liệu ngắn 3 mục `sec_01..sec_03` qua `LectureComposer`
   - [ ] Tinh chỉnh lại câu chữ trong system prompt (nếu cần) để điểm `PedagogicalCritic` ổn định và trích dẫn `[sec_XX]` khớp 100%
   - [ ] Review PR: Đính kèm kết quả JSON `SlideDeckSpec` sinh ra từ endpoint thật vào mô tả PR để cả nhóm cùng đánh giá chất lượng câu chữ tiếng Việt

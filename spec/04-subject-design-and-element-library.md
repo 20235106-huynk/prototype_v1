@@ -2,7 +2,7 @@
 
 > **Trạng thái**: Đặc tả thiết kế mở rộng nối tiếp [`03-design-system-and-ui.md`](03-design-system-and-ui.md), tương ứng với các thẻ Trello `PR-DS-01` → `PR-DS-09` (Design System) và `PR-LIB-01` → `PR-LIB-07` (Kho Visual Element) trong [`10-implementation-tasks.md`](10-implementation-tasks.md).
 
-Tài liệu này mô tả kiến trúc mở rộng giúp mỗi môn học có bản sắc trình bày riêng trên cả **Slide** lẫn **Video MP4**, đồng thời kết hợp **khối thành phần vẽ bằng React/Code** với **kho hình ảnh Element sinh bằng AI (`FLUX.1`) có lưu trữ tái sử dụng**.
+Tài liệu này mô tả kiến trúc mở rộng giúp mỗi môn học có bản sắc trình bày riêng trên cả **Slide** lẫn **Video MP4**, đồng thời kết hợp **khối thành phần vẽ bằng React/Code** với **kho hình ảnh Element sinh bằng AI (`FLUX.2`) có lưu trữ tái sử dụng**.
 
 ---
 
@@ -26,7 +26,7 @@ flowchart TB
 
     subgraph L3["Tầng 3: Thư viện Domain Elements (Lắp ghép theo ngữ cảnh bài giảng)"]
         CodeBlocks["Structural Elements (React / SVG / KaTeX)\nĐịnh lý, công thức, hộp code, sơ đồ luồng, thẻ từ vựng, trục thời gian"]
-        AIVisuals["AI Visual Elements (FLUX.1 + Tách nền PNG trong suốt)\nSticker khái niệm, mô hình khoa học không chữ, nhân vật hội thoại"]
+        AIVisuals["AI Visual Elements (FLUX.2 + Tách nền PNG trong suốt)\nSticker khái niệm, mô hình khoa học không chữ, nhân vật hội thoại"]
     end
 
     L1 --> L2 --> L3
@@ -37,7 +37,7 @@ flowchart TB
 2. **Chữ và cấu trúc vẽ bằng Code — Hình họa không chữ vẽ bằng AI**:
    - Mọi thành phần chứa chữ tiếng Việt, ký hiệu Toán hoặc sơ đồ mũi tên có nhãn đều dựng bằng **React / SVG / KaTeX** trong [`packages/design-system`](../packages/design-system) để sắc nét tuyệt đối.
    - Hình khoa học cần đúng số liệu (đồ thị, hình học, sơ đồ lực, mạch điện, phân tử) do **TikZ** vẽ từ thông số, xem mục 6.
-   - Model sinh ảnh (`FLUX.1-schnell`) chuyên trách sinh **hình minh họa vật thể/khái niệm không chứa chữ (`text-free`)**, chỉ khi giáo viên bấm tạo, và được tách nền PNG trong suốt để ghép đẹp lên mọi bảng màu.
+   - Model sinh ảnh (`FLUX.2-klein-4B`) chuyên trách sinh **hình minh họa vật thể/khái niệm không chứa chữ (`text-free`)**, chỉ khi giáo viên bấm tạo, và được tách nền PNG trong suốt để ghép đẹp lên mọi bảng màu.
 
 ---
 
@@ -92,7 +92,7 @@ Mỗi tờ slide (`SlideSpec`) giữ nguyên một trong 8 bố cục nền (`la
 ## 3. Kho Visual Element Sinh Bằng AI & Lưu Tái Sử Dụng ("Tìm trước — Sinh sau")
 
 ### 3.1. Bài toán giải quyết
-Nếu 100 giáo viên cùng soạn bài có khái niệm *"Cấu tạo ti thể"*, *"Tán sắc ánh sáng qua lăng kính"* hay *"Nhân vật hội thoại tại sân bay"*, việc gọi Runpod `FLUX.1-schnell` vẽ lại 100 lần vừa tốn phí GPU, vừa mất thời gian chờ khởi động worker, vừa thiếu đồng nhất.
+Nếu 100 giáo viên cùng soạn bài có khái niệm *"Cấu tạo ti thể"*, *"Tán sắc ánh sáng qua lăng kính"* hay *"Nhân vật hội thoại tại sân bay"*, việc gọi Runpod `FLUX.2-klein-4B` vẽ lại 100 lần vừa tốn phí GPU, vừa mất thời gian chờ khởi động worker, vừa thiếu đồng nhất.
 
 Hệ thống biến model sinh ảnh thành **công cụ bồi đắp thư viện Visual Element**: lần đầu chưa có thì để khung chờ, khi giáo viên bấm tạo mới gọi GPU sinh ảnh chuẩn hóa rồi lưu lại; các bài giảng sau tìm thấy trong kho sẽ lấy ra dùng ngay trong vài mili-giây.
 
@@ -107,7 +107,7 @@ flowchart TD
 
     Search -->|"Chưa có hình phù hợp\n(CACHE MISS)"| Wait["Để khung chờ hình + gợi ý\n(0 credit, không gọi GPU)"]
     Wait -->|"Giáo viên bấm Tạo bằng AI\n(2 credit)"| Style["Ghép prompt chuẩn:\nconcept_prompt + SubjectPack.visual_style_prompt\n+ 'no text, no labels, no watermark'"]
-    Style --> Flux["Gọi Runpod image_worker:\n1. FLUX.1-schnell vẽ hình\n2. Nếu kind là sticker/character -> Tách nền PNG (RGBA)"]
+    Style --> Flux["Gọi Runpod image_worker:\n1. FLUX.2-klein-4B vẽ hình\n2. Nếu kind là sticker/character -> Tách nền PNG (RGBA)"]
     Flux --> Save["Upload PNG lên R2/MinIO (elements/{pack}/{uuid}.png)\n+ Lưu dòng mới vào bảng visual_elements kèm vector"]
     Save --> Done["Gắn image_url vào SlideSpec"]
     Reuse --> Done
