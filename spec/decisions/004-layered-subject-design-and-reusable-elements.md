@@ -12,7 +12,9 @@
    - **Tầng 3 (Thư viện `SlideElement` lắp ghép được)**: Chuẩn hóa các khối chuyên môn (`theorem_box`, `formula_legend`, `code_spotlight`, `flow_diagram`, `vocab_card`, `dialogue_bubbles`, `timeline_strip`...) trong `packages/design-system`. Cả môn mặc định lẫn môn tự tạo (`CustomSubjectPack`) đều chọn ghép từ thư viện này qua `preferred_elements`.
 2. **Phân vai rõ giữa Code và Model Sinh Ảnh**:
    - Mọi thành phần có chữ tiếng Việt, công thức toán và sơ đồ khối có nhãn đều dựng bằng **React / SVG / KaTeX** để không bao giờ bị lỗi chữ do AI vẽ sai.
-   - Model `FLUX.1-schnell` chuyên sinh **visual element không chứa chữ (`text-free`)** và chạy kèm bước tách nền **PNG trong suốt (`RGBA`)** ngay trên Runpod worker đối với sticker/nhân vật/icon để đặt đẹp trên mọi màu nền slide.
+   - Model `FLUX.1-schnell` chuyên sinh **visual element không chứa chữ (`text-free`)** và chạy kèm bước tách nền **PNG trong suốt (`RGBA`)** ngay trên Runpod worker đối với sticker/nhân vật để đặt đẹp trên mọi màu nền slide.
 3. **Cơ chế "Tìm trước — Sinh sau — Lưu tái sử dụng" với `pgvector`**:
    - Lưu mọi element hình ảnh sinh ra vào bảng `visual_elements` (kèm vector ngữ nghĩa `Vector(1024)` và file PNG trên Cloudflare R2/MinIO).
    - Khi soạn bài mới, hệ thống tìm trong `visual_elements` trước; chỉ khi chưa có hình tương đồng đạt ngưỡng mới gọi Runpod GPU sinh mới và lưu lại cho các bài giảng sau dùng chung.
+
+> **Điều chỉnh bởi [Quyết định 005](005-stepwise-lecture-flow.md)**: khi kho không có hình phù hợp, hệ thống để khung chờ thay vì tự sinh. Hình mới chỉ được tạo khi giáo viên bấm.

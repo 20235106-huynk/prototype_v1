@@ -7,6 +7,8 @@
 cp .env.example .env
 make up
 ```
+> **Lỗi đã biết**: API và worker hiện dừng ngay khi khởi động trong container vì `slide_spec.py` tìm `themes.json` ở thư mục cha không tồn tại (`IndexError: 4`). Sửa ở thẻ `PR-CORE-06`; trong lúc chờ, chạy theo mục 1.2.
+
 Lệnh này dựng sẵn PostgreSQL (`pgvector`), Redis, MinIO (tạo sẵn bucket `lecture-assets`), FastAPI, ARQ Worker, dịch vụ Remotion và giao diện Next.js.
 
 ### 1.2. Chạy từng phần trực tiếp trên máy để code cho nhanh
@@ -24,12 +26,15 @@ Bạn có thể chỉ bật Postgres + Redis + MinIO bằng Docker (`docker comp
 | Việc bạn muốn làm | File cần mở |
 | :--- | :--- |
 | **Thêm một môn học mặc định cho toàn hệ thống** | Người dùng cuối có thể tự tạo trực tiếp trên Web qua nút **+ Tạo môn mới bằng AI** ([PackBuilderModal.tsx](../apps/web/src/features/subject-packs/PackBuilderModal.tsx) → [pack_assistant.py](../apps/api/app/domains/lectures/pack_assistant.py)); hoặc nếu muốn đóng cứng thành gói mặc định trong code thì thêm vào `BUILTIN_SUBJECT_PACKS` tại [domains/lectures/packs.py](../apps/api/app/domains/lectures/packs.py). |
+| **Đổi tiêu chuẩn đầu vào, đầu ra hoặc khung tiết của một môn** | Sửa dữ liệu, không sửa code: `standards/defaults.json` cho mặc định, hoặc bản riêng của giáo viên trên web (`PR-FLOW-13`). |
+| **Thêm chương trình dạy của một môn, một lớp** | Không sửa code: người dùng nạp ở mục **Chương trình của tôi** (`PR-FLOW-12`). |
 | **Thêm hoặc chỉnh màu một giao diện Slide** | Sửa bảng màu tại [themes.json](../packages/design-system/src/tokens/themes.json) và thêm tên theme vào kiểu `SlideThemeName` ở [types/slide.ts](../packages/design-system/src/types/slide.ts) cùng [media/slide_spec.py](../apps/api/app/media/slide_spec.py). |
 | **Sửa bố cục hiển thị của một tờ Slide 16:9** | Sửa component [SlideCanvas.tsx](../packages/design-system/src/components/SlideCanvas.tsx) — thay đổi sẽ áp dụng cho cả khung xem trước trên Web lẫn video MP4 của Remotion. (Nếu muốn bản HTML5 độc lập cũng giống vậy thì cập nhật thêm template trong [media/slide_renderer.py](../apps/api/app/media/slide_renderer.py)). |
 | **Thêm khối thành phần chuyên môn (`SlideElement`) cho môn học** | Xem thiết kế tại [04-subject-design-and-element-library.md](04-subject-design-and-element-library.md): khai báo kiểu trong [types/slide.ts](../packages/design-system/src/types/slide.ts) & [media/slide_spec.py](../apps/api/app/media/slide_spec.py), dựng component React trong `packages/design-system/src/components/` và gắn vào `preferred_elements` của [domains/lectures/packs.py](../apps/api/app/domains/lectures/packs.py). |
 | **Đổi màu sắc chế độ Sáng / Tối của trang Web** | Sửa các biến `--ds-*` trong [ui-tokens.css](../packages/design-system/src/tokens/ui-tokens.css). |
 | **Điều chỉnh prompt lên dàn ý hoặc chấm điểm kiểm tra chéo** | Sửa trong [domains/lectures/composer.py](../apps/api/app/domains/lectures/composer.py). |
-| **Đổi công thức tính phí Credit** | Cập nhật `estimate_job_cost` ở [domains/credits/service.py](../apps/api/app/domains/credits/service.py) và hàm `estimateLectureCredits` ở [tokens/slide-themes.ts](../packages/design-system/src/tokens/slide-themes.ts). |
+| **Hiểu hoặc đổi luồng sử dụng của giáo viên** | Bắt đầu từ [11-user-flow.md](11-user-flow.md), sửa tài liệu trước rồi mới sửa code. |
+| **Đổi công thức tính phí Credit** | Cập nhật `estimate_job_cost` ở [domains/credits/service.py](../apps/api/app/domains/credits/service.py) và hàm `estimateLectureCredits` ở [tokens/slide-themes.ts](../packages/design-system/src/tokens/slide-themes.ts). Từ `PR-FLOW-02` và `PR-FE-10`, chỉ còn sửa biến cấu hình vì web lấy giá từ API. |
 | **Thêm cột mới vào bảng Database** | Sửa `models.py` trong `apps/api/app/domains/<tên-mảng>/` (đảm bảo đã được export qua `app/domains/__init__.py`), sau đó chạy:<br>`cd apps/api && uv run alembic revision --autogenerate -m "mo_ta" && uv run alembic upgrade head` |
 
 ---
@@ -39,7 +44,8 @@ Bạn có thể chỉ bật Postgres + Redis + MinIO bằng Docker (`docker comp
 ### Bước 1: Tạo kho chứa file trên Cloudflare R2
 1. Tạo bucket `lecture-assets` trên Cloudflare R2.
 2. Nối một tên miền phụ công khai vào bucket (ví dụ `https://assets.tenmien.com`) và mở quyền CORS cho `https://tenmien.com`.
-3. Tạo cặp khóa R2 S3 API Token có quyền Đọc & Ghi.
+3. Tạo thêm bucket **riêng tư** `lecture-private` cho video và tài liệu gốc (thẻ `PR-FLOW-08`). Không nối tên miền công khai vào bucket này: video được phát qua URL có hạn ký trên địa chỉ S3 của R2, nên tắt link chia sẻ mới có tác dụng.
+4. Tạo cặp khóa R2 S3 API Token có quyền Đọc & Ghi trên cả hai bucket.
 
 ### Bước 2: Tạo 3 Endpoint GPU trên Runpod Serverless
 Làm theo hướng dẫn từng lệnh trong [infra/runpod/README.md](../infra/runpod/README.md):
@@ -72,4 +78,4 @@ Làm theo hướng dẫn từng lệnh trong [infra/runpod/README.md](../infra/r
 
 ## 5. Lộ trình công việc tiếp theo
 
-Toàn bộ danh sách công việc mở rộng (kiểm thử tự động, xuất `.pptx`, OCR chạy nền, tích hợp TTS/FLUX thật trên Runpod, Design System theo môn học và Kho Visual Element tái sử dụng) được quản lý tập trung và chia nhỏ theo từng task 1–4 giờ tại **[10-implementation-tasks.md](10-implementation-tasks.md)**.
+Toàn bộ danh sách công việc mở rộng (luồng sử dụng theo từng bước, kiểm thử tự động, xuất `.pptx`, OCR chạy nền, tích hợp TTS/FLUX thật trên Runpod, Design System theo môn học và Kho Visual Element tái sử dụng) được quản lý tập trung và chia nhỏ theo từng thẻ 1–2.5 giờ tại **[10-implementation-tasks.md](10-implementation-tasks.md)**.

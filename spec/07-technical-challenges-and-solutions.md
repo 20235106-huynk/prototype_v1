@@ -17,7 +17,7 @@ Tài liệu này tổng hợp các giải pháp thực chiến (kết hợp đ�
      - Nếu trang chỉ có 1 cột chữ sạch và không chứa ký tự toán học lỗi (`\ufffd`, mật độ ký hiệu rời rạc cao) → lấy text trực tiếp trên CPU.
      - Nếu phát hiện **2 cột song song** (các block chữ có tọa độ `x0` chia làm 2 dải trái/phải rõ rệt) hoặc **mật độ chữ thấp / lỗi font công thức** → mới cắt trang đó gửi sang **Docling CPU** (cho bảng biểu) hoặc **Qwen4 Vision OCR** (cho công thức toán).
 2. **Chạy song song bước Soạn & Kiểm tra chéo giữa các chương** tại [composer.py](../apps/api/app/domains/lectures/composer.py):
-   - Sau khi Bước 1 (`_plan_curriculum`) chốt xong dàn ý các chương và mã mục `sec_XX`, các chương hoàn toàn độc lập về mặt nguồn dữ liệu. Thay vòng `for chapter in blueprint.chapters:` tuần tự bằng `asyncio.gather` có giới hạn `asyncio.Semaphore(2)` (và đánh lại `slide_number` ở bước gộp cuối) sẽ **giảm ~45% tổng thời gian chờ LLM** cho tài liệu dài.
+   - Sau khi Bước 1 (`_plan_curriculum`) chốt xong dàn ý các chương và mã mục `sec_XX`, các chương hoàn toàn độc lập về mặt nguồn dữ liệu. Thay vòng `for chapter in blueprint.chapters:` tuần tự bằng `asyncio.gather` có giới hạn `asyncio.Semaphore(AGENT_CHAPTER_BATCH_SIZE)` (và đánh lại `slide_number` ở bước gộp cuối) sẽ **giảm ~45% tổng thời gian chờ LLM** cho tài liệu dài.
 
 ---
 
@@ -120,17 +120,17 @@ Khác với lỗi Python thông thường (vào được khối `except` để h
 
 ### Giải pháp 3 lớp: Checkpoint + Cron Reaper + Khóa chống hoàn tiền kép
 1. **Lưu Checkpoint sau từng chặng lớn** tại [lecture_jobs.py](../apps/api/app/workers/lecture_jobs.py):
-   - Lưu `deck_json` vào DB ngay sau khi soạn xong chữ, sau khi tạo xong ảnh và sau khi tạo xong âm thanh. Khi một job được chạy lại (retry), kiểm tra slide nào đã có `image_url` hoặc `audio_url` hợp lệ thì **bỏ qua không gọi lại Runpod**, vừa nhanh vừa không tốn tiền GPU hai lần.
+   - Việc tách `outline`, `slides`, `narration`, `video` thành các lần chạy riêng ([11-user-flow.md](11-user-flow.md)) đã là checkpoint lớn nhất: video lỗi không đụng tới slide. Bên trong từng lần chạy, lưu kết quả tạm trên `lecture_jobs` sau khi soạn xong chữ, sau khi tạo xong ảnh và sau khi tạo xong âm thanh. Khi một job được chạy lại (retry), kiểm tra slide nào đã có hình của lần chạy này, hoặc có âm thanh khớp `audio_hash` hiện tại, thì **bỏ qua không gọi lại Runpod**, vừa nhanh vừa không tốn tiền GPU hai lần.
 2. **Tạo Cron quét Job mồ côi (`reap_stale_jobs`)** ngay trong `WorkerSettings` ([workers/settings.py](../apps/api/app/workers/settings.py)):
-   - Dùng `arq.cron(reap_stale_jobs, minute={0, 5, 10, ...})` chạy mỗi 5 phút: tìm các dòng trong `lecture_jobs` chưa kết thúc (`status NOT IN ('completed', 'failed')`) nhưng `updated_at < now() - 20 minutes` và không còn khóa `arq:in-progress:<id>` trên Redis → tự chuyển sang `failed` và gọi hoàn tiền.
+   - Dùng `arq.cron(reap_stale_jobs, minute={0, 5, 10, ...})` chạy mỗi 5 phút: tìm các dòng trong `lecture_jobs` chưa kết thúc (`status NOT IN ('completed', 'failed', 'cancelled')`) nhưng `updated_at < now() - 25 minutes` và không còn khóa `arq:in-progress:<id>` trên Redis → tự chuyển lần chạy sang `failed` và hoàn `credit_cost` của chính lần chạy đó. Bài giảng (`lectures`) giữ nguyên nội dung.
 3. **Chống hoàn tiền 2 lần (Idempotent Refund)** tại bảng `credit_transactions`:
-   - Thêm một Unique Partial Index trong PostgreSQL:
+   - Thêm cột `idempotency_key` có Unique Index (thẻ `PR-CORE-02`):
      ```sql
-     CREATE UNIQUE INDEX uq_one_refund_per_job
-     ON credit_transactions (lecture_job_id)
-     WHERE tx_type = 'job_refund' AND lecture_job_id IS NOT NULL;
+     CREATE UNIQUE INDEX uq_credit_transactions_idempotency_key
+     ON credit_transactions (idempotency_key);
      ```
-   - Nhờ ràng buộc ngay ở tầng Database này, dù worker chính và cron quét dọn có vô tình chạy chạm nhau thì một bài giảng lỗi cũng **chỉ có thể được hoàn tiền tối đa đúng 1 lần duy nhất**.
+     Hoàn tiền khi lỗi luôn dùng khóa `job_fail_refund:{job_id}`. Các khoản hoàn khác, như hình bị lỗi trong lần chạy `image`, có khóa riêng.
+   - Nhờ ràng buộc ngay ở tầng Database này, dù worker chính và cron quét dọn có vô tình chạy chạm nhau thì một lần chạy lỗi cũng **chỉ được hoàn tiền tối đa đúng 1 lần**.
 
 ---
 
@@ -143,6 +143,6 @@ Khi dùng `FLUX.1-schnell` sinh hình minh họa cho slide, có 3 vấn đề th
    - Mọi nhãn tiếng Việt, mũi tên quy trình và công thức đều vẽ bằng các khối `SlideElement` (React / SVG / KaTeX) trong `packages/design-system`.
    - Prompt gửi sang `image_worker` tự động nối `SubjectPack.visual_style_prompt` kèm hậu tố khóa `"isolated subject on plain background, no text, no labels, no numbers, no watermark"`. Nhờ không dính chữ trong ảnh, một hình minh họa dùng lại được cho cả bài giảng Tiếng Việt lẫn Tiếng Anh.
 2. **Tách nền PNG kênh Alpha (`RGBA`) ngay trên GPU Worker**:
-   - Nạp sẵn model tách nền nhẹ (`BiRefNet-lite` hoặc `rembg` ONNX/PyTorch) một lần ở cấp module trong [image_worker/handler.py](../infra/runpod/image_worker/handler.py). Với các hình dạng `sticker`, `character`, `icon`, bước xóa phông trên GPU chỉ tốn **~0.2–0.4 giây**, xuất ra ảnh PNG nền trong suốt đặt tiệp màu trên mọi theme Sáng/Tối.
+   - Nạp sẵn model tách nền nhẹ (`BiRefNet-lite` hoặc `rembg` ONNX/PyTorch) một lần ở cấp module trong [image_worker/handler.py](../infra/runpod/image_worker/handler.py). Với các hình dạng `sticker`, `character`, bước xóa phông trên GPU chỉ tốn **~0.2–0.4 giây**, xuất ra ảnh PNG nền trong suốt đặt tiệp màu trên mọi theme Sáng/Tối.
 3. **Tra cứu ngữ nghĩa bằng `pgvector` trước khi gọi Runpod (`Lookup-Before-Generate`)**:
-   - Trước khi bắn job lên Runpod, worker nhúng chuỗi khái niệm bằng `BAAI/bge-m3` (`Vector(1024)`) và tìm trong bảng `visual_elements` (chỉ mục `HNSW`, lọc `status != 'hidden'` và khớp `subject_pack` hoặc `'shared'`). Nếu độ tương đồng cosine `>= 0.86`, hệ thống lấy thẳng ảnh từ Cloudflare R2/MinIO (`0s` chờ GPU, `$0` chi phí Runpod).
+   - Lúc soạn slide, worker chỉ tìm trong kho; không thấy thì để khung chờ. Runpod chỉ được gọi khi giáo viên bấm tạo hình. Để tìm, worker nhúng chuỗi khái niệm bằng `BAAI/bge-m3` (`Vector(1024)`) và tìm trong bảng `visual_elements` (chỉ mục `HNSW`, lọc `status != 'hidden'` và khớp `subject_pack` hoặc `'shared'`). Nếu độ tương đồng cosine `>= 0.86`, hệ thống lấy thẳng ảnh từ Cloudflare R2/MinIO (`0s` chờ GPU, `$0` chi phí Runpod).
