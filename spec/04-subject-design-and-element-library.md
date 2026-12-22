@@ -36,6 +36,7 @@ flowchart TB
 1. **Đổi nền Sáng/Tối không làm mất đặc trưng môn học**: Giáo viên dạy Toán mặc định dùng nền tối `stem_blueprint` khi xuất video, nhưng khi chiếu trên lớp nhiều ánh sáng vẫn đổi sang nền sáng `modern_light` mà **giữ nguyên** được Khung Định lý, Bảng giải nghĩa công thức và Bước biến đổi của môn Toán.
 2. **Chữ và cấu trúc vẽ bằng Code — Hình họa không chữ vẽ bằng AI**:
    - Mọi thành phần chứa chữ tiếng Việt, ký hiệu Toán hoặc sơ đồ mũi tên có nhãn đều dựng bằng **React / SVG / KaTeX** trong [`packages/design-system`](../packages/design-system) để sắc nét tuyệt đối.
+   - Hình khoa học cần đúng số liệu (đồ thị, hình học, sơ đồ lực, mạch điện, phân tử) do **TikZ** vẽ từ thông số, xem mục 6.
    - Model sinh ảnh (`FLUX.1-schnell`) chuyên trách sinh **hình minh họa vật thể/khái niệm không chứa chữ (`text-free`)**, chỉ khi giáo viên bấm tạo, và được tách nền PNG trong suốt để ghép đẹp lên mọi bảng màu.
 
 ---
@@ -167,3 +168,66 @@ flowchart TD
      - **Tạo bằng AI** *(2 credits)*: Nhập mô tả mới + chọn kiểu (`Sticker tách nền` hoặc `Ảnh minh họa đầy đủ`), gọi Runpod vẽ mới và tự lưu bổ sung vào thư viện.
 3. **Kiểm duyệt chất lượng nhanh qua `/admin`**:
    - Trong trang quản trị `SQLAdmin`, Admin có thể lọc danh sách `visual_elements` có `usage_count` cao để đánh dấu `verified` (ưu tiên cộng điểm khi tìm kiếm), hoặc đổi các hình AI vẽ chưa đẹp sang `hidden` để không bao giờ xuất hiện lại ở các bài giảng sau.
+
+---
+
+## 6. Hình khoa học vẽ bằng TikZ
+
+Hình khoa học sai một góc hay một nhãn là dạy sai, mà model sinh ảnh thì không đảm bảo được điều đó. Vì vậy AI chỉ chọn **loại hình** và điền **thông số**; [SymPy](https://github.com/sympy/sympy) và công thức viết sẵn trong code lo phần tính toán, còn [TikZ](https://ctan.org/pkg/pgf) là công cụ vẽ duy nhất. Lý do chọn cách này ghi ở [ADR 006](decisions/006-tikz-science-figures.md).
+
+### 6.1. Loại hình và gói LaTeX
+
+| `kind` | Dùng cho | Thông số AI điền | Phần code tự tính | Gói |
+| :--- | :--- | :--- | :--- | :--- |
+| `function_graph` | Đồ thị hàm số | Biểu thức, khoảng x | Dãy điểm, cực trị, tiệm cận | PGFPlots |
+| `variation_table` | Bảng biến thiên | Biểu thức | Nghiệm đạo hàm, dấu, giới hạn, chiều biến thiên | `tkz-tab` |
+| `geometry_2d` | Hình học phẳng | Tọa độ và tên điểm, đường cần dựng | Chân đường cao, tâm và bán kính đường tròn | `tkz-euclide` |
+| `solid_geometry` | Hình chóp, lăng trụ, nón, trụ, cầu | Loại khối, tên đỉnh | Vị trí đỉnh, nét khuất theo mẫu từng khối | TikZ |
+| `data_chart` | Biểu đồ cột, đường, quạt | Nhãn, dãy số, tên trục | Thang chia trục, tỷ lệ phần trăm | PGFPlots, TikZ |
+| `force_diagram` | Lực trên mặt ngang, mặt nghiêng, dây treo | Kiểu tình huống, góc, khối lượng, ma sát | Hướng và độ dài các lực, trượt hay đứng yên | TikZ |
+| `lens_ray` | Tia sáng qua thấu kính mỏng | Loại thấu kính, tiêu cự, vị trí và chiều cao vật | Vị trí, chiều và độ lớn của ảnh | TikZ |
+| `circuit` | Mạch nối tiếp, song song | Linh kiện, trị số, cách nối | Bố trí dây | CircuiTikZ |
+| `molecule` | Công thức cấu tạo | Tên chất trong danh sách | — | `chemfig` |
+| `periodic_table` | Bảng tuần hoàn | Nguyên tố cần tô nổi | — | TikZ |
+
+PGF/TikZ và các gói trên là bộ gói lâu năm, dùng rộng rãi trong tài liệu học thuật và vẫn được cập nhật. Giấy phép là LPPL hoặc GPL. SymPy dùng giấy phép BSD.
+
+LaTeX chạy bằng [Tectonic](https://github.com/tectonic-typesetting/tectonic): một file chương trình khoảng 26 MB, chỉ tải những gói thật sự dùng (khoảng 48 MB cho các hình đã thử). Không cần cài bản TeX Live đầy đủ, không cần thêm máy chủ hay GPU. PDF được đổi sang PNG bằng PyMuPDF đã có sẵn trong dự án.
+
+Vẽ thử ngày 2026-12-22 tám hình: bảng biến thiên và đồ thị y = x³ − 3x + 1 (số liệu do SymPy tính), tam giác nội tiếp, hình chóp tứ giác, mặt nghiêng, thấu kính hội tụ, mạch có đèn, công tắc và đồng hồ đo, phân tử aspirin. Cả tám đúng nội dung, tiếng Việt đủ dấu, mỗi hình dưới 1 giây khi ngắt mạng. Chưa thử `data_chart`, `periodic_table` và các khối tròn.
+
+**Hình nào khó vẽ thì không vẽ.** Tế bào, cơ quan, dụng cụ thí nghiệm, bản đồ và cảnh thực tế dùng luồng hình bình thường: hình trong tài liệu, kho hình, rồi khung chờ để giáo viên tải hình lên hoặc bấm **Tạo bằng AI** (2 credit). Môn Sinh học vì thế không khai báo `figure_kinds`. Không thêm công cụ vẽ thứ hai cho những loại này.
+
+### 6.2. Dữ liệu trên slide
+
+`SlideSpec` có thêm trường `figure`, là union phân biệt bằng `kind`. Hình vẽ xong lưu ở `image_key` như mọi hình khác, với `image_source = "drawn"`.
+
+```json
+{
+  "figure": {
+    "kind": "force_diagram",
+    "scene": "inclined_plane",
+    "angle_degrees": 30,
+    "mass_kg": 4,
+    "friction": { "static": 0.4, "kinetic": 0.3 }
+  }
+}
+```
+
+Trong ví dụ này AI không ghi hướng của lực nào cả. Trọng lực, phản lực và lực ma sát do code suy ra.
+
+Loại hình nào được dùng cho môn nào là dữ liệu: danh sách `figure_kinds` trong `standards_json` của gói môn học. Nhờ vậy giáo viên có gói riêng cũng bật được mà không phải sửa code.
+
+### 6.3. Quy tắc
+
+1. **AI hiểu bài, code tính toán.** AI chọn loại hình và lấy thông số từ tài liệu. Mọi giá trị suy ra được đều do code tính, để bảng biến thiên và đồ thị của cùng một hàm luôn khớp nhau, và để giáo viên sửa một số là cả hình đổi theo mà không gọi lại AI.
+2. **AI không viết code LaTeX.** Mỗi `kind` có một file mẫu do dự án viết. Code chỉ điền vào mẫu các con số đã tính và nhãn đã thoát hết ký tự đặc biệt. Biểu thức hàm số được phân tích theo danh sách phép toán cho phép rồi mới dựng thành biểu thức SymPy; không dùng `eval` hay `sympify` trên chuỗi thô.
+   - Quy tắc này là bắt buộc để an toàn: đã thử, chế độ `--untrusted` của Tectonic chặn chạy lệnh nhưng LaTeX **vẫn đọc được file trên máy** qua `\input`.
+3. **Kiểm tra trước khi vẽ.** Góc ngoài khoảng, biểu thức lạ, quá nhiều điểm, tình huống vô lý, chất không có trong danh sách đều bị từ chối. Lúc soạn slide thì lùi về khung chờ, không làm hỏng lần chạy `slides`. Mỗi lần vẽ chạy ở tiến trình riêng trong thư mục tạm, không nhận biến môi trường của ứng dụng, có giới hạn thời gian.
+4. **Đúng hình chưa chắc đúng bài.** Bước kiểm tra chéo so cả thông số trong `figure` với tài liệu nguồn.
+5. **Một file cho mọi nơi.** Mỗi hình xuất một PNG đủ nét cho 1080p; web, video và PowerPoint dùng chung. Trong PowerPoint nó là ảnh, muốn đổi thông số thì sửa trên web.
+6. **Hình nằm trên thẻ nền trắng.** Các gói vẽ mặc định dùng nét đen, nên nền trắng giúp hình đọc được trên cả slide sáng lẫn tối. Đổi bảng màu slide thì không phải vẽ lại.
+7. **Chỉ vẽ lại khi cần.** Tên file là mã băm của thông số và phiên bản bộ vẽ.
+8. **Thay hình thì bỏ thông số.** Giáo viên tải hình khác hoặc tạo bằng AI thì `figure` được xóa, để lần sửa sau không vẽ đè.
+9. **Phiên bản cố định, không tải lúc chạy.** Ảnh Docker ghim phiên bản Tectonic và bộ gói, vẽ sẵn mọi mẫu lúc build để nạp bộ nhớ đệm, rồi chạy với `--only-cached`. Nâng phiên bản thì phải so lại ảnh mẫu.
+10. **Ký hiệu theo sách Việt Nam.** Trọng lực ghi *P*, ma sát ghi *Fms*, linh kiện điện theo ký hiệu IEC (điện trở hình chữ nhật), số thập phân dùng dấu phẩy, bảng tuần hoàn ghi tiếng Việt.

@@ -32,7 +32,7 @@ Thư mục này ghi lại cách hệ thống được thiết kế, tổ chức 
 | Tài liệu | Nội dung trọng tâm |
 | :--- | :--- |
 | [09-glossary.md](09-glossary.md) | Bảng thuật ngữ đối chiếu khái niệm nghiệp vụ/sư phạm với tên class, hàm và bảng trong code. |
-| [10-implementation-tasks.md](10-implementation-tasks.md) | **Backlog 78 thẻ Trello** (1 thẻ = 1 Pull Request nhỏ, 1–2.5 giờ, 80–300 dòng) chia theo 8 track, kèm cấu hình cột/nhãn Trello, checklist copy-paste và kế hoạch 6 Sprint. |
+| [10-implementation-tasks.md](10-implementation-tasks.md) | **Backlog 83 thẻ Trello** (1 thẻ = 1 Pull Request nhỏ, 1–2.5 giờ, 80–300 dòng) chia theo 8 track, kèm cấu hình cột/nhãn Trello, checklist copy-paste và kế hoạch 6 Sprint. |
 
 ---
 
@@ -44,6 +44,7 @@ Lý do ngắn gọn đằng sau các lựa chọn kiến trúc cốt lõi của 
 - [003-grounded-section-indexing.md](decisions/003-grounded-section-indexing.md) — Vì sao chia tài liệu thành mã mục `sec_XX` thay vì cắt chuỗi hoặc chỉ dùng tìm kiếm vector
 - [004-layered-subject-design-and-reusable-elements.md](decisions/004-layered-subject-design-and-reusable-elements.md) — Vì sao dùng Design System 3 tầng theo môn học và Kho Visual Element AI tách nền tái sử dụng
 - [005-stepwise-lecture-flow.md](decisions/005-stepwise-lecture-flow.md) — Vì sao soạn bài theo từng bước, slide là chính và video là nhánh tùy chọn
+- [006-tikz-science-figures.md](decisions/006-tikz-science-figures.md) — Vì sao hình khoa học do TikZ vẽ từ thông số, AI không tính toán
 
 ---
 

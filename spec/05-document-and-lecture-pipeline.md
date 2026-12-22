@@ -89,10 +89,11 @@ Khi soạn bài, hệ thống cần biết hai điều: môn này nên dạy th�
 | Nguồn | Gói có sẵn, hoặc bản riêng của giáo viên | Giáo viên nạp file, dán chữ hoặc nhập tay |
 | Nội dung | Khung tiết dạy, tiêu chuẩn đầu vào và đầu ra, bố cục | Chủ đề, bài, số tiết, yêu cầu cần đạt, trang nguồn |
 
-Tiêu chuẩn của gói môn nằm trong `standards_json`, gồm ba phần:
+Tiêu chuẩn của gói môn nằm trong `standards_json`, gồm bốn phần:
 - `lesson_structure`: tiết dạy có những hoạt động nào, mỗi hoạt động chiếm bao nhiêu thời gian.
 - `required_inputs`: tài liệu nên có gì. Thiếu thì báo ở bước 1, không chặn.
 - `required_outputs`: bộ slide phải có gì. Kiểm tra sau khi soạn, thiếu thì báo cho giáo viên.
+- `figure_kinds`: môn này được vẽ những loại hình khoa học nào. Để trống thì không vẽ.
 
 Bảng dưới là tiêu chuẩn mặc định, chốt ngày 2026-12-22 và nạp từ file dữ liệu. Giáo viên muốn khác thì bấm "Tạo bản của tôi" từ gói có sẵn rồi sửa.
 
@@ -132,5 +133,6 @@ Class `LectureComposer` trong [composer.py](../apps/api/app/domains/lectures/com
 Sau khi có cấu trúc `SlideDeckSpec` đã qua kiểm duyệt:
 - Các khối thành phần có chữ/công thức/sơ đồ của môn học (`preferred_elements` như khung định lý, bảng giải nghĩa công thức, hộp code tô sáng dòng, thẻ từ vựng IPA, bong bóng hội thoại...) được vẽ trực tiếp bằng React/SVG/KaTeX trong `<SlideCanvas />`.
 - Hình lấy từ tài liệu gốc (`material_images`) được ưu tiên trước.
-- Tiếp theo là hình có sẵn trong kho `visual_elements`, tìm bằng `pgvector` theo môn học.
-- Không có cả hai thì lần chạy `slides` **không tự vẽ**: slide giữ `image_prompt` và gợi ý bằng ngôn ngữ của bài (`image_hint`) để hiện khung chờ. Chỉ khi giáo viên bấm tạo, lần chạy `image` mới gọi Runpod `FLUX.1-schnell` (kèm `visual_style_prompt` của môn và tách nền PNG trong suốt cho sticker/nhân vật) rồi lưu lại lên R2/MinIO để dùng chung cho các bài giảng sau. Xem chi tiết tại [04-subject-design-and-element-library.md](04-subject-design-and-element-library.md).
+- Tiếp theo, với gói môn có khai báo `figure_kinds`, AI điền thông số vào `figure` rồi code tính toán và vẽ bằng TikZ ([04, mục 6](04-subject-design-and-element-library.md)). Bước kiểm tra chéo đọc cả các thông số này.
+- Sau đó là hình có sẵn trong kho `visual_elements`, tìm bằng `pgvector` theo môn học.
+- Không nơi nào có thì lần chạy `slides` **không gọi model sinh ảnh**: slide giữ `image_prompt` và gợi ý bằng ngôn ngữ của bài (`image_hint`) để hiện khung chờ. Chỉ khi giáo viên bấm tạo, lần chạy `image` mới gọi Runpod `FLUX.1-schnell` (kèm `visual_style_prompt` của môn và tách nền PNG trong suốt cho sticker/nhân vật) rồi lưu lại lên R2/MinIO để dùng chung cho các bài giảng sau. Xem chi tiết tại [04-subject-design-and-element-library.md](04-subject-design-and-element-library.md).

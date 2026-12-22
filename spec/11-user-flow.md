@@ -89,11 +89,17 @@ Nếu còn slide chưa kiểm tra mà giáo viên trình chiếu, tải PowerPoi
 
 #### Thứ tự tìm hình
 
-Trong lúc soạn slide, AI không tự vẽ hình. Hệ thống tìm hình trong khoảng trang giáo viên đã chọn trước, sau đó tới kho hình có sẵn (khi kho đã được triển khai).
+Trong lúc soạn slide, hệ thống không gọi model sinh ảnh. Nó tìm hình theo thứ tự:
 
-Nếu cả hai nơi đều không có, slide vẫn đủ chữ và bố cục, còn chỗ đặt hình là một khung xám kèm gợi ý nên minh họa điều gì. Giáo viên có hai cách để thêm hình:
+1. Hình trong khoảng trang giáo viên đã chọn.
+2. Với Toán, Lý, Hóa: **hình vẽ từ thông số** (đồ thị, bảng biến thiên, hình phẳng và hình không gian, biểu đồ, sơ đồ lực, tia sáng qua thấu kính, mạch điện, phân tử, bảng tuần hoàn). AI lấy thông số từ tài liệu, còn code tính toán và vẽ. Miễn phí.
+3. Kho hình có sẵn (khi kho đã được triển khai).
 
-- **Tạo bằng AI**, 2 credit mỗi hình. Có thể sửa gợi ý trước khi tạo, và chọn nhiều khung để tạo một lượt. Hình AI luôn có nhãn để giáo viên nhớ kiểm tra.
+Hình vẽ từ thông số sửa được: giáo viên bấm **Sửa hình**, đổi thông số (hệ số, góc, tên điểm, trị số điện trở...) và hình vẽ lại ngay, không tốn credit. Thông số vẫn do AI điền nên có thể sai. Vì vậy hình cũng được đối chiếu với tài liệu như phần chữ, và số liệu không có trong tài liệu làm slide mang `needs_review`. Chi tiết ở [04, mục 6](04-subject-design-and-element-library.md).
+
+Nếu không nơi nào có, slide vẫn đủ chữ và bố cục, còn chỗ đặt hình là một khung xám kèm gợi ý nên minh họa điều gì. Giáo viên có hai cách để thêm hình:
+
+- **Tạo bằng AI**, 2 credit mỗi hình. Có thể sửa gợi ý trước khi tạo, và chọn nhiều khung để tạo một lượt. Hình AI luôn có nhãn để giáo viên nhớ kiểm tra. Ở môn có hình vẽ từ thông số (Toán, Lý, Hóa), nút này kèm lời nhắc: hình AI không có chữ chú thích và có thể sai chi tiết, không nên dùng cho sơ đồ cần chính xác.
 - **Thêm hình của tôi**, miễn phí, dùng hình giáo viên tự tìm được.
 
 Chưa thêm hình cũng không sao. Khung xám chỉ dành cho người soạn, học sinh không bao giờ thấy. Khi trình chiếu và trong video, khung được ẩn và chữ tự dàn lại. Trong file PowerPoint, nó là ô giữ chỗ hình sẵn có của phần mềm: bấm vào là chèn được, còn lúc chiếu thì không hiện.
@@ -191,7 +197,7 @@ Nghe thử không tính là lần chạy. Nó không tốn credit, không khóa 
 | Nạp chương trình dạy | 0 | Giới hạn số lần AI tách bảng |
 | Tải học liệu, đề xuất dàn ý | 0 | Giới hạn số lần đề xuất dàn ý mỗi bài |
 | Soạn slide | 10 | Trừ khi duyệt dàn ý hoặc xác nhận Tạo nhanh, chưa gồm hình AI |
-| Hình từ tài liệu, từ hệ thống hoặc giáo viên tự thêm | 0 | |
+| Hình từ tài liệu, từ hệ thống hoặc giáo viên tự thêm | 0 | Gồm cả hình vẽ từ thông số và mỗi lần sửa thông số |
 | Hình AI | 2 mỗi hình | Chỉ trừ khi giáo viên bấm tạo; hình nào lỗi thì hoàn hình đó |
 | AI soạn lại một slide | 1 | Mức tạm, xem mục 8 |
 | Lưu, khôi phục bản trước, trình chiếu, tải PowerPoint, nhân bản | 0 | |
@@ -219,6 +225,7 @@ Bản đầu chỉ báo kết quả trong danh sách bài giảng, chưa gửi e
 | Tài liệu thiếu phần môn học cần | Thiếu gì, ảnh hưởng hoạt động nào | Vẫn đi tiếp được |
 | Thiếu credit | Số cần và số đang có | Bài giữ nguyên bước hiện tại |
 | Soạn slide lỗi | Nút "Thử lại" | Dàn ý còn, hoàn tiền lần chạy |
+| Thông số hình khoa học không vẽ được | Lúc soạn: khung xám kèm gợi ý. Lúc sửa: báo ô nào sai | Không làm hỏng lần soạn slide; hình cũ còn nguyên, 0 credit |
 | Tạo hình lỗi | Khung xám còn nguyên, nút "Thử lại" | Hoàn đúng số hình lỗi |
 | Dựng video lỗi | Nút "Thử lại" | Slide, lời đọc và video cũ còn, hoàn tiền lần chạy |
 | Máy chủ dừng đột ngột | Báo lỗi trong khoảng nửa giờ | Tự thu hồi lần chạy và hoàn tiền (`PR-CORE-05`) |
@@ -228,7 +235,7 @@ Bản đầu chỉ báo kết quả trong danh sách bài giảng, chưa gửi e
 
 ## 7. Phạm vi bản đầu
 
-Bản đầu có đủ các bước ở mục 3: nạp chương trình dạy, chọn khoảng trang, duyệt dàn ý, sửa slide với hình gốc và khung chờ hình, đối chiếu nguồn, khôi phục bản trước, trình chiếu kèm ghi chú, tải PowerPoint, làm video, chia sẻ link và nhân bản bài.
+Bản đầu có đủ các bước ở mục 3: nạp chương trình dạy, chọn khoảng trang, duyệt dàn ý, sửa slide với hình gốc, hình khoa học vẽ từ thông số và khung chờ hình, đối chiếu nguồn, khôi phục bản trước, trình chiếu kèm ghi chú, tải PowerPoint, làm video, chia sẻ link và nhân bản bài.
 
 Những thứ sau để lại cho sau, vì thiếu chúng giáo viên vẫn đi hết được luồng chính:
 
