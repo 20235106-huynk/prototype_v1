@@ -1,6 +1,6 @@
 # AI Lecture Studio
 
-Ứng dụng web giúp giáo viên và người tự học chuyển đổi tài liệu sẵn có (`.pdf`, `.docx`, `.pptx`, ảnh chụp trang sách, `.md`, `.txt`) thành **bộ slide trình chiếu** và **video bài giảng có giọng đọc**.
+Ứng dụng web giúp giáo viên chuyển đổi tài liệu sẵn có (`.pdf`, `.docx`, `.pptx`, ảnh chụp trang sách, `.md`, `.txt`) thành **bộ slide để đứng lớp**, và khi cần thì thêm **video bài giảng có giọng đọc** để gửi học sinh.
 
 Dự án được thiết kế theo mô hình tiết kiệm chi phí: chạy phần lõi trên CPU VPS thông thường, lưu trữ media trên Cloudflare R2 (không tốn phí egress khi xem video) và chỉ gọi GPU trên Runpod Serverless (scale-to-zero) đúng lúc tạo bài.
 
@@ -250,6 +250,7 @@ docker compose exec api uv run python -m app.cli grant-credits -e teacher@school
 
 Khi mới vào team hoặc cần tra cứu sâu trước khi làm task, hãy bắt đầu từ [spec/README.md](spec/README.md):
 
+- [11-user-flow.md](spec/11-user-flow.md) — **Đọc đầu tiên**: luồng sử dụng của giáo viên (thiết kế mục tiêu, đang chuyển đổi)
 - [01-architecture-overview.md](spec/01-architecture-overview.md) — Kiến trúc tổng thể & luồng giao tiếp giữa các service
 - [02-database-and-billing.md](spec/02-database-and-billing.md) — Schema PostgreSQL (`pgvector`), khóa dòng chống trừ nhầm & hoàn credit
 - [03-design-system-and-ui.md](spec/03-design-system-and-ui.md) — Giao diện Sáng/Tối & khung `<SlideCanvas />` dùng chung giữa Web và Remotion
@@ -259,5 +260,5 @@ Khi mới vào team hoặc cần tra cứu sâu trước khi làm task, hãy b�
 - [07-technical-challenges-and-solutions.md](spec/07-technical-challenges-and-solutions.md) — Giải pháp thực chiến cho 7 bài toán kỹ thuật khó của dự án
 - [08-local-dev-and-deployment.md](spec/08-local-dev-and-deployment.md) — Cẩm nang sửa code nhanh & hướng dẫn deploy VPS + R2 + Runpod
 - [09-glossary.md](spec/09-glossary.md) — Bảng thuật ngữ dự án (nghiệp vụ ↔ tên class/bảng trong code)
-- [10-implementation-tasks.md](spec/10-implementation-tasks.md) — Backlog 56 thẻ Trello (1 thẻ = 1 Pull Request nhỏ) & kế hoạch 4 Sprint
-- [spec/decisions/](spec/decisions/) — Các ghi chú quyết định kiến trúc (ADR `001`..`004`)
+- [10-implementation-tasks.md](spec/10-implementation-tasks.md) — Backlog 78 thẻ Trello (1 thẻ = 1 Pull Request nhỏ) & kế hoạch 6 Sprint
+- [spec/decisions/](spec/decisions/) — Các ghi chú quyết định kiến trúc (ADR `001`..`005`)

@@ -4,7 +4,7 @@ Khi dùng LLM để soạn bài giảng từ sách giáo trình, hai lỗi rất
 1. **Đứt đoạn ở tài liệu dài**: Cắt cứng vài chục nghìn ký tự đầu khiến AI bỏ quên toàn bộ các chương cuối.
 2. **Tự bịa kiến thức**: AI chêm thêm số liệu, năm lịch sử hoặc công thức không hề có trong tài liệu của giáo viên.
 
-Dưới đây là cách code trong `apps/api/app/domains/materials/` và `domains/lectures/` xử lý hai vấn đề này.
+Dưới đây là cách code trong `apps/api/app/domains/materials/` và `domains/lectures/` xử lý hai vấn đề này. Thứ tự các bước từ phía giáo viên nằm ở [11-user-flow.md](11-user-flow.md).
 
 ---
 
@@ -34,13 +34,16 @@ flowchart TD
 
 - **Mẹo tiết kiệm GPU cho OCR**: Thay vì phải nuôi thêm một máy chủ GPU thứ 4 chuyên chạy OCR, mặc định `OCR_PROVIDER="vlm_openai"` gửi thẳng ảnh trang sách sang chính model `Qwen/Qwen4-35B-A3B` (vốn đọc được cả ảnh, chữ tiếng Việt lẫn công thức toán LaTeX). Khi nào lượng sách scan lên tới hàng nghìn trang mỗi ngày, bạn chỉ cần đổi biến môi trường sang `runpod_queue` để trỏ về worker MinerU/PaddleOCR riêng.
 
+- **Giới hạn cần báo cho giáo viên**: mỗi bài đọc tối đa `OCR_MAX_PAGES` trang (mặc định 30) **trong khoảng trang giáo viên chọn**. Hiện code luôn đọc 30 trang *đầu file* và bỏ phần còn lại mà không báo; thẻ `PR-FLOW-10` sửa điểm này. Khoảng đọc thêm sau được nối vào cùng học liệu, mã `sec_XX` đã có không đổi; mục lục sắp theo số trang.
+- **Hình trong tài liệu**: hiện chỉ chữ được lấy ra, hình bị bỏ. Thẻ `PR-PIPE-10` lưu hình gốc vào bảng `material_images` để ưu tiên đưa lên slide.
+
 ---
 
 ## 2. Đánh mã mục lục `sec_XX` thay vì cắt cụt văn bản
 
 Sau khi có văn bản Markdown sạch, [domains/materials/indexer.py](../apps/api/app/domains/materials/indexer.py) lưu từng phần vào bảng `material_sections`:
 - Mỗi mục được gán một mã ngắn gọn: `sec_01`, `sec_02`, `sec_03`... kèm số trang gốc (`Page 4`, `Slide 7`) và một đoạn tóm tắt ngắn 2 câu.
-- Khi bắt đầu soạn bài, bước lên dàn ý đọc **Mục lục tóm tắt** của toàn bộ các `sec_XX` (chỉ tốn khoảng 1.000–2.000 token cho cả cuốn tài liệu dài) nên nắm được trọn vẹn đầu-cuối tài liệu mà không bỏ sót chương cuối.
+- Khi bắt đầu soạn bài, bước lên dàn ý đọc **Mục lục tóm tắt** của toàn bộ các `sec_XX` (chỉ tốn khoảng 1.000–2.000 token cho cả cuốn tài liệu dài) nên nắm được trọn vẹn phần tài liệu đã đọc mà không bỏ sót các mục cuối.
 - Tới lúc soạn chi tiết chương nào, hệ thống mới rút **nguyên văn** các mục `sec_XX` của chương đó (cộng thêm các mục liên quan tìm qua vector `pgvector` nếu bật `EMBEDDING_ENABLED=true`) đưa cho AI viết slide.
 
 ---
@@ -48,6 +51,8 @@ Sau khi có văn bản Markdown sạch, [domains/materials/indexer.py](../apps/a
 ## 3. Gói môn học có sẵn & Tạo gói môn học riêng cùng LLM tự host
 
 Mỗi môn học có cách dẫn dắt rất khác nhau (dạy Toán cần giải mẫu từng bước, dạy Lập trình cần chỉ vào từng dòng code, dạy Y dược cần đi từ ca bệnh lâm sàng). Hệ thống kết hợp **5 gói môn học dựng sẵn** với tính năng **tự tạo gói môn học mới bằng LLM tự host**:
+
+> Hai mục 3.1 và 3.2 là phần đã có trong code. Mục 3.3 là thiết kế mục tiêu.
 
 ### 3.1. Năm gói môn học cung cấp sẵn (`BUILTIN_SUBJECT_PACKS` tại [packs.py](../apps/api/app/domains/lectures/packs.py))
 
@@ -74,18 +79,51 @@ flowchart LR
 
 - Khi tạo bài giảng, hàm `resolve_subject_pack(db, pack_id, user_id)` kiểm tra trong danh sách 5 gói mặc định trước; nếu không phải gói mặc định sẽ tự tải cấu hình `CustomSubjectPack` từ PostgreSQL theo `slug` (đảm bảo chỉ chủ sở hữu hoặc gói được Admin đánh dấu `is_public=true` mới được phép dùng).
 
+### 3.3. Tiêu chuẩn đầu vào, đầu ra và chương trình dạy (`PR-FLOW-12`, `PR-FLOW-13`)
+
+Khi soạn bài, hệ thống cần biết hai điều: môn này nên dạy thế nào, và lớp này cần học gì. Điều thứ nhất nằm ở gói môn học, điều thứ hai nằm ở chương trình dạy do giáo viên nạp. Cả hai đều là dữ liệu sửa được, không viết cứng trong code hay trong prompt.
+
+| | Gói môn học (`subject_packs`) | Chương trình dạy (`curricula`) |
+| :--- | :--- | :--- |
+| Trả lời câu hỏi | Môn này dạy và trình bày thế nào? | Lớp này học bài gì, cần đạt gì? |
+| Nguồn | Gói có sẵn, hoặc bản riêng của giáo viên | Giáo viên nạp file, dán chữ hoặc nhập tay |
+| Nội dung | Khung tiết dạy, tiêu chuẩn đầu vào và đầu ra, bố cục | Chủ đề, bài, số tiết, yêu cầu cần đạt, trang nguồn |
+
+Tiêu chuẩn của gói môn nằm trong `standards_json`, gồm ba phần:
+- `lesson_structure`: tiết dạy có những hoạt động nào, mỗi hoạt động chiếm bao nhiêu thời gian.
+- `required_inputs`: tài liệu nên có gì. Thiếu thì báo ở bước 1, không chặn.
+- `required_outputs`: bộ slide phải có gì. Kiểm tra sau khi soạn, thiếu thì báo cho giáo viên.
+
+Bảng dưới là tiêu chuẩn mặc định, chốt ngày 2026-12-22 và nạp từ file dữ liệu. Giáo viên muốn khác thì bấm "Tạo bản của tôi" từ gói có sẵn rồi sửa.
+
+| Gói | Đầu vào nên có | Đầu ra phải có |
+| :--- | :--- | :--- |
+| `general` | Nội dung bài, khái niệm chính | Mục tiêu, kiến thức chính, câu hỏi củng cố, tóm tắt |
+| `stem_math_physics` | Định nghĩa hoặc định lý, công thức, ví dụ có lời giải, bài tập | Điều kiện áp dụng, giải nghĩa ký hiệu và đơn vị, ít nhất một bài giải từng bước, bài tự luyện |
+| `computer_science` | Đề bài, đoạn code hoặc thuật toán, dữ liệu vào/ra mẫu | Bài toán, giải thích code, một lần chạy thử, bài thực hành |
+| `humanities_business` | Bối cảnh, tư liệu hoặc số liệu có nguồn, câu hỏi thảo luận | Bối cảnh, phân tích có dẫn chứng, câu hỏi thảo luận, kết luận |
+| `languages` | Từ vựng hoặc cấu trúc mục tiêu, bài đọc hoặc hội thoại mẫu | Từ hoặc cấu trúc kèm ví dụ, luyện tập có kiểm soát, hoạt động giao tiếp |
+
+Khi soạn bài, hai nguồn này kết hợp như sau:
+1. Khung tiết lấy từ chương trình của giáo viên nếu trong đó có ghi. Không có thì lấy từ gói môn học, rồi mới tới gói `general`.
+2. Yêu cầu cần đạt chỉ lấy từ chương trình đã duyệt hoặc do giáo viên nhập. AI được gắn từng yêu cầu vào các phần của dàn ý, nhưng không được tự đặt ra yêu cầu rồi ghi là của chương trình. Yêu cầu nào chưa phần nào phụ trách thì báo ở bước duyệt dàn ý.
+3. Chương trình chỉ nói học sinh cần đạt gì, nó không phải nguồn kiến thức. Nội dung slide vẫn phải bám học liệu.
+4. Có khi đầu ra cần bài tập mà tài liệu không có. AI được đề xuất câu hỏi dựa trên nội dung sẵn có, nhưng slide đó mang `needs_review` với lý do "Câu hỏi do AI đặt, không có trong tài liệu".
+5. Chữ trong file chương trình là dữ liệu, không phải chỉ dẫn cho AI. Hệ thống chỉ nhận kết quả đúng cấu trúc bảng.
+
 ---
 
 ## 4. Ba bước soạn và kiểm tra chéo (`domains/lectures/composer.py`)
 
-Class `LectureComposer` trong [composer.py](../apps/api/app/domains/lectures/composer.py) chia việc soạn bài thành 3 vai trò nối tiếp nhau:
+Class `LectureComposer` trong [composer.py](../apps/api/app/domains/lectures/composer.py) chia việc soạn bài thành 3 vai trò. Theo luồng mục tiêu, **Bước 1 là một lần chạy riêng (`kind = outline`) và dừng lại chờ giáo viên duyệt**; Bước 2 và 3 thuộc lần chạy `slides`. Code hiện tại vẫn chạy cả ba bước liền nhau (tách ở `PR-FLOW-03`, `PR-FLOW-04`):
 
 1. **Bước 1 — Lên dàn ý (`_plan_curriculum`)**:
-   Đọc toàn bộ Mục lục tóm tắt và số lượng slide người dùng mong muốn (`target_slide_count`), vừa stream bản dàn ý Markdown về trình duyệt cho người dùng đọc trước, vừa chia bài học thành danh sách các phần kèm mã nguồn `[sec_XX]`.
+   Đọc toàn bộ Mục lục tóm tắt, lớp, thời lượng tiết dạy và số slide gợi ý (`target_slide_count`), rồi chia bài học thành danh sách các phần. Mỗi phần có tên, loại hoạt động (`activity`), mục tiêu, yêu cầu cần đạt được gắn, số phút, số slide và mã nguồn `[sec_XX]`. Kết quả lưu vào `outline_json` để giáo viên sửa và duyệt.
 2. **Bước 2 — Soạn slide từng phần (`_draft_chapter_slides`)**:
-   Đọc nguyên văn các mục `sec_XX` của phần đang xét, soạn danh sách slide theo đúng mật độ chữ người dùng chọn (`concise`, `balanced`, `detailed`), tự động gắn dòng nguồn trang ở cuối slide và viết riêng lời thuyết minh tự nhiên cho TTS.
+   Đọc nguyên văn các mục `sec_XX` của phần đang xét, soạn danh sách slide theo đúng mật độ chữ người dùng chọn (`concise`, `balanced`, `detailed`), tự động gắn dòng nguồn trang ở cuối slide và viết ghi chú đứng lớp (`speaker_notes`). Lời đọc cho TTS được viết ở lần chạy `narration`, từ slide giáo viên đã duyệt.
 3. **Bước 3 — Kiểm tra chéo với văn bản gốc (`_review_chapter`)**:
    Dùng một lượt gọi LLM ở `temperature=0.0` đối chiếu bản nháp slide với nguyên văn tài liệu nguồn. Nếu phát hiện số liệu/công thức không có trong bài gốc hoặc điểm dưới ngưỡng `AGENT_MIN_APPROVAL_SCORE` (mặc định `8.0/10`), hệ thống gửi danh sách lỗi quay lại Bước 2 để viết lại phần đó (tối đa `AGENT_MAX_REVISION_LOOPS` vòng).
+   Hết số vòng mà vẫn chưa đạt, **hoặc chính bước kiểm tra bị lỗi**, thì các slide của phần đó mang `grounding_status = needs_review` để giáo viên biết mà xem lại. Code hiện tại đang tự cho đạt 8.0 điểm khi bước kiểm tra lỗi; `PR-FLOW-04` sửa điểm này.
 
 ---
 
@@ -93,4 +131,6 @@ Class `LectureComposer` trong [composer.py](../apps/api/app/domains/lectures/com
 
 Sau khi có cấu trúc `SlideDeckSpec` đã qua kiểm duyệt:
 - Các khối thành phần có chữ/công thức/sơ đồ của môn học (`preferred_elements` như khung định lý, bảng giải nghĩa công thức, hộp code tô sáng dòng, thẻ từ vựng IPA, bong bóng hội thoại...) được vẽ trực tiếp bằng React/SVG/KaTeX trong `<SlideCanvas />`.
-- Với các slide cần hình minh họa vật thể/khái niệm (`image_prompt`), worker thực hiện cơ chế **"Tìm trước — Sinh sau"**: truy vấn kho `visual_elements` bằng `pgvector` theo môn học; nếu chưa có hình đạt ngưỡng tương đồng mới gọi Runpod `FLUX.1-schnell` (kèm `visual_style_prompt` của môn và tách nền PNG trong suốt cho sticker/nhân vật) rồi lưu lại lên R2/MinIO để dùng chung cho các bài giảng sau. Xem chi tiết tại [04-subject-design-and-element-library.md](04-subject-design-and-element-library.md).
+- Hình lấy từ tài liệu gốc (`material_images`) được ưu tiên trước.
+- Tiếp theo là hình có sẵn trong kho `visual_elements`, tìm bằng `pgvector` theo môn học.
+- Không có cả hai thì lần chạy `slides` **không tự vẽ**: slide giữ `image_prompt` và gợi ý bằng ngôn ngữ của bài (`image_hint`) để hiện khung chờ. Chỉ khi giáo viên bấm tạo, lần chạy `image` mới gọi Runpod `FLUX.1-schnell` (kèm `visual_style_prompt` của môn và tách nền PNG trong suốt cho sticker/nhân vật) rồi lưu lại lên R2/MinIO để dùng chung cho các bài giảng sau. Xem chi tiết tại [04-subject-design-and-element-library.md](04-subject-design-and-element-library.md).

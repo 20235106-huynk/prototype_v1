@@ -4,7 +4,9 @@ Thư mục này ghi lại cách hệ thống được thiết kế, tổ chức 
 
 ---
 
-## 1. Bản đồ tài liệu (`01` → `10`)
+## 1. Bản đồ tài liệu (`01` → `11`)
+
+> **Đọc đầu tiên: [11-user-flow.md](11-user-flow.md)** — luồng sử dụng của giáo viên, là căn cứ cho các tài liệu còn lại. Tài liệu mô tả cả phần **mục tiêu chưa có trong code**; những chỗ đó được ghi kèm mã thẻ `PR-*`.
 
 ### Phần I — Kiến trúc & Dữ liệu nền tảng
 | Tài liệu | Nội dung trọng tâm |
@@ -17,7 +19,7 @@ Thư mục này ghi lại cách hệ thống được thiết kế, tổ chức 
 | :--- | :--- |
 | [03-design-system-and-ui.md](03-design-system-and-ui.md) | Biến màu Sáng/Tối của Web, 4 bảng màu & 8 bố cục nền, và cách dùng chung `<SlideCanvas />` `1920×1080` giữa Web với Remotion. |
 | [04-subject-design-and-element-library.md](04-subject-design-and-element-library.md) | **Design System 3 tầng theo môn học**, bộ `SlideElement` chuyên ngành và **Kho Visual Element AI tách nền PNG (`pgvector`) tái sử dụng**. |
-| [05-document-and-lecture-pipeline.md](05-document-and-lecture-pipeline.md) | Luồng đọc file & Hybrid OCR, đánh mã mục lục `sec_01..sec_N`, Gói môn học tùy chỉnh và quy trình 3 bước soạn + kiểm tra chéo chống bịa nguồn. |
+| [05-document-and-lecture-pipeline.md](05-document-and-lecture-pipeline.md) | Luồng đọc file & Hybrid OCR, đánh mã mục lục `sec_01..sec_N`, Gói môn học, tiêu chuẩn môn và chương trình dạy do người dùng nạp, quy trình 3 bước soạn + kiểm tra chéo chống bịa nguồn. |
 | [06-api-and-realtime-events.md](06-api-and-realtime-events.md) | Hợp đồng REST API (`/api/v1/*`), cấu trúc JSON tạo bài giảng, danh sách sự kiện SSE và mã lỗi HTTP. |
 
 ### Phần III — Giải pháp kỹ thuật sâu & Vận hành
@@ -30,30 +32,39 @@ Thư mục này ghi lại cách hệ thống được thiết kế, tổ chức 
 | Tài liệu | Nội dung trọng tâm |
 | :--- | :--- |
 | [09-glossary.md](09-glossary.md) | Bảng thuật ngữ đối chiếu khái niệm nghiệp vụ/sư phạm với tên class, hàm và bảng trong code. |
-| [10-implementation-tasks.md](10-implementation-tasks.md) | **Backlog 56 thẻ Trello** (1 thẻ = 1 Pull Request nhỏ, 1–2.5 giờ, 80–300 dòng) chia theo 7 track, kèm cấu hình cột/nhãn Trello, checklist copy-paste và kế hoạch 4 Sprint. |
+| [10-implementation-tasks.md](10-implementation-tasks.md) | **Backlog 78 thẻ Trello** (1 thẻ = 1 Pull Request nhỏ, 1–2.5 giờ, 80–300 dòng) chia theo 8 track, kèm cấu hình cột/nhãn Trello, checklist copy-paste và kế hoạch 6 Sprint. |
 
 ---
 
 ## 2. Ghi chú quyết định thiết kế (`spec/decisions/` — ADR)
 
-Lý do ngắn gọn đằng sau 4 lựa chọn kiến trúc cốt lõi của dự án:
+Lý do ngắn gọn đằng sau các lựa chọn kiến trúc cốt lõi của dự án:
 - [001-hybrid-cloud-cost.md](decisions/001-hybrid-cloud-cost.md) — Vì sao kết hợp CPU VPS + Cloudflare R2 + Runpod Serverless
 - [002-shared-slide-canvas.md](decisions/002-shared-slide-canvas.md) — Vì sao dùng chung một component React `<SlideCanvas />` cho cả Web lẫn Remotion
 - [003-grounded-section-indexing.md](decisions/003-grounded-section-indexing.md) — Vì sao chia tài liệu thành mã mục `sec_XX` thay vì cắt chuỗi hoặc chỉ dùng tìm kiếm vector
 - [004-layered-subject-design-and-reusable-elements.md](decisions/004-layered-subject-design-and-reusable-elements.md) — Vì sao dùng Design System 3 tầng theo môn học và Kho Visual Element AI tách nền tái sử dụng
+- [005-stepwise-lecture-flow.md](decisions/005-stepwise-lecture-flow.md) — Vì sao soạn bài theo từng bước, slide là chính và video là nhánh tùy chọn
 
 ---
 
 ## 3. Lộ trình đọc nhanh theo vai trò (15–20 phút)
 
-- **Thành viên mới vào team**: Đọc `01` → `09` (Glossary) → mục Cẩm nang sửa code trong `08`.
-- **Frontend & Design System / Remotion**: Đọc `03` → `04` → `06` → nhận thẻ `PR-FE-*`, `PR-DS-*` và `PR-LIB-06` trong `10`.
-- **Backend & AI Pipeline**: Đọc `02` → `05` → `04` (mục 3–4) → `07` → nhận thẻ `PR-TEST-*`, `PR-CORE-*`, `PR-PIPE-*`, `PR-LIB-*` và `PR-AI-*` trong `10`.
+- **Thành viên mới vào team**: Đọc `11` → `01` → `09` (Glossary) → mục Cẩm nang sửa code trong `08`.
+- **Frontend & Design System / Remotion**: Đọc `11` → `03` → `04` → `06` → nhận thẻ `PR-FE-*`, `PR-DS-*` và `PR-LIB-06` trong `10`.
+- **Backend & AI Pipeline**: Đọc `11` → `02` → `05` → `04` (mục 3–4) → `07` → nhận thẻ `PR-FLOW-*`, `PR-TEST-*`, `PR-CORE-*`, `PR-PIPE-*`, `PR-LIB-*` và `PR-AI-*` trong `10`.
 - **Triển khai Hạ tầng / DevOps**: Đọc `01` → `08` → `07` (mục 4–6) → nhận thẻ `PR-OPS-*` và `PR-AI-01` trong `10`.
 
 ---
 
-## 4. Quy ước chung trong code
+## 4. Quy ước khi sửa tài liệu
+
+- Muốn đổi luồng sử dụng, mức phí hay quy tắc trạng thái thì sửa `11` trước, rồi mới sửa các tài liệu khác theo.
+- Phần nào chưa có trong code thì ghi rõ là mục tiêu và kèm mã thẻ, để người đọc khỏi đi tìm.
+- Đổi hành vi của tính năng nào thì nhớ sửa cả thẻ tương ứng trong `10`.
+
+---
+
+## 5. Quy ước chung trong code
 
 - **Backend (`apps/api`)**: Python 3.12+, quản lý gói bằng `uv`. Nghiệp vụ đặt trong `app/domains/<tên-mảng>/` (mỗi mảng tự chứa `models.py`, `schemas.py`, logic xử lý và `router.py`), phần tạo media đặt trong `app/media/`.
 - **Frontend & Video (`apps/web`, `apps/renderer`, `packages/design-system`)**: Node.js 22+, quản lý monorepo bằng `pnpm workspaces`, bật `strict: true` cho TypeScript.

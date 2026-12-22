@@ -1,5 +1,7 @@
 # 02. Thiết Kế Cơ Sở Dữ Liệu, Xác Thực & Tính Phí Credit
 
+> Bảng `lectures`, các cột mới của `lecture_jobs` và cách tính phí theo từng bước là **thiết kế mục tiêu** theo [11-user-flow.md](11-user-flow.md) (thẻ `PR-FLOW-*`), chưa có trong code. Sơ đồ dưới gồm cả cột và bảng của các thẻ mở rộng (`PR-CORE-02`, `PR-PIPE-*`, `PR-DS-02`, `PR-LIB-02`); số thứ tự migration nằm ở [10-implementation-tasks.md](10-implementation-tasks.md).
+
 ## 1. Sơ đồ các bảng trong PostgreSQL
 
 Dự án dùng một instance PostgreSQL 16 duy nhất (image `pgvector/pgvector:pg16`) để lưu cả dữ liệu tài khoản, giao dịch credit lẫn các đoạn văn bản kèm vector tìm kiếm.
@@ -7,12 +9,19 @@ Dự án dùng một instance PostgreSQL 16 duy nhất (image `pgvector/pgvector
 ```mermaid
 erDiagram
     USERS ||--o{ LEARNING_MATERIALS : "tải lên"
-    USERS ||--o{ LECTURE_JOBS : "tạo"
+    USERS ||--o{ LECTURES : "soạn"
+    USERS ||--o{ LECTURE_JOBS : "khởi chạy"
     USERS ||--o{ CREDIT_TRANSACTIONS : "sở hữu"
     USERS ||--o{ SUBJECT_PACKS : "tự thiết kế"
     USERS ||--o{ VISUAL_ELEMENTS : "kích hoạt tạo"
     LEARNING_MATERIALS ||--o{ MATERIAL_SECTIONS : "chia thành"
-    LEARNING_MATERIALS ||--o{ LECTURE_JOBS : "làm nguồn cho"
+    LEARNING_MATERIALS ||--o{ MATERIAL_IMAGES : "chứa hình"
+    LEARNING_MATERIALS ||--o{ LECTURES : "làm nguồn cho"
+    LECTURES ||--o{ LECTURE_JOBS : "có các lần chạy"
+    USERS ||--o{ CURRICULA : "nạp chương trình"
+    CURRICULA ||--o{ CURRICULUM_ITEMS : "gồm các bài"
+    CURRICULUM_ITEMS |o--o{ LECTURES : "điền sẵn cho"
+    LECTURES ||--o{ LECTURES : "nhân bản thành"
     LECTURE_JOBS ||--o{ CREDIT_TRANSACTIONS : "trừ hoặc hoàn phí"
 
     USERS {
@@ -35,6 +44,7 @@ erDiagram
         int balance_after
         enum tx_type "admin_grant | admin_deduct | job_charge | job_refund"
         string description
+        string idempotency_key UK "nullable, chống hoàn trùng"
         uuid created_by_id FK "nullable"
         timestamptz created_at
     }
@@ -49,8 +59,11 @@ erDiagram
         text extracted_text
         int char_count
         int page_count
+        jsonb pages_read "các khoảng trang đã đọc"
         boolean ocr_used
         jsonb sections_json
+        enum indexing_status "ready | processing | failed"
+        text indexing_error "nullable"
         timestamptz created_at
     }
 
@@ -61,11 +74,24 @@ erDiagram
         int section_index
         string heading
         string page_label "Page 3 | Slide 5"
+        int page_start "nullable"
+        int page_end "nullable"
         text summary
         jsonb key_concepts
         text content
         int char_count
         vector_1024 embedding "nullable"
+        timestamptz created_at
+    }
+
+    MATERIAL_IMAGES {
+        uuid id PK
+        uuid material_id FK
+        string section_code "sec_XX gần hình nhất"
+        string page_label
+        string storage_key
+        int width
+        int height
         timestamptz created_at
     }
 
@@ -78,6 +104,7 @@ erDiagram
         string pedagogical_framework
         jsonb competency_standards
         text slide_blueprint_rules
+        jsonb standards_json "khung tiết, đầu vào, đầu ra"
         text teacher_style_guidelines
         jsonb preferred_layouts
         jsonb preferred_elements
@@ -88,6 +115,32 @@ erDiagram
         boolean is_public
         timestamptz created_at
         timestamptz updated_at
+    }
+
+    CURRICULA {
+        uuid id PK
+        uuid user_id FK
+        string name
+        string subject_name
+        string grade_level
+        string storage_key "nullable, file gốc"
+        enum status "extracting | draft | ready | failed"
+        jsonb lesson_structure "nullable, nếu chương trình có quy định"
+        text error_message
+        boolean is_public
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    CURRICULUM_ITEMS {
+        uuid id PK
+        uuid curriculum_id FK
+        int item_index
+        string topic
+        string lesson_title
+        int periods "số tiết, nullable"
+        jsonb objectives "yêu cầu cần đạt"
+        string page_label "nullable"
     }
 
     VISUAL_ELEMENTS {
@@ -111,26 +164,49 @@ erDiagram
         timestamptz updated_at
     }
 
-    LECTURE_JOBS {
+    LECTURES {
         uuid id PK
         uuid user_id FK
         uuid material_id FK
+        int source_page_start "nullable"
+        int source_page_end "nullable"
+        uuid curriculum_item_id FK "nullable, ON DELETE SET NULL"
+        uuid source_lecture_id FK "nullable, bài được nhân bản"
         string title
+        string grade_level "lớp / đối tượng"
+        int duration_minutes
+        text teaching_goals
+        jsonb objectives "chép từ chương trình lúc tạo bài"
         string subject_pack
-        enum output_mode "slides | video"
-        boolean include_images
         string language
-        string voice
-        enum status "queued..completed | failed"
-        int progress "0..100"
-        int credit_cost
-        text lesson_plan_md
+        boolean include_images
+        enum status "draft | outline_ready | slides_ready"
+        jsonb outline_json
         jsonb deck_json
+        jsonb deck_previous_json "nullable, để khôi phục"
+        jsonb render_options
+        int content_version "tăng mỗi lần lưu"
+        int narration_preview_count "số lượt nghe thử đã dùng"
+        string share_token UK "nullable, null = đã tắt link"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    LECTURE_JOBS {
+        uuid id PK
+        uuid lecture_id FK
+        uuid user_id FK
+        enum kind "outline | slides | slide_rewrite | image | narration | video"
+        enum status "queued..completed | failed | cancelled"
+        int progress "0..100"
+        int credit_cost "chỉ của lần chạy này"
+        jsonb target_slide_ids "nullable, cho slide_rewrite, image, narration"
+        jsonb deck_snapshot "nullable, bản chụp slide để dựng video"
+        string input_hash "nullable, để biết video đã cũ"
+        string voice "nullable, chỉ dùng cho video"
         jsonb render_options
         jsonb agent_trace
-        string slide_html_key
-        jsonb slide_image_keys
-        string video_key
+        string video_key "nullable"
         text error_message
         timestamptz created_at
         timestamptz updated_at
@@ -146,7 +222,11 @@ erDiagram
 - **`learning_materials` & `material_sections`** ([domains/materials/models.py](../apps/api/app/domains/materials/models.py)): Bảng cha giữ đường dẫn tới file gốc trên R2/MinIO và toàn bộ văn bản đã làm sạch; bảng con lưu từng mục `sec_01`, `sec_02`... kèm tóm tắt ngắn, từ khóa và cột `Vector(1024)`. Một tài liệu tải lên một lần có thể dùng để tạo nhiều bài giảng khác nhau mà không phải đọc hay quét OCR lại.
 - **`subject_packs`** ([domains/lectures/models.py](../apps/api/app/domains/lectures/models.py)): Lưu các gói môn học do giáo viên tự tạo với sự hỗ trợ của LLM tự host (`CustomSubjectPack`). Các trường mở rộng `preferred_elements`, `visual_style_prompt`, `background_motif` thuộc lộ trình Design System theo môn (thẻ `PR-DS-02`). Mặc định gói tự tạo chỉ hiển thị cho chính người tạo (`is_public = false`); riêng Admin có thể bật `is_public = true` để chia sẻ gói môn học đó cho toàn hệ thống bên cạnh 5 gói có sẵn trong code.
 - **`visual_elements`** *(lộ trình mở rộng, thẻ `PR-LIB-02` — xem [04-subject-design-and-element-library.md](04-subject-design-and-element-library.md))*: Kho lưu trữ các hình minh họa/sticker không chữ (ưu tiên PNG tách nền trong suốt) đã được sinh bởi `FLUX.1-schnell` trên Runpod, kèm vector ngữ nghĩa `Vector(1024)` để tìm kiếm và tái sử dụng xuyên suốt các bài giảng cùng môn học.
-- **`lecture_jobs`** ([domains/lectures/models.py](../apps/api/app/domains/lectures/models.py)): Lưu toàn bộ tiến trình và kết quả của một bài giảng, từ mã môn học (`subject_pack` trỏ tới gói có sẵn hoặc `slug` của gói tự tạo), cấu hình người dùng chọn (`render_options`), dàn ý (`lesson_plan_md`), cấu trúc các slide (`deck_json`), nhật ký các bước soạn (`agent_trace`) cho đến đường dẫn file HTML5 và MP4.
+- **`material_images`** *(thẻ `PR-PIPE-10`)*: Hình gốc lấy ra từ PDF, DOCX và PPTX, gắn với mục `sec_XX` gần nhất để ưu tiên dùng trên slide trước khi vẽ hình AI.
+- **`curricula` & `curriculum_items`** *(thẻ `PR-FLOW-12`)*: Chương trình dạy do người dùng nạp, mỗi dòng là một bài kèm yêu cầu cần đạt. Riêng tư theo mặc định; chỉ bản `ready` mới dùng để tạo bài. Bài giảng chép dữ liệu sang `objectives` nên không phụ thuộc bản gốc.
+- **`lectures`** *(thẻ `PR-FLOW-01`)*: Bài giảng của giáo viên, giữ toàn bộ nội dung: thông tin tiết dạy, môn học (`subject_pack` trỏ tới gói có sẵn hoặc `slug` của gói tự tạo), dàn ý (`outline_json`), slide (`deck_json`) và link chia sẻ. Không có trạng thái lỗi.
+- **`lecture_jobs`** ([domains/lectures/models.py](../apps/api/app/domains/lectures/models.py)): Một **lần chạy** của AI cho một bài giảng, giữ tiến độ, chi phí, nhật ký (`agent_trace`), lỗi và file MP4 nếu là lần dựng video. Chỉ mục duy nhất trên `lecture_id` với điều kiện `status NOT IN ('completed', 'failed', 'cancelled')` bảo đảm mỗi bài chỉ có một lần chạy đang hoạt động.
+  - *Trong code hiện tại*, bảng này đang kiêm cả vai trò của `lectures` (có `title`, `output_mode`, `lesson_plan_md`, `deck_json`, `slide_html_key`, `slide_image_keys`...). `PR-FLOW-01` chuyển dữ liệu cũ sang `lectures`; các cột thừa được gỡ khi web đã dùng API mới.
 
 ---
 
@@ -160,15 +240,38 @@ erDiagram
 
 ## 4. Cách tính phí, chống trừ nhầm & hoàn tiền
 
-Logic tính phí nằm tại [domains/credits/service.py](../apps/api/app/domains/credits/service.py) và khớp với hàm tính nhẩm trên giao diện web:
+Logic tính phí nằm tại [domains/credits/service.py](../apps/api/app/domains/credits/service.py). Phí thu **theo từng lần chạy**, ngay trước khi lần chạy đó bắt đầu (bảng đầy đủ ở [11-user-flow.md](11-user-flow.md), mục 5; các mức còn tạm ở mục 8):
 
-1. **Khi tạo bài giảng mới**:
-   - Phí cơ bản: **10 credits** nếu chỉ tạo bộ Slide (`COST_SLIDE_GENERATION`), hoặc **25 credits** nếu tạo cả Video (`COST_VIDEO_GENERATION`).
-   - Nếu bật tạo hình minh họa: cộng thêm `2 credits × số hình ước tính` (khoảng một nửa số slide mục tiêu, mặc định 6 slide tương ứng 3 hình = `+6 credits`).
-2. **Khi sửa lại nội dung trong khung Studio (`PATCH /lectures/{id}/deck`)**:
-   - Sửa chữ, công thức, lời đọc, đổi màu slide hoặc **đổi hình từ Kho Visual Element có sẵn** rồi bấm cập nhật ở cùng định dạng: **miễn phí (0 credit)** để giáo viên thoải mái trau chuốt bài dạy.
-   - Bấm **Vẽ Element mới bằng AI** cho một slide cụ thể: thu `COST_IMAGE_PER_SLIDE` (**2 credits**), hình mới sinh ra được lưu bổ sung vào bảng `visual_elements` để tái sử dụng cho các bài sau.
-   - Nếu ban đầu chỉ tạo bản **Slide** (10 credits) rồi sau đó đổi sang xuất thêm **Video** (25 credits): hệ thống chỉ thu đúng phần chênh lệch **+15 credits**.
+1. **Khi soạn bài**:
+   - Tải học liệu và đề xuất dàn ý: **0 credit**, có giới hạn số lần.
+   - Soạn slide: **10 credits** (`COST_SLIDE_GENERATION`), trừ khi giáo viên duyệt dàn ý hoặc xác nhận "Tạo nhanh".
+   - Lần chạy này **không tạo hình AI**. Chỗ thiếu hình để khung chờ, không thu tiền.
+2. **Khi sửa và dùng**:
+   - Lưu slide (`PATCH /lectures/{id}/deck`), trình chiếu, tải PowerPoint, nhân bản hoặc **đổi hình từ tài liệu gốc / Kho Visual Element**: **miễn phí (0 credit)**. Lưu slide không kéo theo việc xuất file.
+   - AI soạn lại một slide: **1 credit** (mức tạm), là lần chạy `slide_rewrite`.
+   - Bấm **Tạo bằng AI** ở một hoặc nhiều khung chờ hình: lần chạy `image`, thu `COST_IMAGE_PER_SLIDE` (**2 credits**) mỗi hình; hình nào lỗi thì hoàn hình đó, hình mới sinh ra được lưu bổ sung vào bảng `visual_elements` để tái sử dụng cho các bài sau.
+   - Dựng **video lần đầu**: **15 credits** (`COST_VIDEO_EXPORT`, thay cho `COST_VIDEO_GENERATION = 25` gộp cả slide). Tổng một bài có video vẫn là 25 credits, cộng tiền các hình AI giáo viên đã bấm tạo.
+   - **Cập nhật video**: **2 credits + 1 credit mỗi slide phải đọc lại giọng, tối đa 15**. So với video thành công gần nhất, không phụ thuộc âm thanh nghe thử đã có hay chưa. Giọng đọc của slide không đổi được dùng lại (`PR-PIPE-05`).
 3. **An toàn khi trừ và hoàn tiền**:
    - Mọi thao tác đổi số dư đều chạy `SELECT ... FOR UPDATE` khóa dòng user đó trong PostgreSQL trước khi cộng/trừ. Nếu hai tab bấm tạo bài cùng lúc khi chỉ còn đủ tiền cho 1 bài, yêu cầu thứ hai sẽ nhận mã `402 Payment Required` ngay lập tức và không đẩy job thừa sang Redis.
-   - Nếu worker gặp bất kỳ lỗi nào trong lúc xử lý (mạng chập chờn, Runpod lỗi, thiếu file...), khối `except` trong [workers/lecture_jobs.py](../apps/api/app/workers/lecture_jobs.py) tự động cộng trả lại toàn bộ `credit_cost` của job đó cho người dùng kèm bản ghi `job_refund`.
+   - Nếu một lần chạy lỗi do hệ thống (mạng chập chờn, Runpod lỗi, quá thời gian...), worker hoàn đúng `credit_cost` **của lần chạy đó** kèm bản ghi `job_refund`, tối đa một lần nhờ khóa `job_fail_refund:{job_id}` (`PR-CORE-02`). Quy tắc này áp dụng cho mọi loại lần chạy, kể cả cập nhật video.
+   - Giáo viên bấm **Dừng**: còn trong hàng đợi thì hoàn đủ, đã bắt đầu thì không hoàn (`PR-FLOW-11`).
+   - *Hiện tại* code chỉ hoàn tiền khi lần tạo đầu gặp lỗi thông thường; xuất lại lỗi và job quá thời gian chưa được hoàn (sửa ở `PR-FLOW-02`, `PR-CORE-05`).
+   - Yêu cầu thứ hai trên cùng một bài khi đang có lần chạy hoạt động nhận `409 Conflict` và không bị trừ tiền.
+
+### Biến cấu hình (mục tiêu)
+
+Mức phí và giới hạn nào cũng đặt trong `core/config.py` và `.env.example`, để đổi giá không phải sửa logic. Phía web không tự tính tiền mà hỏi `GET /lectures/{id}/estimate`.
+
+| Biến | Giá trị | Thẻ |
+| :--- | :---: | :--- |
+| `COST_SLIDE_GENERATION` | 10 | đã có |
+| `COST_IMAGE_PER_SLIDE` | 2 | đã có |
+| `COST_VIDEO_EXPORT` | 15 | `PR-FLOW-02` (thay `COST_VIDEO_GENERATION`) |
+| `COST_SLIDE_REWRITE` | 1 (tạm) | `PR-FLOW-05` |
+| `COST_VIDEO_UPDATE_BASE` / `COST_VIDEO_UPDATE_PER_SLIDE` | 2 / 1, trần bằng `COST_VIDEO_EXPORT` | `PR-FLOW-07` |
+| `MAX_OUTLINE_RUNS` / `MAX_FULL_NARRATION_RUNS` | 5 / 3 mỗi bài (tạm) | `PR-FLOW-03` / `PR-FLOW-06` |
+| `NARRATION_PREVIEW_EXTRA` | 10, cộng với số slide (tạm) | `PR-FLOW-06` |
+| `MAX_CURRICULUM_EXTRACTIONS_PER_DAY` | 5 mỗi tài khoản (tạm) | `PR-FLOW-12` |
+
+Giới hạn số lần chỉ đếm lần chạy **thành công**, nên lỗi hệ thống không làm giáo viên mất lượt.

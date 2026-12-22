@@ -72,7 +72,7 @@ Mỗi đối tượng `SlideSpec` chọn 1 trong 8 kiểu bố cục được v�
 1. `title`: Trang bìa mở đầu bài hoặc mở đầu chương (tiêu đề lớn căn giữa, dòng mô tả phụ và hộp ghi chú).
 2. `bullets`: Danh sách các ý chính (tối đa 8 ý).
 3. `two_column`: Hai cột đặt cạnh nhau để so sánh lý thuyết – thực tế hoặc đúng – sai (`left_column`, `right_column`).
-4. `image_split`: Chữ bên trái, hình minh họa AI bên phải.
+4. `image_split`: Chữ bên trái, hình minh họa bên phải (hình từ tài liệu, từ kho, của giáo viên hoặc AI).
 5. `visual_focus`: Ưu tiên hình ảnh/sơ đồ lớn ở giữa kèm tối đa 3 ô giải thích ngắn bên dưới.
 6. `formula_walkthrough`: Khung công thức toán **KaTeX** (`formula_latex`) đặt nổi bật phía trên phần giải nghĩa ký hiệu.
 7. `code_walkthrough`: Hộp hiển thị mã nguồn (`code_block` + nhãn ngôn ngữ `code_language`) kèm lời phân tích.
@@ -81,8 +81,9 @@ Mỗi đối tượng `SlideSpec` chọn 1 trong 8 kiểu bố cục được v�
 ### 2.3. Vì sao khung xem trước trên Web khớp 100% với Video MP4?
 Component `<SlideCanvas />` luôn vẽ trên kích thước chuẩn `1920×1080` (tự nhân tỉ lệ khi xuất `1280×720`):
 - Ở màn hình **Sửa từng Slide** trên trình duyệt ([SlideStudio.tsx](../apps/web/src/features/slide-studio/SlideStudio.tsx)), `<ResponsiveSlideViewport />` dùng `ResizeObserver` thu phóng khung `1920×1080` đó vừa khít cột bên trái. Giáo viên gõ sửa chữ tới đâu, slide cập nhật ngay tới đó mà không cần gọi lên máy chủ.
-- Khi bấm **Lưu & Cập nhật bản xuất**, dịch vụ Remotion ([LectureComposition.tsx](../apps/renderer/src/LectureComposition.tsx)) nạp lại đúng component `<SlideCanvas />` đó, gắn thêm hiệu ứng chuyển động, lớp phụ đề và file âm thanh để ghi ra file MP4.
-- Riêng trên mỗi slide có tách rõ 2 ô văn bản: **Ghi chú cho người dạy** (`speaker_notes` — chỉ hiện dưới chân trang trình chiếu HTML5) và **Lời thuyết minh TTS** (`narration_script` — viết thành câu nói tự nhiên không lẫn ký hiệu LaTeX để máy đọc thành tiếng trong video).
+- Khi giáo viên bấm **Dựng video** (trong code hiện tại là nút *Lưu & Cập nhật bản xuất*), dịch vụ Remotion ([LectureComposition.tsx](../apps/renderer/src/LectureComposition.tsx)) nạp lại đúng component `<SlideCanvas />` đó, gắn thêm hiệu ứng chuyển động, lớp phụ đề và file âm thanh để ghi ra file MP4.
+- **Khung chờ hình** là ngoại lệ có chủ đích: chỗ chưa có hình hiện khung xám ở màn hình soạn, còn trình chiếu và video ẩn khung và dàn lại chữ (`PR-PIPE-08`). `<SlideCanvas />` nhận chế độ hiển thị để làm việc này.
+- Riêng trên mỗi slide có tách rõ 2 ô văn bản: **Ghi chú cho người dạy** (`speaker_notes` — gợi ý ngắn để đứng lớp, hiện ở màn hình trình chiếu của giáo viên và phần Notes của PowerPoint, không hiện cho học sinh) và **Lời thuyết minh TTS** (`narration_script` — lời giảng đầy đủ, không lẫn ký hiệu LaTeX, để máy đọc trong video). Theo [11-user-flow.md](11-user-flow.md), ghi chú được soạn cùng slide, còn lời đọc chỉ được viết khi giáo viên chọn làm video (`PR-FLOW-06`).
 
 ---
 
@@ -94,4 +95,4 @@ Component `<SlideCanvas />` luôn vẽ trên kích thước chuẩn `1920×1080`
 2. **Subject Visual & Motion Preset (Theo môn)**: Họa tiết nền mờ đặc trưng (`blueprint_grid` cho STEM, `terminal_dots` cho CNTT, `editorial_lines` cho Kinh tế – Xã hội), nhịp hiệu ứng trên Remotion và hậu tố khóa nét vẽ AI (`visual_style_prompt`), trong khi vẫn cho phép giáo viên đổi nền Sáng/Tối tùy ánh sáng lớp học.
 3. **Domain Elements & Kho Visual Element AI tái sử dụng**:
    - **Khối cấu trúc có chữ (`SlideElement` bằng React/SVG/KaTeX)**: `theorem_box`, `formula_legend`, `step_derivation`, `code_spotlight`, `io_trace`, `flow_diagram`, `stat_cards`, `timeline_strip`, `vocab_card`, `grammar_pattern`, `dialogue_bubbles`...
-   - **Hình họa không chữ (`visual_elements` bằng `FLUX.1` + tách nền PNG trong suốt)**: Hệ thống tìm kiếm ngữ nghĩa trong kho `pgvector` trước khi gọi Runpod GPU; nếu chưa có mới sinh ảnh mới và lưu lại vào R2/MinIO để tái sử dụng cho các bài giảng tiếp theo.
+   - **Hình họa không chữ (`visual_elements` bằng `FLUX.1` + tách nền PNG trong suốt)**: Hệ thống tìm trong kho `pgvector` khi soạn slide; không có thì để khung chờ. Hình mới chỉ được tạo khi giáo viên bấm, rồi lưu vào R2/MinIO để các bài sau dùng lại.

@@ -16,8 +16,13 @@ Bảng dưới đây thống nhất các khái niệm dùng chung giữa tài li
 | **Thang nhận thức Bloom** | `BloomLevel` (`bloom_level`) | 6 bậc tiếp thu kiến thức gắn trên từng slide: `remember` (Nhận biết) → `understand` (Thông hiểu) → `apply` (Vận dụng) → `analyze` (Phân tích) → `evaluate` (Đánh giá) → `create` (Sáng tạo). |
 | **Mô hình 5E / CDIO / PPP** | `pedagogical_framework` | Khung dẫn dắt bài học theo đặc thù môn: **5E** cho Toán–Lý–Hóa (Đặt vấn đề → Giải thích công thức → Giải mẫu), **CDIO** cho CNTT (Bài toán → Thiết kế → Code → Vận hành), **PPP + CEFR** cho Ngoại ngữ (Giới thiệu → Thực hành → Giao tiếp). |
 | **Nguồn trích dẫn (Citation)** | `source_section_ids`, `source_citations` | Mã mục và số trang tài liệu gốc được in ở chân mỗi slide (ví dụ `sec_02 (Page 4)`) để giáo viên và người học đối chiếu trực tiếp, tránh nội dung tự suy diễn. |
-| **Ghi chú cho người dạy** | `speaker_notes` | Gợi ý cách dẫn bài, điểm cần nhấn mạnh hoặc câu hỏi tương tác trên lớp; chỉ hiển thị ở khung dưới của bản trình chiếu HTML5, không đọc thành tiếng trong video. |
-| **Lời thuyết minh (TTS Script)** | `narration_script` | Kịch bản lời nói tự nhiên dành riêng cho bộ đọc giọng AI (không chứa ký hiệu Markdown hay LaTeX thô; các công thức toán được viết ra thành chữ đọc). |
+| **Chương trình dạy** | `Curriculum` (`curricula`, `curriculum_items`) *(thẻ `PR-FLOW-12`)* | Danh sách bài, số tiết và yêu cầu cần đạt do người dùng nạp và duyệt. Khác gói môn học: chương trình nói học *gì*, gói môn học nói dạy *thế nào*. |
+| **Tiêu chuẩn đầu vào, đầu ra** | `standards_json` trên `subject_packs` *(thẻ `PR-FLOW-13`)* | Khung tiết dạy, những gì tài liệu nên có và bộ slide phải có theo từng môn. Là dữ liệu sửa được. |
+| **Dàn ý (Outline)** | `outline_json`, `ChapterBlueprint` | Danh sách các phần của tiết dạy kèm số phút, mục tiêu, số slide và mục nguồn. Giáo viên duyệt trước khi AI soạn slide. |
+| **Độ tin cậy của slide** | `grounding_status`, `grounding_issues`, `teacher_edited`, `teacher_reviewed` | Kết quả đối chiếu (`grounded` hoặc `needs_review` kèm ý cần xem), tách khỏi việc giáo viên đã sửa và đã xác nhận kiểm tra. |
+| **Khung chờ hình** | `image_prompt`, `image_hint` khi chưa có hình | Khung xám ở chỗ chưa có hình phù hợp. Giáo viên tạo bằng AI hoặc tự tải hình lên; học sinh không thấy. |
+| **Ghi chú cho người dạy** | `speaker_notes` | Gợi ý ngắn để đứng lớp: cách dẫn bài, điểm cần nhấn mạnh, câu hỏi tương tác. Chỉ giáo viên thấy, không đọc thành tiếng trong video. |
+| **Lời thuyết minh (TTS Script)** | `narration_script` | Lời giảng đầy đủ dành riêng cho video, chỉ được viết khi giáo viên chọn làm video (không chứa ký hiệu Markdown hay LaTeX thô; các công thức toán được viết ra thành chữ đọc). |
 
 ---
 
@@ -42,10 +47,13 @@ Bảng dưới đây thống nhất các khái niệm dùng chung giữa tài li
 
 | Thuật ngữ | Tên trong Code / Database | Giải thích dễ hiểu |
 | :--- | :--- | :--- |
-| **Tiến trình bài giảng** | `LectureJob` (`lecture_jobs`) | Bản ghi theo dõi trọn vòng đời một yêu cầu tạo bài giảng từ lúc xếp hàng (`queued`) qua các bước soạn nội dung, vẽ ảnh, đọc giọng cho tới khi hoàn tất (`completed`) hoặc báo lỗi (`failed`). |
+| **Bài giảng** | `Lecture` (`lectures`) *(thẻ `PR-FLOW-01`)* | Nội dung thuộc về giáo viên: thông tin tiết dạy, dàn ý, slide, link chia sẻ. Trạng thái: `draft` → `outline_ready` → `slides_ready`. |
+| **Lần chạy** | `LectureJob` (`lecture_jobs`), `kind` | Một lần AI làm việc cho một bài giảng (`outline`, `slides`, `slide_rewrite`, `image`, `narration` hoặc `video`), có tiến độ, chi phí và lỗi riêng, từ `queued` tới `completed`, `failed` hoặc `cancelled`. Trong code hiện tại, bản ghi này đang giữ cả nội dung bài giảng. |
+| **Tạo nhanh** | `POST /lectures/{id}/quick-create` *(thẻ `PR-FLOW-04`)* | Bỏ qua bước duyệt dàn ý, đi thẳng tới slide. Không tự làm video. |
+| **Link chia sẻ** | `share_token`, `GET /share/{token}` *(thẻ `PR-FLOW-08`)* | Link để học sinh xem video không cần tài khoản; giáo viên tắt được. |
 | **Bộ soạn bài 3 bước** | `LectureComposer` (`composer.py`) | Quy trình phối hợp 3 vai trò LLM nối tiếp nhau: **Lên dàn ý** (`CurriculumArchitect`) → **Soạn slide bám nguồn** (`SubjectTeacher`) → **Kiểm tra chéo & chấm điểm** (`PedagogicalCritic`). |
 | **Nhật ký biên soạn** | `AgentTraceEntry` (`agent_trace`) | Lịch sử từng bước soạn bài và điểm chấm kiểm tra chéo của AI, vừa bắn trực tiếp lên màn hình tiến độ vừa lưu lại trong DB để tiện kiểm tra chất lượng. |
-| **Xuất lại nhanh (Fast Re-render)** | `rerender_lecture_job`, `PATCH /lectures/{id}/deck` | Luồng cập nhật lại file HTML5, giọng đọc TTS và video MP4 ngay từ nội dung giáo viên vừa chỉnh sửa trên web, bỏ qua hoàn toàn bước gọi LLM soạn bài. |
+| **Cập nhật video** | `POST /lectures/{id}/videos` *(thẻ `PR-FLOW-07`)*; code hiện tại: `rerender_lecture_job` | Dựng lại video từ slide đã sửa, không gọi lại LLM và chỉ đọc lại giọng ở slide có thay đổi. Có phí theo phần phải làm lại. |
 | **Sổ cái Credit (Credit Ledger)** | `CreditTransaction` (`credit_transactions`) | Bảng ghi lịch sử cộng/trừ hạn mức theo nguyên tắc chỉ ghi thêm (không cho sửa/xóa), đi kèm khóa dòng `SELECT ... FOR UPDATE` trên bảng `users` để chống trừ trùng và tự động hoàn tiền (`job_refund`) nếu job gặp sự cố. |
 | **Luồng sự kiện SSE** | `GET /lectures/{id}/stream`, `EventSource` | Kết nối HTTP một chiều giữ mở từ máy chủ về trình duyệt để đẩy trực tiếp từng chữ của dàn ý (`plan_chunk`), nhật ký soạn (`agent_event`) và phần trăm tiến độ (`progress`). |
 | **Hybrid OCR** | `DocumentProcessor`, `OCRService` | Cách đọc PDF tiết kiệm: trang nào đã có sẵn lớp chữ số hóa thì đọc nhanh bằng CPU (`PyMuPDF`), chỉ những trang scan dạng ảnh mới chuyển sang PNG gửi cho Vision LLM đọc chữ và công thức. |

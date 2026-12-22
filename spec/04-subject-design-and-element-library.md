@@ -36,7 +36,7 @@ flowchart TB
 1. **Đổi nền Sáng/Tối không làm mất đặc trưng môn học**: Giáo viên dạy Toán mặc định dùng nền tối `stem_blueprint` khi xuất video, nhưng khi chiếu trên lớp nhiều ánh sáng vẫn đổi sang nền sáng `modern_light` mà **giữ nguyên** được Khung Định lý, Bảng giải nghĩa công thức và Bước biến đổi của môn Toán.
 2. **Chữ và cấu trúc vẽ bằng Code — Hình họa không chữ vẽ bằng AI**:
    - Mọi thành phần chứa chữ tiếng Việt, ký hiệu Toán hoặc sơ đồ mũi tên có nhãn đều dựng bằng **React / SVG / KaTeX** trong [`packages/design-system`](../packages/design-system) để sắc nét tuyệt đối.
-   - Model sinh ảnh (`FLUX.1-schnell`) chuyên trách sinh **hình minh họa vật thể/khái niệm không chứa chữ (`text-free`)** và được tách nền PNG trong suốt để ghép đẹp lên mọi bảng màu.
+   - Model sinh ảnh (`FLUX.1-schnell`) chuyên trách sinh **hình minh họa vật thể/khái niệm không chứa chữ (`text-free`)**, chỉ khi giáo viên bấm tạo, và được tách nền PNG trong suốt để ghép đẹp lên mọi bảng màu.
 
 ---
 
@@ -88,7 +88,7 @@ Mỗi tờ slide (`SlideSpec`) giữ nguyên một trong 8 bố cục nền (`la
 ### 3.1. Bài toán giải quyết
 Nếu 100 giáo viên cùng soạn bài có khái niệm *"Cấu tạo ti thể"*, *"Tán sắc ánh sáng qua lăng kính"* hay *"Nhân vật hội thoại tại sân bay"*, việc gọi Runpod `FLUX.1-schnell` vẽ lại 100 lần vừa tốn phí GPU, vừa mất thời gian chờ khởi động worker, vừa thiếu đồng nhất.
 
-Hệ thống biến model sinh ảnh thành **công cụ bồi đắp thư viện Visual Element**: lần đầu chưa có thì gọi GPU sinh ảnh chuẩn hóa rồi lưu lại; các bài giảng sau tìm thấy trong kho sẽ lấy ra dùng ngay trong vài mili-giây.
+Hệ thống biến model sinh ảnh thành **công cụ bồi đắp thư viện Visual Element**: lần đầu chưa có thì để khung chờ, khi giáo viên bấm tạo mới gọi GPU sinh ảnh chuẩn hóa rồi lưu lại; các bài giảng sau tìm thấy trong kho sẽ lấy ra dùng ngay trong vài mili-giây.
 
 ### 3.2. Luồng hoạt động chi tiết
 
@@ -99,8 +99,9 @@ flowchart TD
 
     Search -->|"Cosine Similarity >= 0.86\n(CACHE HIT)"| Reuse["Lấy ngay storage_key trên R2/MinIO\n• 0 giây chờ GPU\n• Tăng usage_count + 1"]
 
-    Search -->|"Chưa có hình phù hợp\n(CACHE MISS)"| Style["Ghép prompt chuẩn:\nconcept_prompt + SubjectPack.visual_style_prompt\n+ 'no text, no labels, no watermark'"]
-    Style --> Flux["Gọi Runpod image_worker:\n1. FLUX.1-schnell vẽ hình\n2. Nếu kind là sticker/character/icon -> Tách nền PNG (RGBA)"]
+    Search -->|"Chưa có hình phù hợp\n(CACHE MISS)"| Wait["Để khung chờ hình + gợi ý\n(0 credit, không gọi GPU)"]
+    Wait -->|"Giáo viên bấm Tạo bằng AI\n(2 credit)"| Style["Ghép prompt chuẩn:\nconcept_prompt + SubjectPack.visual_style_prompt\n+ 'no text, no labels, no watermark'"]
+    Style --> Flux["Gọi Runpod image_worker:\n1. FLUX.1-schnell vẽ hình\n2. Nếu kind là sticker/character -> Tách nền PNG (RGBA)"]
     Flux --> Save["Upload PNG lên R2/MinIO (elements/{pack}/{uuid}.png)\n+ Lưu dòng mới vào bảng visual_elements kèm vector"]
     Save --> Done["Gắn image_url vào SlideSpec"]
     Reuse --> Done
@@ -114,7 +115,7 @@ flowchart TD
    - `languages`: *"friendly modern textbook character illustration, expressive, flat vector style, isolated on plain background, no speech bubbles"*
    - `humanities_business`: *"clean editorial infographic illustration, balanced warm academic palette, isolated subject, no text"*
 3. **Tách nền PNG trong suốt (`RGBA`) ngay trên Runpod Worker**:
-   - Với các hình loại `sticker`, `character`, `icon` (chiếm đa số element gắn vào slide), `infra/runpod/image_worker/handler.py` chạy thêm bước tách nền nhẹ (`rembg` / `BiRefNet-lite`, tốn ~0.2–0.4 giây trên GPU) trước khi trả ảnh về.
+   - Với các hình loại `sticker`, `character` (chiếm đa số element gắn vào slide), `infra/runpod/image_worker/handler.py` chạy thêm bước tách nền nhẹ (`rembg` / `BiRefNet-lite`, tốn ~0.2–0.4 giây trên GPU) trước khi trả ảnh về.
    - Nhờ nền trong suốt, cùng một element *"Quả tim"* hay *"Lăng kính"* đặt lên slide nền Tối (`stem_blueprint`) hay đổi sang nền Sáng (`modern_light`) đều ăn khớp tự nhiên, không bị viền hộp chữ nhật khác màu.
 
 ---
@@ -157,11 +158,12 @@ flowchart TD
 ## 5. Trải nghiệm trong Slide Studio & Chính sách Credit
 
 1. **Khi hệ thống tự tạo bài giảng mới**:
-   - Nếu tái sử dụng được element sẵn có trong kho (`CACHE HIT`): tốc độ gần như tức thì và **hoàn toàn có thể miễn phí hoặc hoàn lại phần credit ảnh của slide đó** (khuyến khích kho học liệu chung).
-   - Nếu chưa có trong kho (`CACHE MISS`): hệ thống gọi GPU vẽ mới, thu `COST_IMAGE_PER_SLIDE` (2 credits) như bình thường và lưu vào kho chung.
+   - Nếu tái sử dụng được element sẵn có trong kho (`CACHE HIT`): gắn ngay, **miễn phí**.
+   - Nếu chưa có trong kho (`CACHE MISS`): slide để **khung chờ hình**, không gọi GPU và không thu credit. Giáo viên bấm **Tạo bằng AI** thì mới thu `COST_IMAGE_PER_SLIDE` (2 credits) và lưu hình vào kho chung.
 2. **Trong màn hình chỉnh sửa `SlideStudio` (`apps/web`)**:
-   - Giáo viên bấm vào khung hình minh họa trên slide sẽ có 2 lựa chọn rõ ràng:
-     - **Chọn từ Thư viện Element của môn** *(0 credit)*: Tìm kiếm theo từ khóa/môn học và thay ảnh tức thì trên khung xem trước 16:9.
-     - **Vẽ Element mới bằng AI** *(2 credits)*: Nhập mô tả mới + chọn kiểu (`Sticker tách nền` hoặc `Ảnh minh họa đầy đủ`), gọi Runpod vẽ mới và tự lưu bổ sung vào thư viện.
+   - Giáo viên bấm vào khung hình minh họa trên slide sẽ có 3 lựa chọn rõ ràng:
+     - **Thêm hình của tôi** *(0 credit)*: Tải hình tự tìm được lên. Hình này là riêng tư, không đưa vào kho chung.
+     - **Chọn từ Thư viện Element của môn** *(0 credit, khi kho đã triển khai)*: Tìm kiếm theo từ khóa/môn học và thay ảnh tức thì trên khung xem trước 16:9.
+     - **Tạo bằng AI** *(2 credits)*: Nhập mô tả mới + chọn kiểu (`Sticker tách nền` hoặc `Ảnh minh họa đầy đủ`), gọi Runpod vẽ mới và tự lưu bổ sung vào thư viện.
 3. **Kiểm duyệt chất lượng nhanh qua `/admin`**:
    - Trong trang quản trị `SQLAdmin`, Admin có thể lọc danh sách `visual_elements` có `usage_count` cao để đánh dấu `verified` (ưu tiên cộng điểm khi tìm kiếm), hoặc đổi các hình AI vẽ chưa đẹp sang `hidden` để không bao giờ xuất hiện lại ở các bài giảng sau.

@@ -1,12 +1,14 @@
 # 01. Tổng Quan Kiến Trúc & Hạ Tầng
 
 ## 1. Hệ thống làm những việc gì?
-Luồng công việc chính từ góc nhìn người dùng rất thẳng:
-1. Người dùng tải lên tài liệu dạy/học (`.pdf`, `.docx`, `.pptx`, ảnh chụp trang sách, `.md`, `.txt`).
+Người dùng chính là **giáo viên**: slide để đứng lớp là kết quả chính, video gửi học sinh là nhánh tùy chọn. Luồng mục tiêu (chi tiết và trạng thái triển khai tại [11-user-flow.md](11-user-flow.md)):
+1. Giáo viên nhập lớp, bài, thời lượng (hoặc chọn bài từ chương trình dạy đã nạp), tải lên tài liệu và chọn khoảng trang cần dạy (`.pdf`, `.docx`, `.pptx`, ảnh chụp trang sách, `.md`, `.txt`).
 2. Backend bóc tách chữ (tự động quét OCR nếu gặp trang PDF scan hoặc ảnh), chia tài liệu thành từng mục đánh mã `sec_01`, `sec_02`... kèm trang gốc.
-3. Tiến trình chạy nền (`worker`) gọi LLM lên dàn ý, soạn nội dung từng phần theo đúng đặc thù môn học và kiểm tra chéo với tài liệu gốc, đồng thời đẩy tiến độ trực tiếp về trình duyệt qua **SSE**.
-4. Hệ thống tạo hình minh họa, dựng bộ slide HTML5 tương tác, đọc lời thuyết minh (TTS) và xuất thành **video MP4** qua dịch vụ Remotion.
-5. Sau khi xong, người dùng có thể sửa lại trực tiếp từng dòng chữ, công thức hay lời đọc ngay trên web (xem trước khung 16:9 tức thì) rồi bấm xuất lại video mà không phải chạy lại bước soạn nội dung AI.
+3. Tiến trình chạy nền (`worker`) gọi LLM đề xuất dàn ý. **Giáo viên duyệt dàn ý** rồi worker mới soạn slide, kiểm tra chéo với tài liệu gốc và gắn hình có sẵn. Chỗ thiếu hình để khung chờ; hình AI chỉ được tạo khi giáo viên bấm. Tiến độ được đẩy về trình duyệt qua **SSE**.
+4. Giáo viên sửa slide trên web (xem trước khung 16:9 tức thì), sau đó **trình chiếu hoặc tải PowerPoint** để đứng lớp.
+5. Nếu cần gửi học sinh: worker viết lời đọc từ slide đã duyệt, giáo viên duyệt lời đọc, hệ thống đọc giọng (TTS), xuất **video MP4** qua Remotion và tạo link chia sẻ.
+
+> Code hiện tại vẫn chạy bước 3–5 liền một mạch trong một job. Các thẻ `PR-FLOW-*` trong [10-implementation-tasks.md](10-implementation-tasks.md) sẽ tách ra.
 
 ---
 
@@ -16,7 +18,7 @@ Chúng ta tách phần ứng dụng web chạy thường trực trên **CPU VPS*
 
 ```mermaid
 flowchart TB
-    User["Trình duyệt (Giáo viên / Học viên / Admin)"]
+    User["Trình duyệt (Giáo viên / Admin)"]
 
     subgraph VPS["CPU VPS (4–8 vCPU · 8–16 GB RAM)"]
         Caddy["Caddy 2 (HTTPS tự động + chuyển tiếp SSE)"]
@@ -63,6 +65,8 @@ flowchart TB
     Worker -->|Lưu HTML5, PNG, WAV, MP4| R2
     Renderer -->|Tải ảnh & âm thanh của slide| R2
     User -.->|Xem Slide & phát Video trực tiếp| R2
+    Student["Học sinh (link chia sẻ, không cần tài khoản)"] -->|HTTPS| Caddy
+    Student -.->|Phát Video qua URL có hạn| R2
 ```
 
 ---
@@ -73,7 +77,7 @@ Thay vì gom tất cả model vào một chỗ, tất cả router vào một ch�
 
 - **`packages/design-system/`**: Chứa những gì cả Web lẫn trình xuất Video đều cần dùng (`tokens/`, `types/`, `components/SlideCanvas.tsx`). Nhờ gói này mà slide hiển thị trên trình duyệt lúc giáo viên đang gõ sửa giống hệt khung hình trong file MP4.
 - **`apps/api/app/core/`**: Chỉ chứa phần hạ tầng dùng chung (`config.py`, `database.py`, `redis.py`, `security.py`, `storage.py`, `runpod.py`).
-- **`apps/api/app/domains/`**: Chứa 4 mảng nghiệp vụ chính (`auth/`, `credits/`, `materials/`, `lectures/`). Cần sửa gì về học liệu hay OCR thì chỉ cần mở đúng thư mục `domains/materials/`.
+- **`apps/api/app/domains/`**: Chứa 4 mảng nghiệp vụ chính (`auth/`, `credits/`, `materials/`, `lectures/`). Hai mảng sẽ thêm: `curricula/` (chương trình dạy, `PR-FLOW-12`) và `elements/` (kho hình, `PR-LIB-02`). Cần sửa gì về học liệu hay OCR thì chỉ cần mở đúng thư mục `domains/materials/`.
 - **`apps/api/app/media/`**: Toàn bộ các bước biến dữ liệu JSON của bài giảng thành hình ảnh (`image_gen.py`), âm thanh (`tts.py`), trang trình chiếu (`slide_renderer.py`) và video (`remotion_client.py`, `ffmpeg_fallback.py`).
 - **`apps/web/src/`**: Tách gọn thành `ui/` (các thành phần giao diện nhỏ không dính tới nghiệp vụ) và `features/` (6 khu vực thực tế xuất hiện trên màn hình: `top-bar`, `auth`, `create-lecture`, `subject-packs`, `job-progress`, `slide-studio`).
 
