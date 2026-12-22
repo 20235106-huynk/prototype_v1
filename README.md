@@ -108,7 +108,7 @@ Nếu muốn code/debug trực tiếp trên máy host với hot-reload:
    make env
    docker compose up -d postgres redis minio minio-init
    ```
-3. Cập nhật `.env` cho chạy trên host (đổi host `postgres` -> `localhost`, `redis` -> `localhost`, `http://minio:9000` -> `http://localhost:9000`, `http://renderer:4000` -> `http://localhost:4000`).
+3. Không cần sửa `.env`: địa chỉ trong đó đã là `localhost`. Nếu `.env` của bạn tạo từ trước và còn ghi `@postgres`, `redis://redis`, `minio:9000`, `renderer:4000`, hãy đổi các tên đó thành `localhost`.
 4. Chạy migration & tạo admin:
    ```bash
    make migrate
@@ -117,10 +117,13 @@ Nếu muốn code/debug trực tiếp trên máy host với hot-reload:
 5. Mở các terminal riêng cho từng service:
    ```bash
    make dev-api        # FastAPI --reload (:8000)
-   make dev-worker     # ARQ background worker
+   make dev-worker     # ARQ worker, tự chạy lại khi sửa code
    make dev-renderer   # Remotion render server (:4000)
    make dev-web        # Next.js dev server (:3000)
    ```
+
+   Đừng chạy cùng lúc với `make up` vì trùng cổng.
+6. Muốn đặt breakpoint, mở thư mục gốc bằng VS Code, vào **Run and Debug** và chọn **API**, **Worker** hoặc **API + Worker** (thay cho `make dev-api`, `make dev-worker`). Với web, chạy `make dev-web` rồi chọn **Web (Chrome)**.
 
 ---
 

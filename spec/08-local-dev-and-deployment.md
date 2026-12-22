@@ -13,9 +13,10 @@ Lệnh này dựng sẵn PostgreSQL (`pgvector`), Redis, MinIO (tạo sẵn buck
 ### 1.2. Chạy từng phần trực tiếp trên máy để code cho nhanh
 Bạn có thể chỉ bật Postgres + Redis + MinIO bằng Docker (`docker compose up -d postgres redis minio minio-init`), sau đó mở các tab terminal chạy:
 - `make dev-api` — chạy FastAPI có tự động reload khi lưu file Python.
-- `make dev-worker` — chạy tiến trình xử lý job nền.
+- `make dev-worker` — chạy tiến trình xử lý job nền, tự chạy lại khi sửa code.
 - `make dev-renderer` — chạy dịch vụ xuất video Remotion ở cổng `:4000`.
 - `make dev-web` — chạy giao diện Next.js ở cổng `:3000`.
+- Đặt breakpoint: chọn **API**, **Worker** hoặc **Web (Chrome)** trong mục Run and Debug của VS Code ([launch.json](../.vscode/launch.json)).
 - `make check` — kiểm tra nhanh cú pháp toàn bộ file Python và kiểu TypeScript trước khi commit (chạy `pnpm install` một lần trước đó).
 
 ---

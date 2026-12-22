@@ -2,6 +2,13 @@
 # Object storage uses Cloudflare R2 (no MinIO container needed on VPS).
 # AI inference runs on Runpod Serverless GPU endpoints (scale-to-zero).
 
+# Trong Docker, các dịch vụ gọi nhau bằng tên thay cho localhost trong .env.
+# Kho file (S3_*) vẫn lấy từ .env vì production dùng Cloudflare R2.
+x-docker-addresses: &docker-addresses
+  DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-lecture_user}:${POSTGRES_PASSWORD:-lecture_password}@postgres:5432/${POSTGRES_DB:-lecture_db}
+  REDIS_URL: redis://redis:6379/0
+  REMOTION_SERVICE_URL: http://renderer:4000
+
 services:
   caddy:
     image: caddy:2-alpine
@@ -56,6 +63,7 @@ services:
       - path: .env
         required: false
     environment:
+      <<: *docker-addresses
       APP_ENV: production
       DEBUG: "false"
     depends_on:
@@ -80,6 +88,7 @@ services:
       - path: .env
         required: false
     environment:
+      <<: *docker-addresses
       APP_ENV: production
       DEBUG: "false"
     depends_on:

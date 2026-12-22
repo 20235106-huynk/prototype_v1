@@ -8,7 +8,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env",
+        # File .env ở gốc repo, tính từ apps/api (nơi chạy mọi lệnh make và pytest).
+        # Trong Docker không có file này; docker-compose truyền biến môi trường vào thẳng.
+        env_file="../../.env",
         env_file_encoding="utf-8",
         extra="ignore",
     )
@@ -99,7 +101,7 @@ class Settings(BaseSettings):
 
     # Video rendering service (Remotion primary, FFmpeg fallback)
     RENDERER_ENGINE: Literal["remotion", "ffmpeg_pillow"] = "remotion"
-    REMOTION_SERVICE_URL: str = "http://renderer:4000"
+    REMOTION_SERVICE_URL: str = "http://localhost:4000"
     REMOTION_API_TOKEN: str = "internal-renderer-token"
 
     # Optional external academic PDF parser (Docling / MinerU)

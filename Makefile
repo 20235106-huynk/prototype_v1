@@ -28,10 +28,10 @@ dev-api:
 	cd apps/api && uv run uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 
 dev-worker:
-	cd apps/api && uv run arq app.workers.settings.WorkerSettings
+	cd apps/api && uv run arq --watch app app.workers.settings.WorkerSettings
 
 dev-renderer:
-	pnpm --filter @lecture/renderer start
+	pnpm --filter @lecture/renderer dev
 
 dev-web:
 	pnpm --filter @lecture/web dev

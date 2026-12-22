@@ -113,5 +113,6 @@ Desktop.ini
 *.swp
 *.swo
 *~
-.vscode/
+.vscode/*
+!.vscode/launch.json
 .idea/

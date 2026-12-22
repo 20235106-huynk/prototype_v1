@@ -1,3 +1,10 @@
+# Trong Docker, các dịch vụ gọi nhau bằng tên thay cho localhost trong .env.
+x-docker-addresses: &docker-addresses
+  DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-lecture_user}:${POSTGRES_PASSWORD:-lecture_password}@postgres:5432/${POSTGRES_DB:-lecture_db}
+  REDIS_URL: redis://redis:6379/0
+  S3_ENDPOINT_URL: http://minio:9000
+  REMOTION_SERVICE_URL: http://renderer:4000
+
 services:
   postgres:
     image: pgvector/pgvector:pg16
@@ -70,6 +77,7 @@ services:
     env_file:
       - path: .env
         required: false
+    environment: *docker-addresses
     ports:
       - "8000:8000"
     volumes:
@@ -96,6 +104,7 @@ services:
     env_file:
       - path: .env
         required: false
+    environment: *docker-addresses
     volumes:
       - ./apps/api:/app
     extra_hosts:
