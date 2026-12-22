@@ -197,7 +197,7 @@ make prod-down   # Dừng cấu hình production
 
 ### Kiểm tra code trước khi tạo PR
 ```bash
-make check       # Kiểm tra syntax Python (compileall) + TypeScript (pnpm typecheck)
+make check       # Kiểm tra syntax Python (compileall) + TypeScript (pnpm typecheck); cần chạy pnpm install trước
 ```
 
 Chạy riêng lint/typecheck:

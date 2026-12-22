@@ -30,7 +30,8 @@ services:
       retries: 10
 
   minio:
-    image: minio/minio:latest
+    # MinIO không còn phát hành image trên Docker Hub, nên dùng bản miễn phí của Chainguard.
+    image: cgr.dev/chainguard/minio:latest
     restart: unless-stopped
     command: server /data --console-address ":9001"
     environment:
@@ -49,7 +50,7 @@ services:
 
   # TODO(PR-FLOW-08): Tạo thêm bucket riêng tư (lecture-private) và không mở anonymous cho nó.
   minio-init:
-    image: minio/mc:latest
+    image: cgr.dev/chainguard/minio:latest # có sẵn lệnh mc
     depends_on:
       minio:
         condition: service_healthy

@@ -555,7 +555,7 @@ Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng m�
 
 ---
 
-### `[PR-CORE-06]` Sửa lỗi API và Worker không khởi động được trong Docker (`themes.json`)
+### `[PR-CORE-06]` Sửa lỗi API và Worker không khởi động được trong Docker (`themes.json`) — đã sửa
 - **Labels**: `backend`, `devops`, `P0`, `Size-S` (1h · ~50 dòng)
 - **Blocked by**: Không
 - **Nhánh Git**: `fix/pr-core-06-container-theme-path`
@@ -565,9 +565,10 @@ Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng m�
   - `apps/api/app/media/slide_spec.py`
   - `apps/api/tests/test_theme_loading.py` *(mới)*
 - **Checklist triển khai & Review PR**:
-  - [ ] Dò `themes.json` qua các thư mục cha có thật; không tìm thấy thì dùng `_FALLBACK_THEMES`
-  - [ ] Viết test cho cả hai trường hợp: chạy trong monorepo và chạy ở đường dẫn nông như container
-  - [ ] Review PR: Chạy `make up` từ môi trường sạch, `GET /health` trả `200` và worker nhận được job
+  - [x] Dò `themes.json` qua các thư mục cha có thật; không tìm thấy thì dùng `_FALLBACK_THEMES`
+  - [x] Viết test cho cả hai trường hợp: chạy trong monorepo và chạy ở đường dẫn nông như container
+  - [x] Chạy `make up` từ môi trường sạch, `GET /health` trả `200`
+  - [ ] Worker nhận được job (thử khi có lần chạy đầu tiên ở `PR-FLOW-03`)
 
 ---
 

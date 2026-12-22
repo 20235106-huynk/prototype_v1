@@ -165,19 +165,19 @@ _FALLBACK_THEMES: dict[str, dict[str, Any]] = {
 }
 
 
-def _load_theme_presets() -> dict[SlideThemeName, ThemeTokens]:
+def _find_shared_themes(start: Path) -> Path | None:
+    """Tìm themes.json từ các thư mục cha. Trong container không có file này nên trả None."""
+    for folder in start.parents:
+        candidate = folder / "packages" / "design-system" / "src" / "tokens" / "themes.json"
+        if candidate.exists():
+            return candidate
+    return None
+
+
+def _load_theme_presets(start: Path = Path(__file__)) -> dict[SlideThemeName, ThemeTokens]:
     raw = dict(_FALLBACK_THEMES)
-    # TODO(PR-CORE-06): parents[4] không có trong container nên app chết với IndexError.
-    # Dò themes.json qua các thư mục cha có thật; không thấy thì dùng _FALLBACK_THEMES.
-    shared_json = (
-        Path(__file__).resolve().parents[4]
-        / "packages"
-        / "design-system"
-        / "src"
-        / "tokens"
-        / "themes.json"
-    )
-    if shared_json.exists():
+    shared_json = _find_shared_themes(start.resolve())
+    if shared_json:
         try:
             parsed = json.loads(shared_json.read_text(encoding="utf-8"))
             if isinstance(parsed, dict):

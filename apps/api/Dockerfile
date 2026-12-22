@@ -4,6 +4,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     UV_SYSTEM_PYTHON=1
 
+# Cài thư viện ngoài /app, vì docker-compose gắn code trên máy host đè lên /app.
+# UV_NO_SYNC: khi chạy, uv dùng luôn thư viện đã cài, không cài lại.
+ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
+    UV_NO_SYNC=1
+
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ffmpeg \
     fonts-dejavu-core \

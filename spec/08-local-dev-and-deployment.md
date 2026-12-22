@@ -7,7 +7,6 @@
 cp .env.example .env
 make up
 ```
-> **Lỗi đã biết**: API và worker hiện dừng ngay khi khởi động trong container vì `slide_spec.py` tìm `themes.json` ở thư mục cha không tồn tại (`IndexError: 4`). Sửa ở thẻ `PR-CORE-06`; trong lúc chờ, chạy theo mục 1.2.
 
 Lệnh này dựng sẵn PostgreSQL (`pgvector`), Redis, MinIO (tạo sẵn bucket `lecture-assets`), FastAPI, ARQ Worker, dịch vụ Remotion và giao diện Next.js.
 
@@ -17,7 +16,7 @@ Bạn có thể chỉ bật Postgres + Redis + MinIO bằng Docker (`docker comp
 - `make dev-worker` — chạy tiến trình xử lý job nền.
 - `make dev-renderer` — chạy dịch vụ xuất video Remotion ở cổng `:4000`.
 - `make dev-web` — chạy giao diện Next.js ở cổng `:3000`.
-- `make check` — kiểm tra nhanh cú pháp toàn bộ file Python và kiểu TypeScript trước khi commit.
+- `make check` — kiểm tra nhanh cú pháp toàn bộ file Python và kiểu TypeScript trước khi commit (chạy `pnpm install` một lần trước đó).
 
 ---
 
