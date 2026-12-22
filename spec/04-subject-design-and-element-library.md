@@ -47,7 +47,7 @@ Mỗi tờ slide (`SlideSpec`) giữ nguyên một trong 8 bố cục nền (`la
 - `stem_math_physics` dùng bộ khối STEM (mục 2.1) + hình vẽ TikZ (mục 6).
 - `natural_sciences` (Sinh học – Địa lý – KHTN) kết hợp sơ đồ chu trình `flow_diagram`, thẻ số liệu `stat_cards`, bảng đối chiếu `cause_effect_matrix` và hình minh họa thực tế/kho hình (không bật `figure_kinds` Toán–Lý–Hóa).
 - `computer_science` dùng bộ khối CNTT (mục 2.2).
-- `literature_history` (Ngữ văn – Lịch sử) và `humanities_business` (Kinh tế – Xã hội – Pháp luật) dùng chung bộ khối trích dẫn văn bản, trục thời gian, nhân – quả và số liệu (mục 2.3).
+- `literature_history` (Ngữ văn – Lịch sử) và `humanities_business` (Kinh tế – Xã hội – Pháp luật – Quản trị) dùng chung bộ khối trích dẫn văn bản, trục thời gian, nhân – quả và số liệu (mục 2.3).
 - `languages` dùng bộ khối Ngoại ngữ (mục 2.4).
 
 ### 2.1. Toán – Lý – Hóa – Kỹ thuật (`stem_math_physics`)
@@ -66,7 +66,7 @@ Mỗi tờ slide (`SlideSpec`) giữ nguyên một trong 8 bố cục nền (`la
   3. `flow_diagram` *(Sơ đồ khối kiến trúc 3–5 nút)*: Vẽ trực tiếp các nút và mũi tên có nhãn (`Client → API → Queue → Worker`) bằng React/SVG thay vì nhờ AI vẽ ảnh dễ sai chữ.
   4. `complexity_chips` *(Nhãn độ phức tạp & Đánh đổi)*: Cụm huy hiệu `Time: O(n log n)`, `Space: O(n)` đi kèm thẻ đối chiếu *Ưu điểm vs Đánh đổi (Trade-offs)*.
 
-### 2.3. Kinh tế – Xã hội – Quản trị (`humanities_business`)
+### 2.3. Kinh tế – Xã hội – Pháp luật – Quản trị (`humanities_business`)
 - **Họa tiết nền & Font**: Nền phẳng trang nhã hoặc đường kẻ mảnh kiểu tạp chí học thuật (`editorial_lines`).
 - **Các Element đặc trưng**:
   1. `stat_cards` *(Cụm 2–3 thẻ số liệu / mốc nổi bật)*: Con số hoặc mốc quan trọng cỡ lớn (`+18.5%`, `Năm 1986`, `Điều 14`) kèm dòng mô tả ngắn và mã trích nguồn.

@@ -87,7 +87,7 @@ Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng m�
 
 > **Cách gộp nhánh**: các thẻ này thay API mà web hiện tại đang gọi. Mở PR vào nhánh tích hợp `feat/user-flow`, chỉ gộp vào `main` khi web đã chuyển sang API mới. **Trước khi làm `PR-FLOW-03` và các thẻ web `PR-FE-10` trở đi**: phỏng vấn 3–5 giáo viên theo mục 8 của [11-user-flow.md](11-user-flow.md).
 >
-> Phần web của luồng này là các thẻ `PR-FE-03`, `PR-FE-06`, `PR-FE-07` và `PR-FE-10` → `PR-FE-16` ở Track 3.
+> Phần web của luồng này là các thẻ `PR-FE-03`, `PR-FE-06`, `PR-FE-07` và `PR-FE-10` → `PR-FE-17` ở Track 3.
 
 ### `[PR-FLOW-01]` Tách bảng `lectures` khỏi `lecture_jobs`
 - **Labels**: `backend`, `P0`, `Size-L` (2.5h · ~260 dòng)
@@ -105,7 +105,7 @@ Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng m�
   - [ ] Thêm luôn trong migration này các cột nhỏ mà thẻ sau cần: `deck_previous_json`, `outline_source_hash`, `slides_source_hash`, `source_page_start/end`, `objectives`, `target_slide_ids`, `learning_materials.pages_read`, `material_sections.page_start/end`, `subject_packs.standards_json`, `users.daily_preview_count` và `users.preview_quota_date`
   - [ ] `kind` gồm `outline`, `slides`, `slide_rewrite`, `image`, `narration`, `video`; thêm trạng thái `cancelled`
   - [ ] Thêm chỉ mục duy nhất một phần trên `lecture_jobs.lecture_id` với điều kiện `status NOT IN ('completed', 'failed', 'cancelled')`
-  - [ ] Migration chuyển mỗi job cũ thành một bài giảng kèm một lần chạy; giữ nguyên liên kết của `credit_transactions`
+  - [ ] Migration xóa và tạo lại `lecture_jobs`, không chuyển job cũ sang (chưa có dữ liệu thật); giữ nguyên các dòng `credit_transactions`, chỉ bỏ liên kết tới job đã xóa
   - [ ] Viết test: hai lần chạy đang hoạt động trên cùng một bài bị PostgreSQL từ chối; lần chạy lỗi không đổi trạng thái bài giảng
   - [ ] Review PR: `upgrade`, `downgrade -1`, `upgrade` chạy thông trên DB có dữ liệu mẫu
 
@@ -362,7 +362,8 @@ Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng m�
   - `apps/api/app/domains/lectures/standards_check.py` *(mới)*
   - `apps/api/tests/test_subject_standards.py` *(mới)*
 - **Checklist triển khai & Review PR**:
-  - [ ] Mở rộng `BUILTIN_SUBJECT_PACKS` lên **7 gói môn học mặc định** (thêm `natural_sciences` — Sinh–Địa–KHTN để trống `figure_kinds`, và `literature_history` — Ngữ văn–Lịch sử); định nghĩa schema `lesson_structure`, `required_inputs`, `required_outputs`, `figure_kinds` trong `defaults.json`
+  - [x] Mở rộng `BUILTIN_SUBJECT_PACKS` lên **7 gói môn học mặc định** (thêm `natural_sciences` — Sinh–Địa–KHTN, và `literature_history` — Ngữ văn–Lịch sử)
+  - [ ] Định nghĩa schema (`natural_sciences` để trống `figure_kinds`) `lesson_structure`, `required_inputs`, `required_outputs`, `figure_kinds` trong `defaults.json`
   - [ ] "Tạo bản của tôi" từ gói có sẵn thành gói riêng sửa được
   - [ ] Hàm chọn khung tiết nhận khung của chương trình nếu có (`PR-FLOW-12` nối vào), rồi tới gói môn, rồi `general`
   - [ ] Hàm kiểm tra đầu vào (sau khi đọc tài liệu) và đầu ra (sau khi soạn) trả danh sách thiếu, không chặn; `PR-FLOW-03` và `PR-FLOW-04` gọi các hàm này
@@ -1267,7 +1268,7 @@ Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng m�
 
 ---
 
-### `[PR-DS-06]` Bộ Component `SlideElement` cho nhóm Kinh tế – Xã hội – Quản trị (`humanities_business`)
+### `[PR-DS-06]` Bộ Component `SlideElement` cho nhóm Kinh tế – Xã hội – Pháp luật – Quản trị (`humanities_business`)
 - **Labels**: `design-system`, `P1`, `Size-M` (1.5h · ~180 dòng)
 - **Blocked by**: `PR-DS-04`
 - **Nhánh Git**: `feat/pr-ds-06-humanities-elements`

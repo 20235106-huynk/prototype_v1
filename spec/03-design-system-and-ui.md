@@ -64,7 +64,7 @@ File [themes.json](../packages/design-system/src/tokens/themes.json) định ngh
 | :--- | :---: | :--- |
 | `academic_dark` | Tối (`#0F172A`) | Mặc định khi xem video, môn Tổng quát và CNTT |
 | `stem_blueprint` | Tối xanh đậm (`#0B132B`) | Môn Toán – Lý – Hóa – Kỹ thuật (làm nổi công thức toán) |
-| `modern_light` | Sáng (`#F8FAFC`) | Chiếu trong phòng học nhiều ánh sáng, môn Sinh – Địa – KHTN và Kinh tế – Xã hội – Pháp luật |
+| `modern_light` | Sáng (`#F8FAFC`) | Chiếu trong phòng học nhiều ánh sáng, môn Sinh – Địa – KHTN và Kinh tế – Xã hội – Pháp luật – Quản trị |
 | `minimal_slate` | Xám sáng (`#F1F5F9`) | Môn Ngữ văn – Lịch sử, Ngoại ngữ hoặc bài nhiều tư liệu đọc |
 
 ### 2.2. Tám kiểu bố cục Slide (`layout`)

@@ -10,6 +10,7 @@ export function SlideImageBox({
   slide,
   costPerImage,
   disabled,
+  aiDisabled,
   onCreate,
   onAttach,
   onRemove,
@@ -17,7 +18,10 @@ export function SlideImageBox({
 }: {
   slide: SlideSpec;
   costPerImage: number | null;
+  /** Slide đang được xử lý: khóa mọi thao tác hình. */
   disabled: boolean;
+  /** Bài đang có lần chạy AI khác: chỉ khóa nút tạo bằng AI. */
+  aiDisabled: boolean;
   onCreate: () => void;
   onAttach: (file: File) => void;
   onRemove: () => void;
@@ -44,7 +48,13 @@ export function SlideImageBox({
         />
       )}
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" variant="secondary" size="sm" disabled={disabled} onClick={onCreate}>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          disabled={disabled || aiDisabled}
+          onClick={onCreate}
+        >
           Tạo bằng AI{costPerImage !== null && ` (${costPerImage} credit)`}
         </Button>
         {hasImage && (
@@ -62,6 +72,7 @@ export function SlideImageBox({
         key={slide.slide_id}
         type="file"
         accept=".png,.jpg,.jpeg,.webp"
+        disabled={disabled}
         onChange={(e) => e.target.files?.[0] && onAttach(e.target.files[0])}
       />
     </div>
