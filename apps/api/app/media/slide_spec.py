@@ -4,6 +4,9 @@ from typing import Any, Literal
 from uuid import uuid4
 
 from pydantic import BaseModel, Field
+from pydantic.json_schema import SkipJsonSchema
+
+from app.media.figures import Figure
 
 SlideThemeName = Literal[
     "academic_dark",
@@ -33,8 +36,8 @@ BloomLevel = Literal[
 ]
 
 
-# Nguồn của hình trên slide: lấy từ tài liệu, AI tạo, hoặc giáo viên tự thêm.
-ImageSource = Literal["material", "ai", "teacher"]
+# Nguồn của hình: lấy từ tài liệu, AI tạo, giáo viên tự thêm, hoặc vẽ từ thông số.
+ImageSource = Literal["material", "ai", "teacher", "drawn"]
 
 # Kết quả đối chiếu slide với tài liệu. needs_review gồm cả trường hợp bước kiểm tra bị lỗi.
 GroundingStatus = Literal["grounded", "needs_review"]
@@ -77,6 +80,9 @@ class SlideSpec(BaseModel):
     # Lưu trong database là image_key, audio_key. Máy chủ điền image_url, audio_url khi trả về.
     image_key: str | None = None
     image_source: ImageSource | None = None
+    # Thông số của hình khoa học (image_source = "drawn"). Ẩn khỏi JSON schema để AI chưa điền.
+    # TODO(PR-PIPE-14): Đưa figure vào prompt, chỉ gồm các loại trong figure_kinds của gói môn.
+    figure: SkipJsonSchema[Figure | None] = None
     image_url: str | None = None
     audio_key: str | None = None
     # TODO(PR-PIPE-05): Dùng audio_hash để biết âm thanh cũ còn dùng lại được không.

@@ -384,6 +384,8 @@ class LectureComposer:
 
     # TODO(PR-PIPE-10): Cho AI chọn hình gốc theo ID; không có hình hợp thì giữ image_prompt,
     # image_hint.
+    # TODO(PR-PIPE-14): Không có hình tài liệu thì cho AI điền figure theo figure_kinds của gói môn.
+    # Thông số sai được sửa một lần, vẫn sai thì bỏ figure, không làm hỏng cả chương.
     # TODO(PR-DS-09): Đưa pack.preferred_elements kèm ví dụ JSON ngắn vào prompt soạn chương.
     async def _draft_chapter_slides(
         self,
@@ -452,6 +454,7 @@ class LectureComposer:
         raw = self._extract_json(resp.choices[0].message.content or "{}")
         return ChapterSlidesDraft.model_validate_json(raw)
 
+    # TODO(PR-PIPE-14): Đối chiếu cả thông số trong figure; số liệu lạ thì needs_review kèm lý do.
     async def _review_chapter(
         self,
         *,

@@ -15,6 +15,7 @@ from app.domains.lectures.schemas import (
     LectureDetail,
     RunAccepted,
     SaveDeckRequest,
+    UpdateFigureRequest,
 )
 
 router = APIRouter(prefix="/lectures", tags=["Lectures: slide"])
@@ -81,8 +82,23 @@ async def attach_image(
     """Gắn hình của giáo viên hoặc hình có sẵn vào slide (0 credit)."""
     # TODO(PR-PIPE-08): Đúng một trong hai trường; kiểm tra loại file thật, dung lượng; không nhận
     # URL.
+    # TODO(PR-PIPE-14): Xóa figure cũ của slide để lần sửa sau không vẽ đè lên hình mới.
     # TODO(PR-LIB-05): Cho gắn visual_element_id có sẵn trong kho.
     not_implemented("PR-PIPE-08", "thêm hình vào slide")
+
+
+@router.put("/{lecture_id}/slides/{slide_id}/figure", response_model=LectureDetail)
+async def update_figure(
+    slide_id: str,
+    body: UpdateFigureRequest,
+    lecture: Lecture = Depends(get_owned_lecture),
+    db: AsyncSession = Depends(get_db),
+) -> LectureDetail:
+    """Sửa thông số hình khoa học và vẽ lại ngay (0 credit), không qua lần chạy."""
+    # TODO(PR-PIPE-14): AI đang ghi nội dung hoặc content_version cũ thì 409. Gọi render_figure, lưu
+    # file rồi mới ghi figure, image_key, image_source = "drawn"; FigureError thì 422, giữ hình cũ.
+    # Không làm lời đọc bị coi là cũ.
+    not_implemented("PR-PIPE-14", "sửa hình khoa học")
 
 
 @router.get("/{lecture_id}/export.pptx", response_class=Response)

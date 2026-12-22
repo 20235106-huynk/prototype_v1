@@ -5,6 +5,7 @@ import type {
   Lecture,
   RunAccepted,
   SaveDeckPayload,
+  UpdateFigurePayload,
 } from "@lecture/design-system";
 import { apiFetch, apiFetchBlob, form, json } from "./client";
 
@@ -38,6 +39,19 @@ export function attachImage(
   return apiFetch<Lecture>(
     `/lectures/${id}/slides/${slideId}/image`,
     { ...form({ ...payload }), method: "PUT" },
+    token
+  );
+}
+
+export function updateFigure(
+  token: string,
+  id: string,
+  slideId: string,
+  payload: UpdateFigurePayload
+) {
+  return apiFetch<Lecture>(
+    `/lectures/${id}/slides/${slideId}/figure`,
+    json("PUT", payload),
     token
   );
 }

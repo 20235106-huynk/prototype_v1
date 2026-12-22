@@ -2,6 +2,7 @@
  * Bài giảng theo từng bước và sự kiện SSE (spec/11, spec/06 mục 1.6 và 3).
  * Bản Python tương ứng: apps/api/app/domains/lectures/schemas.py.
  */
+import type { Figure } from "./figure";
 import type {
   RenderOptions,
   SlideDeckSpec,
@@ -199,6 +200,12 @@ export interface SaveDeckPayload {
 /** POST /lectures/{id}/images */
 export interface CreateImagesPayload {
   slides: { slide_id: string; image_prompt?: string | null }[];
+}
+
+/** PUT /lectures/{id}/slides/{slide_id}/figure */
+export interface UpdateFigurePayload {
+  content_version: number;
+  figure: Figure;
 }
 
 /** PUT /lectures/{id}/slides/{slide_id}/image (multipart/form-data). Gửi đúng một trường. */
