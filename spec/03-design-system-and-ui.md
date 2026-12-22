@@ -64,8 +64,8 @@ File [themes.json](../packages/design-system/src/tokens/themes.json) định ngh
 | :--- | :---: | :--- |
 | `academic_dark` | Tối (`#0F172A`) | Mặc định khi xem video, môn Tổng quát và CNTT |
 | `stem_blueprint` | Tối xanh đậm (`#0B132B`) | Môn Toán – Lý – Hóa – Kỹ thuật (làm nổi công thức toán) |
-| `modern_light` | Sáng (`#F8FAFC`) | Chiếu trong phòng học nhiều ánh sáng, môn Kinh tế – Quản trị |
-| `minimal_slate` | Xám sáng (`#F1F5F9`) | Môn Ngoại ngữ, Khoa học xã hội hoặc bài đọc dài |
+| `modern_light` | Sáng (`#F8FAFC`) | Chiếu trong phòng học nhiều ánh sáng, môn Sinh – Địa – KHTN và Kinh tế – Xã hội – Pháp luật |
+| `minimal_slate` | Xám sáng (`#F1F5F9`) | Môn Ngữ văn – Lịch sử, Ngoại ngữ hoặc bài nhiều tư liệu đọc |
 
 ### 2.2. Tám kiểu bố cục Slide (`layout`)
 Mỗi đối tượng `SlideSpec` chọn 1 trong 8 kiểu bố cục được vẽ bởi [SlideCanvas.tsx](../packages/design-system/src/components/SlideCanvas.tsx):
@@ -82,7 +82,7 @@ Mỗi đối tượng `SlideSpec` chọn 1 trong 8 kiểu bố cục được v�
 Component `<SlideCanvas />` luôn vẽ trên kích thước chuẩn `1920×1080` (tự nhân tỉ lệ khi xuất `1280×720`):
 - Ở màn hình **Sửa từng Slide** trên trình duyệt ([SlideStudio.tsx](../apps/web/src/features/slide-studio/SlideStudio.tsx)), `<ResponsiveSlideViewport />` dùng `ResizeObserver` thu phóng khung `1920×1080` đó vừa khít cột bên trái. Giáo viên gõ sửa chữ tới đâu, slide cập nhật ngay tới đó mà không cần gọi lên máy chủ.
 - Khi giáo viên bấm **Dựng video**, dịch vụ Remotion ([LectureComposition.tsx](../apps/renderer/src/LectureComposition.tsx)) nạp lại đúng component `<SlideCanvas />` đó, gắn thêm hiệu ứng chuyển động, lớp phụ đề và file âm thanh để ghi ra file MP4.
-- **Khung chờ hình** là ngoại lệ có chủ đích: chỗ chưa có hình hiện khung xám ở màn hình soạn, còn trình chiếu và video ẩn khung và dàn lại chữ (`PR-PIPE-08`). `<SlideCanvas />` nhận chế độ hiển thị để làm việc này.
+- **Khung chờ hình** là ngoại lệ có chủ đích: chỗ chưa có hình hiện khung xám ở màn hình soạn, còn trình chiếu và video ẩn khung và dàn lại chữ (`PR-PIPE-08`). Riêng bố cục `visual_focus` khi chưa có hình sẽ tự dàn các ô chú thích thành thẻ nội dung cân đối thay vì để khoảng trống lớn ở giữa. `<SlideCanvas />` nhận chế độ hiển thị để làm việc này.
 - Riêng trên mỗi slide có tách rõ 2 ô văn bản: **Ghi chú cho người dạy** (`speaker_notes` — gợi ý ngắn để đứng lớp, hiện ở màn hình trình chiếu của giáo viên và phần Notes của PowerPoint, không hiện cho học sinh) và **Lời thuyết minh TTS** (`narration_script` — lời giảng đầy đủ, không lẫn ký hiệu LaTeX, để máy đọc trong video). Theo [11-user-flow.md](11-user-flow.md), ghi chú được soạn cùng slide, còn lời đọc chỉ được viết khi giáo viên chọn làm video (`PR-FLOW-06`).
 
 ---

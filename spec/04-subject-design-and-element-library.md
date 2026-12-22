@@ -43,7 +43,12 @@ flowchart TB
 
 ## 2. Danh mục Element mẫu theo từng nhóm môn học
 
-Mỗi tờ slide (`SlideSpec`) giữ nguyên một trong 8 bố cục nền (`layout`), đồng thời có thể chứa mảng `elements?: SlideElement[]` để hiển thị các khối sư phạm chuyên sâu. Mỗi gói môn học (`SubjectPack`) khai báo danh sách `preferred_elements` để LLM ưu tiên sử dụng.
+Mỗi tờ slide (`SlideSpec`) giữ nguyên một trong 8 bố cục nền (`layout`), đồng thời có thể chứa mảng `elements?: SlideElement[]` để hiển thị các khối sư phạm chuyên sâu. Mỗi gói trong **7 gói môn học mặc định** (và gói tùy chỉnh `SubjectPack`) khai báo danh sách `preferred_elements` để LLM ưu tiên sử dụng:
+- `stem_math_physics` dùng bộ khối STEM (mục 2.1) + hình vẽ TikZ (mục 6).
+- `natural_sciences` (Sinh học – Địa lý – KHTN) kết hợp sơ đồ chu trình `flow_diagram`, thẻ số liệu `stat_cards`, bảng đối chiếu `cause_effect_matrix` và hình minh họa thực tế/kho hình (không bật `figure_kinds` Toán–Lý–Hóa).
+- `computer_science` dùng bộ khối CNTT (mục 2.2).
+- `literature_history` (Ngữ văn – Lịch sử) và `humanities_business` (Kinh tế – Xã hội – Pháp luật) dùng chung bộ khối trích dẫn văn bản, trục thời gian, nhân – quả và số liệu (mục 2.3).
+- `languages` dùng bộ khối Ngoại ngữ (mục 2.4).
 
 ### 2.1. Toán – Lý – Hóa – Kỹ thuật (`stem_math_physics`)
 - **Họa tiết nền & Font**: Lưới tọa độ kỹ thuật mờ (`blueprint_grid`), font chữ không chân kết hợp **KaTeX** và `JetBrains Mono` cho đơn vị đo.
@@ -111,10 +116,10 @@ flowchart TD
 ### 3.3. Khóa phong cách vẽ theo môn (`visual_style_prompt`) & Tách nền PNG trong suốt
 1. **Không chứa chữ trong ảnh AI**: Prompt gửi xuống `image_worker` luôn ép quy tắc không vẽ chữ/nhãn bên trong hình. Mọi nhãn chú thích tiếng Việt đều do React vẽ bên ngoài ảnh — nhờ đó 1 hình minh họa dùng lại được cho cả bài Tiếng Việt lẫn Tiếng Anh.
 2. **Phong cách riêng theo môn (`visual_style_prompt` trên `SubjectPack`)**:
-   - `stem_math_physics`: *"clean scientific vector illustration, crisp edges, isolated object on solid plain background, high contrast, no text, no numbers"*
+   - `stem_math_physics` & `natural_sciences`: *"clean scientific vector illustration, crisp edges, isolated object on solid plain background, high contrast, no text, no numbers"*
    - `computer_science`: *"minimalist isometric tech vector icon, clean geometric shapes, isolated subject on plain background, no text"*
    - `languages`: *"friendly modern textbook character illustration, expressive, flat vector style, isolated on plain background, no speech bubbles"*
-   - `humanities_business`: *"clean editorial infographic illustration, balanced warm academic palette, isolated subject, no text"*
+   - `literature_history` & `humanities_business`: *"clean editorial infographic illustration, balanced warm academic palette, isolated subject, no text"*
 3. **Tách nền PNG trong suốt (`RGBA`) ngay trên Runpod Worker**:
    - Với các hình loại `sticker`, `character` (chiếm đa số element gắn vào slide), `infra/runpod/image_worker/handler.py` chạy thêm bước tách nền nhẹ (`rembg` / `BiRefNet-lite`, tốn ~0.2–0.4 giây trên GPU) trước khi trả ảnh về.
    - Nhờ nền trong suốt, cùng một element *"Quả tim"* hay *"Lăng kính"* đặt lên slide nền Tối (`stem_blueprint`) hay đổi sang nền Sáng (`modern_light`) đều ăn khớp tự nhiên, không bị viền hộp chữ nhật khác màu.
@@ -162,10 +167,11 @@ flowchart TD
    - Nếu tái sử dụng được element sẵn có trong kho (`CACHE HIT`): gắn ngay, **miễn phí**.
    - Nếu chưa có trong kho (`CACHE MISS`): slide để **khung chờ hình**, không gọi GPU và không thu credit. Giáo viên bấm **Tạo bằng AI** thì mới thu `COST_IMAGE_PER_SLIDE` (2 credits) và lưu hình vào kho chung.
 2. **Trong màn hình chỉnh sửa `SlideStudio` (`apps/web`)**:
-   - Giáo viên bấm vào khung hình minh họa trên slide sẽ có 3 lựa chọn rõ ràng:
-     - **Thêm hình của tôi** *(0 credit)*: Tải hình tự tìm được lên. Hình này là riêng tư, không đưa vào kho chung.
+   - Giáo viên thao tác với khung hình minh họa trên slide qua các lựa chọn rõ ràng (và trong lúc chờ tạo hình, các slide khác vẫn sửa chữ bình thường):
+     - **Thêm hình của tôi** *(0 credit)*: Tải hình tự tìm được hoặc ảnh riêng của lớp/trường lên. Hình này luôn riêng tư, không đưa vào kho chung.
      - **Chọn từ Thư viện Element của môn** *(0 credit, khi kho đã triển khai)*: Tìm kiếm theo từ khóa/môn học và thay ảnh tức thì trên khung xem trước 16:9.
-     - **Tạo bằng AI** *(2 credits)*: Nhập mô tả mới + chọn kiểu (`Sticker tách nền` hoặc `Ảnh minh họa đầy đủ`), gọi Runpod vẽ mới và tự lưu bổ sung vào thư viện.
+     - **Tạo bằng AI** *(2 credits)*: Nhập mô tả mới + chọn kiểu (`Sticker tách nền` hoặc `Ảnh minh họa đầy đủ`), gọi Runpod vẽ mới và tự lưu bổ sung vào thư viện chung của môn (`is_public = true`, ẩn prompt và người tạo). Trước khi bấm tạo, giao diện nói rõ hình sẽ được chia sẻ vào kho chung để giáo viên chủ động không đưa nội dung riêng tư vào gợi ý.
+     - **Gỡ hình** *(0 credit)*: Xóa hình hiện tại (kể cả hình trích nhầm từ tài liệu hoặc hình vẽ TikZ) để trả slide về khung chờ hình.
 3. **Kiểm duyệt chất lượng nhanh qua `/admin`**:
    - Trong trang quản trị `SQLAdmin`, Admin có thể lọc danh sách `visual_elements` có `usage_count` cao để đánh dấu `verified` (ưu tiên cộng điểm khi tìm kiếm), hoặc đổi các hình AI vẽ chưa đẹp sang `hidden` để không bao giờ xuất hiện lại ở các bài giảng sau.
 
@@ -196,7 +202,7 @@ LaTeX chạy bằng [Tectonic](https://github.com/tectonic-typesetting/tectonic)
 
 Vẽ thử ngày 2026-12-22 tám hình: bảng biến thiên và đồ thị y = x³ − 3x + 1 (số liệu do SymPy tính), tam giác nội tiếp, hình chóp tứ giác, mặt nghiêng, thấu kính hội tụ, mạch có đèn, công tắc và đồng hồ đo, phân tử aspirin. Cả tám đúng nội dung, tiếng Việt đủ dấu, mỗi hình dưới 1 giây khi ngắt mạng. Chưa thử `data_chart`, `periodic_table` và các khối tròn.
 
-**Hình nào khó vẽ thì không vẽ.** Tế bào, cơ quan, dụng cụ thí nghiệm, bản đồ và cảnh thực tế dùng luồng hình bình thường: hình trong tài liệu, kho hình, rồi khung chờ để giáo viên tải hình lên hoặc bấm **Tạo bằng AI** (2 credit). Môn Sinh học vì thế không khai báo `figure_kinds`. Không thêm công cụ vẽ thứ hai cho những loại này.
+**Hình nào khó vẽ thì không vẽ.** Tế bào, cơ quan, dụng cụ thí nghiệm, bản đồ và cảnh thực tế dùng luồng hình bình thường: hình trong tài liệu, kho hình, rồi khung chờ để giáo viên tải hình lên hoặc bấm **Tạo bằng AI** (2 credit). Gói Sinh học – Địa lý – KHTN (`natural_sciences`) vì thế để trống `figure_kinds`. Không thêm công cụ vẽ thứ hai cho những loại này.
 
 ### 6.2. Dữ liệu trên slide
 
@@ -228,6 +234,6 @@ Loại hình nào được dùng cho môn nào là dữ liệu: danh sách `figu
 5. **Một file cho mọi nơi.** Mỗi hình xuất một PNG đủ nét cho 1080p; web, video và PowerPoint dùng chung. Trong PowerPoint nó là ảnh, muốn đổi thông số thì sửa trên web.
 6. **Hình nằm trên thẻ nền trắng.** Các gói vẽ mặc định dùng nét đen, nên nền trắng giúp hình đọc được trên cả slide sáng lẫn tối. Đổi bảng màu slide thì không phải vẽ lại.
 7. **Chỉ vẽ lại khi cần.** Tên file là mã băm của thông số và phiên bản bộ vẽ.
-8. **Thay hình thì bỏ thông số.** Giáo viên tải hình khác hoặc tạo bằng AI thì `figure` được xóa, để lần sửa sau không vẽ đè.
+8. **Thay hoặc gỡ hình thì bỏ thông số.** Giáo viên gỡ hình, tải hình khác hoặc tạo bằng AI thì `figure` được xóa, để lần sửa sau không vẽ đè. Sửa thông số `figure` sẽ đánh dấu lời đọc của slide đó cần xem lại trước khi cập nhật video.
 9. **Phiên bản cố định, không tải lúc chạy.** Ảnh Docker ghim phiên bản Tectonic và bộ gói, vẽ sẵn mọi mẫu lúc build để nạp bộ nhớ đệm, rồi chạy với `--only-cached`. Nâng phiên bản thì phải so lại ảnh mẫu.
 10. **Ký hiệu theo sách Việt Nam.** Trọng lực ghi *P*, ma sát ghi *Fms*, linh kiện điện theo ký hiệu IEC (điện trở hình chữ nhật), số thập phân dùng dấu phẩy, bảng tuần hoàn ghi tiếng Việt.

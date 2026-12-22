@@ -28,25 +28,25 @@
 | Method | Đường dẫn | Quyền | Chức năng |
 | :--- | :--- | :---: | :--- |
 | `GET` | `/credits` | Đã đăng nhập | Xem số dư hiện tại và 50 giao dịch cộng/trừ gần nhất |
-| `GET` | `/packs` | Tùy chọn JWT | Trả danh sách 5 gói môn học có sẵn + gói công khai (+ các gói riêng của user nếu gửi kèm JWT) |
+| `GET` | `/packs` | Tùy chọn JWT | Trả danh sách 7 gói môn học có sẵn + gói công khai (+ các gói riêng của user nếu gửi kèm JWT) |
 | `POST` | `/packs/generate-draft` | Đã đăng nhập | Nhờ LLM tự host gợi ý bản nháp `SubjectPackDraft` đầy đủ từ tên môn học, đối tượng học và vài dòng mô tả |
 | `POST` | `/packs` | Đã đăng nhập | Lưu gói môn học tùy chỉnh vào bảng `subject_packs` (`201 Created`) |
 | `PUT` | `/packs/{slug}` | Chủ sở hữu / Admin | Cập nhật nội dung gói môn học tùy chỉnh |
-| `DELETE` | `/packs/{slug}` | Chủ sở hữu / Admin | Xóa gói môn học tùy chỉnh (không cho phép xóa 5 gói mặc định của hệ thống) |
+| `DELETE` | `/packs/{slug}` | Chủ sở hữu / Admin | Xóa gói môn học tùy chỉnh (không cho phép xóa 7 gói mặc định của hệ thống) |
 
 ### 1.4. Chương trình dạy do người dùng nạp (`/api/v1/curricula`) — Thiết kế mục tiêu (`PR-FLOW-12`)
 | Method | Đường dẫn | Quyền | Chức năng |
 | :--- | :--- | :---: | :--- |
 | `GET` | `/curricula` | Đã đăng nhập | Chương trình của mình và các bản công khai |
-| `POST` | `/curricula` | Đã đăng nhập | Tạo từ file (kèm khoảng trang), chữ dán vào, hoặc bảng rỗng để nhập tay. Có file hoặc chữ thì AI tách bảng chạy nền (`202`) |
-| `GET` | `/curricula/{id}` | Chủ sở hữu / bản công khai | Trạng thái và danh sách bài kèm yêu cầu cần đạt |
+| `POST` | `/curricula` | Đã đăng nhập | Tạo từ file (`.xlsx`, `.docx`, `.pdf`, `.txt`, `.md` kèm khoảng trang), chữ dán vào, hoặc bảng rỗng để nhập tay. Có file hoặc chữ thì AI tách bảng chạy nền (`202`, tách theo chặng nếu bảng dài; miễn phí trong hạn mức ngày, vượt ngưỡng thu 1 credit) |
+| `GET` | `/curricula/{id}` | Chủ sở hữu / bản công khai | Trạng thái và danh sách bài kèm số tiết, trang nguồn, yêu cầu cần đạt |
 | `PUT` | `/curricula/{id}` | Chủ sở hữu / Admin | Lưu bảng đã sửa; đặt `status = ready` khi giáo viên duyệt. Chỉ Admin đặt được `is_public` |
 | `DELETE` | `/curricula/{id}` | Chủ sở hữu / Admin | Xóa chương trình; bài giảng đã tạo không bị ảnh hưởng |
 
 ### 1.5. Tài liệu đầu vào (`/api/v1/materials`)
 | Method | Đường dẫn | Quyền | Chức năng |
 | :--- | :--- | :---: | :--- |
-| `POST` | `/materials/upload` | Đã đăng nhập | Gửi `multipart/form-data` (`file` ≤ 25 MB: `.pdf`, `.docx`, `.pptx`, `.png`, `.jpg`, `.jpeg`, `.webp`, `.md`, `.txt`) → đọc chữ, quét OCR và đánh mục lục `sec_XX` (PDF scan > 3 trang xử lý nền, thẻ `PR-PIPE-02`). PDF dài hơn giới hạn chỉ trả `page_count`, chờ chọn khoảng trang (`PR-FLOW-10`) |
+| `POST` | `/materials/upload` | Đã đăng nhập | Gửi `multipart/form-data` (1 file tài liệu `.pdf`, `.docx`, `.pptx`, `.md`, `.txt` hoặc **1..30 file ảnh chụp trang sách** `.png`, `.jpg`, `.jpeg`, `.webp` gộp thành một học liệu nhiều trang, tổng ≤ 25 MB) → đọc chữ, quét OCR và đánh mục lục `sec_XX` (> 3 trang cần OCR thì xử lý nền, thẻ `PR-PIPE-02`). PDF dài hơn giới hạn chỉ trả `page_count`, chờ chọn khoảng trang (`PR-FLOW-10`) |
 | `POST` | `/materials/{material_id}/pages` | Đã đăng nhập | Đọc thêm khoảng `page_start`–`page_end` (tối đa 30 trang); trang đã đọc không đọc lại (`PR-FLOW-10`) |
 | `GET` | `/materials/{material_id}/pages/{page}/preview` | Đã đăng nhập | Ảnh nhỏ của một trang để xác nhận đúng khoảng (`PR-FLOW-10`) |
 | `GET` | `/materials` | Đã đăng nhập | Liệt kê các tài liệu đã tải lên của tài khoản |
@@ -58,25 +58,27 @@ Thiết kế theo [11-user-flow.md](11-user-flow.md), làm ở các thẻ `PR-FL
 
 | Method | Đường dẫn | Credit | Chức năng |
 | :--- | :--- | :---: | :--- |
-| `POST` | `/lectures` | 0 | Tạo bài nháp (`201`), chưa chạy AI |
+| `POST` | `/lectures` | 0 | Tạo bài nháp (`201`), cho phép tạo sớm ngay cả khi `material_id` chưa gắn hoặc đang chờ đọc OCR |
 | `GET` | `/lectures` | 0 | Danh sách 50 bài gần nhất, kèm lần chạy đang hoạt động hoặc lần lỗi gần nhất |
-| `GET` | `/lectures/{lecture_id}` | 0 | Thông tin bài, dàn ý, slide, lần chạy hiện tại, video mới nhất và cờ `video_outdated` |
-| `PATCH` | `/lectures/{lecture_id}` | 0 | Sửa thông tin tiết dạy (tên, lớp, thời lượng, mục tiêu, môn...) |
-| `GET` | `/lectures/{lecture_id}/estimate` | 0 | Chi phí dự kiến của slide, hình, video; danh sách slide bị ảnh hưởng và phí nếu cập nhật video |
-| `POST` | `/lectures/{lecture_id}/outline` | 0 | AI đề xuất dàn ý (giới hạn số lần) |
-| `PUT` | `/lectures/{lecture_id}/outline` | 0 | Lưu dàn ý giáo viên đã sửa |
-| `POST` | `/lectures/{lecture_id}/slides` | 10 | Duyệt dàn ý và soạn slide. Không tạo hình AI |
-| `POST` | `/lectures/{lecture_id}/quick-create` | 10 | Tạo nhanh: đề xuất dàn ý rồi soạn slide luôn. Kiểm tra số dư ngay, trừ khi bắt đầu soạn slide |
-| `PATCH` | `/lectures/{lecture_id}/deck` | 0 | Lưu slide đã sửa (`200`). Không chạy xuất file |
-| `POST` | `/lectures/{lecture_id}/deck/restore` | 0 | Đổi chỗ slide hiện tại với bản trước lần AI ghi đè gần nhất |
-| `POST` | `/lectures/{lecture_id}/slides/{slide_id}/rewrite` | 1 (tạm) | AI soạn lại một slide |
-| `POST` | `/lectures/{lecture_id}/images` | 2 mỗi hình | Tạo hình AI cho danh sách `slide_id`, kèm gợi ý đã sửa (`PR-PIPE-08`) |
-| `PUT` | `/lectures/{lecture_id}/slides/{slide_id}/image` | 0 | Tải hình của giáo viên hoặc gắn hình có sẵn theo ID, thay hình đang có (`PR-PIPE-08`, `PR-LIB-05`) |
-| `PUT` | `/lectures/{lecture_id}/slides/{slide_id}/figure` | 0 | Sửa thông số hình khoa học và vẽ lại ngay, không qua lần chạy. Kèm `content_version`; thông số sai trả `422` kèm tên trường (`PR-PIPE-14`) |
-| `POST` | `/lectures/{lecture_id}/runs/{job_id}/cancel` | 0 | Dừng lần chạy (`PR-FLOW-11`) |
-| `GET` | `/lectures/{lecture_id}/export.pptx` | 0 | Tải PowerPoint 16:9 kèm ghi chú đứng lớp (`PR-PIPE-07`) |
-| `POST` | `/lectures/{lecture_id}/narration` | 0 | AI viết lời đọc cho slide còn thiếu hoặc đã cũ (giới hạn số lần viết toàn bài) |
-| `POST` | `/lectures/{lecture_id}/narration/preview` | 0 | Nghe thử lời đọc của một slide (giới hạn số lần) |
+| `GET` | `/lectures/{lecture_id}` | 0 | Thông tin bài, dàn ý, slide, lần chạy hiện tại, video mới nhất cùng các cờ `outline_outdated`, `slides_outdated`, `video_outdated` |
+| `PATCH` | `/lectures/{lecture_id}` | 0 | Sửa thông tin tiết dạy, đổi học liệu hoặc khoảng trang; nếu đã có dàn ý thì đánh dấu `outline_outdated` |
+| `GET` | `/lectures/{lecture_id}/estimate` | 0 | Chi phí thực tế lúc này (gồm cả `0` hoặc `1` theo hạn mức miễn phí ngày còn lại), phí slide/hình/video và danh sách slide bị ảnh hưởng nếu cập nhật video |
+| `POST` | `/lectures/{lecture_id}/outline` | 0 (hoặc 1*) | AI đề xuất dàn ý (*1 credit nếu vượt hạn mức miễn phí ngày) |
+| `PUT` | `/lectures/{lecture_id}/outline` | 0 | Lưu dàn ý giáo viên tự viết hoặc đã sửa; chuyển `draft` sang `outline_ready`; nếu đã có slide thì bật `slides_outdated` |
+| `POST` | `/lectures/{lecture_id}/slides` | 10 | Duyệt dàn ý và soạn slide. Không tạo hình AI; cất bộ cũ vào `deck_previous_json` |
+| `POST` | `/lectures/{lecture_id}/quick-create` | 10 | Tạo nhanh: thu luôn 10 credit ngay từ đầu trên một lần chạy `slides` (tự đề xuất dàn ý rồi soạn slide liền mạch; lỗi chặng nào cũng hoàn đủ 10 credit) |
+| `PATCH` | `/lectures/{lecture_id}/deck` | 0 | Lưu slide đã sửa (`200`, tối đa 30 slide). Chỉ khóa đúng các `slide_id` đang chạy `slide_rewrite`/`image` |
+| `POST` | `/lectures/{lecture_id}/deck/restore` | 0 | Đổi chỗ cả bộ slide hiện tại với `deck_previous_json` (trước lần chạy `slides` gần nhất) |
+| `POST` | `/lectures/{lecture_id}/slides/{slide_id}/rewrite` | 1 | AI soạn lại một slide; chỉ cất bản cũ của slide đó vào `previous_slide` trên chính slide đó |
+| `POST` | `/lectures/{lecture_id}/slides/{slide_id}/restore` | 0 | Đổi chỗ nội dung của riêng một slide với `previous_slide` của nó (không ảnh hưởng các slide khác) |
+| `POST` | `/lectures/{lecture_id}/images` | 2 mỗi hình | Tạo hình AI cho danh sách `slide_id`, kèm gợi ý đã sửa; lưu hình vào kho chung của môn (`PR-PIPE-08`) |
+| `PUT` | `/lectures/{lecture_id}/slides/{slide_id}/image` | 0 | Tải hình riêng tư của giáo viên hoặc gắn hình có sẵn theo ID, thay hình đang có (`PR-PIPE-08`, `PR-LIB-05`) |
+| `DELETE` | `/lectures/{lecture_id}/slides/{slide_id}/image` | 0 | Gỡ hình (hoặc hình vẽ `figure`) khỏi slide về lại khung chờ hình (`PR-PIPE-08`) |
+| `PUT` | `/lectures/{lecture_id}/slides/{slide_id}/figure` | 0 | Sửa thông số hình khoa học và vẽ lại ngay, không qua lần chạy; đánh dấu lời đọc của slide đó cần xem lại. Thông số sai trả `422` kèm tên trường (`PR-PIPE-14`) |
+| `POST` | `/lectures/{lecture_id}/runs/{job_id}/cancel` | 0 | Dừng lần chạy và hủy tiến trình dựng video tương ứng nếu có (`PR-FLOW-11`) |
+| `GET` | `/lectures/{lecture_id}/export.pptx` | 0 | Tải PowerPoint 16:9 kèm ghi chú đứng lớp; công thức Toán và hình TikZ xuất PNG sắc nét (`PR-PIPE-07`) |
+| `POST` | `/lectures/{lecture_id}/narration` | 0 (hoặc 1*) | AI viết lời đọc cho slide còn thiếu hoặc đã cũ (*1 credit nếu vượt hạn mức miễn phí ngày) |
+| `POST` | `/lectures/{lecture_id}/narration/preview` | 0 (hoặc 1*) | Nghe thử lời đọc của một slide (nghe lại cùng `audio_hash` luôn 0 credit; *lượt đọc mới vượt hạn mức ngày thu 1 credit) |
 | `POST` | `/lectures/{lecture_id}/videos` | 15, hoặc phí xuất lại | Dựng video từ bản chụp slide hiện tại. `409` kèm danh sách slide nếu lời đọc thiếu hoặc cũ |
 | `GET` | `/lectures/{lecture_id}/video.mp4` | 0 | Tải video mới nhất qua URL có hạn (`PR-FLOW-08`) |
 | `PUT` / `DELETE` | `/lectures/{lecture_id}/share` | 0 | Bật hoặc tắt link chia sẻ video |
@@ -88,7 +90,7 @@ Thiết kế theo [11-user-flow.md](11-user-flow.md), làm ở các thẻ `PR-FL
 
 | Method | Đường dẫn | Chức năng |
 | :--- | :--- | :--- |
-| `GET` | `/share/{token}` | Tên bài và URL video có hạn ngắn. Link đã tắt trả `404`. Không trả slide, ghi chú hay thông tin giáo viên |
+| `GET` | `/share/{token}` | Tên bài, mục lục mốc thời gian các phần/slide (`chapters`) và URL video có hạn (trang xem tự gọi lại để gia hạn nếu hết hạn giữa lúc đang học). Link đã tắt trả `404`. Không trả nội dung chữ của slide, ghi chú hay thông tin giáo viên |
 
 **Trạng thái trong code:** mọi đường dẫn ở mục 1.4, 1.5 và 1.6 đã khai báo đủ kiểu dữ liệu vào, ra. Đã chạy thật: `GET /lectures`, `GET /lectures/{lecture_id}`, `GET /materials` và `POST /materials/upload`. Phần còn lại trả `501` kèm mã thẻ cần làm.
 
@@ -173,7 +175,7 @@ Ngay khi trình duyệt mở kết nối `EventSource`, máy chủ gửi bản c
 | `snapshot` | Toàn bộ đối tượng bài giảng như `GET /lectures/{lecture_id}` | Đồng bộ lúc mở trang hoặc nối lại mạng |
 | `plan_chunk` | `{"job_id": "...", "delta": "..."}` | Từng cụm chữ của dàn ý đang được viết ra |
 | `agent_event` | `{"job_id": "...", "agent": "PedagogicalCritic", "action": "review_result", "detail": "...", "score": 9.2}` | Từng bước soạn và điểm kiểm tra chéo |
-| `progress` | `{"job_id": "...", "kind": "slides", "status": "generating_images", "progress": 52, "message": "..."}` | Phần trăm **của lần chạy này** và dòng mô tả |
+| `progress` | `{"job_id": "...", "kind": "image", "status": "generating_images", "progress": 52, "message": "..."}` | Phần trăm **của lần chạy này** và dòng mô tả |
 | `completed` | `{"job_id": "...", "kind": "slides", "status": "completed", "progress": 100}` | Lần chạy xong; trình duyệt tải lại bài giảng |
 | `failed` | `{"job_id": "...", "kind": "video", "status": "failed", "error": "..."}` | Lần chạy lỗi, credit của lần chạy đã hoàn; nội dung bài giảng giữ nguyên |
 | `cancelled` | `{"job_id": "...", "kind": "slides", "status": "cancelled", "refunded": 10}` | Giáo viên đã dừng; nội dung bài giảng giữ nguyên |

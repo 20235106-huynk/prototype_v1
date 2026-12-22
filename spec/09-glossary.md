@@ -8,19 +8,19 @@ Bảng dưới đây thống nhất các khái niệm dùng chung giữa tài li
 
 | Thuật ngữ | Tên trong Code / Database | Giải thích dễ hiểu |
 | :--- | :--- | :--- |
-| **Học liệu (Material)** | `LearningMaterial` (`learning_materials`) | File gốc người dùng tải lên (`.pdf`, `.docx`, `.pptx`, ảnh chụp trang sách, `.md`, `.txt`) cùng phần chữ sạch đã bóc tách. |
+| **Học liệu (Material)** | `LearningMaterial` (`learning_materials`) | File gốc người dùng tải lên (`.pdf`, `.docx`, `.pptx`, bộ nhiều ảnh chụp trang sách gộp thành một học liệu nhiều trang, `.md`, `.txt`) cùng phần chữ sạch đã bóc tách. |
 | **Mục nội dung (`sec_XX`)** | `MaterialSection` (`material_sections`), `section_code` | Một đoạn nội dung được cắt theo tiêu đề của học liệu (tối đa ~3.000 ký tự), gán mã tuần tự `sec_01`, `sec_02`... kèm nhãn vị trí trang gốc (`Page 3`, `Slide 5`). |
 | **Mục lục tóm tắt (Document Map)** | `MaterialIndexer.get_document_map()` | Danh sách tóm tắt ngắn (2 câu + từ khóa) của toàn bộ các `sec_XX` trong một tài liệu, giúp AI nắm trọn đầu–cuối sách dài chỉ trong ~1.500 token mà không bị cắt cụt phần cuối. |
-| **Gói môn học (Subject Pack)** | `SubjectPack`, `BUILTIN_SUBJECT_PACKS`, `CustomSubjectPack` (`subject_packs`) | Bộ quy tắc soạn bài theo từng môn học (phương pháp dẫn dắt, bố cục ưu tiên, bảng màu mặc định và tiêu chí chấm bài). Hệ thống có sẵn 5 gói mặc định trong code và cho phép người dùng tự tạo thêm gói riêng lưu vào DB. |
+| **Gói môn học (Subject Pack)** | `SubjectPack`, `BUILTIN_SUBJECT_PACKS`, `CustomSubjectPack` (`subject_packs`) | Bộ quy tắc soạn bài theo từng môn học (phương pháp dẫn dắt, bố cục ưu tiên, bảng màu mặc định và tiêu chí chấm bài). Hệ thống có sẵn 7 gói mặc định trong code và cho phép người dùng tùy chỉnh hoặc tạo thêm gói riêng lưu vào DB. |
 | **Trợ lý tạo gói môn học** | `PackAssistantService` (`pack_assistant.py`), `POST /packs/generate-draft` | Dịch vụ gọi LLM tự host để biến vài dòng mô tả ngắn của giáo viên (tên môn, đối tượng học, mong muốn cách dạy) thành một bản nháp `SubjectPackDraft` đầy đủ để giáo viên duyệt và lưu lại. |
 | **Thang nhận thức Bloom** | `BloomLevel` (`bloom_level`) | 6 bậc tiếp thu kiến thức gắn trên từng slide: `remember` (Nhận biết) → `understand` (Thông hiểu) → `apply` (Vận dụng) → `analyze` (Phân tích) → `evaluate` (Đánh giá) → `create` (Sáng tạo). |
 | **Mô hình 5E / CDIO / PPP** | `pedagogical_framework` | Khung dẫn dắt bài học theo đặc thù môn: **5E** cho Toán–Lý–Hóa (Đặt vấn đề → Giải thích công thức → Giải mẫu), **CDIO** cho CNTT (Bài toán → Thiết kế → Code → Vận hành), **PPP + CEFR** cho Ngoại ngữ (Giới thiệu → Thực hành → Giao tiếp). |
 | **Nguồn trích dẫn (Citation)** | `source_section_ids`, `source_citations` | Mã mục và số trang tài liệu gốc được in ở chân mỗi slide (ví dụ `sec_02 (Page 4)`) để giáo viên và người học đối chiếu trực tiếp, tránh nội dung tự suy diễn. |
-| **Chương trình dạy** | `Curriculum` (`curricula`, `curriculum_items`) *(thẻ `PR-FLOW-12`)* | Danh sách bài, số tiết và yêu cầu cần đạt do người dùng nạp và duyệt. Khác gói môn học: chương trình nói học *gì*, gói môn học nói dạy *thế nào*. |
+| **Chương trình dạy** | `Curriculum` (`curricula`, `curriculum_items`) *(thẻ `PR-FLOW-12`)* | Danh sách bài, số tiết, trang nguồn và yêu cầu cần đạt do người dùng nạp (`.xlsx`, `.docx`, `.pdf`, chữ dán hoặc gõ tay) và duyệt. Khác gói môn học: chương trình nói học *gì*, gói môn học nói dạy *thế nào*. |
 | **Tiêu chuẩn đầu vào, đầu ra** | `standards_json` trên `subject_packs` *(thẻ `PR-FLOW-13`)* | Khung tiết dạy, những gì tài liệu nên có và bộ slide phải có theo từng môn. Là dữ liệu sửa được. |
-| **Dàn ý (Outline)** | `outline_json`, `ChapterBlueprint` | Danh sách các phần của tiết dạy kèm số phút, mục tiêu, số slide và mục nguồn. Giáo viên duyệt trước khi AI soạn slide. |
-| **Độ tin cậy của slide** | `grounding_status`, `grounding_issues`, `teacher_edited`, `teacher_reviewed` | Kết quả đối chiếu (`grounded` hoặc `needs_review` kèm ý cần xem), tách khỏi việc giáo viên đã sửa và đã xác nhận kiểm tra. |
-| **Khung chờ hình** | `image_prompt`, `image_hint` khi chưa có hình | Khung xám ở chỗ chưa có hình phù hợp. Giáo viên tạo bằng AI hoặc tự tải hình lên; học sinh không thấy. |
+| **Dàn ý (Outline)** | `outline_json`, `ChapterBlueprint` | Danh sách các phần của tiết dạy kèm số phút, mục tiêu, số slide và mục nguồn. Giáo viên tự viết hoặc duyệt đề xuất của AI trước khi soạn slide. |
+| **Độ tin cậy của slide** | `grounding_status`, `grounding_issues`, `teacher_edited`, `teacher_reviewed` | Nguồn gốc và kết quả đối chiếu (`grounded`, `needs_review` kèm ý cần xem, hoặc `manual` cho slide giáo viên tự thêm), tách khỏi việc giáo viên đã sửa và đã xác nhận kiểm tra. |
+| **Khung chờ hình** | `image_prompt`, `image_hint` khi chưa có hình | Khung xám ở chỗ chưa có hình phù hợp (hoặc sau khi gỡ hình). Giáo viên tạo bằng AI hoặc tự tải hình lên; học sinh không thấy. |
 | **Ghi chú cho người dạy** | `speaker_notes` | Gợi ý ngắn để đứng lớp: cách dẫn bài, điểm cần nhấn mạnh, câu hỏi tương tác. Chỉ giáo viên thấy, không đọc thành tiếng trong video. |
 | **Lời thuyết minh (TTS Script)** | `narration_script` | Lời giảng đầy đủ dành riêng cho video, chỉ được viết khi giáo viên chọn làm video (không chứa ký hiệu Markdown hay LaTeX thô; các công thức toán được viết ra thành chữ đọc). |
 
@@ -50,8 +50,8 @@ Bảng dưới đây thống nhất các khái niệm dùng chung giữa tài li
 | :--- | :--- | :--- |
 | **Bài giảng** | `Lecture` (`lectures`) *(thẻ `PR-FLOW-01`)* | Nội dung thuộc về giáo viên: thông tin tiết dạy, dàn ý, slide, link chia sẻ. Trạng thái: `draft` → `outline_ready` → `slides_ready`. |
 | **Lần chạy** | `LectureJob` (`lecture_jobs`), `kind` | Một lần AI làm việc cho một bài giảng (`outline`, `slides`, `slide_rewrite`, `image`, `narration` hoặc `video`), có tiến độ, chi phí và lỗi riêng, từ `queued` tới `completed`, `failed` hoặc `cancelled`. |
-| **Tạo nhanh** | `POST /lectures/{id}/quick-create` *(thẻ `PR-FLOW-04`)* | Bỏ qua bước duyệt dàn ý, đi thẳng tới slide. Không tự làm video. |
-| **Link chia sẻ** | `share_token`, `GET /share/{token}` *(thẻ `PR-FLOW-08`)* | Link để học sinh xem video không cần tài khoản; giáo viên tắt được. |
+| **Tạo nhanh** | `POST /lectures/{id}/quick-create` *(thẻ `PR-FLOW-04`)* | Thu luôn 10 credit ngay từ đầu trên một lần chạy `slides` (tự đề xuất dàn ý rồi soạn slide liền mạch), bỏ qua bước duyệt dàn ý. Không tự làm video. |
+| **Link chia sẻ** | `share_token`, `GET /share/{token}` *(thẻ `PR-FLOW-08`)* | Link để học sinh xem video không cần tài khoản (kèm mục lục từng phần `video_chapters`); giáo viên tắt được. |
 | **Bộ soạn bài 3 bước** | `LectureComposer` (`composer.py`) | Quy trình phối hợp 3 vai trò LLM nối tiếp nhau: **Lên dàn ý** (`CurriculumArchitect`) → **Soạn slide bám nguồn** (`SubjectTeacher`) → **Kiểm tra chéo & chấm điểm** (`PedagogicalCritic`). |
 | **Nhật ký biên soạn** | `AgentTraceEntry` (`agent_trace`) | Lịch sử từng bước soạn bài và điểm chấm kiểm tra chéo của AI, vừa bắn trực tiếp lên màn hình tiến độ vừa lưu lại trong DB để tiện kiểm tra chất lượng. |
 | **Cập nhật video** | `POST /lectures/{id}/videos` *(thẻ `PR-FLOW-07`)* | Dựng lại video từ slide đã sửa, không gọi lại LLM và chỉ đọc lại giọng ở slide có thay đổi. Có phí theo phần phải làm lại. |

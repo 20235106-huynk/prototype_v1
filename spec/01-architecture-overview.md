@@ -2,11 +2,11 @@
 
 ## 1. Hệ thống làm những việc gì?
 Người dùng chính là **giáo viên**: slide để đứng lớp là kết quả chính, video gửi học sinh là nhánh tùy chọn. Luồng mục tiêu (chi tiết và trạng thái triển khai tại [11-user-flow.md](11-user-flow.md)):
-1. Giáo viên nhập lớp, bài, thời lượng (hoặc chọn bài từ chương trình dạy đã nạp), tải lên tài liệu và chọn khoảng trang cần dạy (`.pdf`, `.docx`, `.pptx`, ảnh chụp trang sách, `.md`, `.txt`).
-2. Backend bóc tách chữ (tự động quét OCR nếu gặp trang PDF scan hoặc ảnh), chia tài liệu thành từng mục đánh mã `sec_01`, `sec_02`... kèm trang gốc.
-3. Tiến trình chạy nền (`worker`) gọi LLM đề xuất dàn ý. **Giáo viên duyệt dàn ý** rồi worker mới soạn slide, kiểm tra chéo với tài liệu gốc và gắn hình có sẵn. Chỗ thiếu hình để khung chờ; hình AI chỉ được tạo khi giáo viên bấm. Tiến độ được đẩy về trình duyệt qua **SSE**.
-4. Giáo viên sửa slide trên web (xem trước khung 16:9 tức thì), sau đó **trình chiếu hoặc tải PowerPoint** để đứng lớp.
-5. Nếu cần gửi học sinh: worker viết lời đọc từ slide đã duyệt, giáo viên duyệt lời đọc, hệ thống đọc giọng (TTS), xuất **video MP4** qua Remotion và tạo link chia sẻ.
+1. Giáo viên nhập lớp, bài, thời lượng (hoặc chọn bài từ chương trình dạy `.xlsx`/`.docx`/`.pdf` đã nạp), tải lên tài liệu hoặc chọn nhiều ảnh chụp trang sách gộp thành một học liệu, rồi chọn khoảng trang cần dạy (`.pdf`, `.docx`, `.pptx`, bộ ảnh `.png`/`.jpg`/`.webp`, `.md`, `.txt`). Bài nháp được tự lưu sớm ngay từ bước này.
+2. Backend bóc tách chữ (tự động quét OCR nền nếu gặp PDF scan dài hoặc bộ ảnh), chia tài liệu thành từng mục đánh mã `sec_01`, `sec_02`... kèm trang gốc.
+3. Ngay khi chuyển sang bước dàn ý, tiến trình chạy nền (`worker`) gọi LLM đề xuất dàn ý (hoặc giáo viên tự viết dàn ý tay). **Giáo viên duyệt dàn ý** rồi worker mới soạn slide, kiểm tra chéo với tài liệu gốc và gắn hình có sẵn (hoặc dùng nút **Tạo nhanh** thu luôn 10 credit để chạy liền hai chặng). Chỗ thiếu hình để khung chờ; hình AI chỉ được tạo khi giáo viên bấm. Tiến độ được đẩy về trình duyệt qua **SSE**.
+4. Giáo viên sửa slide trên web (xem trước khung 16:9 tức thì, chỉ khóa đúng slide đang tạo hình/viết lại lẻ), sau đó **trình chiếu hoặc tải PowerPoint** để đứng lớp.
+5. Nếu cần gửi học sinh: worker viết lời đọc từ chữ và thông số hình khoa học trên slide đã duyệt, giáo viên duyệt lời đọc, hệ thống đọc giọng (TTS), xuất **video MP4** qua Remotion và tạo link chia sẻ kèm mục lục từng phần.
 
 > Code hiện tại vẫn chạy bước 3–5 liền một mạch trong một job. Các thẻ `PR-FLOW-*` trong [10-implementation-tasks.md](10-implementation-tasks.md) sẽ tách ra.
 

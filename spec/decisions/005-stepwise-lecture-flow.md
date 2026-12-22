@@ -8,17 +8,17 @@ Dữ liệu cũng bị dồn chung một chỗ: bản ghi `lecture_jobs` vừa g
 Trong khi đó, người dùng chính là giáo viên cần slide để đứng lớp. Video quan trọng, nhưng không phải bài nào cũng cần.
 
 ## Lựa chọn của dự án
-1. Chia luồng thành ba bước chuẩn bị, duyệt dàn ý và sửa slide, sau đó rẽ hai nhánh đứng lớp và gửi học sinh. Ai không muốn duyệt dàn ý thì có nút "Tạo nhanh".
-2. Tách bài giảng (`lectures`, giữ nội dung) khỏi lần chạy (`lecture_jobs`, giữ tiến độ, chi phí và lỗi).
-3. Tính phí theo từng lần chạy, lần nào lỗi thì hoàn tiền lần đó. Cập nhật video có phí, tính theo phần phải làm lại.
+1. Chia luồng thành ba bước chuẩn bị, duyệt dàn ý và sửa slide, sau đó rẽ hai nhánh đứng lớp và gửi học sinh. Bấm sang bước dàn ý thì đề xuất dàn ý ngay (hoặc cho tự viết tay). Ai không muốn duyệt dàn ý thì có nút "Tạo nhanh" (thu luôn 10 credit ngay từ đầu trong một lần chạy nối liền dàn ý + slide).
+2. Tách bài giảng (`lectures`, giữ nội dung, lưu nháp sớm kể cả khi đang chờ đọc OCR) khỏi lần chạy (`lecture_jobs`, giữ tiến độ, chi phí và lỗi). Khóa sửa theo đúng phạm vi đang chạy (tạo hình hay viết lại một slide chỉ khóa đúng các slide đó) và tách khôi phục hai cấp (`deck_previous_json` cho cả bộ, `previous_slide` cho từng slide lẻ).
+3. Tính phí theo từng lần chạy, lần nào lỗi thì hoàn tiền lần đó. Hạn mức miễn phí (đề xuất dàn ý, viết lời đọc, nghe thử, tách chương trình) tính theo tài khoản mỗi ngày để không bị lách qua nhân bản bài, và khi vượt hạn mức ngày vẫn cho chạy tiếp với 1 credit thay vì khóa cứng.
 4. Chỉ viết lời đọc (`narration_script`) khi giáo viên chọn làm video, và tách nó khỏi ghi chú đứng lớp (`speaker_notes`).
-5. Chỉ tạo hình AI khi tài liệu và hệ thống đều không có hình, và giáo viên đã bấm tạo. Trước đó slide để khung chờ.
-6. Slide đổi thì hệ thống tính phần video bị ảnh hưởng và chỉ làm lại lời đọc, giọng đọc của phần đó. Còn lời đọc cũ thì chưa dựng video.
-7. Chương trình dạy do người dùng nạp và duyệt. Tiêu chuẩn môn học là dữ liệu sửa được, không viết cứng trong code.
+5. Chỉ tạo hình AI khi tài liệu, hình vẽ TikZ và kho đều không có hình, và giáo viên đã bấm tạo (báo rõ trước khi tạo là hình sẽ vào kho chung của môn). Trước đó slide để khung chờ và có thể gỡ hình bất cứ lúc nào.
+6. Khi bước trước đổi (thông tin tiết dạy, dàn ý, chữ/hình khoa học trên slide, tùy chọn video), hệ thống báo rõ bước sau đã cũ (`outline_outdated`, `slides_outdated`, lời đọc cần xem lại, `video_outdated`) và khi cập nhật video chỉ làm lại phần bị ảnh hưởng.
+7. Mở rộng lên 7 gói môn học mặc định sát trường học Việt Nam (tách riêng Sinh–Địa và Văn–Sử), hỗ trợ gộp nhiều ảnh chụp trang sách thành một học liệu, và cho nạp chương trình dạy (kể cả `.xlsx`) với tiêu chuẩn môn học là dữ liệu sửa được.
 
 ## Đánh đổi
-- Giáo viên phải bấm nhiều hơn trước. "Tạo nhanh" bù lại một phần.
-- Phải thêm bảng, đổi API và viết lại phần web tương ứng.
-- Slide và video có lúc lệch nhau, nên hệ thống phải báo "Video đang là bản cũ".
+- Giáo viên đi qua nhiều bước rõ ràng hơn trước; bù lại bằng việc tự chạy dàn ý ngay khi qua bước 2 và nút "Tạo nhanh".
+- Phải quản lý các dấu vết đồng bộ (`outline_source_hash`, `slides_source_hash`, `narration_source_hash`, `input_hash`) để báo đúng chỗ bị cũ mà không lùi trạng thái bài giảng.
+- Công thức Toán và hình khoa học trong file PowerPoint xuất ra dạng ảnh PNG sắc nét (kèm mã gốc ở Notes) để không lỗi hiển thị, đổi lại muốn sửa công thức hay thông số hình thì sửa trên web.
 
 Chi tiết: [11-user-flow.md](../11-user-flow.md).

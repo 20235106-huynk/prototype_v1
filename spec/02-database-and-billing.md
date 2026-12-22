@@ -16,7 +16,7 @@ erDiagram
     USERS ||--o{ VISUAL_ELEMENTS : "kích hoạt tạo"
     LEARNING_MATERIALS ||--o{ MATERIAL_SECTIONS : "chia thành"
     LEARNING_MATERIALS ||--o{ MATERIAL_IMAGES : "chứa hình"
-    LEARNING_MATERIALS ||--o{ LECTURES : "làm nguồn cho"
+    LEARNING_MATERIALS |o--o{ LECTURES : "làm nguồn cho"
     LECTURES ||--o{ LECTURE_JOBS : "có các lần chạy"
     USERS ||--o{ CURRICULA : "nạp chương trình"
     CURRICULA ||--o{ CURRICULUM_ITEMS : "gồm các bài"
@@ -32,6 +32,8 @@ erDiagram
         enum role "user | admin"
         boolean is_active
         int credit_balance
+        int daily_preview_count "số lượt nghe thử mới trong ngày"
+        date preview_quota_date "nullable, ngày UTC của bộ đếm nghe thử"
         timestamptz created_at
         timestamptz updated_at
     }
@@ -167,7 +169,7 @@ erDiagram
     LECTURES {
         uuid id PK
         uuid user_id FK
-        uuid material_id FK
+        uuid material_id FK "nullable ở bản nháp sớm"
         int source_page_start "nullable"
         int source_page_end "nullable"
         uuid curriculum_item_id FK "nullable, ON DELETE SET NULL"
@@ -182,11 +184,12 @@ erDiagram
         boolean include_images
         enum status "draft | outline_ready | slides_ready"
         jsonb outline_json
-        jsonb deck_json
-        jsonb deck_previous_json "nullable, để khôi phục"
+        string outline_source_hash "nullable, để biết dàn ý đã cũ"
+        jsonb deck_json "tối đa 30 slide; mỗi slide giữ previous_slide riêng"
+        string slides_source_hash "nullable, để biết bộ slide đã cũ"
+        jsonb deck_previous_json "nullable, khôi phục cả bộ slide"
         jsonb render_options
         int content_version "tăng mỗi lần lưu"
-        int narration_preview_count "số lượt nghe thử đã dùng"
         string share_token UK "nullable, null = đã tắt link"
         timestamptz created_at
         timestamptz updated_at
@@ -208,6 +211,7 @@ erDiagram
         jsonb render_options
         jsonb agent_trace
         string video_key "nullable"
+        jsonb video_chapters "nullable, mốc thời gian từng phần/slide"
         text error_message
         timestamptz created_at
         timestamptz updated_at
@@ -221,7 +225,7 @@ erDiagram
 - **`users`** ([domains/auth/models.py](../apps/api/app/domains/auth/models.py)): Lưu thông tin đăng nhập (mật khẩu băm bằng Argon2), quyền `user`/`admin` và số dư `credit_balance` hiện tại.
 - **`credit_transactions`** ([domains/credits/models.py](../apps/api/app/domains/credits/models.py)): Sổ cái chỉ ghi thêm (append-only), không cho sửa hoặc xóa trong trang `/admin`. Mỗi lần cộng hay trừ credit đều lưu lại biến động `amount` và số dư ngay sau đó (`balance_after`) để dễ tra soát.
 - **`learning_materials` & `material_sections`** ([domains/materials/models.py](../apps/api/app/domains/materials/models.py)): Bảng cha giữ đường dẫn tới file gốc trên R2/MinIO và toàn bộ văn bản đã làm sạch; bảng con lưu từng mục `sec_01`, `sec_02`... kèm tóm tắt ngắn, từ khóa và cột `Vector(1024)`. Một tài liệu tải lên một lần có thể dùng để tạo nhiều bài giảng khác nhau mà không phải đọc hay quét OCR lại.
-- **`subject_packs`** ([domains/lectures/models.py](../apps/api/app/domains/lectures/models.py)): Lưu các gói môn học do giáo viên tự tạo với sự hỗ trợ của LLM tự host (`CustomSubjectPack`). Các trường mở rộng `preferred_elements`, `visual_style_prompt`, `background_motif` thuộc lộ trình Design System theo môn (thẻ `PR-DS-02`). Mặc định gói tự tạo chỉ hiển thị cho chính người tạo (`is_public = false`); riêng Admin có thể bật `is_public = true` để chia sẻ gói môn học đó cho toàn hệ thống bên cạnh 5 gói có sẵn trong code.
+- **`subject_packs`** ([domains/lectures/models.py](../apps/api/app/domains/lectures/models.py)): Lưu các gói môn học do giáo viên tự tạo hoặc tùy chỉnh từ gói gốc (`CustomSubjectPack`). Các trường mở rộng `preferred_elements`, `visual_style_prompt`, `background_motif` thuộc lộ trình Design System theo môn (thẻ `PR-DS-02`). Mặc định gói tự tạo chỉ hiển thị cho chính người tạo (`is_public = false`); riêng Admin có thể bật `is_public = true` để chia sẻ gói môn học đó cho toàn hệ thống bên cạnh **7 gói mặc định** có sẵn trong code.
 - **`visual_elements`** *(lộ trình mở rộng, thẻ `PR-LIB-02` — xem [04-subject-design-and-element-library.md](04-subject-design-and-element-library.md))*: Kho lưu trữ các hình minh họa/sticker không chữ (ưu tiên PNG tách nền trong suốt) đã được sinh bởi `FLUX.1-schnell` trên Runpod, kèm vector ngữ nghĩa `Vector(1024)` để tìm kiếm và tái sử dụng xuyên suốt các bài giảng cùng môn học.
 - **`material_images`** *(thẻ `PR-PIPE-10`)*: Hình gốc lấy ra từ PDF, DOCX và PPTX, gắn với mục `sec_XX` gần nhất để ưu tiên dùng trên slide trước khi vẽ hình AI.
 - **`curricula` & `curriculum_items`** *(thẻ `PR-FLOW-12`)*: Chương trình dạy do người dùng nạp, mỗi dòng là một bài kèm yêu cầu cần đạt. Riêng tư theo mặc định; chỉ bản `ready` mới dùng để tạo bài. Bài giảng chép dữ liệu sang `objectives` nên không phụ thuộc bản gốc.
@@ -242,36 +246,40 @@ erDiagram
 
 Logic tính phí nằm tại [domains/credits/service.py](../apps/api/app/domains/credits/service.py). Phí thu **theo từng lần chạy**, ngay trước khi lần chạy đó bắt đầu (bảng đầy đủ ở [11-user-flow.md](11-user-flow.md), mục 5; các mức còn tạm ở mục 8):
 
-1. **Khi soạn bài**:
-   - Tải học liệu và đề xuất dàn ý: **0 credit**, có giới hạn số lần.
-   - Soạn slide: **10 credits** (`COST_SLIDE_GENERATION`), trừ khi giáo viên duyệt dàn ý hoặc xác nhận "Tạo nhanh".
+1. **Khi chuẩn bị và soạn bài**:
+   - Tải học liệu (kể cả gộp nhiều ảnh chụp trang sách): **0 credit**.
+   - AI tách bảng chương trình dạy và AI đề xuất dàn ý (`outline`): **0 credit** trong hạn mức miễn phí mỗi ngày của tài khoản (`user_id`, chỉ đếm lần thành công); vượt hạn mức ngày vẫn chạy tiếp được với **1 credit/lần** (`COST_OVER_QUOTA_RUN`). Tự viết dàn ý tay luôn miễn phí không giới hạn.
+   - Soạn slide (`slides` hoặc **Tạo nhanh**): **10 credits** (`COST_SLIDE_GENERATION`), thu ngay khi giáo viên duyệt dàn ý hoặc xác nhận "Tạo nhanh" (Tạo nhanh chạy liền dàn ý + slide trong cùng một lần chạy `slides` nên không bị đứt gãy số dư giữa chừng).
    - Lần chạy này **không tạo hình AI**. Chỗ thiếu hình để khung chờ, không thu tiền.
 2. **Khi sửa và dùng**:
-   - Lưu slide (`PATCH /lectures/{id}/deck`), trình chiếu, tải PowerPoint, nhân bản, **vẽ hoặc sửa hình khoa học từ thông số**, hoặc **đổi hình từ tài liệu gốc / Kho Visual Element**: **miễn phí (0 credit)**. Lưu slide không kéo theo việc xuất file.
-   - AI soạn lại một slide: **1 credit** (mức tạm), là lần chạy `slide_rewrite`.
-   - Bấm **Tạo bằng AI** ở một hoặc nhiều khung chờ hình: lần chạy `image`, thu `COST_IMAGE_PER_SLIDE` (**2 credits**) mỗi hình; hình nào lỗi thì hoàn hình đó, hình mới sinh ra được lưu bổ sung vào bảng `visual_elements` để tái sử dụng cho các bài sau.
-   - Dựng **video lần đầu**: **15 credits** (`COST_VIDEO_EXPORT`). Tổng một bài có video vẫn là 25 credits, cộng tiền các hình AI giáo viên đã bấm tạo.
+   - Lưu slide (`PATCH /lectures/{id}/deck`), khôi phục (cả bộ hoặc riêng một slide), trình chiếu, tải PowerPoint, nhân bản, **vẽ hoặc sửa hình khoa học từ thông số**, **gỡ hình**, hoặc **đổi hình từ tài liệu gốc / Kho Visual Element**: **miễn phí (0 credit)**. Lưu slide không kéo theo việc xuất file.
+   - AI soạn lại một slide: **1 credit** (`COST_SLIDE_REWRITE`), là lần chạy `slide_rewrite` (chỉ cất bản cũ vào `previous_slide` của slide đó, không ghi đè `deck_previous_json`).
+   - Bấm **Tạo bằng AI** ở một hoặc nhiều khung chờ hình: lần chạy `image`, thu `COST_IMAGE_PER_SLIDE` (**2 credits**) mỗi hình; hình nào lỗi thì hoàn hình đó. Hình mới sinh ra được lưu bổ sung vào bảng `visual_elements` (`is_public = true`, không lộ prompt hay người tạo) để tái sử dụng cho các bài sau, và điều này được báo rõ trước khi giáo viên bấm tạo.
+   - Viết lời đọc (`narration`) và nghe thử mới (`narration/preview`, không tính đoạn đã có cùng `audio_hash`): **0 credit** trong hạn mức miễn phí mỗi ngày của tài khoản; vượt hạn mức ngày vẫn dùng tiếp được với **1 credit/lần** (`COST_OVER_QUOTA_RUN`). Nhờ tính theo tài khoản mỗi ngày thay vì gắn theo bài, việc nhân bản bài giảng (0 credit) không làm reset hạn mức miễn phí.
+   - Dựng **video lần đầu**: **15 credits** (`COST_VIDEO_EXPORT`). Tổng một bài có video là 25 credits, cộng tiền các hình AI giáo viên đã bấm tạo.
    - **Cập nhật video**: **2 credits + 1 credit mỗi slide phải đọc lại giọng, tối đa 15**. So với video thành công gần nhất, không phụ thuộc âm thanh nghe thử đã có hay chưa. Giọng đọc của slide không đổi được dùng lại (`PR-PIPE-05`).
 3. **An toàn khi trừ và hoàn tiền**:
    - Mọi thao tác đổi số dư đều chạy `SELECT ... FOR UPDATE` khóa dòng user đó trong PostgreSQL trước khi cộng/trừ. Nếu hai tab bấm tạo bài cùng lúc khi chỉ còn đủ tiền cho 1 bài, yêu cầu thứ hai sẽ nhận mã `402 Payment Required` ngay lập tức và không đẩy job thừa sang Redis.
-   - Nếu một lần chạy lỗi do hệ thống (mạng chập chờn, Runpod lỗi, quá thời gian...), worker hoàn đúng `credit_cost` **của lần chạy đó** kèm bản ghi `job_refund`, tối đa một lần nhờ khóa `job_fail_refund:{job_id}` (`PR-CORE-02`). Quy tắc này áp dụng cho mọi loại lần chạy, kể cả cập nhật video.
-   - Giáo viên bấm **Dừng**: còn trong hàng đợi thì hoàn đủ, đã bắt đầu thì không hoàn (`PR-FLOW-11`).
+   - Nếu một lần chạy lỗi do hệ thống (mạng chập chờn, Runpod lỗi, quá thời gian...), worker hoàn đúng `credit_cost` **của lần chạy đó** kèm bản ghi `job_refund`, tối đa một lần nhờ khóa `job_fail_refund:{job_id}` (`PR-CORE-02`). Quy tắc này áp dụng cho mọi khoản có thu phí, kể cả lượt vượt hạn mức ngày của tách chương trình hay nghe thử.
+   - Giáo viên bấm **Dừng**: còn nằm trong hàng đợi (`queued`), hoặc lần chạy `video` chưa phát sinh đọc giọng mới và vẫn đang xếp hàng chờ tới lượt ở `renderer`, thì hoàn đủ; đã bắt đầu xử lý thì không hoàn (`PR-FLOW-11`).
    - *Hiện tại* chưa có lần chạy nào hoạt động nên chưa trừ hay hoàn tiền; phần này viết ở `PR-FLOW-02`, `PR-CORE-02` và `PR-CORE-05`.
-   - Yêu cầu thứ hai trên cùng một bài khi đang có lần chạy hoạt động nhận `409 Conflict` và không bị trừ tiền.
+   - Yêu cầu chạy AI thứ hai trên cùng một bài khi đang có lần chạy hoạt động nhận `409 Conflict` và không bị trừ tiền.
 
 ### Biến cấu hình
 
-Mức phí và giới hạn nào cũng đặt trong `core/config.py` và `.env.example`, để đổi giá không phải sửa logic. Phía web không tự tính tiền mà hỏi `GET /lectures/{id}/estimate`.
+Mức phí và hạn mức nào cũng đặt trong `core/config.py` và `.env.example`, để đổi giá không phải sửa logic. Phía web không tự tính tiền mà hỏi `GET /lectures/{id}/estimate`.
 
 | Biến | Giá trị | Thẻ |
 | :--- | :---: | :--- |
 | `COST_SLIDE_GENERATION` | 10 | đã có |
 | `COST_IMAGE_PER_SLIDE` | 2 | đã có |
 | `COST_VIDEO_EXPORT` | 15 | `PR-FLOW-02` |
-| `COST_SLIDE_REWRITE` | 1 (tạm) | `PR-FLOW-05` |
+| `COST_SLIDE_REWRITE` | 1 | `PR-FLOW-05` |
+| `COST_OVER_QUOTA_RUN` | 1 | `PR-FLOW-02` |
 | `COST_VIDEO_UPDATE_BASE` / `COST_VIDEO_UPDATE_PER_SLIDE` | 2 / 1, trần bằng `COST_VIDEO_EXPORT` | `PR-FLOW-07` |
-| `MAX_OUTLINE_RUNS` / `MAX_FULL_NARRATION_RUNS` | 5 / 3 mỗi bài (tạm) | `PR-FLOW-03` / `PR-FLOW-06` |
-| `NARRATION_PREVIEW_EXTRA` | 10, cộng với số slide (tạm) | `PR-FLOW-06` |
-| `MAX_CURRICULUM_EXTRACTIONS_PER_DAY` | 5 mỗi tài khoản (tạm) | `PR-FLOW-12` |
+| `DAILY_FREE_CURRICULUM_EXTRACTIONS` | 5 mỗi tài khoản/ngày | `PR-FLOW-12` |
+| `DAILY_FREE_OUTLINE_RUNS` | 15 mỗi tài khoản/ngày | `PR-FLOW-03` |
+| `DAILY_FREE_NARRATION_RUNS` | 10 mỗi tài khoản/ngày | `PR-FLOW-06` |
+| `DAILY_FREE_NARRATION_PREVIEWS` | 30 mỗi tài khoản/ngày | `PR-FLOW-06` |
 
-Giới hạn số lần chỉ đếm lần chạy **thành công**, nên lỗi hệ thống không làm giáo viên mất lượt.
+Mọi hạn mức ngày chỉ đếm lần **thành công** (theo ngày UTC), nên lỗi hệ thống không làm giáo viên mất lượt miễn phí.
