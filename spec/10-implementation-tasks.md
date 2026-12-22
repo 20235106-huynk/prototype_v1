@@ -101,8 +101,8 @@ Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng m�
   - `apps/api/app/domains/__init__.py` & `apps/api/app/admin/views.py`
   - `apps/api/tests/test_lecture_models.py` *(mới)*
 - **Checklist triển khai & Review PR**:
-  - [ ] Tạo bảng `lectures` theo sơ đồ ở [02-database-and-billing.md](02-database-and-billing.md); thêm `lecture_id`, `kind`, `deck_snapshot`, `input_hash` vào `lecture_jobs`
-  - [ ] Thêm luôn trong migration này các cột nhỏ mà thẻ sau cần: `deck_previous_json`, `source_page_start/end`, `objectives`, `target_slide_ids`, `learning_materials.pages_read`, `material_sections.page_start/end`, `subject_packs.standards_json`, `narration_preview_count`
+  - [ ] Tạo bảng `lectures` theo sơ đồ ở [02-database-and-billing.md](02-database-and-billing.md) (`material_id` cho phép `NULL` để lưu bài nháp sớm); thêm `lecture_id`, `kind`, `deck_snapshot`, `input_hash`, `video_chapters` vào `lecture_jobs`
+  - [ ] Thêm luôn trong migration này các cột nhỏ mà thẻ sau cần: `deck_previous_json`, `outline_source_hash`, `slides_source_hash`, `source_page_start/end`, `objectives`, `target_slide_ids`, `learning_materials.pages_read`, `material_sections.page_start/end`, `subject_packs.standards_json`, `users.daily_preview_count` và `users.preview_quota_date`
   - [ ] `kind` gồm `outline`, `slides`, `slide_rewrite`, `image`, `narration`, `video`; thêm trạng thái `cancelled`
   - [ ] Thêm chỉ mục duy nhất một phần trên `lecture_jobs.lecture_id` với điều kiện `status NOT IN ('completed', 'failed', 'cancelled')`
   - [ ] Migration chuyển mỗi job cũ thành một bài giảng kèm một lần chạy; giữ nguyên liên kết của `credit_transactions`
@@ -127,9 +127,10 @@ Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng m�
   - [ ] Viết một hàm `start_run(lecture, kind, cost)` dùng chung: kiểm tra trạng thái, tạo lần chạy, trừ credit và commit trong cùng giao dịch, rồi mới đưa vào hàng đợi
   - [ ] Nếu đưa vào hàng đợi thất bại: đánh dấu lần chạy `failed` và hoàn tiền ngay
   - [ ] Hoàn đúng `credit_cost` của lần chạy bị lỗi cho mọi `kind`, kể cả khi quá thời gian (`CancelledError`); worker tắt chủ động để ARQ chạy lại thì không hoàn
-  - [ ] Thay `COST_VIDEO_GENERATION` bằng `COST_VIDEO_EXPORT=15`; bỏ `estimate_upgrade_delta`; thêm `GET /lectures/{id}/estimate`; đặt các biến phí và giới hạn theo bảng cuối [02](02-database-and-billing.md)
-  - [ ] Viết test: bấm đúp chỉ trừ một lần và lần sau nhận `409`; thiếu credit nhận `402` và không tạo lần chạy; Redis lỗi thì số dư không đổi
-  - [ ] Review PR: Không còn chỗ nào trừ credit cho bài giảng ngoài `start_run`, kể cả soạn lại một slide và tạo hình
+  - [ ] Thay `COST_VIDEO_GENERATION` bằng `COST_VIDEO_EXPORT=15`; bỏ `estimate_upgrade_delta`; thêm `COST_OVER_QUOTA_RUN=1` và các biến hạn mức miễn phí theo ngày (`DAILY_FREE_*`) theo bảng cuối [02](02-database-and-billing.md)
+  - [ ] Viết hàm kiểm tra hạn mức miễn phí ngày theo `user_id` (chỉ đếm lần thành công trong ngày UTC): còn lượt thì `cost = 0`, hết lượt thì `cost = COST_OVER_QUOTA_RUN`; thêm `GET /lectures/{id}/estimate` trả rõ phí thực tế và số lượt miễn phí còn lại hôm nay
+  - [ ] Viết test: bấm đúp chỉ trừ một lần và lần sau nhận `409`; thiếu credit nhận `402` và không tạo lần chạy; vượt hạn mức ngày chuyển sang thu `1 credit` và lỗi vẫn được hoàn; Redis lỗi thì số dư không đổi
+  - [ ] Review PR: Mọi khoản trừ credit đều khóa dòng qua `CreditService` kèm `idempotency_key` hoàn tiền khi lỗi
 
 ---
 
@@ -144,10 +145,10 @@ Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng m�
   - `apps/api/app/workers/lecture_jobs.py` & `settings.py`
   - `apps/api/tests/test_outline_flow.py` *(mới)*
 - **Checklist triển khai & Review PR**:
-  - [ ] `POST /lectures` tạo bài nháp với `grade_level`, `duration_minutes`, `teaching_goals`; `PATCH /lectures/{id}` sửa thông tin; không trừ credit
-  - [ ] Thêm `minutes`, `activity` và `objectives` vào `ChapterBlueprint`; gợi ý số slide theo loại hoạt động, hệ số đặt trong cấu hình
-  - [ ] Tách `_plan_curriculum` thành lần chạy `outline`, lưu `outline_json`; chỉ chuyển `draft` sang `outline_ready`, bài đang `slides_ready` giữ nguyên trạng thái
-  - [ ] `PUT /lectures/{id}/outline` kiểm tra `content_version` và mã `sec_XX` có thật; giới hạn số lần đề xuất lại
+  - [ ] `POST /lectures` tạo bài nháp (cho phép `material_id = None` lúc lưu nháp sớm) với `grade_level`, `duration_minutes`, `teaching_goals`; `PATCH /lectures/{id}` cho sửa cả thông tin tiết dạy, `material_id`, khoảng trang và `curriculum_item_id`, không trừ credit
+  - [ ] Thêm `minutes`, `activity` và `objectives` vào `ChapterBlueprint`; gợi ý số slide theo loại hoạt động (dải gợi ý `5..20`, cho phép chỉnh `3..30`), hệ số đặt trong cấu hình
+  - [ ] Tách `_plan_curriculum` thành lần chạy `outline`, lưu `outline_json` và `outline_source_hash`; chỉ chuyển `draft` sang `outline_ready`, bài đang `slides_ready` giữ nguyên trạng thái; tính `outline_outdated` khi thông tin Bước 1 đã đổi
+  - [ ] `PUT /lectures/{id}/outline` cho phép lưu cả dàn ý giáo viên tự viết từ `draft` (chuyển sang `outline_ready`), kiểm tra `content_version` và mã `sec_XX` có thật; nếu bài đã có slide thì tính `slides_outdated`; áp dụng hạn mức ngày `DAILY_FREE_OUTLINE_RUNS` (vượt ngưỡng thu `1 credit` qua `start_run`)
   - [ ] SSE theo bài giảng: gửi `snapshot` lấy từ DB **sau khi** đã đăng ký kênh Redis, và không giữ phiên DB trong lúc phát
   - [ ] Dàn ý chỉ dùng mục `sec_XX` trong khoảng trang của bài
   - [ ] Viết test: đề xuất lại dàn ý khi đã có slide thì slide và trạng thái không đổi
@@ -169,12 +170,12 @@ Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng m�
   - `packages/design-system/src/types/slide.ts`
   - `apps/api/tests/test_slides_run.py` *(mới)*
 - **Checklist triển khai & Review PR**:
-  - [ ] `POST /lectures/{id}/slides` soạn slide từ `outline_json`, chỉ gắn hình có sẵn; chỗ thiếu hình giữ `image_prompt` và `image_hint`, không gọi model vẽ hình; chỉ thay `deck_json` khi cả lần chạy thành công
-  - [ ] `POST /lectures/{id}/quick-create` nối `outline` rồi `slides`; nếu tới lúc soạn slide mà thiếu credit thì dừng ở `outline_ready`
+  - [ ] `POST /lectures/{id}/slides` soạn slide từ `outline_json` (tối đa 30 slide), chỉ gắn hình có sẵn; chỗ thiếu hình giữ `image_prompt` và `image_hint`, không gọi model vẽ hình; chỉ thay `deck_json` và cập nhật `slides_source_hash` khi cả lần chạy thành công
+  - [ ] `POST /lectures/{id}/quick-create` thu luôn `COST_SLIDE_GENERATION` ngay từ đầu qua một lần chạy `slides` có cờ `propose_outline=True` (worker tự lên dàn ý lưu vào `outline_json` rồi soạn slide luôn; lỗi ở chặng nào cũng hoàn đủ 10 credit)
   - [ ] Cho phép `narration_script` rỗng và ngừng sinh lời đọc ở bước này
   - [ ] Thêm `slide_id` cố định cho từng slide ở cả Python và TypeScript; bài cũ được cấp khi đọc lên lần đầu và lưu lại
-  - [ ] Khi thành công, chuyển slide cũ sang `deck_previous_json` trong cùng giao dịch
-  - [ ] Thêm `grounding_status`, `grounding_issues`, `teacher_edited`, `teacher_reviewed`; bước kiểm tra lỗi hoặc không đạt sau số vòng tối đa thì đặt `needs_review`, không tự cho đạt
+  - [ ] Khi `slides` thành công, chuyển bộ slide cũ sang `deck_previous_json` trong cùng giao dịch
+  - [ ] Thêm `grounding_status` (`grounded` | `needs_review` | `manual`), `grounding_issues`, `teacher_edited`, `teacher_reviewed`; bước kiểm tra lỗi hoặc không đạt sau số vòng tối đa thì đặt `needs_review`, không tự cho đạt
   - [ ] Viết test: dàn ý sửa thành 4 phần thì slide đúng 4 phần; soạn lỗi thì slide cũ còn và tiền được hoàn; `ImageGenService` không bị gọi lần nào
   - [ ] Review PR: Mock Mode sinh đúng số slide trong dàn ý thay vì luôn 4 slide
 
@@ -191,11 +192,11 @@ Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng m�
   - `apps/api/app/media/slide_renderer.py`
   - `apps/api/tests/test_deck_editing.py` *(mới)*
 - **Checklist triển khai & Review PR**:
-  - [ ] `PATCH /lectures/{id}/deck` chỉ lưu, trả `200`, tăng `content_version`; trả `409` khi AI đang ghi nội dung hoặc phiên bản đã cũ
+  - [ ] `PATCH /lectures/{id}/deck` chỉ lưu (tối đa 30 slide), trả `200`, tăng `content_version`; khóa theo phạm vi: trả `409` nếu đang chạy `outline`/`slides`, hoặc nếu sửa nội dung của slide nằm trong `target_slide_ids` của lần chạy `slide_rewrite`/`image` đang hoạt động (các slide khác vẫn lưu bình thường), hoặc khi `content_version` đã cũ
   - [ ] Bỏ `image_url` và `audio_url` khỏi dữ liệu client gửi; máy chủ giữ hoặc gắn media theo ID thuộc bài giảng
-  - [ ] Slide có nội dung thay đổi được đặt `teacher_edited = true`, giữ nguyên `grounding_status`; chỉ nút "Tôi đã kiểm tra" đặt `teacher_reviewed`
-  - [ ] `POST /lectures/{id}/slides/{slide_id}/rewrite` là lần chạy `slide_rewrite` qua `start_run`: soạn lại một slide từ các mục nguồn của nó, các slide khác không đổi
-  - [ ] `POST /lectures/{id}/deck/restore` đổi chỗ `deck_json` và `deck_previous_json`
+  - [ ] Slide thêm mới (`slide_id = None`) được gắn `grounding_status = "manual"`. Slide có nội dung thay đổi đặt `teacher_edited = true`, giữ nguyên `grounding_status`; khi `teacher_reviewed = true` đã bật thì giữ qua các lần sửa tay và chỉ reset về `false` khi chạy `slide_rewrite`
+  - [ ] `POST /lectures/{id}/slides/{slide_id}/rewrite` là lần chạy `slide_rewrite` qua `start_run`: soạn lại một slide từ các mục nguồn của nó, cất bản cũ vào `previous_slide` ngay trên slide đó (không đụng tới `deck_previous_json`), các slide khác không đổi
+  - [ ] `POST /lectures/{id}/deck/restore` đổi chỗ `deck_json` và `deck_previous_json`; thêm `POST /lectures/{id}/slides/{slide_id}/restore` đổi chỗ riêng một slide với `previous_slide` của nó
   - [ ] Viết test: sửa chính tả ở slide `needs_review` thì cảnh báo còn; khôi phục hai lần thì về đúng bản ban đầu
   - [ ] Bật autoescape khi dựng HTML5, dựng theo yêu cầu thay vì mỗi lần lưu
   - [ ] Viết test: gửi URL nội bộ không làm worker tải; nội dung `vector<int>` hiển thị đúng trong HTML
@@ -215,11 +216,11 @@ Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng m�
   - `apps/api/app/media/slide_spec.py`
   - `apps/api/tests/test_narration_run.py` *(mới)*
 - **Checklist triển khai & Review PR**:
-  - [ ] Lần chạy `narration` viết `narration_script` từ phần nhìn thấy của từng slide; không sửa trường nào khác
-  - [ ] Lưu `narration_source_hash` trên từng slide, chỉ tính phần chữ nhìn thấy (không gồm ghi chú, hình, màu, số thứ tự)
-  - [ ] Mặc định chỉ viết cho slide chưa có hoặc đã cũ; lời đọc giáo viên tự sửa chỉ bị thay khi được yêu cầu rõ; có thao tác xác nhận "vẫn đúng" để cập nhật dấu vết
-  - [ ] `POST /lectures/{id}/narration/preview` đọc thử một slide, lưu theo `audio_hash` để dùng lại khi dựng; nghe lại đoạn đã có không tính lượt; giới hạn số lần cho cả hai endpoint
-  - [ ] Viết test: sửa slide 3 thì chỉ slide 3 báo cần xem lại; đổi thứ tự hoặc sửa ghi chú thì không slide nào báo; lời đọc sửa tay không bị mất
+  - [ ] Lần chạy `narration` viết `narration_script` từ phần chữ nhìn thấy và thông số `figure` của từng slide; không sửa trường nào khác
+  - [ ] Lưu `narration_source_hash` trên từng slide, tính từ phần chữ nhìn thấy + thông số `figure` (cùng dấu hiệu đổi/gỡ hình ở bố cục `visual_focus`, `image_split`), không gồm ghi chú, màu, số thứ tự
+  - [ ] Mặc định chỉ viết cho slide chưa có hoặc đã cũ; lời đọc giáo viên tự sửa chỉ bị thay khi được yêu cầu rõ trong `overwrite_slide_ids`; có thao tác xác nhận "Vẫn khớp" để cập nhật dấu vết
+  - [ ] `POST /lectures/{id}/narration/preview` đọc thử một slide, lưu theo `audio_hash` để dùng lại khi dựng; nghe lại đoạn đã có không tính lượt; áp dụng hạn mức miễn phí ngày theo tài khoản (`DAILY_FREE_NARRATION_RUNS`, `DAILY_FREE_NARRATION_PREVIEWS`), vượt ngưỡng thu `1 credit` (lỗi tự hoàn)
+  - [ ] Viết test: sửa chữ hoặc sửa thông số `figure` ở slide 3 thì slide 3 báo cần xem lại; đổi thứ tự hoặc sửa ghi chú thì không slide nào báo; lời đọc sửa tay không bị mất
   - [ ] Review PR: Lời đọc không chứa ký hiệu LaTeX hoặc Markdown
 
 ---
@@ -237,9 +238,9 @@ Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng m�
   - `apps/api/tests/test_video_run.py` *(mới)*
 - **Checklist triển khai & Review PR**:
   - [ ] `POST /lectures/{id}/videos` chụp slide vào `deck_snapshot`, từ chối `409` kèm danh sách `slide_id` nếu lời đọc thiếu hoặc đã cũ
-  - [ ] Lưu file theo ID lần chạy để video cũ còn nguyên cho tới khi video mới xong
+  - [ ] Lưu file theo ID lần chạy để video cũ còn nguyên cho tới khi video mới xong; tính và lưu `video_chapters` (tiêu đề phần/slide và mốc giây bắt đầu) vào `lecture_jobs`
   - [ ] Tính `input_hash` và trả `video_outdated`; sửa `speaker_notes` không làm video bị coi là cũ
-  - [ ] Viết hàm `plan_video_update` theo bảng ở mục "Cập nhật video khi slide đã đổi": trả slide phải viết lại lời, slide phải đọc lại giọng và phí; `/estimate` dùng chung hàm này
+  - [ ] Viết hàm `plan_video_update` theo bảng ở mục "Cập nhật video khi slide đã đổi": trả slide phải viết lại/xem lại lời đọc, slide phải đọc lại giọng và phí; `/estimate` dùng chung hàm này
   - [ ] Tính phí theo số slide có `audio_hash` khác video thành công gần nhất (không phụ thuộc cache nghe thử), 2 credit cố định + 1 credit mỗi slide, tối đa 15, các mức đặt trong cấu hình (mục 5 của [11-user-flow.md](11-user-flow.md))
   - [ ] Bỏ `rerender_lecture_job`
   - [ ] Viết test: sửa slide trong lúc dựng không ảnh hưởng video; dựng lỗi thì video cũ vẫn phát được và tiền được hoàn
@@ -262,7 +263,7 @@ Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng m�
 - **Checklist triển khai & Review PR**:
   - [ ] Thêm bucket riêng tư cho video và tài liệu gốc; `StorageProvider` cấp URL có hạn
   - [ ] `PUT` và `DELETE /lectures/{id}/share` tạo hoặc xóa `share_token` ngẫu nhiên khó đoán; bật lại thì tạo token mới
-  - [ ] `GET /share/{token}` chỉ trả tên bài và URL video có hạn; giới hạn tần suất theo IP
+  - [ ] `GET /share/{token}` trả tên bài, danh sách mốc thời gian `chapters` và URL video có hạn (đủ cho một buổi xem và cho phép trang học sinh xin lại khi hết hạn); giới hạn tần suất theo IP
   - [ ] Link luôn trả video thành công mới nhất; thêm `GET /lectures/{id}/video.mp4` cho giáo viên tải
   - [ ] Viết test: tắt link thì trả `404`; response không chứa ghi chú, email hay slide; URL trực tiếp vào bucket riêng bị từ chối
   - [ ] Review PR: Ghi rõ URL đã cấp còn dùng được tới khi hết hạn, nên đặt hạn ngắn nhưng đủ để xem hết video
@@ -297,8 +298,9 @@ Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng m�
   - `apps/api/app/domains/materials/parser.py` & `indexer.py` & `router.py` & `schemas.py`
   - `apps/api/tests/test_page_range.py` *(mới)*
 - **Checklist triển khai & Review PR**:
+  - [ ] `POST /materials/upload` hỗ trợ nhận bộ 1..30 file ảnh chụp trang sách (`.png`, `.jpg`, `.jpeg`, `.webp`, tổng ≤ 25 MB) gộp theo thứ tự thành một học liệu nhiều trang (`page_count = số ảnh`)
   - [ ] PDF dài hơn `OCR_MAX_PAGES` khi tải lên chỉ trả `page_count`, chưa đọc chữ
-  - [ ] `POST /materials/{id}/pages` đọc khoảng đã chọn; giới hạn áp cho khoảng; bỏ qua trang đã có trong `pages_read`
+  - [ ] `POST /materials/{id}/pages` đọc khoảng đã chọn; giới hạn áp cho khoảng; bỏ qua trang đã có trong `pages_read` nhưng lấy tiêu đề mục cuối cùng của trang liền trước làm ngữ cảnh để đầu khoảng mới không mất tiêu đề cha
   - [ ] Mục mới nối tiếp mã `sec_XX`, không đổi mã cũ; lưu `page_start`, `page_end` để lọc và sắp theo trang
   - [ ] `GET /materials/{id}/pages/{page}/preview` trả ảnh nhỏ, kiểm tra quyền sở hữu
   - [ ] Viết test: PDF 150 trang, chọn 84–88 thì chỉ có nội dung các trang đó; đọc thêm 90–92 không làm đổi bài giảng cũ
@@ -319,7 +321,7 @@ Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng m�
 - **Checklist triển khai & Review PR**:
   - [ ] `POST /lectures/{id}/runs/{job_id}/cancel` khóa dòng lần chạy rồi đặt `cancelled`; gọi lại lần hai không đổi gì
   - [ ] Worker kiểm tra trạng thái trước mỗi chặng và trong giao dịch ghi kết quả cuối, nên lần chạy đã dừng không bao giờ ghi đè nội dung
-  - [ ] Còn trong hàng đợi thì hoàn đủ, đã bắt đầu thì không hoàn (mục 5 của [11-user-flow.md](11-user-flow.md))
+  - [ ] Còn trong hàng đợi (`queued`), hoặc là lần chạy `video` chưa phát sinh đọc giọng mới và vẫn đang xếp hàng chờ ở `renderer`, thì hoàn đủ; đã bắt đầu xử lý thì không hoàn (mục 5 của [11-user-flow.md](11-user-flow.md)); gửi tín hiệu hủy sang `renderer` nếu đang dựng video để giải phóng CPU ngay
   - [ ] Viết test: dừng đúng lúc worker sắp ghi kết quả thì chỉ một bên thắng, tiền và nội dung khớp nhau
   - [ ] Review PR: Dừng xong thì chạy lại được ngay, không vướng `409`
 
@@ -338,11 +340,11 @@ Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng m�
   - `apps/api/app/workers/settings.py`
   - `apps/api/tests/test_curricula.py` *(mới)*
 - **Checklist triển khai & Review PR**:
-  - [ ] Tạo bảng `curricula`, `curriculum_items` và API theo [06, mục 1.4](06-api-and-realtime-events.md); dùng lại bộ đọc file của học liệu
-  - [ ] AI tách bảng chạy nền, kết quả theo schema cố định; ô không có trong file để rỗng; giới hạn số lần theo cấu hình
+  - [ ] Tạo bảng `curricula`, `curriculum_items` và API theo [06, mục 1.4](06-api-and-realtime-events.md); dùng lại bộ đọc file của học liệu và bổ sung đọc bảng tính `.xlsx` (`openpyxl`)
+  - [ ] AI tách bảng chạy nền (tách theo từng chặng nếu tài liệu dài nhiều trang/cả năm để không bị cắt cụt cuối bảng), kết quả theo schema cố định; ô không có trong file để rỗng; áp dụng hạn mức ngày `DAILY_FREE_CURRICULUM_EXTRACTIONS` (vượt ngưỡng thu `1 credit`, lỗi tự hoàn)
   - [ ] Bản tách xong ở `draft`; chỉ bản `ready` do giáo viên duyệt mới chọn được khi tạo bài
   - [ ] Lỗi hoặc quá thời gian thì đặt `failed`, vẫn cho nhập tay
-  - [ ] Tạo bài với `curriculum_item_id` thì chép tên bài, lớp và `objectives` sang `lectures`
+  - [ ] Tạo bài với `curriculum_item_id` thì chép tên bài, lớp, `objectives`, quy đổi `periods` sang `duration_minutes` (mặc định 45 phút/tiết nếu chưa truyền) và gợi ý khoảng trang từ `page_label` sang `lectures`
   - [ ] Viết test: người khác không đọc được bản riêng tư; sửa hoặc xóa chương trình không đổi bài đã tạo; bảng nhập tay chạy được khi LLM tắt
   - [ ] Review PR: Không có tên môn, lớp hay yêu cầu cần đạt nào viết cứng trong code hoặc prompt
 
@@ -360,7 +362,7 @@ Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng m�
   - `apps/api/app/domains/lectures/standards_check.py` *(mới)*
   - `apps/api/tests/test_subject_standards.py` *(mới)*
 - **Checklist triển khai & Review PR**:
-  - [ ] Định nghĩa schema `lesson_structure`, `required_inputs`, `required_outputs`; mặc định của 5 gói nằm trong `defaults.json`
+  - [ ] Mở rộng `BUILTIN_SUBJECT_PACKS` lên **7 gói môn học mặc định** (thêm `natural_sciences` — Sinh–Địa–KHTN để trống `figure_kinds`, và `literature_history` — Ngữ văn–Lịch sử); định nghĩa schema `lesson_structure`, `required_inputs`, `required_outputs`, `figure_kinds` trong `defaults.json`
   - [ ] "Tạo bản của tôi" từ gói có sẵn thành gói riêng sửa được
   - [ ] Hàm chọn khung tiết nhận khung của chương trình nếu có (`PR-FLOW-12` nối vào), rồi tới gói môn, rồi `general`
   - [ ] Hàm kiểm tra đầu vào (sau khi đọc tài liệu) và đầu ra (sau khi soạn) trả danh sách thiếu, không chặn; `PR-FLOW-03` và `PR-FLOW-04` gọi các hàm này
@@ -448,14 +450,14 @@ Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng m�
 - **Blocked by**: `PR-TEST-02`
 - **Nhánh Git**: `test/pr-test-05-subject-packs`
 - **Giải thích bối cảnh & Lý do**:
-  Giáo viên có thể tự tạo gói môn học riêng (`is_public=False`) qua `PackAssistantService` (`pack_assistant.py`), còn Admin có thể mở công khai (`is_public=True`). Phải đảm bảo người dùng khác không thể đọc, ghi đè, xóa hoặc mượn `slug` gói riêng tư của người khác, và không ai xóa được 5 gói mặc định của hệ thống.
+  Giáo viên có thể tự tạo gói môn học riêng (`is_public=False`) qua `PackAssistantService` (`pack_assistant.py`), còn Admin có thể mở công khai (`is_public=True`). Phải đảm bảo người dùng khác không thể đọc, ghi đè, xóa hoặc mượn `slug` gói riêng tư của người khác, và không ai xóa được 7 gói mặc định của hệ thống.
 - **File chạm tới**:
   - `apps/api/tests/test_subject_packs.py` *(mới)*
 - **Checklist triển khai & Review PR**:
   - [ ] Test `POST /api/v1/packs/generate-draft` (chế độ Mock) sinh đủ bản nháp `SubjectPackDraft` hợp lệ mà không trừ credit (`COST_PACK_ASSISTANT=0`)
   - [ ] Test cô lập quyền riêng tư: User A lưu gói `is_public=False` → User B gọi `GET /packs` không thấy, gọi `PUT` hoặc `DELETE` vào `slug` của A bị từ chối, truyền `slug` của A vào `resolve_subject_pack` tự fallback về `general`
   - [ ] Test chia sẻ công khai: Admin bật `is_public=True` → mọi user đều thấy trong `GET /packs`
-  - [ ] Test bảo vệ gói hệ thống: gọi `DELETE /api/v1/packs/general` hoặc `stem_math_physics` bị từ chối `400`/`404`
+  - [ ] Test bảo vệ gói hệ thống: gọi `DELETE /api/v1/packs/general` hoặc một trong 7 gói mặc định bị từ chối `400`/`404`
   - [ ] Review PR: Đảm bảo kiểm tra đủ cả 3 quyền: chủ sở hữu, người dùng khác và Admin
 
 ---
@@ -609,7 +611,7 @@ Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng m�
 - **Checklist triển khai & Review PR**:
   - [ ] Thêm cột `indexing_status` (`ready` | `processing` | `failed`, `server_default="ready"`) và `indexing_error` vào bảng `learning_materials` (đồng bộ sang kiểu `Material` trong `types/api.ts`)
   - [ ] Trong `POST /materials/upload` và `POST /materials/{id}/pages`: với file văn bản thường hoặc PDF cần OCR `<= 3` trang thì xử lý ngay trả `indexing_status="ready"`; với PDF cần OCR `> 3` trang thì lưu file lên storage, đẩy job `index_material_job` sang ARQ và trả ngay trong <1 giây với `indexing_status="processing"`
-  - [ ] Áp dụng cùng cách cho file chương trình dạy (`PR-FLOW-12`). Mở thêm `GET /api/v1/materials/{material_id}` để tra cứu trạng thái, chặn `POST /lectures/{id}/outline` và `/quick-create` trả `409 Conflict` nếu tài liệu nguồn đang `processing` hoặc `failed`, và cập nhật `CreateLectureForm.tsx` tự polling nhẹ `GET /materials/{id}` (2 giây/lần) chờ trạng thái `"ready"` trước khi yêu cầu dàn ý
+  - [ ] Áp dụng cùng cách cho file chương trình dạy (`PR-FLOW-12`) và bộ nhiều ảnh chụp trang sách (`> 3` ảnh). Mở thêm `GET /api/v1/materials/{material_id}` để tra cứu trạng thái, chặn `POST /lectures/{id}/outline` và `/quick-create` trả `409 Conflict` nếu tài liệu nguồn đang `processing` hoặc `failed`; bản nháp `draft` đã được lưu trong DB ngay từ đầu nên đóng trang không mất dữ liệu, còn màn hình đang mở thì polling nhẹ `GET /materials/{id}` (2 giây/lần) chờ `"ready"` rồi tự nối sang đề xuất dàn ý
   - [ ] Viết test kiểm tra luồng PDF nhiều trang scan chuyển từ `processing` → `ready` sau khi worker chạy xong
   - [ ] Review PR: Kiểm tra kỹ `server_default="ready"` trong file migration để toàn bộ học liệu cũ đã có trong DB tiếp tục dùng được ngay
 
@@ -704,7 +706,7 @@ Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng m�
 - **Checklist triển khai & Review PR**:
   - [ ] Tạo class `PPTXExporter` dựng file Widescreen 16:9 (`13.333 × 7.5 in`), áp đúng mã màu HEX từ `deck.theme` (nền, thanh màu nhấn trên cùng, màu chữ chính/phụ)
   - [ ] Khung chờ hình thành ô giữ chỗ hình (picture placeholder) thật của PowerPoint: bấm vào chèn được, không hiện khi chiếu
-  - [ ] Dựng bố cục tương ứng cho `title`, `bullets`, `two_column` (2 cột cân đối), `code_walkthrough` (khung nền tối font monospace), `image_split` / `visual_focus` (nhúng ảnh của slide) và dòng trích dẫn nguồn ở chân trang
+  - [ ] Dựng đủ cả 8 bố cục: `title`, `bullets`, `two_column` (2 cột cân đối), `formula_walkthrough` (**xuất công thức Toán thành ảnh PNG sắc nét** nhúng vào slide, kèm mã LaTeX gốc ở phần Notes), `code_walkthrough` (khung nền tối font monospace), `image_split` / `visual_focus` (nhúng ảnh của slide; nếu `visual_focus` không có hình thì dàn thẻ chữ cân đối) và `summary`, kèm dòng trích dẫn nguồn ở chân trang
   - [ ] Chỉ đổ `speaker_notes` (không đổ lời đọc video) vào khung `notes_slide` của PowerPoint để hỗ trợ chế độ Presenter View khi đứng lớp
   - [ ] Mở endpoint `GET /api/v1/lectures/{lecture_id}/export.pptx` kiểm tra quyền sở hữu bài giảng và trả header `Content-Disposition: attachment`
   - [ ] Review PR: Trong test phải đọc ngược lại byte trả về bằng `pptx.Presentation(BytesIO(...))` để khẳng định file không bị lỗi cấu trúc XML và giữ đủ tiếng Việt có dấu
@@ -725,8 +727,8 @@ Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng m�
 - **Checklist triển khai & Review PR**:
   - [ ] `POST /lectures/{id}/images` nhận danh sách `slide_id` kèm gợi ý đã sửa, chạy qua `start_run` với `kind = image`, thu 2 credit mỗi hình
   - [ ] Hình nào lỗi thì hoàn đúng hình đó với khóa `image_failed_refund:{job_id}`; lỗi tất cả thì lần chạy `failed` và chỉ hoàn theo `job_fail_refund`
-  - [ ] `PUT /lectures/{id}/slides/{slide_id}/image` nhận file tải lên hoặc ID hình có sẵn; kiểm tra loại file thật, dung lượng và kích thước, lưu lại thành ảnh mới để bỏ metadata; **không nhận URL**
-  - [ ] `SlideCanvas` chỉ vẽ khung xám ở chế độ soạn; trình chiếu và video ẩn khung và dàn lại chữ. `PR-PIPE-07` dùng ô giữ chỗ hình của PowerPoint
+  - [ ] `PUT /lectures/{id}/slides/{slide_id}/image` nhận file tải lên (luôn riêng tư) hoặc ID hình có sẵn; kiểm tra loại file thật, dung lượng và kích thước, lưu lại thành ảnh mới để bỏ metadata; **không nhận URL**; thêm `DELETE /lectures/{id}/slides/{slide_id}/image` để gỡ hình (và xóa `figure` nếu có) về lại khung chờ hình
+  - [ ] `SlideCanvas` chỉ vẽ khung xám ở chế độ soạn; trình chiếu và video ẩn khung và dàn lại chữ (với `visual_focus` không có hình thì tự dàn các ô chú thích thành thẻ nội dung cân đối). `PR-PIPE-07` dùng ô giữ chỗ hình của PowerPoint
   - [ ] Tên file có mã hash để trình duyệt không dùng ảnh cũ; file ảnh còn được `deck_previous_json` dùng thì không xóa
   - [ ] Viết test: 3 hình lỗi 1 thì trừ thực 4 credit; bấm đúp chỉ trừ một lần; tải hình của mình không tốn credit; file giả đuôi ảnh trả `422`
   - [ ] Review PR: Hình AI luôn có nhãn trong trình sửa slide
@@ -852,9 +854,9 @@ Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng m�
   - [ ] Thêm `figure_kinds` vào tiêu chuẩn gói môn; prompt chỉ liệt kê các loại gói đó cho phép
   - [ ] Lần chạy `slides` vẽ các `figure`; thông số sai thì AI được sửa một lần, vẫn sai thì để khung chờ, lần chạy không lỗi
   - [ ] Bước kiểm tra chéo nhận thông số hình; số liệu không có trong tài liệu thì `needs_review` kèm lý do
-  - [ ] `PUT /lectures/{id}/slides/{slide_id}/figure` vẽ lại ngay, kiểm tra `content_version` và khóa sửa, không trừ credit; lỗi `422` ghi tên trường
-  - [ ] Thay bằng hình khác thì xóa `figure`; đổi bảng màu slide thì không vẽ lại
-  - [ ] Viết test: tài liệu có hình phù hợp thì không vẽ thêm; sửa góc 30 thành 45 thì hình đổi và số dư không đổi; sửa hình không làm lời đọc bị coi là cũ
+  - [ ] `PUT /lectures/{id}/slides/{slide_id}/figure` vẽ lại ngay, kiểm tra `content_version` và khóa sửa, không trừ credit; lỗi `422` ghi tên trường; thông số đổi làm đổi `narration_source_hash` để báo xem lại lời đọc của slide đó
+  - [ ] Thay bằng hình khác hoặc gỡ hình thì xóa `figure`; đổi bảng màu slide thì không vẽ lại
+  - [ ] Viết test: tài liệu có hình phù hợp thì không vẽ thêm; sửa góc 30 thành 45 thì hình đổi, số dư không đổi và lời đọc của slide đó được đánh dấu cần xem lại
   - [ ] Review PR: Soạn thử một bài Toán, một bài Lý, một bài Hóa bằng model thật và ghi tỷ lệ thông số đúng
 
 ---
@@ -958,8 +960,8 @@ Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng m�
 - **File chạm tới**:
   - `apps/web/src/features/slide-studio/SlideStudio.tsx`
 - **Checklist triển khai & Review PR**:
-  - [ ] Thêm cụm nút thao tác cho trang đang chọn: `+ Thêm trang sau`, `Nhân bản`, `← Chuyển trái`, `Chuyển phải →`, `Xóa trang` (khóa nút Xóa khi chỉ còn 1 trang)
-  - [ ] Viết hàm chuẩn hóa đánh lại `slide_number` liên tục từ `1..N` sau mỗi thao tác còn `slide_id` giữ nguyên; slide thêm mới hoặc nhân bản để trống `slide_id` cho máy chủ cấp. Hình và âm thanh đi theo `slide_id`, web không gửi URL
+  - [ ] Thêm cụm nút thao tác cho trang đang chọn: `+ Thêm trang sau`, `Nhân bản` (khóa khi đạt trần 30 trang), `← Chuyển trái`, `Chuyển phải →`, `Xóa trang` (khóa nút Xóa khi chỉ còn 1 trang)
+  - [ ] Viết hàm chuẩn hóa đánh lại `slide_number` liên tục từ `1..N` sau mỗi thao tác còn `slide_id` giữ nguyên; slide thêm mới để trống `slide_id` cho máy chủ cấp và mang `grounding_status = "manual"`. Hình và âm thanh đi theo `slide_id`, web không gửi URL
   - [ ] Cập nhật `selectedIdx` mượt mà theo trang vừa thêm/di chuyển/xóa
   - [ ] Review PR: Kiểm tra sau khi đảo chỗ và thêm trang mới, lưu slide gửi payload hợp lệ qua `PATCH /lectures/{id}/deck`
 
@@ -975,8 +977,8 @@ Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng m�
   - `apps/web/src/lib/api.ts`
   - `apps/web/src/features/slide-studio/SlideStudio.tsx`
 - **Checklist triển khai & Review PR**:
-  - [ ] Thêm nút **Tải PowerPoint (.pptx)** trên thanh công cụ `SlideStudio` gọi `GET /lectures/{id}/export.pptx` tải file về máy và tự dọn `URL.revokeObjectURL`
-  - [ ] Thêm khu vực **Hình minh họa Slide** ở cột phải `SlideStudio`: khung chờ có hai nút **Tạo bằng AI (2 credits)** và **Thêm hình của tôi**; cho sửa gợi ý trước khi tạo và chọn nhiều khung một lần
+  - [ ] Thêm nút **Tải PowerPoint (.pptx)** trên thanh công cụ `SlideStudio` gọi `GET /lectures/{id}/export.pptx` tải file về máy (kèm chú thích rõ chữ sửa được còn công thức Toán và hình khoa học là ảnh PNG nên muốn sửa thì sửa trên web) và tự dọn `URL.revokeObjectURL`
+  - [ ] Thêm khu vực **Hình minh họa Slide** ở cột phải `SlideStudio`: hỗ trợ **Tạo bằng AI (2 credits)** (ghi rõ trước khi tạo là hình không chữ và sẽ được lưu vào kho hình chung của môn học), **Thêm hình của tôi** (riêng tư, 0 credit) và **Gỡ hình** (0 credit); cho sửa gợi ý trước khi tạo và chọn nhiều khung một lần
   - [ ] Khi lần chạy `image` xong, cập nhật ngay vào slide đang mở trên khung 16:9 và đồng bộ lại số dư Credit trên `TopBar`
   - [ ] Review PR: Đảm bảo trong lúc đang chờ tạo hình, nút bấm hiện trạng thái loading và không cho bấm đúp trừ tiền 2 lần
 
@@ -1032,10 +1034,10 @@ Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng m�
   - `apps/web/src/lib/api.ts`
   - `packages/design-system/src/types/api.ts` & `tokens/slide-themes.ts`
 - **Checklist triển khai & Review PR**:
-  - [ ] Nhập lớp, tên bài, thời lượng, yêu cầu cần đạt; các tùy chọn khác nằm trong "Tùy chỉnh thêm", đóng sẵn
+  - [ ] Nhập lớp, tên bài, thời lượng, yêu cầu cần đạt và chọn trong 7 gói môn học; hỗ trợ chọn nhiều ảnh chụp trang sách gộp thành một học liệu; tự lưu bài nháp `draft` sớm lên máy chủ để đóng trang lúc chờ OCR vẫn còn nguyên; ở `PrepareStep` vẫn cho đổi học liệu và khoảng trang
   - [ ] `PageRangePicker`: chọn trang đầu và trang cuối, hiện ảnh hai trang đó để xác nhận, báo ngay khi quá 30 trang
   - [ ] Hiện phần tài liệu còn thiếu so với tiêu chuẩn môn, vẫn cho đi tiếp
-  - [ ] Lấy chi phí từ `/estimate`, xóa `estimateLectureCredits`; nút **Tạo nhanh** phải qua hộp xác nhận chi phí
+  - [ ] Lấy chi phí từ `/estimate`, xóa `estimateLectureCredits`; nút **Tạo nhanh** hiện hộp xác nhận chi phí **trước** khi chạy (hủy thì không chạy/chuyển trang); bấm **Tiếp tục đến dàn ý** tự bắt đầu đề xuất dàn ý ngay (kèm nút phụ *Tự viết dàn ý*)
   - [ ] Review PR: Tải lại trang giữa chừng thì bài nháp vẫn còn
 
 ---
@@ -1051,9 +1053,9 @@ Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng m�
   - `apps/web/src/features/job-progress/JobProgressPanel.tsx`
   - `apps/web/src/app/page.tsx`
 - **Checklist triển khai & Review PR**:
-  - [ ] Sửa, thêm, xóa, đổi thứ tự các phần; cộng tổng số phút và cảnh báo khi lệch thời lượng tiết
+  - [ ] Sửa, thêm, xóa, đổi thứ tự các phần (kể cả tự viết dàn ý từ trống khi chưa chạy AI); cộng tổng số phút và cảnh báo khi lệch thời lượng tiết; hiện nhắc `outline_outdated` nếu thông tin Bước 1 vừa đổi
   - [ ] Hiện trang nguồn của từng phần và yêu cầu cần đạt chưa có phần nào phụ trách
-  - [ ] Nút **Duyệt và soạn slide** ghi rõ số credit; nếu bài đã có slide thì cảnh báo slide sẽ được thay
+  - [ ] Nút **Duyệt và soạn slide** ghi rõ số credit; nếu bài đã có slide thì cảnh báo slide sẽ được thay; nút **Đề xuất lại** hiện số lượt miễn phí ngày còn lại (hết lượt thì hỏi xác nhận `1 credit`)
   - [ ] `JobProgressPanel` dùng chung cho mọi `kind`: tiến độ, thời gian dự kiến khi có đủ dữ liệu, nút **Dừng** kèm số credit được hoàn
   - [ ] Review PR: Đóng trang rồi mở lại lúc đang chạy thì thấy đúng tiến độ
 
@@ -1070,10 +1072,10 @@ Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng m�
   - `apps/web/src/features/slide-studio/GroundingPanel.tsx` *(mới)*
   - `apps/web/src/lib/api.ts`
 - **Checklist triển khai & Review PR**:
-  - [ ] Tự lưu sau khi ngừng gõ, gửi kèm `content_version`; gặp `409` thì mời tải bản mới và không làm mất chữ đang gõ
-  - [ ] Hiện nhãn "Cần kiểm tra" kèm từng ý trong `grounding_issues`, đoạn gốc để đối chiếu và nút **Tôi đã kiểm tra**
-  - [ ] Nút **AI soạn lại slide này** ghi số credit; nút **Khôi phục bản trước** chỉ hiện khi có bản trước
-  - [ ] Khi AI đang ghi nội dung thì khóa ô sửa và nói rõ lý do; khi dựng video vẫn sửa được
+  - [ ] Tự lưu sau khi ngừng gõ, gửi kèm `content_version`; gặp `409` thì mời tải bản mới và không làm mất chữ đang gõ; hiện cảnh báo `slides_outdated` nếu dàn ý Bước 2 đã đổi mà chưa soạn lại slide
+  - [ ] Hiện nhãn "Cần kiểm tra" kèm từng ý trong `grounding_issues`, đoạn gốc để đối chiếu và nút **Tôi đã kiểm tra** (slide `manual` do giáo viên tự thêm không hiện cảnh báo này)
+  - [ ] Nút **AI soạn lại slide này** ghi số credit; tách rõ nút **Khôi phục slide này** (khi slide có `previous_slide`) và **Khôi phục bộ slide trước** (khi bài có `deck_previous_json`)
+  - [ ] Khóa đúng phạm vi: chạy `outline`/`slides` mới khóa cả bài; chạy `slide_rewrite` hoặc `image` chỉ khóa đúng các slide đang xử lý, các slide khác và lúc dựng `video` vẫn sửa bình thường
   - [ ] Review PR: Mở hai tab cùng sửa thì không tab nào ghi đè âm thầm
 
 ---
@@ -1108,8 +1110,8 @@ Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng m�
   - `apps/web/src/features/video-branch/NarrationReview.tsx` & `VideoPanel.tsx` *(mới)*
   - `apps/web/src/lib/api.ts`
 - **Checklist triển khai & Review PR**:
-  - [ ] Sửa lời đọc từng slide, chọn giọng và tốc độ, nghe thử, hiện số lượt còn lại
-  - [ ] Slide có lời đọc cũ: ba lựa chọn viết lại, tự sửa, hoặc xác nhận vẫn đúng; còn slide chưa xử lý thì khóa nút dựng
+  - [ ] Sửa lời đọc từng slide, chọn giọng và tốc độ, nghe thử; hiện số lượt miễn phí ngày còn lại (vượt hạn mức ngày thì hỏi xác nhận `1 credit`)
+  - [ ] Slide có lời đọc cũ (do đổi chữ, đổi thông số `figure` hoặc đổi hình ở slide trọng tâm hình): ba lựa chọn *Cho AI viết lại*, *Tự sửa*, hoặc *Vẫn khớp*; liệt kê rõ số slide sửa tay đang chờ quyết định, còn slide chưa xử lý thì khóa nút dựng
   - [ ] **Cập nhật video** hiện danh sách slide bị ảnh hưởng và phí lấy từ `/estimate`
   - [ ] Xem và tải MP4; bật, sao chép và tắt link chia sẻ; hiện "Video đang là bản cũ" khi lệch slide
   - [ ] Review PR: Đổi thứ tự slide không yêu cầu duyệt lại lời đọc
@@ -1126,7 +1128,7 @@ Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng m�
   - `apps/web/src/app/s/[token]/page.tsx` *(mới)*
   - `apps/web/src/lib/api.ts`
 - **Checklist triển khai & Review PR**:
-  - [ ] Hiện tên bài và trình phát video; không tải mã đăng nhập, không đặt cookie theo dõi
+  - [ ] Hiện tên bài, trình phát video có chọn tốc độ phát (`0.75x`–`1.5x`) và mục lục thời gian (`chapters`) để chuyển nhanh tới từng phần/slide; không tải mã đăng nhập, không đặt cookie theo dõi
   - [ ] Link đã tắt hiện "Link không còn hoạt động"
   - [ ] URL video hết hạn khi đang xem thì tự xin lại và phát tiếp đúng chỗ
   - [ ] Đặt `noindex` để link không lên công cụ tìm kiếm, và `Referrer-Policy: no-referrer` để không lộ token
@@ -1145,9 +1147,9 @@ Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng m�
   - `apps/web/src/features/create-lecture/CreateLectureForm.tsx`
   - `apps/web/src/lib/api.ts`
 - **Checklist triển khai & Review PR**:
-  - [ ] Nạp bằng file, dán chữ hoặc nhập tay; bảng sửa được chủ đề, tên bài, số tiết và yêu cầu cần đạt
+  - [ ] Nạp bằng file (`.xlsx`, `.docx`, `.pdf`, `.txt`, `.md`), dán chữ hoặc nhập tay; bảng sửa được chủ đề, tên bài, số tiết, trang nguồn và yêu cầu cần đạt
   - [ ] Ô AI không tìm thấy hiện trống và được đánh dấu; phải bấm **Dùng chương trình này** thì mới chọn được khi tạo bài
-  - [ ] Bước Chuẩn bị có ô chọn chương trình và bài, chọn xong điền sẵn; vẫn cho nhập tay hoàn toàn
+  - [ ] Bước Chuẩn bị có ô chọn chương trình và bài, chọn xong điền sẵn cả lớp, tên bài, thời lượng (từ số tiết), yêu cầu cần đạt và khoảng trang gợi ý; vẫn cho nhập tay hoàn toàn
   - [ ] Review PR: Tách bảng lỗi thì vẫn nhập tay được trên cùng màn hình
 
 ---
@@ -1198,7 +1200,7 @@ Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng m�
 - **Blocked by**: `PR-DS-01`, `PR-CORE-01`
 - **Nhánh Git**: `feat/pr-ds-02-python-element-schema-and-packs`
 - **Giải thích bối cảnh & Lý do**:
-  Backend Python (`apps/api`) cần hiểu đúng cấu trúc 19 khối `SlideElement` vừa khai báo bên TypeScript để validate dữ liệu từ LLM, đồng thời lưu cấu hình `preferred_elements`, `visual_style_prompt` và `background_motif` cho cả 5 gói môn học dựng sẵn lẫn các gói môn học tùy chỉnh trong PostgreSQL.
+  Backend Python (`apps/api`) cần hiểu đúng cấu trúc 19 khối `SlideElement` vừa khai báo bên TypeScript để validate dữ liệu từ LLM, đồng thời lưu cấu hình `preferred_elements`, `visual_style_prompt` và `background_motif` cho cả 7 gói môn học dựng sẵn lẫn các gói môn học tùy chỉnh trong PostgreSQL.
 - **File chạm tới**:
   - `apps/api/app/media/slide_spec.py`
   - `apps/api/app/domains/lectures/models.py` & `schemas.py` & `packs.py` & `composer.py`
@@ -1207,7 +1209,7 @@ Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng m�
 - **Checklist triển khai & Review PR**:
   - [ ] Khai báo đủ 19 model Pydantic ghép thành Discriminated Union `SlideElement = Annotated[Union[...], Field(discriminator="type")]` trong `app/media/slide_spec.py`; gắn `elements: list[SlideElement] = Field(default_factory=list)` vào `SlideSpec` và `background_motif: str = "none"` vào `SlideDeckSpec` (do `LectureComposer` tự gán từ `pack.background_motif`)
   - [ ] Tạo migration thêm 3 cột `preferred_elements` (`JSONB`, default `[]`), `visual_style_prompt` (`Text`, default `""`) và `background_motif` (`String(32)`, default `"none"`) vào bảng `subject_packs`
-  - [ ] Điền cấu hình chuẩn của 3 trường này cho cả 5 gói mặc định trong `BUILTIN_SUBJECT_PACKS` (`packs.py`)
+  - [ ] Điền cấu hình chuẩn của 3 trường này cho cả 7 gói mặc định trong `BUILTIN_SUBJECT_PACKS` (`packs.py`)
   - [ ] Review PR: Kiểm tra cả bài giảng JSON cũ (không có khóa `elements` / `background_motif`) lẫn JSON mới đều parse qua `SlideDeckSpec.model_validate` thành công
 
 ---
@@ -1698,7 +1700,7 @@ Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng m�
 - **Backend Pipeline**: `PR-TEST-05` → `PR-CORE-01` → `PR-CORE-03` → `PR-CORE-04` → `PR-PIPE-06`
 - **Frontend & Design System**: `PR-FE-08` → `PR-DS-01` → `PR-DS-02` → `PR-DS-03`
 
-### Sprint 5 — Hoàn chỉnh Bộ `SlideElement` 5 nhóm môn & Cắm Model Runpod thật (15 Thẻ)
+### Sprint 5 — Hoàn chỉnh Bộ `SlideElement` các nhóm môn & Cắm Model Runpod thật (15 Thẻ)
 - **Design System & Remotion**: `PR-DS-04` → `PR-DS-05` → `PR-DS-06` → `PR-DS-07` → `PR-DS-08` → `PR-DS-09`
 - **Backend Tài liệu lớn**: `PR-PIPE-01` → `PR-PIPE-02` → `PR-PIPE-03` → `PR-PIPE-04`
 - **AI Runpod**: `PR-AI-01` → `PR-LIB-01` → `PR-AI-02` → `PR-AI-03` → `PR-AI-06`

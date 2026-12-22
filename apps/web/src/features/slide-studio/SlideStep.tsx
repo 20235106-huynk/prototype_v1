@@ -4,12 +4,14 @@
 import React, { useEffect, useState } from "react";
 import type { Lecture, SaveDeckPayload, SlideDeckSpec } from "@lecture/design-system";
 import type { LectureState } from "@/features/lecture-workspace/use-lecture";
-import { writingContent } from "@/features/lecture-workspace/writing";
+import { isSlideLocked, writingWholeLecture } from "@/features/lecture-workspace/writing";
 import {
   attachImage,
   createImages,
   downloadPptx,
+  removeImage,
   restoreDeck,
+  restoreSlide,
   rewriteSlide,
   saveDeck,
   updateFigure,
@@ -55,6 +57,9 @@ export function SlideStep({ state, lecture }: { state: LectureState; lecture: Le
   return (
     <div className="space-y-3">
       {error && <Alert variant="danger">{error}</Alert>}
+      {lecture.slides_outdated && (
+        <Alert variant="warning">Dàn ý đã thay đổi nhưng chưa cập nhật vào slide.</Alert>
+      )}
       {lecture.missing_outputs.length > 0 && (
         <Alert variant="warning" title="Slide còn thiếu">
           {lecture.missing_outputs.join(", ")}
@@ -67,7 +72,8 @@ export function SlideStep({ state, lecture }: { state: LectureState; lecture: Le
         estimate={state.estimate}
         dirty={dirty}
         busy={busy}
-        locked={writingContent(lecture)}
+        locked={writingWholeLecture(lecture)}
+        isSlideLocked={(slideId) => isSlideLocked(lecture, slideId)}
         aiBusy={lecture.active_run !== null}
         hasPreviousDeck={lecture.has_previous_deck}
         onSave={() => run(saveFirst)}
@@ -76,6 +82,12 @@ export function SlideStep({ state, lecture }: { state: LectureState; lecture: Le
           run(async () => {
             await saveFirst();
             state.setLecture(await restoreDeck(token, lecture.id));
+          })
+        }
+        onRestoreSlide={(slideId) =>
+          run(async () => {
+            await saveFirst();
+            state.setLecture(await restoreSlide(token, lecture.id, slideId));
           })
         }
         onDownload={() =>
@@ -92,6 +104,12 @@ export function SlideStep({ state, lecture }: { state: LectureState; lecture: Le
           run(async () => {
             await saveFirst();
             state.setLecture(await attachImage(token, lecture.id, slideId, { file }));
+          })
+        }
+        onRemoveImage={(slideId) =>
+          run(async () => {
+            await saveFirst();
+            state.setLecture(await removeImage(token, lecture.id, slideId));
           })
         }
         onUpdateFigure={(slideId, figure) =>

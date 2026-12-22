@@ -7,10 +7,13 @@ async def run_slides(ctx: dict[str, Any], job_id: str) -> str:
     """Soạn cả bộ slide.
 
     1. Đọc job, bài giảng và dàn ý (lectures.outline_json).
-    2. Gọi LectureComposer.write_slides, chuyển từng sự kiện lên kênh của bài.
-    3. Gắn hình có sẵn. Chỗ thiếu giữ image_prompt, image_hint; không vẽ hình AI.
-    4. Cất slide cũ vào deck_previous_json và ghi deck_json trong cùng giao dịch.
-    5. Bài chuyển sang slides_ready.
+    2. Nếu job.run_input có `propose_outline=True` (Tạo nhanh) thì tự đề xuất dàn ý trước và lưu
+       vào outline_json + outline_source_hash trên cùng lần chạy này; lỗi chặng nào cũng hoàn đủ
+       COST_SLIDE_GENERATION.
+    3. Gọi LectureComposer.write_slides, chuyển từng sự kiện lên kênh của bài.
+    4. Gắn hình có sẵn. Chỗ thiếu giữ image_prompt, image_hint; không vẽ hình AI.
+    5. Cất slide cũ vào deck_previous_json và ghi deck_json + slides_source_hash cùng giao dịch.
+    6. Bài chuyển sang slides_ready.
     """
     # TODO(PR-CORE-04): Lưu bản nháp vào deck_snapshot ngay khi soạn xong chữ; chạy lại thì khỏi
     # gọi LLM.

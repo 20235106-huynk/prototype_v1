@@ -58,8 +58,12 @@ async def list_lectures(
 
 
 @router.get("/{lecture_id}", response_model=LectureDetail)
-async def get_lecture(lecture: Lecture = Depends(get_viewable_lecture)) -> LectureDetail:
-    return to_lecture_detail(lecture)
+async def get_lecture(
+    lecture: Lecture = Depends(get_viewable_lecture),
+    current_user: User = Depends(get_current_user),
+) -> LectureDetail:
+    owner = current_user if lecture.user_id == current_user.id else None
+    return to_lecture_detail(lecture, owner=owner)
 
 
 @router.patch("/{lecture_id}", response_model=LectureDetail)

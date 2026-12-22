@@ -1,6 +1,6 @@
 # AI Lecture Studio
 
-Ứng dụng web giúp giáo viên chuyển đổi tài liệu sẵn có (`.pdf`, `.docx`, `.pptx`, ảnh chụp trang sách, `.md`, `.txt`) thành **bộ slide để đứng lớp**, và khi cần thì thêm **video bài giảng có giọng đọc** để gửi học sinh.
+Ứng dụng web giúp giáo viên chuyển đổi tài liệu sẵn có (`.pdf`, `.docx`, `.pptx`, bộ nhiều ảnh chụp trang sách, `.md`, `.txt`) và bảng chương trình dạy (`.xlsx`, `.docx`, `.pdf`) thành **bộ slide để đứng lớp**, và khi cần thì thêm **video bài giảng có giọng đọc** để gửi học sinh.
 
 Dự án được thiết kế theo mô hình tiết kiệm chi phí: chạy phần lõi trên CPU VPS thông thường, lưu trữ media trên Cloudflare R2 (không tốn phí egress khi xem video) và chỉ gọi GPU trên Runpod Serverless (scale-to-zero) đúng lúc tạo bài.
 

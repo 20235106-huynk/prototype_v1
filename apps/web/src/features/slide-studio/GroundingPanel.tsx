@@ -11,8 +11,15 @@ export interface GroundingPanelProps {
 }
 
 export function GroundingPanel({ trust, onMarkReviewed }: GroundingPanelProps) {
+  // Slide đã đối chiếu đạt, slide do giáo viên tự thêm ("manual"), hoặc đã bấm xác nhận thì ẩn.
   // Sửa chữ (teacher_edited) không tắt cảnh báo; chỉ nút "Tôi đã kiểm tra" mới tắt.
-  if (trust.grounding_status === "grounded" || trust.teacher_reviewed) return null;
+  if (
+    trust.grounding_status === "grounded" ||
+    trust.grounding_status === "manual" ||
+    trust.teacher_reviewed
+  ) {
+    return null;
+  }
 
   // TODO(PR-FE-12): Hiện đoạn gốc trong tài liệu bên cạnh từng ý để giáo viên đối chiếu.
   return (

@@ -26,8 +26,9 @@ async def create_narration(
     lecture: Lecture = Depends(get_owned_lecture),
     db: AsyncSession = Depends(get_db),
 ) -> RunAccepted:
-    """AI viết lời đọc cho slide còn thiếu hoặc đã cũ (0 credit)."""
-    # TODO(PR-FLOW-06): Giới hạn MAX_FULL_NARRATION_RUNS; gọi start_run với kind = narration.
+    """AI viết lời đọc cho slide còn thiếu hoặc đã cũ (0 credit trong hạn mức ngày)."""
+    # TODO(PR-FLOW-06): Kiểm tra hạn mức ngày DAILY_FREE_NARRATION_RUNS theo tài khoản (UTC, chỉ
+    # đếm lần thành công); vượt ngưỡng thu COST_OVER_QUOTA_RUN; gọi start_run với kind = narration.
     not_implemented("PR-FLOW-06", "viết lời đọc")
 
 
@@ -37,9 +38,10 @@ async def preview_narration(
     lecture: Lecture = Depends(get_owned_lecture),
     db: AsyncSession = Depends(get_db),
 ) -> NarrationPreviewResponse:
-    """Nghe thử lời đọc của một slide (0 credit)."""
-    # TODO(PR-FLOW-06): Đoạn đã có (cùng audio_hash) thì trả lại, không tính lượt. Số lượt tối đa
-    # là số slide + NARRATION_PREVIEW_EXTRA.
+    """Nghe thử lời đọc của một slide (0 credit trong hạn mức ngày)."""
+    # TODO(PR-FLOW-06): Đoạn đã có (cùng audio_hash) thì trả lại, không tính lượt. Hạn mức miễn
+    # phí ngày là DAILY_FREE_NARRATION_PREVIEWS trên tài khoản (UTC); vượt ngưỡng thu
+    # COST_OVER_QUOTA_RUN (lỗi thì hoàn).
     not_implemented("PR-FLOW-06", "nghe thử lời đọc")
 
 

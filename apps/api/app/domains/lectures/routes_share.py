@@ -34,7 +34,8 @@ async def disable_share(
 
 @router.get("/share/{token}", response_model=SharedVideo)
 async def get_shared_video(token: str, db: AsyncSession = Depends(get_db)) -> SharedVideo:
-    """Công khai. Chỉ trả tên bài và URL video có hạn; link đã tắt trả 404."""
-    # TODO(PR-FLOW-08): Trả video thành công mới nhất. Không trả slide, ghi chú, thông tin giáo viên.
+    """Công khai. Chỉ trả tên bài, chapters và URL video có hạn; link đã tắt trả 404."""
+    # TODO(PR-FLOW-08): Trả video thành công mới nhất kèm video_chapters. Không trả chữ slide, ghi
+    # chú, thông tin giáo viên.
     # TODO(PR-CORE-03): Giới hạn tần suất theo IP.
     not_implemented("PR-FLOW-08", "xem video được chia sẻ")

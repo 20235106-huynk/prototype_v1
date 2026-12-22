@@ -2,8 +2,14 @@
 import type { Material, ReadPagesPayload } from "@lecture/design-system";
 import { apiFetch, apiFetchBlob, form, json } from "./client";
 
-export function uploadMaterial(token: string, file: File) {
-  return apiFetch<Material>("/materials/upload", form({ file }), token);
+export function uploadMaterial(token: string, files: File | File[]) {
+  if (Array.isArray(files)) {
+    if (files.length === 1) {
+      return apiFetch<Material>("/materials/upload", form({ file: files[0] }), token);
+    }
+    return apiFetch<Material>("/materials/upload", form({ files }), token);
+  }
+  return apiFetch<Material>("/materials/upload", form({ file: files }), token);
 }
 
 export function readMaterialPages(token: string, id: string, range: ReadPagesPayload) {

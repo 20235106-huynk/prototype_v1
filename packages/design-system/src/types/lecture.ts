@@ -77,7 +77,7 @@ export interface ConflictDetail {
 /** Một dòng trong danh sách bài giảng. */
 export interface LectureSummary {
   id: string;
-  material_id: string;
+  material_id: string | null;
   title: string;
   grade_level: string;
   duration_minutes: number;
@@ -107,7 +107,9 @@ export interface Lecture extends LectureSummary {
   curriculum_item_id: string | null;
   source_lecture_id: string | null;
   outline: OutlineSection[] | null;
+  outline_outdated: boolean;
   deck: SlideDeckSpec | null;
+  slides_outdated: boolean;
   has_previous_deck: boolean;
   content_version: number;
   render_options: RenderOptions | null;
@@ -115,16 +117,16 @@ export interface Lecture extends LectureSummary {
   video_outdated: boolean;
   missing_narration_slide_ids: string[];
   stale_narration_slide_ids: string[];
-  /** Số lượt nghe thử còn lại. */
+  /** Số lượt nghe thử miễn phí còn lại hôm nay (UTC) của tài khoản. */
   narration_previews_left: number;
   share_token: string | null;
   missing_inputs: string[];
   missing_outputs: string[];
 }
 
-/** POST /lectures: tạo bài nháp. */
+/** POST /lectures: tạo bài nháp. Cho phép chưa gắn học liệu. */
 export interface CreateLecturePayload {
-  material_id: string;
+  material_id?: string | null;
   source_page_start?: number | null;
   source_page_end?: number | null;
   curriculum_item_id?: string | null;
@@ -140,8 +142,7 @@ export interface CreateLecturePayload {
 }
 
 /** PATCH /lectures/{id}. Trường không gửi thì giữ nguyên. */
-export interface UpdateLecturePayload
-  extends Partial<Omit<CreateLecturePayload, "material_id" | "curriculum_item_id">> {
+export interface UpdateLecturePayload extends Partial<CreateLecturePayload> {
   content_version: number;
 }
 
@@ -242,11 +243,23 @@ export interface VideoUpdatePlan {
   cost: number;
 }
 
+/** Số lượt miễn phí còn lại trong ngày UTC của tài khoản. */
+export interface DailyFreeQuota {
+  curriculum_extractions: number;
+  outline_runs: number;
+  narration_runs: number;
+  narration_previews: number;
+}
+
 /** GET /lectures/{id}/estimate. Web chỉ hiển thị, không tự tính tiền. */
 export interface LectureEstimate {
+  outline_cost: number;
   slides_cost: number;
   slide_rewrite_cost: number;
   image_cost_per_slide: number;
+  narration_cost: number;
+  preview_cost: number;
+  daily_free_remaining: DailyFreeQuota;
   missing_image_slide_ids: string[];
   video_cost: number;
   video_update: VideoUpdatePlan | null;
@@ -257,10 +270,17 @@ export interface ShareLink {
   url: string;
 }
 
+/** Mốc thời gian một phần/slide trong video chia sẻ. */
+export interface VideoChapter {
+  title: string;
+  start_sec: number;
+}
+
 /** GET /share/{token}: thứ duy nhất học sinh thấy. */
 export interface SharedVideo {
   title: string;
   video_url: string;
+  chapters: VideoChapter[];
 }
 
 // Sự kiện SSE. Sự kiện "snapshot" gửi nguyên đối tượng Lecture.

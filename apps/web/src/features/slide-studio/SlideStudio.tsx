@@ -26,15 +26,18 @@ export function SlideStudio({
   dirty,
   busy,
   locked,
+  isSlideLocked,
   aiBusy,
   hasPreviousDeck,
   onSave,
   onReload,
   onRestore,
+  onRestoreSlide,
   onDownload,
   onRewrite,
   onCreateImage,
   onAttachImage,
+  onRemoveImage,
   onUpdateFigure,
 }: {
   deck: SlideDeckSpec;
@@ -43,17 +46,21 @@ export function SlideStudio({
   estimate: LectureEstimate | null;
   dirty: boolean;
   busy: boolean;
-  /** AI đang ghi nội dung nên không sửa được. */
+  /** AI đang ghi lại toàn bộ slide nên khóa cả bộ. */
   locked: boolean;
+  /** Khóa riêng từng slide đang chạy slide_rewrite hoặc image. */
+  isSlideLocked: (slideId: string) => boolean;
   aiBusy: boolean;
   hasPreviousDeck: boolean;
   onSave: () => void;
   onReload: () => void;
   onRestore: () => void;
+  onRestoreSlide: (slideId: string) => void;
   onDownload: () => void;
   onRewrite: (slideId: string) => void;
   onCreateImage: (slideId: string) => void;
   onAttachImage: (slideId: string, file: File) => void;
+  onRemoveImage: (slideId: string) => void;
   onUpdateFigure: (slideId: string, figure: Figure) => void;
 }) {
   const [selectedIdx, setSelectedIdx] = useState(0);
@@ -61,6 +68,7 @@ export function SlideStudio({
   const safeIdx = Math.min(selectedIdx, slides.length - 1);
   const slide = slides[safeIdx];
   if (!slide) return null;
+  const currentLocked = isSlideLocked(slide.slide_id);
 
   function confirmReload() {
     if (!dirty || window.confirm("Tải bản mới có thể làm mất chỗ bạn chưa lưu. Tiếp tục?")) {
@@ -110,12 +118,16 @@ export function SlideStudio({
           </Button>
           {hasPreviousDeck && (
             <Button type="button" variant="secondary" disabled={locked} onClick={onRestore}>
-              Khôi phục bản trước
+              Khôi phục bộ slide trước
             </Button>
           )}
           <Button type="button" variant="secondary" onClick={onDownload}>
             Tải PowerPoint
           </Button>
+          {/* TODO(PR-FE-07): Khi tải PowerPoint, kèm hướng dẫn ngắn về định dạng ảnh PNG. */}
+          <span className="text-xs text-fg-muted">
+            Công thức Toán và hình khoa học trong file .pptx là ảnh PNG.
+          </span>
         </div>
 
         {/* TODO(PR-FE-06): Thêm nút thêm, nhân bản, chuyển trái/phải, xóa (khóa khi còn 1 slide);
@@ -130,12 +142,13 @@ export function SlideStudio({
               onClick={() => setSelectedIdx(idx)}
             >
               Slide {s.slide_number}
+              {isSlideLocked(s.slide_id) && " · đang xử lý"}
               {s.grounding_status === "needs_review" && !s.teacher_reviewed && " · cần kiểm tra"}
             </Button>
           ))}
         </div>
 
-        <fieldset disabled={locked} className="grid gap-6 lg:grid-cols-12">
+        <fieldset disabled={currentLocked} className="grid gap-6 lg:grid-cols-12">
           <div className="space-y-3 lg:col-span-7">
             <p className="text-xs text-fg-muted">{SLIDE_LAYOUT_META[slide.layout]?.label}</p>
             {/* TODO(PR-FE-04): Truyền renderFormulaHtml dùng KaTeX (displayMode, throwOnError:
@@ -150,28 +163,47 @@ export function SlideStudio({
             <SlideImageBox
               slide={slide}
               costPerImage={estimate?.image_cost_per_slide ?? null}
-              disabled={aiBusy || busy}
+              disabled={aiBusy || busy || currentLocked}
               onCreate={() => onCreateImage(slide.slide_id)}
               onAttach={(file) => onAttachImage(slide.slide_id, file)}
+              onRemove={() => onRemoveImage(slide.slide_id)}
               onUpdateFigure={(figure) => onUpdateFigure(slide.slide_id, figure)}
             />
           </div>
 
           <div className="space-y-3.5 lg:col-span-5">
+            {currentLocked && !locked && (
+              <p className="text-xs text-fg-muted">
+                Slide này đang được AI xử lý. Bạn vẫn có thể chuyển sang slide khác để sửa.
+              </p>
+            )}
             <GroundingPanel
               trust={slide}
               onMarkReviewed={() => updateSlide({ teacher_reviewed: true })}
             />
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={aiBusy || busy}
-              onClick={() => onRewrite(slide.slide_id)}
-            >
-              AI soạn lại slide này
-              {estimate && ` (${estimate.slide_rewrite_cost} credit)`}
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={aiBusy || busy}
+                onClick={() => onRewrite(slide.slide_id)}
+              >
+                AI soạn lại slide này
+                {estimate && ` (${estimate.slide_rewrite_cost} credit)`}
+              </Button>
+              {slide.previous_slide && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={busy || currentLocked}
+                  onClick={() => onRestoreSlide(slide.slide_id)}
+                >
+                  Khôi phục slide này
+                </Button>
+              )}
+            </div>
             <SlideFields slide={slide} onChange={updateSlide} />
           </div>
         </fieldset>

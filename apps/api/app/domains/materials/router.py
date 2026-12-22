@@ -37,12 +37,28 @@ def _to_response(m: LearningMaterial) -> MaterialResponse:
 
 @materials_router.post("/upload", response_model=MaterialResponse, status_code=status.HTTP_201_CREATED)
 async def upload_material(
-    file: UploadFile = File(...),
+    file: UploadFile | None = File(default=None),
+    files: list[UploadFile] | None = File(default=None),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> MaterialResponse:
-    filename = Path(file.filename or "material.txt").name
-    raw = await file.read()
+    """Tải 1 tài liệu hoặc 1..30 ảnh chụp trang sách (gộp thành học liệu nhiều trang)."""
+    incoming = [item for item in (files or []) if item]
+    if file is not None:
+        incoming.insert(0, file)
+    if not incoming:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Vui lòng chọn ít nhất một file để tải lên.",
+        )
+    if len(incoming) > 1:
+        # TODO(PR-FLOW-10): Kiểm tra toàn bộ là ảnh (<= 30 ảnh, tổng <= 25MB), giữ đúng thứ tự
+        # trang, OCR từng trang và gộp thành một học liệu nhiều trang.
+        not_implemented("PR-FLOW-10", "gộp nhiều ảnh chụp trang sách")
+
+    single_file = incoming[0]
+    filename = Path(single_file.filename or "material.txt").name
+    raw = await single_file.read()
     if not raw:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Uploaded file is empty.")
     if len(raw) > MAX_UPLOAD_BYTES:
@@ -57,7 +73,7 @@ async def upload_material(
     processed = await DocumentProcessor().process(
         filename=filename,
         content=raw,
-        content_type=file.content_type or "",
+        content_type=single_file.content_type or "",
     )
     if not processed.text:
         raise HTTPException(
@@ -71,14 +87,14 @@ async def upload_material(
     await get_storage().upload_bytes(
         storage_key,
         raw,
-        content_type=file.content_type or "application/octet-stream",
+        content_type=single_file.content_type or "application/octet-stream",
     )
 
     material = LearningMaterial(
         id=material_id,
         user_id=current_user.id,
         filename=filename,
-        content_type=file.content_type or "application/octet-stream",
+        content_type=single_file.content_type or "application/octet-stream",
         file_size=len(raw),
         storage_key=storage_key,
         extracted_text=processed.text,

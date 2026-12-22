@@ -14,18 +14,20 @@ Toàn bộ bước đọc file nằm tại [domains/materials/parser.py](../apps
 
 ```mermaid
 flowchart TD
-    Upload["File người dùng tải lên (<= 25 MB)"] --> Check{"Loại file?"}
+    Upload["File tải lên (<= 25 MB)\nhoặc bộ nhiều ảnh chụp trang sách (<= 30 ảnh)"] --> Check{"Loại file?"}
 
     Check -->|.txt / .md| Text["Đọc chuỗi UTF-8"]
+    Check -->|.xlsx (chương trình dạy)| Xlsx["openpyxl: Đọc các sheet & hàng bảng"]
     Check -->|.docx| Docx["python-docx: Đọc đoạn văn + kẻ bảng Markdown"]
     Check -->|.pptx| Pptx["python-pptx: Đọc chữ trên slide + bảng + ghi chú"]
-    Check -->|.png / .jpg / .webp| OCR["OCRService: Gửi ảnh sang Vision LLM đọc thành Markdown + LaTeX"]
-    Check -->|.pdf| PDF["PyMuPDF: Kiểm tra từng trang (tối đa OCR_MAX_PAGES)"]
+    Check -->|1 hoặc nhiều .png / .jpg / .webp| OCR["OCRService: Gom theo thứ tự trang, gửi ảnh sang Vision LLM đọc thành Markdown + LaTeX"]
+    Check -->|.pdf| PDF["PyMuPDF: Kiểm tra từng trang (tối đa OCR_MAX_PAGES trong khoảng chọn)"]
 
-    PDF -->|">= 50 ký tự (PDF có sẵn lớp chữ)"| FastPDF["Lấy chữ trực tiếp bằng CPU (không tốn GPU)"]
-    PDF -->|"< 50 ký tự (Trang PDF scan)"| Img["Xuất trang đó ra ảnh PNG 150 DPI"] --> OCR
+    PDF -->|">= 50 ký tự & 1 cột sạch"| FastPDF["Lấy chữ trực tiếp bằng CPU (không tốn GPU)"]
+    PDF -->|"< 50 ký tự / 2 cột / lỗi font"| Img["Xuất trang đó ra ảnh PNG 150 DPI"] --> OCR
 
     Text --> Split["Tách thành các mục sec_01, sec_02... (<= 3000 ký tự/mục)"]
+    Xlsx --> Split
     Docx --> Split
     Pptx --> Split
     FastPDF --> Split
@@ -34,7 +36,7 @@ flowchart TD
 
 - **Mẹo tiết kiệm GPU cho OCR**: Thay vì phải nuôi thêm một máy chủ GPU thứ 4 chuyên chạy OCR, mặc định `OCR_PROVIDER="vlm_openai"` gửi thẳng ảnh trang sách sang chính model `Qwen/Qwen4-35B-A3B` (vốn đọc được cả ảnh, chữ tiếng Việt lẫn công thức toán LaTeX). Khi nào lượng sách scan lên tới hàng nghìn trang mỗi ngày, bạn chỉ cần đổi biến môi trường sang `runpod_queue` để trỏ về worker MinerU/PaddleOCR riêng.
 
-- **Giới hạn cần báo cho giáo viên**: mỗi bài đọc tối đa `OCR_MAX_PAGES` trang (mặc định 30) **trong khoảng trang giáo viên chọn**. Hiện code luôn đọc 30 trang *đầu file* và bỏ phần còn lại mà không báo; thẻ `PR-FLOW-10` sửa điểm này. Khoảng đọc thêm sau được nối vào cùng học liệu, mã `sec_XX` đã có không đổi; mục lục sắp theo số trang.
+- **Giới hạn cần báo cho giáo viên**: mỗi bài đọc tối đa `OCR_MAX_PAGES` trang (mặc định 30) **trong khoảng trang giáo viên chọn** (với bộ nhiều ảnh chụp trang sách, tối đa 30 ảnh được gộp thành một học liệu nhiều trang theo đúng thứ tự chọn). Hiện code luôn đọc 30 trang *đầu file* và bỏ phần còn lại mà không báo; thẻ `PR-FLOW-10` sửa điểm này. Khoảng đọc thêm sau được nối vào cùng học liệu, mã `sec_XX` đã có không đổi; khi đọc khoảng trang mới nối tiếp hoặc giao nhau với khoảng cũ, bộ tách mục lấy tiêu đề mục cuối cùng của trang liền trước làm ngữ cảnh để đầu khoảng mới không bị mất tiêu đề cha, và mục lục luôn sắp theo số trang.
 - **Hình trong tài liệu**: hiện chỉ chữ được lấy ra, hình bị bỏ. Thẻ `PR-PIPE-10` lưu hình gốc vào bảng `material_images` để ưu tiên đưa lên slide.
 
 ---
@@ -50,18 +52,20 @@ Sau khi có văn bản Markdown sạch, [domains/materials/indexer.py](../apps/a
 
 ## 3. Gói môn học có sẵn & Tạo gói môn học riêng cùng LLM tự host
 
-Mỗi môn học có cách dẫn dắt rất khác nhau (dạy Toán cần giải mẫu từng bước, dạy Lập trình cần chỉ vào từng dòng code, dạy Y dược cần đi từ ca bệnh lâm sàng). Hệ thống kết hợp **5 gói môn học dựng sẵn** với tính năng **tự tạo gói môn học mới bằng LLM tự host**:
+Mỗi môn học có cách dẫn dắt rất khác nhau (dạy Toán cần giải mẫu từng bước, dạy Sinh–Địa cần mô tả cơ chế/bản đồ, dạy Ngữ văn–Lịch sử cần trích dẫn tư liệu gốc, dạy Lập trình cần chỉ vào từng dòng code). Hệ thống kết hợp **7 gói môn học dựng sẵn** với tính năng **tùy chỉnh hoặc tự tạo gói môn học mới**:
 
-> Hai mục 3.1 và 3.2 là phần đã có trong code. Mục 3.3 là thiết kế mục tiêu.
+> Mục 3.1 (hiện code đang có 5 gói, sẽ mở rộng đủ 7 gói ở `PR-FLOW-13`) và 3.2 là phần đã có nền tảng trong code. Mục 3.3 là thiết kế mục tiêu.
 
-### 3.1. Năm gói môn học cung cấp sẵn (`BUILTIN_SUBJECT_PACKS` tại [packs.py](../apps/api/app/domains/lectures/packs.py))
+### 3.1. Bảy gói môn học cung cấp sẵn (`BUILTIN_SUBJECT_PACKS` tại [packs.py](../apps/api/app/domains/lectures/packs.py))
 
 | Mã gói (`pack_id`) | Môn học | Cách tổ chức bài | Bố cục đặc trưng & Bảng màu mặc định |
 | :--- | :--- | :--- | :--- |
 | `general` | Tổng quát | Đi từ nhận biết khái niệm → giải thích → ví dụ vận dụng (Bloom) | `bullets`, `image_split`, `two_column` · `academic_dark` |
-| `stem_math_physics` | Toán – Lý – Hóa – Kỹ thuật | Đặt vấn đề → công thức LaTeX → giải mẫu từng bước (5E) | `formula_walkthrough` (KaTeX) · `stem_blueprint` |
-| `computer_science` | CNTT & Lập trình | Bài toán → sơ đồ kiến trúc → đọc hiểu đoạn code → đánh đổi kỹ thuật | `code_walkthrough` · `academic_dark` |
-| `humanities_business` | Kinh tế – Xã hội – Quản trị | Bối cảnh → khung lý thuyết → phân tích nguyên nhân/hệ quả qua tình huống | `two_column` · `modern_light` |
+| `stem_math_physics` | Toán – Lý – Hóa – Kỹ thuật | Đặt vấn đề → công thức LaTeX & hình vẽ TikZ → giải mẫu từng bước (5E) | `formula_walkthrough` (KaTeX), `image_split` · `stem_blueprint` |
+| `natural_sciences` | Sinh học – Địa lý – KHTN | Hiện tượng tự nhiên → cấu tạo / cơ chế / phân bố → liên hệ thực tiễn (5E, không bật hình TikZ Toán–Lý–Hóa) | `visual_focus`, `image_split`, `two_column` · `modern_light` |
+| `computer_science` | CNTT & Lập trình | Bài toán → sơ đồ kiến trúc → đọc hiểu đoạn code → đánh đổi kỹ thuật | `code_walkthrough`, `two_column` · `academic_dark` |
+| `literature_history` | Ngữ văn – Lịch sử | Bối cảnh tác phẩm/sự kiện → trích dẫn tư liệu gốc → phân tích / diễn biến – ý nghĩa | `two_column`, `bullets`, `summary` · `minimal_slate` |
+| `humanities_business` | Kinh tế – Xã hội – Pháp luật – Quản trị | Tình huống → khung lý thuyết / quy định → phân tích số liệu & nguyên nhân/hệ quả | `two_column`, `bullets` · `modern_light` |
 | `languages` | Ngoại ngữ | Giới thiệu từ/cấu trúc → so sánh câu Đúng/Sai → hội thoại áp dụng (PPP) | `two_column`, `bullets` · `minimal_slate` |
 
 ### 3.2. Luồng người dùng tự tạo gói môn học mới với LLM tự host ([pack_assistant.py](../apps/api/app/domains/lectures/pack_assistant.py))
@@ -77,7 +81,7 @@ flowchart LR
     DB --> Compose["LectureComposer tự nạp gói này\nkhi tạo bài giảng mới"]
 ```
 
-- Khi tạo bài giảng, hàm `resolve_subject_pack(db, pack_id, user_id)` kiểm tra trong danh sách 5 gói mặc định trước; nếu không phải gói mặc định sẽ tự tải cấu hình `CustomSubjectPack` từ PostgreSQL theo `slug` (đảm bảo chỉ chủ sở hữu hoặc gói được Admin đánh dấu `is_public=true` mới được phép dùng).
+- Khi tạo bài giảng, hàm `resolve_subject_pack(db, pack_id, user_id)` kiểm tra trong danh sách 7 gói mặc định trước; nếu không phải gói mặc định sẽ tự tải cấu hình `CustomSubjectPack` từ PostgreSQL theo `slug` (đảm bảo chỉ chủ sở hữu hoặc gói được Admin đánh dấu `is_public=true` mới được phép dùng).
 
 ### 3.3. Tiêu chuẩn đầu vào, đầu ra và chương trình dạy (`PR-FLOW-12`, `PR-FLOW-13`)
 
@@ -95,14 +99,16 @@ Tiêu chuẩn của gói môn nằm trong `standards_json`, gồm bốn phần:
 - `required_outputs`: bộ slide phải có gì. Kiểm tra sau khi soạn, thiếu thì báo cho giáo viên.
 - `figure_kinds`: môn này được vẽ những loại hình khoa học nào. Để trống thì không vẽ.
 
-Bảng dưới là tiêu chuẩn mặc định, chốt ngày 2026-12-22 và nạp từ file dữ liệu. Giáo viên muốn khác thì bấm "Tạo bản của tôi" từ gói có sẵn rồi sửa.
+Bảng dưới là tiêu chuẩn mặc định của 7 gói, cập nhật ngày 2026-12-22 và nạp từ file dữ liệu. Giáo viên muốn khác thì bấm "Tạo bản của tôi" từ gói có sẵn rồi sửa.
 
 | Gói | Đầu vào nên có | Đầu ra phải có |
 | :--- | :--- | :--- |
 | `general` | Nội dung bài, khái niệm chính | Mục tiêu, kiến thức chính, câu hỏi củng cố, tóm tắt |
 | `stem_math_physics` | Định nghĩa hoặc định lý, công thức, ví dụ có lời giải, bài tập | Điều kiện áp dụng, giải nghĩa ký hiệu và đơn vị, ít nhất một bài giải từng bước, bài tự luyện |
+| `natural_sciences` | Khái niệm hoặc hiện tượng, sơ đồ/hình ảnh hoặc số liệu quan sát, câu hỏi vận dụng | Mô tả cấu tạo hoặc cơ chế/quá trình, phân tích mối liên hệ thực tế, câu hỏi củng cố, tóm tắt |
 | `computer_science` | Đề bài, đoạn code hoặc thuật toán, dữ liệu vào/ra mẫu | Bài toán, giải thích code, một lần chạy thử, bài thực hành |
-| `humanities_business` | Bối cảnh, tư liệu hoặc số liệu có nguồn, câu hỏi thảo luận | Bối cảnh, phân tích có dẫn chứng, câu hỏi thảo luận, kết luận |
+| `literature_history` | Văn bản/đoạn trích hoặc tư liệu sự kiện có mốc thời gian, câu hỏi tìm hiểu bài | Bối cảnh, trích dẫn dẫn chứng nguyên văn từ tài liệu, phân tích nội dung/ý nghĩa, câu hỏi suy ngẫm |
+| `humanities_business` | Tình huống hoặc bối cảnh, tư liệu/quy định hoặc số liệu có nguồn, câu hỏi thảo luận | Khung khái niệm/quy định, phân tích tình huống có dẫn chứng, câu hỏi thảo luận, kết luận |
 | `languages` | Từ vựng hoặc cấu trúc mục tiêu, bài đọc hoặc hội thoại mẫu | Từ hoặc cấu trúc kèm ví dụ, luyện tập có kiểm soát, hoạt động giao tiếp |
 
 Khi soạn bài, hai nguồn này kết hợp như sau:

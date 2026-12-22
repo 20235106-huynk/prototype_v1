@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 from app.media.figures import FigureKind
 from app.media.slide_spec import SlideDeckSpec
 
-# TODO(PR-FLOW-13): Tiêu chuẩn mặc định của 5 gói sẽ nằm ở standards/defaults.json (chưa tạo),
+# TODO(PR-FLOW-13): Tiêu chuẩn mặc định của 7 gói sẽ nằm ở standards/defaults.json (chưa tạo),
 # nội dung khớp bảng ở spec/05 mục 3.3.
 
 

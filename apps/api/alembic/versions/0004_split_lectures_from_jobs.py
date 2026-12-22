@@ -85,6 +85,12 @@ def upgrade() -> None:
     op.execute("DROP TYPE lecture_output_mode")
     job_status = _create_enum("lecture_job_status", *JOB_STATUSES, "cancelled")
 
+    op.add_column(
+        "users",
+        sa.Column("daily_preview_count", sa.Integer(), nullable=False, server_default="0"),
+    )
+    op.add_column("users", sa.Column("preview_quota_date", sa.Date(), nullable=True))
+
     op.create_table(
         "lectures",
         sa.Column("id", _uuid(), primary_key=True),
@@ -94,8 +100,8 @@ def upgrade() -> None:
         sa.Column(
             "material_id",
             _uuid(),
-            sa.ForeignKey("learning_materials.id", ondelete="CASCADE"),
-            nullable=False,
+            sa.ForeignKey("learning_materials.id", ondelete="SET NULL"),
+            nullable=True,
         ),
         sa.Column("source_page_start", sa.Integer(), nullable=True),
         sa.Column("source_page_end", sa.Integer(), nullable=True),
@@ -122,11 +128,12 @@ def upgrade() -> None:
             server_default="draft",
         ),
         sa.Column("outline_json", _jsonb(), nullable=True),
+        sa.Column("outline_source_hash", sa.String(length=64), nullable=True),
         sa.Column("deck_json", _jsonb(), nullable=True),
+        sa.Column("slides_source_hash", sa.String(length=64), nullable=True),
         sa.Column("deck_previous_json", _jsonb(), nullable=True),
         sa.Column("render_options", _jsonb(), nullable=True),
         sa.Column("content_version", sa.Integer(), nullable=False, server_default="1"),
-        sa.Column("narration_preview_count", sa.Integer(), nullable=False, server_default="0"),
         sa.Column("share_token", sa.String(length=64), nullable=True),
         *_timestamps(),
         sa.UniqueConstraint("share_token", name="lectures_share_token_key"),
@@ -175,6 +182,7 @@ def upgrade() -> None:
         sa.Column("render_options", _jsonb(), nullable=True),
         sa.Column("agent_trace", _jsonb(), nullable=True),
         sa.Column("video_key", sa.String(length=500), nullable=True),
+        sa.Column("video_chapters", _jsonb(), nullable=True),
         sa.Column("error_message", sa.Text(), nullable=True),
         *_timestamps(),
     )
@@ -210,6 +218,8 @@ def downgrade() -> None:
     op.execute("DROP TYPE run_kind")
     op.drop_table("lectures")
     op.execute("DROP TYPE lecture_status")
+    op.drop_column("users", "preview_quota_date")
+    op.drop_column("users", "daily_preview_count")
 
     output_mode = _create_enum("lecture_output_mode", "slides", "video")
     job_status = _create_enum("lecture_job_status", *JOB_STATUSES)

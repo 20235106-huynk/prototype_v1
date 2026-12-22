@@ -47,8 +47,9 @@ export interface SlideThemePreset extends ThemeTokens {
 /** Nguồn của hình: lấy từ tài liệu, AI tạo, giáo viên tự thêm, hoặc vẽ từ thông số. */
 export type ImageSource = "material" | "ai" | "teacher" | "drawn";
 
-/** Kết quả đối chiếu với tài liệu. needs_review gồm cả trường hợp bước kiểm tra bị lỗi. */
-export type GroundingStatus = "grounded" | "needs_review";
+/** Kết quả đối chiếu với tài liệu. needs_review gồm cả trường hợp bước kiểm tra bị lỗi.
+ * manual dùng cho slide do giáo viên tự thêm, không hiện cảnh báo AI chưa đối chiếu. */
+export type GroundingStatus = "grounded" | "needs_review" | "manual";
 
 /** Ba thông tin độ tin cậy của một slide, tách nhau để cái này không che cái kia. */
 export interface SlideTrustInfo {
@@ -97,6 +98,8 @@ export interface SlideSpec extends SlideTrustInfo {
   narration_edited: boolean;
   source_section_ids: string[];
   source_citations: string[];
+  /** Bản lưu trước của riêng slide này (cho slide_rewrite), không ghi đè cả bộ. */
+  previous_slide?: Record<string, unknown> | null;
   estimated_duration_sec: number;
 }
 
@@ -179,7 +182,7 @@ export interface SubjectPackInfo {
 export const DEFAULT_RENDER_OPTIONS: RenderOptions = {
   slide: {
     theme_name: null,
-    target_slide_count: 6,
+    target_slide_count: 13,
     detail_level: "balanced",
     show_citations: true,
   },

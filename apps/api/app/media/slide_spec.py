@@ -40,7 +40,8 @@ BloomLevel = Literal[
 ImageSource = Literal["material", "ai", "teacher", "drawn"]
 
 # Kết quả đối chiếu slide với tài liệu. needs_review gồm cả trường hợp bước kiểm tra bị lỗi.
-GroundingStatus = Literal["grounded", "needs_review"]
+# manual dùng cho slide do giáo viên tự thêm, không hiện cảnh báo AI chưa đối chiếu.
+GroundingStatus = Literal["grounded", "needs_review", "manual"]
 
 
 class ThemeTokens(BaseModel):
@@ -106,6 +107,8 @@ class SlideSpec(BaseModel):
     teacher_reviewed: bool = False  # chỉ nút "Tôi đã kiểm tra" đặt được
     source_section_ids: list[str] = Field(default_factory=list)
     source_citations: list[str] = Field(default_factory=list)
+    # Bản lưu trước của riêng slide này (cho slide_rewrite), ẩn khỏi JSON schema của LLM.
+    previous_slide: SkipJsonSchema[dict[str, Any] | None] = None
     # TODO(PR-DS-02): Thêm elements: list[SlideElement], mặc định rỗng để JSON cũ vẫn đọc được.
     estimated_duration_sec: float = Field(default=8.0, ge=2.0, le=180.0)
 
@@ -118,7 +121,7 @@ class SlideDeckSpec(BaseModel):
     learning_objectives: list[str] = Field(default_factory=list)
     # TODO(PR-DS-02): Thêm background_motif (mặc định "none"), LectureComposer gán theo gói môn.
     theme: ThemeTokens = Field(default_factory=ThemeTokens)
-    slides: list[SlideSpec] = Field(min_length=1, max_length=40)
+    slides: list[SlideSpec] = Field(min_length=1, max_length=30)
 
 
 # Fallback copy of packages/design-system/src/tokens/themes.json so the API container

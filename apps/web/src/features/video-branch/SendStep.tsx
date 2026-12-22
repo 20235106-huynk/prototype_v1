@@ -4,7 +4,7 @@
 import React, { useEffect, useState } from "react";
 import { DEFAULT_RENDER_OPTIONS, type Lecture } from "@lecture/design-system";
 import type { LectureState } from "@/features/lecture-workspace/use-lecture";
-import { writingContent } from "@/features/lecture-workspace/writing";
+import { writingNarration } from "@/features/lecture-workspace/writing";
 import { toSaveDeckPayload } from "@/features/slide-studio/save-payload";
 import {
   createVideo,
@@ -94,13 +94,23 @@ export function SendStep({ state, lecture }: { state: LectureState; lecture: Lec
   const download = () =>
     run(async () => saveFile(await downloadVideo(token, lecture.id), `${lecture.title}.mp4`));
 
+  const previewsLeft =
+    state.estimate?.daily_free_remaining.narration_previews ?? lecture.narration_previews_left;
+  const narrationRunsLeft = state.estimate?.daily_free_remaining.narration_runs;
+  const narrationCost = state.estimate?.narration_cost ?? 0;
+  const previewCost = state.estimate?.preview_cost ?? 0;
+
   return (
     <div className="space-y-4">
       {error && <Alert variant="danger">{error}</Alert>}
       <Card>
         <CardContent className="space-y-4">
           <p className="text-sm">
-            Lời đọc là lời giảng trong video. Viết và nghe thử không tốn credit.
+            Lời đọc là lời giảng trong video. Viết lời đọc và nghe thử miễn phí trong hạn mức ngày
+            của tài khoản
+            {narrationRunsLeft !== undefined &&
+              ` (còn ${narrationRunsLeft} lượt viết lời đọc miễn phí hôm nay)`}
+            {narrationCost > 0 && `; lượt viết tiếp theo thu ${narrationCost} credit`}.
           </p>
           <Button
             type="button"
@@ -108,17 +118,18 @@ export function SendStep({ state, lecture }: { state: LectureState; lecture: Lec
             disabled={aiBusy || busy}
             onClick={() => startRun(() => writeNarration(token, lecture.id))}
           >
-            Viết lời đọc cho slide còn thiếu
+            Viết lời đọc cho slide còn thiếu{narrationCost > 0 && ` (${narrationCost} credit)`}
           </Button>
           <VideoOptions options={options} onChange={setOptions} />
           {audioUrl && <audio src={audioUrl} controls autoPlay className="w-full" />}
-          <fieldset disabled={writingContent(lecture)} className="space-y-4">
+          <fieldset disabled={writingNarration(lecture)} className="space-y-4">
             <NarrationReview
               slides={slides}
               outdatedSlideIds={lecture.stale_narration_slide_ids}
               onChange={(slideId, text) => setEdits((prev) => ({ ...prev, [slideId]: text }))}
               onPreview={preview}
-              previewsLeft={lecture.narration_previews_left}
+              previewsLeft={previewsLeft}
+              previewCost={previewCost}
             />
             <Button type="button" loading={busy} disabled={!dirty} onClick={() => run(saveFirst)}>
               Lưu lời đọc

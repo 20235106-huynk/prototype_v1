@@ -25,6 +25,14 @@ export function rewriteSlide(token: string, id: string, slideId: string) {
   );
 }
 
+export function restoreSlide(token: string, id: string, slideId: string) {
+  return apiFetch<Lecture>(
+    `/lectures/${id}/slides/${slideId}/restore`,
+    { method: "POST" },
+    token
+  );
+}
+
 export function createImages(token: string, id: string, payload: CreateImagesPayload) {
   return apiFetch<RunAccepted>(`/lectures/${id}/images`, json("POST", payload), token);
 }
@@ -39,6 +47,14 @@ export function attachImage(
   return apiFetch<Lecture>(
     `/lectures/${id}/slides/${slideId}/image`,
     { ...form({ ...payload }), method: "PUT" },
+    token
+  );
+}
+
+export function removeImage(token: string, id: string, slideId: string) {
+  return apiFetch<Lecture>(
+    `/lectures/${id}/slides/${slideId}/image`,
+    { method: "DELETE" },
     token
   );
 }

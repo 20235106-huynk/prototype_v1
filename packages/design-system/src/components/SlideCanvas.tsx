@@ -10,7 +10,8 @@ export interface SlideMotionState {
   getItemOpacity?: (index: number) => number;
 }
 
-// TODO(PR-PIPE-08): Nhận chế độ hiển thị: soạn thì vẽ khung chờ hình, trình chiếu và video thì ẩn.
+// TODO(PR-PIPE-08): Nhận chế độ hiển thị: soạn thì vẽ khung chờ hình, trình chiếu và video thì ẩn
+// (riêng bố cục visual_focus không có hình sẽ fallback sang dàn thẻ cân đối).
 // TODO(PR-DS-03): Cho prop deck nhận thêm background_motif.
 export interface SlideCanvasProps {
   slide: SlideSpec;
