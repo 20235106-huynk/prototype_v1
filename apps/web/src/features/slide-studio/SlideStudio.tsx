@@ -163,7 +163,8 @@ export function SlideStudio({
             <SlideImageBox
               slide={slide}
               costPerImage={estimate?.image_cost_per_slide ?? null}
-              disabled={aiBusy || busy || currentLocked}
+              disabled={busy || currentLocked}
+              aiDisabled={aiBusy}
               onCreate={() => onCreateImage(slide.slide_id)}
               onAttach={(file) => onAttachImage(slide.slide_id, file)}
               onRemove={() => onRemoveImage(slide.slide_id)}
