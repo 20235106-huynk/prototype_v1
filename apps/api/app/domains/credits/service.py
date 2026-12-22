@@ -1,47 +1,20 @@
-import math
 from uuid import UUID
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import settings
 from app.domains.auth.models import User
 from app.domains.credits.models import CreditTransaction, CreditTransactionType
-from app.domains.lectures.models import LectureOutputMode
 
 
 class CreditService:
+    # TODO(PR-FLOW-07): Thêm plan_video_update: slide phải viết lại lời, phải đọc lại giọng và phí
+    # (COST_VIDEO_UPDATE_BASE + COST_VIDEO_UPDATE_PER_SLIDE mỗi slide, tối đa COST_VIDEO_EXPORT).
+    # /estimate dùng chung hàm này.
     @staticmethod
-    def estimate_job_cost(
-        output_mode: LectureOutputMode,
-        include_images: bool,
-        target_slide_count: int = 6,
-    ) -> int:
-        cost = (
-            settings.COST_VIDEO_GENERATION
-            if output_mode == LectureOutputMode.VIDEO
-            else settings.COST_SLIDE_GENERATION
-        )
-        if include_images:
-            # Roughly half of the deck carries AI illustrations (3 images for a 6-slide deck)
-            illustrated = max(1, min(10, math.ceil(target_slide_count * 0.5)))
-            cost += settings.COST_IMAGE_PER_SLIDE * illustrated
-        return cost
-
-    @staticmethod
-    def estimate_upgrade_delta(
-        previous_mode: LectureOutputMode,
-        next_mode: LectureOutputMode,
-    ) -> int:
-        if (
-            previous_mode == LectureOutputMode.SLIDES
-            and next_mode == LectureOutputMode.VIDEO
-        ):
-            return max(0, settings.COST_VIDEO_GENERATION - settings.COST_SLIDE_GENERATION)
-        return 0
-
-    @staticmethod
+    # TODO(PR-CORE-02): Nhận thêm idempotency_key; sau khi khóa dòng user mà khóa đã có thì trả giao
+    # dịch cũ.
     async def adjust_credits(
         db: AsyncSession,
         *,
@@ -90,6 +63,7 @@ class CreditService:
         return tx
 
     @staticmethod
+    # TODO(PR-FLOW-02): Chỉ start_run (runs.py) được trừ credit cho bài giảng.
     async def charge_for_job(
         db: AsyncSession,
         *,
@@ -108,6 +82,7 @@ class CreditService:
         )
 
     @staticmethod
+    # TODO(PR-CORE-02): Nhận idempotency_key, mặc định job_fail_refund:{lecture_job_id}.
     async def refund_for_job(
         db: AsyncSession,
         *,

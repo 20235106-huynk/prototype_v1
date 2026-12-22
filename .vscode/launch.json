@@ -1,0 +1,41 @@
+{
+  // Trước khi debug: docker compose up -d postgres redis minio minio-init && make migrate && make seed-admin
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "API",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "uvicorn",
+      "args": ["app.main:app", "--port", "8000"],
+      "python": "${workspaceFolder}/apps/api/.venv/bin/python",
+      "cwd": "${workspaceFolder}/apps/api",
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "Worker",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "arq",
+      "args": ["app.workers.settings.WorkerSettings"],
+      "python": "${workspaceFolder}/apps/api/.venv/bin/python",
+      "cwd": "${workspaceFolder}/apps/api",
+      "console": "integratedTerminal"
+    },
+    {
+      // Chạy `make dev-web` trước, rồi mở mục này để đặt breakpoint trong code React.
+      "name": "Web (Chrome)",
+      "type": "chrome",
+      "request": "launch",
+      "url": "http://localhost:3000",
+      "webRoot": "${workspaceFolder}/apps/web"
+    }
+  ],
+  "compounds": [
+    {
+      "name": "API + Worker",
+      "configurations": ["API", "Worker"],
+      "stopAll": true
+    }
+  ]
+}

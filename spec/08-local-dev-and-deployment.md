@@ -7,17 +7,17 @@
 cp .env.example .env
 make up
 ```
-> **Lỗi đã biết**: API và worker hiện dừng ngay khi khởi động trong container vì `slide_spec.py` tìm `themes.json` ở thư mục cha không tồn tại (`IndexError: 4`). Sửa ở thẻ `PR-CORE-06`; trong lúc chờ, chạy theo mục 1.2.
 
 Lệnh này dựng sẵn PostgreSQL (`pgvector`), Redis, MinIO (tạo sẵn bucket `lecture-assets`), FastAPI, ARQ Worker, dịch vụ Remotion và giao diện Next.js.
 
 ### 1.2. Chạy từng phần trực tiếp trên máy để code cho nhanh
 Bạn có thể chỉ bật Postgres + Redis + MinIO bằng Docker (`docker compose up -d postgres redis minio minio-init`), sau đó mở các tab terminal chạy:
 - `make dev-api` — chạy FastAPI có tự động reload khi lưu file Python.
-- `make dev-worker` — chạy tiến trình xử lý job nền.
+- `make dev-worker` — chạy tiến trình xử lý job nền, tự chạy lại khi sửa code.
 - `make dev-renderer` — chạy dịch vụ xuất video Remotion ở cổng `:4000`.
 - `make dev-web` — chạy giao diện Next.js ở cổng `:3000`.
-- `make check` — kiểm tra nhanh cú pháp toàn bộ file Python và kiểu TypeScript trước khi commit.
+- Đặt breakpoint: chọn **API**, **Worker** hoặc **Web (Chrome)** trong mục Run and Debug của VS Code ([launch.json](../.vscode/launch.json)).
+- `make check` — kiểm tra nhanh cú pháp toàn bộ file Python và kiểu TypeScript trước khi commit (chạy `pnpm install` một lần trước đó).
 
 ---
 
@@ -34,7 +34,8 @@ Bạn có thể chỉ bật Postgres + Redis + MinIO bằng Docker (`docker comp
 | **Đổi màu sắc chế độ Sáng / Tối của trang Web** | Sửa các biến `--ds-*` trong [ui-tokens.css](../packages/design-system/src/tokens/ui-tokens.css). |
 | **Điều chỉnh prompt lên dàn ý hoặc chấm điểm kiểm tra chéo** | Sửa trong [domains/lectures/composer.py](../apps/api/app/domains/lectures/composer.py). |
 | **Hiểu hoặc đổi luồng sử dụng của giáo viên** | Bắt đầu từ [11-user-flow.md](11-user-flow.md), sửa tài liệu trước rồi mới sửa code. |
-| **Đổi công thức tính phí Credit** | Cập nhật `estimate_job_cost` ở [domains/credits/service.py](../apps/api/app/domains/credits/service.py) và hàm `estimateLectureCredits` ở [tokens/slide-themes.ts](../packages/design-system/src/tokens/slide-themes.ts). Từ `PR-FLOW-02` và `PR-FE-10`, chỉ còn sửa biến cấu hình vì web lấy giá từ API. |
+| **Đổi mức phí Credit** | Sửa biến `COST_*` trong `.env` (mặc định ở [core/config.py](../apps/api/app/core/config.py)). Web không tự tính tiền mà hỏi `GET /lectures/{id}/estimate`. |
+| **Viết phần xử lý của một lần chạy AI** | Mỗi loại một file trong [workers/runs/](../apps/api/app/workers/runs/); trừ và hoàn tiền ở [lectures/runs.py](../apps/api/app/domains/lectures/runs.py). |
 | **Thêm cột mới vào bảng Database** | Sửa `models.py` trong `apps/api/app/domains/<tên-mảng>/` (đảm bảo đã được export qua `app/domains/__init__.py`), sau đó chạy:<br>`cd apps/api && uv run alembic revision --autogenerate -m "mo_ta" && uv run alembic upgrade head` |
 
 ---

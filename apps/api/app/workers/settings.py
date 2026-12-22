@@ -1,11 +1,28 @@
 from arq.connections import RedisSettings
 
 from app.core.config import settings
-from app.workers.lecture_jobs import process_lecture_job, rerender_lecture_job
+from app.workers.runs.image import run_image
+from app.workers.runs.narration import run_narration
+from app.workers.runs.outline import run_outline
+from app.workers.runs.slide_rewrite import run_slide_rewrite
+from app.workers.runs.slides import run_slides
+from app.workers.runs.video import run_video
 
 
 class WorkerSettings:
-    functions = [process_lecture_job, rerender_lecture_job]
+    # Một hàm cho mỗi RunKind, tên là run_<kind>.
+    # TODO(PR-FLOW-12): Đăng ký job AI tách bảng chương trình dạy.
+    # TODO(PR-PIPE-02): Đăng ký index_material_job (OCR tài liệu dài, đặt indexing_status).
+    functions = [
+        run_outline,
+        run_slides,
+        run_slide_rewrite,
+        run_image,
+        run_narration,
+        run_video,
+    ]
     redis_settings = RedisSettings.from_dsn(settings.REDIS_URL)
     max_jobs = 4
+    # TODO(PR-CORE-05): Thêm cron reap_stale_jobs chạy 5 phút/lần: thu hồi và hoàn tiền job treo quá
+    # 25 phút.
     job_timeout = 1800

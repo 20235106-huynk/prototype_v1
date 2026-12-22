@@ -42,7 +42,25 @@ export interface SlideThemePreset extends ThemeTokens {
   is_dark: boolean;
 }
 
-export interface SlideSpec {
+/** Nguồn của hình trên slide: lấy từ tài liệu, AI tạo, hoặc giáo viên tự thêm. */
+export type ImageSource = "material" | "ai" | "teacher";
+
+/** Kết quả đối chiếu với tài liệu. needs_review gồm cả trường hợp bước kiểm tra bị lỗi. */
+export type GroundingStatus = "grounded" | "needs_review";
+
+/** Ba thông tin độ tin cậy của một slide, tách nhau để cái này không che cái kia. */
+export interface SlideTrustInfo {
+  grounding_status: GroundingStatus;
+  grounding_issues: string[];
+  teacher_edited: boolean;
+  /** Chỉ nút "Tôi đã kiểm tra" đặt được. */
+  teacher_reviewed: boolean;
+}
+
+// TODO(PR-DS-01): Khai báo SlideElement (19 khối) trong types/elements.ts và BackgroundMotif.
+export interface SlideSpec extends SlideTrustInfo {
+  /** Mã cố định, sắp xếp lại không đổi. */
+  slide_id: string;
   slide_number: number;
   layout: SlideLayout;
   title: string;
@@ -56,10 +74,23 @@ export interface SlideSpec {
   code_language?: string | null;
   callout?: string | null;
   image_prompt?: string | null;
+  /** Gợi ý hiện ở khung chờ hình, viết bằng ngôn ngữ của bài. */
+  image_hint?: string | null;
+  // TODO(PR-DS-01): Thêm elements?: SlideElement[] và visual_element_id?: string | null.
+  image_key?: string | null;
+  image_source?: ImageSource | null;
+  /** Máy chủ điền khi trả về. */
   image_url?: string | null;
+  audio_key?: string | null;
+  audio_hash?: string | null;
+  // TODO(PR-AI-04): Thêm captions?: Array<{ text; start; end }> để phụ đề khớp giọng đọc.
   audio_url?: string | null;
   speaker_notes: string;
+  /** Lời đọc cho video. Rỗng cho tới lần chạy "narration". */
   narration_script: string;
+  narration_source_hash?: string | null;
+  /** Giáo viên đã sửa tay, AI không được tự ghi đè. */
+  narration_edited: boolean;
   source_section_ids: string[];
   source_citations: string[];
   estimated_duration_sec: number;
@@ -71,6 +102,7 @@ export interface SlideDeckSpec {
   pedagogical_framework: string;
   target_audience: string;
   learning_objectives: string[];
+  // TODO(PR-DS-01): Thêm background_motif?: BackgroundMotif.
   theme: ThemeTokens;
   slides: SlideSpec[];
 }
@@ -78,7 +110,6 @@ export interface SlideDeckSpec {
 export type DetailLevel = "concise" | "balanced" | "detailed";
 export type VideoResolution = "720p" | "1080p";
 export type AnimationStyle = "smooth" | "minimal" | "none";
-export type LectureOutputMode = "slides" | "video";
 
 export interface SlideCustomization {
   theme_name: SlideThemeName | null;
@@ -88,6 +119,7 @@ export interface SlideCustomization {
 }
 
 export interface VideoCustomization {
+  voice: string;
   speech_rate: number;
   resolution: VideoResolution;
   animation_style: AnimationStyle;
@@ -99,6 +131,8 @@ export interface RenderOptions {
   video: VideoCustomization;
 }
 
+// TODO(PR-DS-01): Thêm preferred_elements, visual_style_prompt, background_motif ở đây và
+//   SubjectPackInfo.
 export interface SubjectPackDraft {
   name: string;
   description: string;
@@ -146,6 +180,7 @@ export const DEFAULT_RENDER_OPTIONS: RenderOptions = {
     show_citations: true,
   },
   video: {
+    voice: "vi-female-1",
     speech_rate: 1.0,
     resolution: "1080p",
     animation_style: "smooth",

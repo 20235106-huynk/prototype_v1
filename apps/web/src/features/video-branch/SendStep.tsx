@@ -1,0 +1,147 @@
+"use client";
+
+/** Bước Gửi học sinh: duyệt lời đọc, chọn giọng, làm video và chia sẻ. */
+import React, { useEffect, useState } from "react";
+import { DEFAULT_RENDER_OPTIONS, type Lecture } from "@lecture/design-system";
+import type { LectureState } from "@/features/lecture-workspace/use-lecture";
+import { writingContent } from "@/features/lecture-workspace/writing";
+import { toSaveDeckPayload } from "@/features/slide-studio/save-payload";
+import {
+  createVideo,
+  disableShare,
+  downloadVideo,
+  enableShare,
+  previewNarration,
+  saveDeck,
+  writeNarration,
+} from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import { saveFile } from "@/lib/download";
+import { useAction } from "@/lib/use-action";
+import { Alert, Button, Card, CardContent } from "@/ui";
+import { NarrationReview } from "./NarrationReview";
+import { VideoOptions } from "./VideoOptions";
+import { VideoPanel } from "./VideoPanel";
+
+export function SendStep({ state, lecture }: { state: LectureState; lecture: Lecture }) {
+  const { token, refreshUser } = useAuth();
+  const [options, setOptions] = useState(
+    lecture.render_options?.video ?? DEFAULT_RENDER_OPTIONS.video
+  );
+  /** Lời đọc đang sửa, theo slide_id. */
+  const [edits, setEdits] = useState<Record<string, string>>({});
+  const [audioUrl, setAudioUrl] = useState("");
+  const { busy, error, run } = useAction();
+
+  // Máy chủ đổi lời đọc (lưu xong, AI viết lại) thì bỏ bản đang sửa.
+  const serverScripts = JSON.stringify(lecture.deck?.slides.map((s) => s.narration_script));
+  useEffect(() => setEdits({}), [serverScripts]);
+
+  const deck = lecture.deck;
+  if (!deck) return <p className="text-sm text-fg-muted">Bài này chưa có slide.</p>;
+
+  const slides = deck.slides.map((s) => ({
+    ...s,
+    narration_script: edits[s.slide_id] ?? s.narration_script,
+  }));
+  const dirty = Object.keys(edits).length > 0;
+  const unready = [
+    ...lecture.missing_narration_slide_ids,
+    ...lecture.stale_narration_slide_ids,
+  ];
+  const aiBusy = lecture.active_run !== null;
+
+  const saveFirst = async () => {
+    if (!dirty) return;
+    const payload = toSaveDeckPayload({ ...deck, slides }, lecture.content_version);
+    state.setLecture(await saveDeck(token, lecture.id, payload));
+  };
+
+  const startRun = (action: () => Promise<unknown>) =>
+    run(async () => {
+      await saveFirst();
+      await action();
+      await state.reload();
+      refreshUser();
+    });
+
+  const build = () => {
+    const cost = state.estimate?.video_cost;
+    const price = cost === undefined ? "Làm video có tốn credit." : `Sẽ trừ ${cost} credit.`;
+    if (window.confirm(`${price} Bạn đồng ý?`)) {
+      startRun(() => createVideo(token, lecture.id, options));
+    }
+  };
+
+  const preview = (slideId: string) =>
+    run(async () => {
+      await saveFirst();
+      const result = await previewNarration(token, lecture.id, {
+        slide_id: slideId,
+        voice: options.voice,
+        speech_rate: options.speech_rate,
+      });
+      setAudioUrl(result.audio_url);
+    });
+
+  const changeShare = (enabled: boolean) =>
+    run(async () => {
+      if (enabled) await enableShare(token, lecture.id);
+      else await disableShare(token, lecture.id);
+      await state.reload();
+    });
+
+  const download = () =>
+    run(async () => saveFile(await downloadVideo(token, lecture.id), `${lecture.title}.mp4`));
+
+  return (
+    <div className="space-y-4">
+      {error && <Alert variant="danger">{error}</Alert>}
+      <Card>
+        <CardContent className="space-y-4">
+          <p className="text-sm">
+            Lời đọc là lời giảng trong video. Viết và nghe thử không tốn credit.
+          </p>
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={aiBusy || busy}
+            onClick={() => startRun(() => writeNarration(token, lecture.id))}
+          >
+            Viết lời đọc cho slide còn thiếu
+          </Button>
+          <VideoOptions options={options} onChange={setOptions} />
+          {audioUrl && <audio src={audioUrl} controls autoPlay className="w-full" />}
+          <fieldset disabled={writingContent(lecture)} className="space-y-4">
+            <NarrationReview
+              slides={slides}
+              outdatedSlideIds={lecture.stale_narration_slide_ids}
+              onChange={(slideId, text) => setEdits((prev) => ({ ...prev, [slideId]: text }))}
+              onPreview={preview}
+              previewsLeft={lecture.narration_previews_left}
+            />
+            <Button type="button" loading={busy} disabled={!dirty} onClick={() => run(saveFirst)}>
+              Lưu lời đọc
+            </Button>
+          </fieldset>
+        </CardContent>
+      </Card>
+
+      {unready.length > 0 && (
+        <p className="text-sm text-fg-muted">
+          Còn {unready.length} slide thiếu lời đọc hoặc lời đọc đã cũ nên chưa làm video được.
+        </p>
+      )}
+      <VideoPanel
+        videoUrl={lecture.latest_video?.video_url ?? null}
+        videoOutdated={lecture.video_outdated}
+        shareToken={lecture.share_token}
+        buildCost={state.estimate?.video_cost ?? null}
+        canBuild={unready.length === 0 && !aiBusy && !busy}
+        onBuild={build}
+        onShareChange={changeShare}
+        onDownload={download}
+      />
+    </div>
+  );
+}

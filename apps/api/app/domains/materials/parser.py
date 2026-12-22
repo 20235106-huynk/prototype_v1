@@ -20,6 +20,7 @@ PDF_EXTENSIONS = {".pdf"}
 SUPPORTED_EXTENSIONS = TEXT_EXTENSIONS | IMAGE_EXTENSIONS | OFFICE_EXTENSIONS | PDF_EXTENSIONS
 
 
+# TODO(PR-PIPE-10): Trả thêm danh sách hình lấy được từ tài liệu (kèm trang và mục gần nhất).
 @dataclass
 class ProcessedMaterial:
     text: str
@@ -69,6 +70,8 @@ class DocumentProcessor:
                 sections=self._split_sections(cleaned),
             )
 
+        # TODO(PR-PIPE-10): File DOCX/PPTX/PDF hỏng phải trả 422 kèm lý do rõ, không để 500.
+        # Lấy cả hình trong DOCX, PPTX, PDF; bỏ logo, hình lặp và hình quá nhỏ.
         if ext == ".docx":
             cleaned = self._clean_text(self._extract_docx(content))
             return ProcessedMaterial(
@@ -109,6 +112,8 @@ class DocumentProcessor:
                 sections=self._split_sections(markdown),
             )
 
+    # TODO(PR-FLOW-10): Đọc khoảng trang giáo viên chọn thay vì luôn đọc các trang đầu.
+    # Giới hạn OCR_MAX_PAGES tính trên khoảng đó; bỏ qua trang đã có trong pages_read.
     async def _parse_pdf_hybrid(self, content: bytes) -> ProcessedMaterial:
         """Reads digital PDF pages on CPU and only invokes OCR on low-density scanned pages."""
         doc = fitz.open(stream=content, filetype="pdf")
@@ -122,6 +127,8 @@ class DocumentProcessor:
                 page = doc.load_page(idx)
                 native_text = (page.get_text("text") or "").strip()
 
+                # TODO(PR-PIPE-01): Thay điều kiện này bằng _needs_vision_ocr(page, text): ít chữ,
+                # vỡ font (ký tự U+FFFD) hoặc 2 cột thì cũng gửi OCR, không vượt OCR_MAX_PAGES.
                 if len(native_text) >= settings.OCR_MIN_CHARS_PER_PAGE:
                     page_outputs.append(f"## Page {idx + 1}\n\n{native_text}")
                 else:
@@ -178,11 +185,13 @@ class DocumentProcessor:
         return "\n\n".join(slides_text), max(1, len(prs.slides))
 
     @staticmethod
+    # TODO(PR-PIPE-10): Loại ký tự NUL khỏi văn bản.
     def _clean_text(text: str) -> str:
         normalized = text.replace("\r\n", "\n").replace("\r", "\n")
         return re.sub(r"\n{3,}", "\n\n", normalized).strip()
 
     @staticmethod
+    # TODO(PR-PIPE-10): Mục dài hơn max_chars phải được chia nhỏ kể cả khi không có dòng trống.
     def _split_sections(text: str, max_chars: int = 3000) -> list[dict[str, Any]]:
         if not text:
             return []

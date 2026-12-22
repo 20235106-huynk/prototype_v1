@@ -1,0 +1,60 @@
+/** Bài giảng, dàn ý và các lần AI chạy (spec/06 mục 1.6). */
+import type {
+  CreateLecturePayload,
+  Lecture,
+  LectureEstimate,
+  LectureRun,
+  LectureSummary,
+  RunAccepted,
+  SaveOutlinePayload,
+  UpdateLecturePayload,
+} from "@lecture/design-system";
+import { apiFetch, json } from "./client";
+
+export function createLecture(token: string, payload: CreateLecturePayload) {
+  return apiFetch<Lecture>("/lectures", json("POST", payload), token);
+}
+
+export function listLectures(token: string) {
+  return apiFetch<LectureSummary[]>("/lectures", {}, token);
+}
+
+export function getLecture(token: string, id: string) {
+  return apiFetch<Lecture>(`/lectures/${id}`, {}, token);
+}
+
+export function updateLecture(token: string, id: string, payload: UpdateLecturePayload) {
+  return apiFetch<Lecture>(`/lectures/${id}`, json("PATCH", payload), token);
+}
+
+export function getEstimate(token: string, id: string) {
+  return apiFetch<LectureEstimate>(`/lectures/${id}/estimate`, {}, token);
+}
+
+export function proposeOutline(token: string, id: string) {
+  return apiFetch<RunAccepted>(`/lectures/${id}/outline`, { method: "POST" }, token);
+}
+
+export function saveOutline(token: string, id: string, payload: SaveOutlinePayload) {
+  return apiFetch<Lecture>(`/lectures/${id}/outline`, json("PUT", payload), token);
+}
+
+export function createSlides(token: string, id: string) {
+  return apiFetch<RunAccepted>(`/lectures/${id}/slides`, { method: "POST" }, token);
+}
+
+export function quickCreate(token: string, id: string) {
+  return apiFetch<RunAccepted>(`/lectures/${id}/quick-create`, { method: "POST" }, token);
+}
+
+export function cancelRun(token: string, id: string, jobId: string) {
+  return apiFetch<LectureRun>(`/lectures/${id}/runs/${jobId}/cancel`, { method: "POST" }, token);
+}
+
+export function duplicateLecture(token: string, id: string) {
+  return apiFetch<Lecture>(`/lectures/${id}/duplicate`, { method: "POST" }, token);
+}
+
+export function deleteLecture(token: string, id: string) {
+  return apiFetch<void>(`/lectures/${id}`, { method: "DELETE" }, token);
+}

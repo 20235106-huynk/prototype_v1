@@ -11,8 +11,10 @@ from app.core.database import AsyncSessionLocal, engine
 from app.core.security import hash_password, verify_password
 from app.domains import (
     CreditTransaction,
+    Curriculum,
     CustomSubjectPack,
     LearningMaterial,
+    Lecture,
     LectureJob,
     MaterialSection,
     User,
@@ -72,6 +74,7 @@ class UserAdmin(ModelView, model=User):
     column_sortable_list = [User.created_at, User.credit_balance, User.email]
     form_excluded_columns = [
         User.materials,
+        User.lectures,
         User.lecture_jobs,
         User.credit_transactions,
         User.created_at,
@@ -137,15 +140,31 @@ class MaterialSectionAdmin(ModelView, model=MaterialSection):
     column_default_sort = [(MaterialSection.section_index, False)]
 
 
+class LectureAdmin(ModelView, model=Lecture):
+    name = "Lecture"
+    name_plural = "Lectures"
+    icon = "fa-solid fa-book"
+    column_list = [
+        Lecture.title,
+        Lecture.user,
+        Lecture.grade_level,
+        Lecture.subject_pack,
+        Lecture.status,
+        Lecture.created_at,
+    ]
+    column_searchable_list = [Lecture.title]
+    column_default_sort = [(Lecture.created_at, True)]
+    form_excluded_columns = [Lecture.jobs, Lecture.created_at, Lecture.updated_at]
+
+
 class LectureJobAdmin(ModelView, model=LectureJob):
     name = "Lecture Job"
     name_plural = "Lecture Jobs"
     icon = "fa-solid fa-chalkboard-user"
     column_list = [
-        LectureJob.title,
+        LectureJob.lecture,
         LectureJob.user,
-        LectureJob.output_mode,
-        LectureJob.include_images,
+        LectureJob.kind,
         LectureJob.status,
         LectureJob.progress,
         LectureJob.credit_cost,
@@ -170,6 +189,22 @@ class CustomSubjectPackAdmin(ModelView, model=CustomSubjectPack):
     column_default_sort = [(CustomSubjectPack.created_at, True)]
 
 
+class CurriculumAdmin(ModelView, model=Curriculum):
+    name = "Curriculum"
+    name_plural = "Curricula"
+    icon = "fa-solid fa-list-check"
+    column_list = [
+        Curriculum.name,
+        Curriculum.subject_name,
+        Curriculum.grade_level,
+        Curriculum.status,
+        Curriculum.is_public,
+        Curriculum.created_at,
+    ]
+    column_default_sort = [(Curriculum.created_at, True)]
+
+
+# TODO(PR-LIB-02): Thêm VisualElementAdmin: ảnh nhỏ, usage_count, lọc theo subject_pack và status.
 def setup_admin(app: Any) -> Admin:
     auth_backend = AdminAuth(secret_key=settings.SECRET_KEY)
     admin = Admin(
@@ -183,5 +218,7 @@ def setup_admin(app: Any) -> Admin:
     admin.add_view(CustomSubjectPackAdmin)
     admin.add_view(LearningMaterialAdmin)
     admin.add_view(MaterialSectionAdmin)
+    admin.add_view(LectureAdmin)
     admin.add_view(LectureJobAdmin)
+    admin.add_view(CurriculumAdmin)
     return admin

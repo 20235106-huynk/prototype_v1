@@ -1,6 +1,6 @@
 # 11. Luồng Sử Dụng Của Giáo Viên
 
-> **Trạng thái**: đây là thiết kế mục tiêu, chốt hướng ngày 2026-12-22 và **chưa có trong code**. Code hiện tại vẫn chạy luồng cũ, bấm một lần là ra thẳng slide hoặc video. Việc chuyển đổi nằm ở các thẻ `PR-FLOW-01` → `PR-FLOW-13` (backend) và `PR-FE-10` → `PR-FE-16` (web) trong [10-implementation-tasks.md](10-implementation-tasks.md). Lý do chọn hướng này ghi ở [ADR 005](decisions/005-stepwise-lecture-flow.md).
+> **Trạng thái**: đây là thiết kế mục tiêu, chốt hướng ngày 2026-12-22. Code **đã có bộ khung** của luồng này: bảng dữ liệu, đường dẫn API, sáu loại lần chạy và các trang web theo từng bước. Phần xử lý bên trong **chưa viết**: API trả `501`, còn worker báo `NotImplementedError` kèm mã thẻ. Việc cần làm nằm ở các thẻ `PR-FLOW-01` → `PR-FLOW-13` (backend) và `PR-FE-10` → `PR-FE-16` (web) trong [10-implementation-tasks.md](10-implementation-tasks.md). Lý do chọn hướng này ghi ở [ADR 005](decisions/005-stepwise-lecture-flow.md).
 >
 > Nếu tài liệu khác nói khác file này về luồng sử dụng thì theo file này.
 

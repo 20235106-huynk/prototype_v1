@@ -2,6 +2,13 @@
 # Object storage uses Cloudflare R2 (no MinIO container needed on VPS).
 # AI inference runs on Runpod Serverless GPU endpoints (scale-to-zero).
 
+# Trong Docker, các dịch vụ gọi nhau bằng tên thay cho localhost trong .env.
+# Kho file (S3_*) vẫn lấy từ .env vì production dùng Cloudflare R2.
+x-docker-addresses: &docker-addresses
+  DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-lecture_user}:${POSTGRES_PASSWORD:-lecture_password}@postgres:5432/${POSTGRES_DB:-lecture_db}
+  REDIS_URL: redis://redis:6379/0
+  REMOTION_SERVICE_URL: http://renderer:4000
+
 services:
   caddy:
     image: caddy:2-alpine
@@ -46,6 +53,7 @@ services:
       timeout: 5s
       retries: 10
 
+  # TODO(PR-OPS-02): Thêm healthcheck (curl http://127.0.0.1:8000/health) và mem_limit (~1024m).
   api:
     build:
       context: ./apps/api
@@ -55,6 +63,7 @@ services:
       - path: .env
         required: false
     environment:
+      <<: *docker-addresses
       APP_ENV: production
       DEBUG: "false"
     depends_on:
@@ -62,11 +71,14 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    # TODO(PR-CORE-03): Thêm --proxy-headers --forwarded-allow-ips="*" vào lệnh uvicorn bên dưới,
+    # để giới hạn tần suất thấy IP thật của người dùng chứ không phải IP của Caddy.
     command: >
       sh -c "uv run alembic upgrade head &&
              uv run python -m app.cli seed-admin &&
              uv run uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 2"
 
+  # TODO(PR-OPS-02): Đặt mem_limit cho worker (~1200m).
   worker:
     build:
       context: ./apps/api
@@ -76,6 +88,7 @@ services:
       - path: .env
         required: false
     environment:
+      <<: *docker-addresses
       APP_ENV: production
       DEBUG: "false"
     depends_on:
@@ -87,6 +100,8 @@ services:
         condition: service_started
     command: uv run arq app.workers.settings.WorkerSettings
 
+  # TODO(PR-OPS-01): Thêm shm_size: "1gb" cho renderer.
+  # TODO(PR-OPS-02): Thêm healthcheck (node -e fetch 127.0.0.1:4000/health) và mem_limit (~3500m).
   renderer:
     build:
       context: .
@@ -97,6 +112,7 @@ services:
       REMOTION_API_TOKEN: ${REMOTION_API_TOKEN:-internal-renderer-token}
       REMOTION_MAX_CONCURRENCY: ${REMOTION_MAX_CONCURRENCY:-1}
 
+  # TODO(PR-OPS-02): Thêm healthcheck (node -e fetch 127.0.0.1:3000) và mem_limit (~768m).
   web:
     build:
       context: .

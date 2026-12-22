@@ -175,8 +175,7 @@ export function PackBuilderModal({
               <h2 id="pack-builder-title" className="text-base font-semibold text-fg">
                 {isEditing ? "Chỉnh sửa gói môn học" : "Thiết kế gói môn học mới cùng AI"}
               </h2>
-              <Badge variant="accent">LLM tự host</Badge>
-            </div>
+                          </div>
             <p className="text-xs text-fg-muted">
               Mô tả ngắn môn dạy của bạn để AI gợi ý khung phương pháp, bố cục slide và tiêu chí kiểm tra nguồn
             </p>
@@ -325,7 +324,7 @@ export function PackBuilderModal({
               </div>
 
               <div>
-                <FieldLabel>Quy tắc chia mạch bài giảng (Slide Blueprint)</FieldLabel>
+                <FieldLabel>Quy tắc chia mạch bài giảng</FieldLabel>
                 <Textarea
                   rows={2}
                   value={draft.slide_blueprint_rules}

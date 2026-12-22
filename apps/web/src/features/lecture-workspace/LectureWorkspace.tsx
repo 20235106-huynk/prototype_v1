@@ -1,0 +1,78 @@
+"use client";
+
+/** Trang một bài giảng: thanh bước, tiến độ đang chạy và nội dung của bước đang mở. */
+import Link from "next/link";
+import React, { useState } from "react";
+import { JobProgressPanel } from "@/features/job-progress/JobProgressPanel";
+import { OutlineStep } from "@/features/outline-review/OutlineStep";
+import { SlideStep } from "@/features/slide-studio/SlideStep";
+import { SendStep } from "@/features/video-branch/SendStep";
+import { cancelRun } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import { useAction } from "@/lib/use-action";
+import { Alert } from "@/ui";
+import { PrepareStep } from "./PrepareStep";
+import { defaultStep, StepNav, type Step } from "./StepNav";
+import { useLecture } from "./use-lecture";
+
+export function LectureWorkspace({ lectureId }: { lectureId: string }) {
+  const { token, refreshUser } = useAuth();
+  const state = useLecture(lectureId);
+  const [chosenStep, setChosenStep] = useState<Step | null>(null);
+  const cancel = useAction();
+  const { lecture, error } = state;
+
+  if (!lecture) {
+    return error ? <Alert variant="danger">{error}</Alert> : <p>Đang tải bài giảng...</p>;
+  }
+
+  const step = chosenStep ?? defaultStep(lecture.status);
+  const activeRun = lecture.active_run;
+
+  const stop = (jobId: string) =>
+    cancel.run(async () => {
+      await cancelRun(token, lecture.id, jobId);
+      await state.reload();
+      refreshUser();
+    });
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-xl font-bold">{lecture.title}</h1>
+        {lecture.deck && (
+          <Link
+            href={`/present/${lecture.id}`}
+            className="rounded-xl bg-brand px-5 py-2 text-sm font-semibold text-fg-on-brand"
+          >
+            Đứng lớp
+          </Link>
+        )}
+      </div>
+
+      <StepNav status={lecture.status} current={step} onSelect={setChosenStep} />
+
+      {error && <Alert variant="danger">{error}</Alert>}
+      {cancel.error && <Alert variant="danger">{cancel.error}</Alert>}
+      {!activeRun && lecture.last_failed_run && (
+        <Alert variant="danger" title="Lần làm gần nhất bị lỗi">
+          {lecture.last_failed_run.error_message} Nội dung cũ vẫn còn, bạn có thể thử lại.
+        </Alert>
+      )}
+      {activeRun && (
+        <JobProgressPanel
+          run={activeRun}
+          message={state.message}
+          planText={state.planText}
+          agentEvents={state.agentEvents}
+          onCancel={() => stop(activeRun.id)}
+        />
+      )}
+
+      {step === "prepare" && <PrepareStep state={state} lecture={lecture} />}
+      {step === "outline" && <OutlineStep state={state} lecture={lecture} />}
+      {step === "slides" && <SlideStep state={state} lecture={lecture} />}
+      {step === "send" && <SendStep state={state} lecture={lecture} />}
+    </div>
+  );
+}

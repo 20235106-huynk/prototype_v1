@@ -96,6 +96,8 @@ app.post("/render-video", async (req, res) => {
       inputProps,
     });
 
+    // TODO(PR-OPS-01): Đặt concurrency: 2, mediaCacheSizeInBytes 256 MB, gl "swiftshader" và args
+    //   --disable-dev-shm-usage, --no-zygote để Chromium không hết RAM.
     await renderMedia({
       composition,
       serveUrl,

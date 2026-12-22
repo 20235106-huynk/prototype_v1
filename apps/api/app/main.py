@@ -34,6 +34,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# TODO(PR-LIB-05): Gắn router /elements và PATCH /admin/elements/{id}.
 app.include_router(api_router, prefix=settings.API_V1_PREFIX)
 setup_admin(app)
 
@@ -44,5 +45,6 @@ if settings.STORAGE_BACKEND == "local":
 
 
 @app.get("/health", tags=["Health"])
+# TODO(PR-OPS-02): Kiểm tra thêm SELECT 1 (Postgres) và PING (Redis); đứt kết nối thì trả 503.
 async def health_check() -> dict[str, str]:
     return {"status": "ok", "service": settings.APP_NAME}

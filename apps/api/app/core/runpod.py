@@ -60,3 +60,7 @@ class RunpodQueueClient:
                 await asyncio.sleep(poll_interval_sec)
 
             raise TimeoutError(f"Runpod job {job_id} timed out after {timeout_sec}s.")
+
+
+# TODO(PR-AI-05): Thêm prewarm_endpoints_background(): ping endpoint Runpod, không chờ kết quả.
+# Chỉ chạy khi tắt mock, khóa 3 phút trên Redis; lỗi chỉ ghi logger.debug.

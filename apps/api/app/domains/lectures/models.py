@@ -2,7 +2,7 @@ import enum
 import uuid
 from typing import Any
 
-from sqlalchemy import Boolean, Enum, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, Enum, ForeignKey, Index, Integer, String, Text, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -32,6 +32,10 @@ class CustomSubjectPack(TimestampMixin, Base):
     teacher_style_guidelines: Mapped[str] = mapped_column(Text, nullable=False)
     preferred_layouts: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
     critic_rubric: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
+    # Khung tiết, đầu vào nên có, đầu ra phải có. Cấu trúc: SubjectStandards (standards_check.py).
+    standards_json: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    # TODO(PR-DS-02): Thêm 3 cột preferred_elements, visual_style_prompt, background_motif.
+    # Migration 0008_extend_subject_packs_design_preset.
     default_theme_name: Mapped[str] = mapped_column(
         String(32), nullable=False, default="academic_dark"
     )
@@ -43,8 +47,22 @@ class CustomSubjectPack(TimestampMixin, Base):
         return f"{self.name} ({self.slug})"
 
 
-class LectureOutputMode(str, enum.Enum):
+class LectureStatus(str, enum.Enum):
+    """Mốc xa nhất mà bài đã tới. Không lùi, và không có trạng thái lỗi."""
+
+    DRAFT = "draft"
+    OUTLINE_READY = "outline_ready"
+    SLIDES_READY = "slides_ready"
+
+
+class RunKind(str, enum.Enum):
+    """Loại việc mà một lần chạy làm."""
+
+    OUTLINE = "outline"
     SLIDES = "slides"
+    SLIDE_REWRITE = "slide_rewrite"
+    IMAGE = "image"
+    NARRATION = "narration"
     VIDEO = "video"
 
 
@@ -57,12 +75,21 @@ class LectureJobStatus(str, enum.Enum):
     RENDERING_SLIDES = "rendering_slides"
     SYNTHESIZING_AUDIO = "synthesizing_audio"
     ASSEMBLING_VIDEO = "assembling_video"
+    # Ba trạng thái kết thúc. Các trạng thái ở trên là "đang hoạt động".
     COMPLETED = "completed"
     FAILED = "failed"
+    CANCELLED = "cancelled"
 
 
-class LectureJob(TimestampMixin, Base):
-    __tablename__ = "lecture_jobs"
+def _enum_column_type(enum_class: type[enum.Enum], name: str) -> Enum:
+    """Kiểu enum của PostgreSQL, lưu giá trị chữ thường (không lưu tên hằng)."""
+    return Enum(enum_class, name=name, values_callable=lambda x: [e.value for e in x])
+
+
+class Lecture(TimestampMixin, Base):
+    """Bài giảng: những gì thuộc về giáo viên. Tiến độ và lỗi nằm ở LectureJob."""
+
+    __tablename__ = "lectures"
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
@@ -76,26 +103,87 @@ class LectureJob(TimestampMixin, Base):
         index=True,
         nullable=False,
     )
-    title: Mapped[str] = mapped_column(String(255), nullable=False)
-    subject_pack: Mapped[str] = mapped_column(String(64), default="general", nullable=False)
-    output_mode: Mapped[LectureOutputMode] = mapped_column(
-        Enum(
-            LectureOutputMode,
-            name="lecture_output_mode",
-            values_callable=lambda x: [e.value for e in x],
+    # Khoảng trang của tài liệu dùng cho bài này. Để trống là dùng cả file.
+    source_page_start: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    source_page_end: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Chỉ để biết bài được điền sẵn từ đâu. Nội dung đã chép sang bài, xóa chương trình không sao.
+    curriculum_item_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("curriculum_items.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    # Bài gốc, nếu bài này được nhân bản.
+    source_lecture_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("lectures.id", ondelete="SET NULL"), nullable=True
+    )
+
+    # Thông tin tiết dạy.
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    grade_level: Mapped[str] = mapped_column(String(80), nullable=False, default="")
+    duration_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=45)
+    teaching_goals: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    objectives: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
+    subject_pack: Mapped[str] = mapped_column(String(64), nullable=False, default="general")
+    language: Mapped[str] = mapped_column(String(16), nullable=False, default="vi")
+    include_images: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+
+    status: Mapped[LectureStatus] = mapped_column(
+        _enum_column_type(LectureStatus, "lecture_status"),
+        nullable=False,
+        default=LectureStatus.DRAFT,
+    )
+    # Danh sách OutlineSection (schemas.py).
+    outline_json: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB, nullable=True)
+    # SlideDeckSpec (media/slide_spec.py). Bản trước được giữ để khôi phục.
+    deck_json: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    deck_previous_json: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    # RenderOptions (schemas.py).
+    render_options: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    # Tăng mỗi lần lưu, để hai tab không ghi đè nhau.
+    content_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    narration_preview_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # Để trống nghĩa là link chia sẻ đang tắt.
+    share_token: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True)
+
+    user = relationship("User", back_populates="lectures")
+    material = relationship("LearningMaterial", back_populates="lectures")
+    jobs = relationship("LectureJob", back_populates="lecture", cascade="all, delete-orphan")
+
+    def __str__(self) -> str:
+        return self.title
+
+
+class LectureJob(TimestampMixin, Base):
+    """Một lần chạy AI của một bài giảng, có tiến độ, chi phí và lỗi của riêng nó."""
+
+    __tablename__ = "lecture_jobs"
+    # Mỗi bài chỉ có một lần chạy đang hoạt động, để bấm đúp không bị trừ tiền hai lần.
+    __table_args__ = (
+        Index(
+            "uq_lecture_jobs_active_run",
+            "lecture_id",
+            unique=True,
+            postgresql_where=text("status NOT IN ('completed', 'failed', 'cancelled')"),
         ),
-        default=LectureOutputMode.VIDEO,
+    )
+    # TODO(PR-FLOW-01): Viết test_lecture_models.py: database từ chối hai lần chạy đang hoạt động
+    # trên cùng một bài; lần chạy lỗi không đổi trạng thái bài.
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    lecture_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("lectures.id", ondelete="CASCADE"),
+        index=True,
         nullable=False,
     )
-    include_images: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
-    language: Mapped[str] = mapped_column(String(16), default="vi", nullable=False)
-    voice: Mapped[str] = mapped_column(String(64), default="vi-female-1", nullable=False)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    kind: Mapped[RunKind] = mapped_column(_enum_column_type(RunKind, "run_kind"), nullable=False)
     status: Mapped[LectureJobStatus] = mapped_column(
-        Enum(
-            LectureJobStatus,
-            name="lecture_job_status",
-            values_callable=lambda x: [e.value for e in x],
-        ),
+        _enum_column_type(LectureJobStatus, "lecture_job_status"),
         default=LectureJobStatus.QUEUED,
         index=True,
         nullable=False,
@@ -103,18 +191,26 @@ class LectureJob(TimestampMixin, Base):
     progress: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     credit_cost: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
 
-    lesson_plan_md: Mapped[str | None] = mapped_column(Text, nullable=True)
-    deck_json: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    # Đầu vào của lần chạy.
+    # Các slide cần làm (slide_rewrite, image, narration).
+    target_slide_ids: Mapped[list[str] | None] = mapped_column(JSONB, nullable=True)
+    # Đầu vào riêng của từng loại: gợi ý hình giáo viên đã sửa, cờ "Tạo nhanh",
+    # các slide cho phép viết đè lời đọc.
+    run_input: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    # Chỉ dùng cho video: bản chụp slide lúc bấm nút, dấu vết để biết video đã cũ, giọng đọc.
+    deck_snapshot: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    input_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    voice: Mapped[str | None] = mapped_column(String(64), nullable=True)
     render_options: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+
+    # Kết quả.
     agent_trace: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB, nullable=True)
-    slide_html_key: Mapped[str | None] = mapped_column(String(500), nullable=True)
-    slide_image_keys: Mapped[list[str] | None] = mapped_column(JSONB, nullable=True)
     video_key: Mapped[str | None] = mapped_column(String(500), nullable=True)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     user = relationship("User", back_populates="lecture_jobs")
-    material = relationship("LearningMaterial", back_populates="lecture_jobs")
+    lecture = relationship("Lecture", back_populates="jobs")
     credit_transactions = relationship("CreditTransaction", back_populates="lecture_job")
 
     def __str__(self) -> str:
-        return f"{self.title} [{self.status.value}]"
+        return f"{self.kind.value} [{self.status.value}]"

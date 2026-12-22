@@ -10,6 +10,19 @@ from app.core.config import settings
 from app.core.runpod import RunpodQueueClient
 
 
+def wav_duration_sec(audio_bytes: bytes, ext: str, fallback: float) -> float:
+    """Đo độ dài thật của file WAV, để khung hình video khớp với giọng đọc."""
+    if ext == "wav":
+        try:
+            with wave.open(io.BytesIO(audio_bytes), "rb") as wf:
+                rate = wf.getframerate()
+                if rate > 0:
+                    return round(wf.getnframes() / float(rate), 2)
+        except Exception:
+            pass
+    return fallback
+
+
 class TTSService:
     async def synthesize(
         self,
@@ -20,6 +33,7 @@ class TTSService:
         speech_rate: float = 1.0,
         fallback_duration_sec: float = 4.0,
     ) -> tuple[bytes, str]:
+        # TODO(PR-PIPE-06): Gọi normalize_for_tts(text, language) (tts_normalizer.py) trước khi đọc.
         rate = max(0.75, min(1.35, speech_rate))
         if settings.TTS_MOCK_MODE:
             duration = max(2.0, min(12.0, fallback_duration_sec / rate))
@@ -56,6 +70,7 @@ class TTSService:
                 "format": "wav",
             }
         )
+        # TODO(PR-AI-04): Lấy thêm captions (mốc thời gian phụ đề) do worker trả về, nếu có.
         ext = str(output.get("format", "wav")).lower()
         if output.get("audio_base64"):
             return base64.b64decode(output["audio_base64"]), ext

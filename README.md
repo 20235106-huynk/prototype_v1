@@ -4,6 +4,8 @@
 
 Dự án được thiết kế theo mô hình tiết kiệm chi phí: chạy phần lõi trên CPU VPS thông thường, lưu trữ media trên Cloudflare R2 (không tốn phí egress khi xem video) và chỉ gọi GPU trên Runpod Serverless (scale-to-zero) đúng lúc tạo bài.
 
+> **Trạng thái:** code đang ở mức **bộ khung** của luồng giáo viên mới ([spec/11](spec/11-user-flow.md)). Đăng nhập, tải tài liệu, gói môn học và xem bài giảng chạy được. Tạo bài, soạn slide và làm video chưa viết: bấm vào sẽ báo "đang được xây dựng" kèm mã thẻ cần làm.
+
 ---
 
 ## Mục lục
@@ -106,7 +108,7 @@ Nếu muốn code/debug trực tiếp trên máy host với hot-reload:
    make env
    docker compose up -d postgres redis minio minio-init
    ```
-3. Cập nhật `.env` cho chạy trên host (đổi host `postgres` -> `localhost`, `redis` -> `localhost`, `http://minio:9000` -> `http://localhost:9000`, `http://renderer:4000` -> `http://localhost:4000`).
+3. Không cần sửa `.env`: địa chỉ trong đó đã là `localhost`. Nếu `.env` của bạn tạo từ trước và còn ghi `@postgres`, `redis://redis`, `minio:9000`, `renderer:4000`, hãy đổi các tên đó thành `localhost`.
 4. Chạy migration & tạo admin:
    ```bash
    make migrate
@@ -115,10 +117,13 @@ Nếu muốn code/debug trực tiếp trên máy host với hot-reload:
 5. Mở các terminal riêng cho từng service:
    ```bash
    make dev-api        # FastAPI --reload (:8000)
-   make dev-worker     # ARQ background worker
+   make dev-worker     # ARQ worker, tự chạy lại khi sửa code
    make dev-renderer   # Remotion render server (:4000)
    make dev-web        # Next.js dev server (:3000)
    ```
+
+   Đừng chạy cùng lúc với `make up` vì trùng cổng.
+6. Muốn đặt breakpoint, mở thư mục gốc bằng VS Code, vào **Run and Debug** và chọn **API**, **Worker** hoặc **API + Worker** (thay cho `make dev-api`, `make dev-worker`). Với web, chạy `make dev-web` rồi chọn **Web (Chrome)**.
 
 ---
 
@@ -153,7 +158,7 @@ prototype_v1/
 │       └── src/
 │           ├── app/            # App Router pages
 │           ├── ui/             # Component UI cơ bản dùng chung (Button, Input, Card, Badge...)
-│           ├── features/       # Tính năng theo màn hình (auth, top-bar, create-lecture, subject-packs, job-progress, slide-studio)
+│           ├── features/       # Tính năng theo màn hình (create-lecture, outline-review, slide-studio, presenter, video-branch, curricula...)
 │           └── lib/            # API client & quản lý theme Sáng/Tối
 │
 ├── infra/
@@ -171,7 +176,7 @@ prototype_v1/
 
 ## Biến môi trường & Chế độ Mock
 
-Mặc định [.env.example](.env.example) bật sẵn chế độ giả lập AI để team chạy được trọn luồng **không cần API key hay GPU**:
+Mặc định [.env.example](.env.example) bật sẵn chế độ giả lập AI để team phát triển và chạy thử **không cần API key hay GPU**:
 
 - `LLM_MOCK_MODE=true` — giả lập soạn dàn ý & nội dung bài giảng
 - `IMAGE_GEN_MOCK_MODE=true` — giả lập tạo ảnh minh họa slide
@@ -195,7 +200,7 @@ make prod-down   # Dừng cấu hình production
 
 ### Kiểm tra code trước khi tạo PR
 ```bash
-make check       # Kiểm tra syntax Python (compileall) + TypeScript (pnpm typecheck)
+make check       # Kiểm tra syntax Python (compileall) + TypeScript (pnpm typecheck); cần chạy pnpm install trước
 ```
 
 Chạy riêng lint/typecheck:

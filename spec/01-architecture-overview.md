@@ -88,7 +88,7 @@ Thay vì gom tất cả model vào một chỗ, tất cả router vào một ch�
 1. **Khóa số lượng Chromium chạy cùng lúc (`REMOTION_MAX_CONCURRENCY=1`)**:
    Remotion dùng trình duyệt Chromium ngầm để vẽ từng frame 1080p, mỗi lượt ngốn khoảng 1.2–2 GB RAM. Trong [server.ts](../apps/renderer/src/server.ts), chúng ta đặt hàng đợi nội bộ cho chạy tuần tự từng video (và truyền thẳng file MP4 từ ổ cứng qua stream thay vì nhét cả file vào RAM), nhờ vậy VPS 8 GB RAM không bao giờ bị sập vì hết bộ nhớ.
 2. **Gọi tạo ảnh và đọc giọng song song có kiểm soát (`MAX_MEDIA_CONCURRENCY=3`)**:
-   Trong [lecture_jobs.py](../apps/api/app/workers/lecture_jobs.py), worker dùng `asyncio.Semaphore(3)` để tạo 3 ảnh hoặc 3 đoạn âm thanh cùng lúc thay vì chờ từng slide một, giúp thời gian chờ giảm hơn một nửa mà vẫn an toàn cho hạn mức Runpod.
+   Trong [workers/runs/](../apps/api/app/workers/runs/), worker dùng `asyncio.Semaphore(3)` để tạo 3 ảnh hoặc 3 đoạn âm thanh cùng lúc thay vì chờ từng slide một, giúp thời gian chờ giảm hơn một nửa mà vẫn an toàn cho hạn mức Runpod.
 3. **Phương án dự phòng bằng FFmpeg**:
    Nếu container `renderer` gặp trục trặc hoặc bạn muốn chạy chế độ siêu nhẹ (`RENDERER_ENGINE=ffmpeg_pillow`), worker tự chuyển sang ghép ảnh PNG 1280×720 với file âm thanh WAV bằng `FFmpeg` ([ffmpeg_fallback.py](../apps/api/app/media/ffmpeg_fallback.py)) để người dùng vẫn nhận được video bài giảng bình thường.
 

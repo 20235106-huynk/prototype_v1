@@ -1,8 +1,4 @@
-import type {
-  LectureOutputMode,
-  RenderOptions,
-  SlideDeckSpec,
-} from "./slide";
+/** Tài khoản, credit, học liệu và chương trình dạy (spec/06 mục 1.1 đến 1.5). */
 
 export interface User {
   id: string;
@@ -13,6 +9,38 @@ export interface User {
   credit_balance: number;
 }
 
+export type CreditTransactionType =
+  | "admin_grant"
+  | "admin_deduct"
+  | "job_charge"
+  | "job_refund";
+
+export interface CreditTransactionItem {
+  id: string;
+  lecture_job_id: string | null;
+  amount: number;
+  balance_after: number;
+  tx_type: CreditTransactionType;
+  description: string;
+  created_at: string;
+}
+
+/** GET /credits (CreditBalanceResponse ở Python). */
+export interface CreditOverview {
+  credit_balance: number;
+  transactions: CreditTransactionItem[];
+}
+
+/** Một khoảng trang (với PPTX là khoảng slide), tính cả hai đầu. */
+export interface PageRange {
+  page_start: number;
+  page_end: number;
+}
+
+/** POST /materials/{id}/pages */
+export type ReadPagesPayload = PageRange;
+
+// TODO(PR-PIPE-02): Thêm indexing_status ("ready" | "processing" | "failed") và indexing_error.
 export interface Material {
   id: string;
   filename: string;
@@ -20,100 +48,83 @@ export interface Material {
   file_size: number;
   char_count: number;
   page_count: number;
+  pages_read: PageRange[];
   ocr_used: boolean;
   section_count: number;
   created_at: string;
 }
 
-export type LectureJobStatus =
-  | "queued"
-  | "analyzing"
-  | "planning"
-  | "generating_deck"
-  | "generating_images"
-  | "rendering_slides"
-  | "synthesizing_audio"
-  | "assembling_video"
-  | "completed"
-  | "failed";
-
-export interface AgentTraceEntry {
-  agent: "CurriculumArchitect" | "SubjectTeacher" | "PedagogicalCritic" | string;
-  action: string;
-  detail: string;
-  score?: number;
-  issues?: string[];
-}
-
-export interface LectureJob {
+/** Một hình lấy từ tài liệu. */
+export interface MaterialImage {
   id: string;
   material_id: string;
-  title: string;
-  subject_pack: string;
-  output_mode: LectureOutputMode;
-  include_images: boolean;
-  language: string;
-  voice: string;
-  status: LectureJobStatus;
-  progress: number;
-  credit_cost: number;
-  lesson_plan_md: string | null;
-  deck_json: SlideDeckSpec | null;
-  render_options: RenderOptions | null;
-  agent_trace: AgentTraceEntry[] | null;
-  slide_html_url: string | null;
-  slide_image_urls: string[];
-  video_url: string | null;
+  section_code: string;
+  page_label: string;
+  image_url: string;
+  width: number;
+  height: number;
+}
+
+export type CurriculumStatus = "extracting" | "draft" | "ready" | "failed";
+
+/** Một hoạt động trong tiết dạy. time_share là phần thời gian của tiết, từ 0 đến 1. */
+export interface LessonActivity {
+  activity: string;
+  time_share: number;
+}
+
+export interface Curriculum {
+  id: string;
+  user_id: string;
+  name: string;
+  subject_name: string;
+  grade_level: string;
+  status: CurriculumStatus;
+  lesson_structure: LessonActivity[] | null;
   error_message: string | null;
+  is_public: boolean;
   created_at: string;
   updated_at: string;
 }
 
-export interface CreateLecturePayload {
-  material_id: string;
-  title?: string;
-  subject_pack?: string;
-  output_mode: LectureOutputMode;
-  include_images: boolean;
-  language?: string;
-  voice?: string;
-  render_options?: RenderOptions;
+/** Một bài trong chương trình dạy, lúc gửi lên. Ô AI không tìm thấy thì để trống. */
+export interface CurriculumItemInput {
+  item_index: number;
+  topic: string;
+  lesson_title: string;
+  periods: number | null;
+  objectives: string[];
+  page_label: string | null;
 }
 
-export interface UpdateDeckPayload {
-  deck: SlideDeckSpec;
-  output_mode?: LectureOutputMode;
-  voice?: string;
-  render_options?: RenderOptions;
+export interface CurriculumItem extends CurriculumItemInput {
+  id: string;
+  curriculum_id: string;
 }
 
-export interface PlanChunkEvent {
-  job_id: string;
-  delta: string;
+export interface CurriculumDetail extends Curriculum {
+  items: CurriculumItem[];
 }
 
-export interface AgentStreamEvent extends AgentTraceEntry {
-  job_id: string;
+/** POST /curricula (multipart/form-data). Không gửi file hay chữ thì tạo bảng rỗng. */
+export interface CreateCurriculumPayload {
+  name: string;
+  subject_name?: string;
+  grade_level?: string;
+  file?: File;
+  page_start?: number;
+  page_end?: number;
+  pasted_text?: string;
 }
 
-export interface ProgressStreamEvent {
-  job_id: string;
-  status: LectureJobStatus;
-  progress: number;
-  message?: string;
-}
-
-export interface CompletedStreamEvent {
-  job_id: string;
-  status: "completed";
-  progress: 100;
-  slide_html_url: string | null;
-  slide_image_urls: string[];
-  video_url: string | null;
-}
-
-export interface FailedStreamEvent {
-  job_id: string;
-  status: "failed";
-  error: string;
+/** PUT /curricula/{id}. Đặt status = "ready" khi giáo viên duyệt. */
+export interface UpdateCurriculumPayload {
+  name: string;
+  subject_name: string;
+  grade_level: string;
+  lesson_structure: LessonActivity[] | null;
+  items: CurriculumItemInput[];
+  status: "draft" | "ready";
+  /** Chỉ Admin được đổi. */
+  is_public: boolean;
 }

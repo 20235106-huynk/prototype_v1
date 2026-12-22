@@ -1,11 +1,24 @@
+"""Dữ liệu vào và ra của API /lectures, /share, /packs (spec/06).
+
+Kiểu TypeScript tương ứng: packages/design-system/src/types/lecture.ts và slide.ts.
+"""
+
 from datetime import datetime
-from typing import Any, Literal
+from typing import Literal
 from uuid import UUID
 
+from fastapi import UploadFile
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.domains.lectures.models import LectureJobStatus, LectureOutputMode
-from app.media.slide_spec import SlideDeckSpec, SlideLayout, SlideThemeName
+from app.domains.lectures.models import LectureJobStatus, LectureStatus, RunKind
+from app.media.slide_spec import (
+    BloomLevel,
+    SlideDeckSpec,
+    SlideLayout,
+    SlideThemeName,
+)
+
+# --- Tùy chọn trình bày -------------------------------------------------------------------------
 
 
 class SlideCustomization(BaseModel):
@@ -16,6 +29,7 @@ class SlideCustomization(BaseModel):
 
 
 class VideoCustomization(BaseModel):
+    voice: str = Field(default="vi-female-1", max_length=64)
     speech_rate: float = Field(default=1.0, ge=0.75, le=1.35)
     resolution: Literal["720p", "1080p"] = "1080p"
     animation_style: Literal["smooth", "minimal", "none"] = "smooth"
@@ -27,6 +41,9 @@ class RenderOptions(BaseModel):
     video: VideoCustomization = Field(default_factory=VideoCustomization)
 
 
+# --- Gói môn học --------------------------------------------------------------------------------
+
+
 class GeneratePackDraftRequest(BaseModel):
     subject_name: str = Field(min_length=2, max_length=140)
     target_audience: str = Field(
@@ -36,6 +53,8 @@ class GeneratePackDraftRequest(BaseModel):
     language: str = Field(default="vi", max_length=16)
 
 
+# TODO(PR-FLOW-13): Thêm standards (lesson_structure, required_inputs, required_outputs) cho gói
+# môn, dùng kiểu SubjectStandards trong standards_check.py.
 class SubjectPackDraft(BaseModel):
     name: str = Field(min_length=2, max_length=140)
     description: str = Field(default="", max_length=500)
@@ -45,6 +64,8 @@ class SubjectPackDraft(BaseModel):
     teacher_style_guidelines: str = Field(min_length=10, max_length=1500)
     preferred_layouts: list[SlideLayout] = Field(min_length=1, max_length=8)
     critic_rubric: list[str] = Field(min_length=1, max_length=8)
+    # TODO(PR-DS-02): Thêm preferred_elements, visual_style_prompt, background_motif (cả ở
+    # response).
     default_theme_name: SlideThemeName = "academic_dark"
 
 
@@ -68,45 +89,314 @@ class SubjectPackResponse(BaseModel):
     is_owned: bool = False
 
 
+# --- Tạo và sửa bài giảng -----------------------------------------------------------------------
+
+
 class CreateLectureRequest(BaseModel):
+    """Tạo bài nháp. Chưa chạy AI, chưa trừ credit."""
+
     material_id: UUID
-    title: str | None = Field(default=None, max_length=255)
+    source_page_start: int | None = Field(default=None, ge=1)
+    source_page_end: int | None = Field(default=None, ge=1)
+    # Có curriculum_item_id thì tên bài, lớp, yêu cầu cần đạt còn trống được chép từ chương trình.
+    curriculum_item_id: UUID | None = None
+    title: str | None = Field(default=None, max_length=200)
+    grade_level: str = Field(default="", max_length=80)
+    duration_minutes: int = Field(default=45, ge=5, le=240)
+    teaching_goals: str = Field(default="", max_length=2000)
+    objectives: list[str] = Field(default_factory=list)
     subject_pack: str = Field(default="general", max_length=64)
-    output_mode: LectureOutputMode = LectureOutputMode.VIDEO
-    include_images: bool = True
     language: str = Field(default="vi", max_length=16)
-    voice: str = Field(default="vi-female-1", max_length=64)
+    include_images: bool = True
     render_options: RenderOptions = Field(default_factory=RenderOptions)
 
 
-class UpdateDeckAndRerenderRequest(BaseModel):
-    deck: SlideDeckSpec
-    output_mode: LectureOutputMode | None = None
-    voice: str | None = Field(default=None, max_length=64)
+class UpdateLectureRequest(BaseModel):
+    """Sửa thông tin tiết dạy. Trường không gửi thì giữ nguyên."""
+
+    content_version: int
+    source_page_start: int | None = Field(default=None, ge=1)
+    source_page_end: int | None = Field(default=None, ge=1)
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    grade_level: str | None = Field(default=None, max_length=80)
+    duration_minutes: int | None = Field(default=None, ge=5, le=240)
+    teaching_goals: str | None = Field(default=None, max_length=2000)
+    objectives: list[str] | None = None
+    subject_pack: str | None = Field(default=None, max_length=64)
+    language: str | None = Field(default=None, max_length=16)
+    include_images: bool | None = None
     render_options: RenderOptions | None = None
 
 
-class LectureJobResponse(BaseModel):
+# --- Dàn ý --------------------------------------------------------------------------------------
+
+
+class OutlineSection(BaseModel):
+    """Một phần của tiết dạy. Lưu thành danh sách trong lectures.outline_json."""
+
+    title: str = Field(min_length=1, max_length=200)
+    activity: str = ""  # ví dụ opening, knowledge, practice, application
+    learning_goal: str = ""
+    objectives: list[str] = Field(default_factory=list)  # yêu cầu cần đạt phần này phụ trách
+    minutes: int = Field(ge=0)
+    slide_count: int = Field(ge=1, le=20)
+    source_section_ids: list[str] = Field(default_factory=list)
+
+
+class SaveOutlineRequest(BaseModel):
+    content_version: int
+    sections: list[OutlineSection] = Field(min_length=1)
+
+
+# --- Slide, hình, lời đọc, video ----------------------------------------------------------------
+
+
+class SlideInput(BaseModel):
+    """Một slide giáo viên gửi lên khi lưu. Chỉ có nội dung.
+
+    Không nhận URL hay key của hình, âm thanh (worker sẽ tải địa chỉ đó, kể cả địa chỉ nội bộ),
+    cũng không nhận kết quả đối chiếu. Máy chủ giữ các trường đó theo slide_id.
+    Số thứ tự slide lấy theo vị trí trong danh sách.
+    """
+
+    slide_id: str | None = Field(default=None, max_length=64)  # để trống là slide mới
+    layout: SlideLayout = "bullets"
+    title: str = Field(min_length=1, max_length=160)
+    subtitle: str | None = Field(default=None, max_length=240)
+    bloom_level: BloomLevel = "understand"
+    bullets: list[str] = Field(default_factory=list, max_length=8)
+    left_column: list[str] = Field(default_factory=list, max_length=6)
+    right_column: list[str] = Field(default_factory=list, max_length=6)
+    formula_latex: str | None = None
+    code_block: str | None = None
+    code_language: str | None = Field(default=None, max_length=32)
+    callout: str | None = Field(default=None, max_length=280)
+    image_prompt: str | None = None
+    image_hint: str | None = None
+    speaker_notes: str = ""
+    narration_script: str = ""
+    teacher_reviewed: bool = False  # nút "Tôi đã kiểm tra"
+    narration_confirmed: bool = False  # nút xác nhận lời đọc cũ vẫn đúng
+
+
+class SaveDeckRequest(BaseModel):
+    content_version: int
+    deck_title: str = Field(min_length=1, max_length=200)
+    theme_name: SlideThemeName | None = None  # để trống là giữ màu hiện tại
+    slides: list[SlideInput] = Field(min_length=1, max_length=40)
+
+
+class ImageRequestItem(BaseModel):
+    slide_id: str = Field(max_length=64)
+    image_prompt: str | None = Field(default=None, max_length=1000)  # gợi ý giáo viên đã sửa
+
+
+class CreateImagesRequest(BaseModel):
+    """Tạo hình AI cho các khung chờ đã chọn."""
+
+    slides: list[ImageRequestItem] = Field(min_length=1, max_length=40)
+
+
+class AttachImageForm(BaseModel):
+    """Gắn hình cho một slide: tải hình của giáo viên, hoặc chọn hình có sẵn trong tài liệu."""
+
+    # TODO(PR-PIPE-08): Phải có đúng một trong hai trường.
+    # TODO(PR-LIB-05): Thêm element_id để chọn hình từ kho.
+    file: UploadFile | None = None
+    material_image_id: UUID | None = None
+
+
+class NarrationRequest(BaseModel):
+    """Viết lời đọc cho slide còn thiếu hoặc đã cũ."""
+
+    # Slide có lời đọc giáo viên sửa tay mà giáo viên cho phép AI viết đè.
+    overwrite_slide_ids: list[str] = Field(default_factory=list)
+
+
+class NarrationPreviewRequest(BaseModel):
+    slide_id: str = Field(max_length=64)
+    voice: str = Field(default="vi-female-1", max_length=64)
+    speech_rate: float = Field(default=1.0, ge=0.75, le=1.35)
+
+
+class NarrationPreviewResponse(BaseModel):
+    slide_id: str
+    audio_url: str
+
+
+class CreateVideoRequest(VideoCustomization):
+    """Giọng đọc và tùy chọn video lúc bấm dựng."""
+
+
+class VideoUpdatePlan(BaseModel):
+    """Phần phải làm lại nếu cập nhật video (spec/11, mục "Cập nhật video")."""
+
+    rewrite_slide_ids: list[str] = Field(default_factory=list)  # phải viết lại lời đọc
+    revoice_slide_ids: list[str] = Field(default_factory=list)  # phải đọc lại giọng
+    cost: int
+
+
+class LectureEstimate(BaseModel):
+    """Chi phí dự kiến. Web chỉ hiển thị, không tự tính tiền."""
+
+    slides_cost: int
+    slide_rewrite_cost: int
+    image_cost_per_slide: int
+    missing_image_slide_ids: list[str] = Field(default_factory=list)
+    video_cost: int  # phí nếu bấm dựng hoặc cập nhật video bây giờ
+    video_update: VideoUpdatePlan | None = None  # None khi chưa có video nào
+
+
+# --- Chia sẻ ------------------------------------------------------------------------------------
+
+
+class ShareLink(BaseModel):
+    share_token: str
+    url: str
+
+
+class SharedVideo(BaseModel):
+    """Thứ duy nhất học sinh thấy khi mở link."""
+
+    title: str
+    video_url: str
+
+
+# --- Bài giảng và lần chạy trả về ---------------------------------------------------------------
+
+
+class LectureRun(BaseModel):
+    """Một lần AI chạy cho một bài giảng (bảng lecture_jobs)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    lecture_id: UUID
+    kind: RunKind
+    status: LectureJobStatus
+    progress: int
+    credit_cost: int
+    target_slide_ids: list[str] | None = None
+    agent_trace: list[dict] | None = None
+    error_message: str | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class RunAccepted(BaseModel):
+    """Câu trả lời của mọi lệnh chạy AI (202)."""
+
+    job: LectureRun
+
+
+class ConflictDetail(BaseModel):
+    """Nội dung "detail" của lỗi 409, để web biết phải làm gì."""
+
+    code: Literal[
+        "run_active",  # bài đang có lần chạy khác
+        "content_locked",  # AI đang ghi nội dung nên không lưu được
+        "version_conflict",  # content_version đã cũ, cần tải bản mới
+        "not_ready",  # chưa đủ điều kiện cho bước này
+        "narration_not_ready",  # còn slide thiếu lời đọc hoặc lời đọc đã cũ
+    ]
+    message: str
+    slide_ids: list[str] | None = None
+
+
+class LectureSummary(BaseModel):
+    """Một dòng trong danh sách bài giảng."""
+
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
     material_id: UUID
     title: str
-    subject_pack: str = "general"
-    output_mode: LectureOutputMode
-    include_images: bool
+    grade_level: str
+    duration_minutes: int
+    subject_pack: str
     language: str
-    voice: str
-    status: LectureJobStatus
-    progress: int
-    credit_cost: int
-    lesson_plan_md: str | None = None
-    deck_json: dict[str, Any] | None = None
-    render_options: dict[str, Any] | None = None
-    agent_trace: list[dict[str, Any]] | None = None
-    slide_html_url: str | None = None
-    slide_image_urls: list[str] = Field(default_factory=list)
-    video_url: str | None = None
-    error_message: str | None = None
+    status: LectureStatus
+    has_video: bool = False
+    active_run: LectureRun | None = None
+    last_failed_run: LectureRun | None = None
     created_at: datetime
     updated_at: datetime
+
+
+class LectureVideo(BaseModel):
+    """Video thành công gần nhất của bài."""
+
+    job_id: UUID
+    video_url: str
+    created_at: datetime
+
+
+class LectureDetail(LectureSummary):
+    """Toàn bộ một bài giảng: GET /lectures/{id} và sự kiện SSE "snapshot"."""
+
+    include_images: bool
+    teaching_goals: str
+    objectives: list[str] = Field(default_factory=list)
+    source_page_start: int | None = None
+    source_page_end: int | None = None
+    curriculum_item_id: UUID | None = None
+    source_lecture_id: UUID | None = None
+    outline: list[OutlineSection] | None = None
+    deck: SlideDeckSpec | None = None
+    has_previous_deck: bool = False
+    content_version: int
+    render_options: RenderOptions | None = None
+    latest_video: LectureVideo | None = None
+    video_outdated: bool = False
+    missing_narration_slide_ids: list[str] = Field(default_factory=list)
+    stale_narration_slide_ids: list[str] = Field(default_factory=list)
+    narration_previews_left: int  # số lượt nghe thử còn lại
+    share_token: str | None = None
+    missing_inputs: list[str] = Field(default_factory=list)  # tài liệu nên có mà thiếu
+    missing_outputs: list[str] = Field(default_factory=list)  # slide phải có mà thiếu
+
+
+# --- Sự kiện SSE (spec/06 mục 3). Sự kiện "snapshot" gửi nguyên LectureDetail. ------------------
+
+
+class PlanChunkEvent(BaseModel):
+    job_id: UUID
+    delta: str
+
+
+class AgentEvent(BaseModel):
+    job_id: UUID
+    agent: str
+    action: str
+    detail: str
+    score: float | None = None
+    issues: list[str] | None = None
+
+
+class ProgressEvent(BaseModel):
+    job_id: UUID
+    kind: RunKind
+    status: LectureJobStatus
+    progress: int
+    message: str | None = None
+
+
+class CompletedEvent(BaseModel):
+    job_id: UUID
+    kind: RunKind
+    status: Literal["completed"] = "completed"
+    progress: Literal[100] = 100
+
+
+class FailedEvent(BaseModel):
+    job_id: UUID
+    kind: RunKind
+    status: Literal["failed"] = "failed"
+    error: str
+
+
+class CancelledEvent(BaseModel):
+    job_id: UUID
+    kind: RunKind
+    status: Literal["cancelled"] = "cancelled"
+    refunded: int

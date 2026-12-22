@@ -10,6 +10,7 @@ from app.core.runpod import RunpodQueueClient
 
 
 class ImageGenService:
+    # TODO(PR-LIB-01): Thêm tham số transparent_bg (mặc định False) để xin hình nền trong suốt.
     async def generate_image(
         self,
         *,
@@ -30,6 +31,7 @@ class ImageGenService:
             endpoint_base_url=settings.IMAGE_GEN_BASE_URL,
             api_key=settings.effective_image_api_key,
         )
+        # TODO(PR-LIB-01): Gửi cờ transparent_bg sang Runpod worker.
         output = await client.run_and_wait(
             {
                 "prompt": prompt,
@@ -83,6 +85,8 @@ class ImageGenService:
 
     @staticmethod
     def _draw_placeholder(prompt: str, width: int = 800, height: int = 600) -> bytes:
+        # TODO(PR-LIB-01): Khi transparent_bg=True, vẽ hình mẫu trên nền RGBA trong suốt
+        # (0, 0, 0, 0).
         img = Image.new("RGB", (width, height), color=(24, 37, 64))
         draw = ImageDraw.Draw(img)
 

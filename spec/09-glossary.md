@@ -48,12 +48,12 @@ Bảng dưới đây thống nhất các khái niệm dùng chung giữa tài li
 | Thuật ngữ | Tên trong Code / Database | Giải thích dễ hiểu |
 | :--- | :--- | :--- |
 | **Bài giảng** | `Lecture` (`lectures`) *(thẻ `PR-FLOW-01`)* | Nội dung thuộc về giáo viên: thông tin tiết dạy, dàn ý, slide, link chia sẻ. Trạng thái: `draft` → `outline_ready` → `slides_ready`. |
-| **Lần chạy** | `LectureJob` (`lecture_jobs`), `kind` | Một lần AI làm việc cho một bài giảng (`outline`, `slides`, `slide_rewrite`, `image`, `narration` hoặc `video`), có tiến độ, chi phí và lỗi riêng, từ `queued` tới `completed`, `failed` hoặc `cancelled`. Trong code hiện tại, bản ghi này đang giữ cả nội dung bài giảng. |
+| **Lần chạy** | `LectureJob` (`lecture_jobs`), `kind` | Một lần AI làm việc cho một bài giảng (`outline`, `slides`, `slide_rewrite`, `image`, `narration` hoặc `video`), có tiến độ, chi phí và lỗi riêng, từ `queued` tới `completed`, `failed` hoặc `cancelled`. |
 | **Tạo nhanh** | `POST /lectures/{id}/quick-create` *(thẻ `PR-FLOW-04`)* | Bỏ qua bước duyệt dàn ý, đi thẳng tới slide. Không tự làm video. |
 | **Link chia sẻ** | `share_token`, `GET /share/{token}` *(thẻ `PR-FLOW-08`)* | Link để học sinh xem video không cần tài khoản; giáo viên tắt được. |
 | **Bộ soạn bài 3 bước** | `LectureComposer` (`composer.py`) | Quy trình phối hợp 3 vai trò LLM nối tiếp nhau: **Lên dàn ý** (`CurriculumArchitect`) → **Soạn slide bám nguồn** (`SubjectTeacher`) → **Kiểm tra chéo & chấm điểm** (`PedagogicalCritic`). |
 | **Nhật ký biên soạn** | `AgentTraceEntry` (`agent_trace`) | Lịch sử từng bước soạn bài và điểm chấm kiểm tra chéo của AI, vừa bắn trực tiếp lên màn hình tiến độ vừa lưu lại trong DB để tiện kiểm tra chất lượng. |
-| **Cập nhật video** | `POST /lectures/{id}/videos` *(thẻ `PR-FLOW-07`)*; code hiện tại: `rerender_lecture_job` | Dựng lại video từ slide đã sửa, không gọi lại LLM và chỉ đọc lại giọng ở slide có thay đổi. Có phí theo phần phải làm lại. |
+| **Cập nhật video** | `POST /lectures/{id}/videos` *(thẻ `PR-FLOW-07`)* | Dựng lại video từ slide đã sửa, không gọi lại LLM và chỉ đọc lại giọng ở slide có thay đổi. Có phí theo phần phải làm lại. |
 | **Sổ cái Credit (Credit Ledger)** | `CreditTransaction` (`credit_transactions`) | Bảng ghi lịch sử cộng/trừ hạn mức theo nguyên tắc chỉ ghi thêm (không cho sửa/xóa), đi kèm khóa dòng `SELECT ... FOR UPDATE` trên bảng `users` để chống trừ trùng và tự động hoàn tiền (`job_refund`) nếu job gặp sự cố. |
 | **Luồng sự kiện SSE** | `GET /lectures/{id}/stream`, `EventSource` | Kết nối HTTP một chiều giữ mở từ máy chủ về trình duyệt để đẩy trực tiếp từng chữ của dàn ý (`plan_chunk`), nhật ký soạn (`agent_event`) và phần trăm tiến độ (`progress`). |
 | **Hybrid OCR** | `DocumentProcessor`, `OCRService` | Cách đọc PDF tiết kiệm: trang nào đã có sẵn lớp chữ số hóa thì đọc nhanh bằng CPU (`PyMuPDF`), chỉ những trang scan dạng ảnh mới chuyển sang PNG gửi cho Vision LLM đọc chữ và công thức. |

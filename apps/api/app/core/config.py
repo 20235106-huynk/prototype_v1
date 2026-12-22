@@ -8,7 +8,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env",
+        # File .env ở gốc repo, tính từ apps/api (nơi chạy mọi lệnh make và pytest).
+        # Trong Docker không có file này; docker-compose truyền biến môi trường vào thẳng.
+        env_file="../../.env",
         env_file_encoding="utf-8",
         extra="ignore",
     )
@@ -40,6 +42,7 @@ class Settings(BaseSettings):
     S3_ACCESS_KEY: str = "minioadmin"
     S3_SECRET_KEY: str = "minioadmin"
     S3_BUCKET_NAME: str = "lecture-assets"
+    # TODO(PR-FLOW-08): Thêm tên bucket riêng tư cho video, tài liệu gốc và hạn của URL ký.
     S3_REGION: str = "auto"
     LOCAL_STORAGE_DIR: str = "/tmp/lecture-storage"
 
@@ -50,6 +53,8 @@ class Settings(BaseSettings):
     LLM_BASE_URL: str = "http://localhost:8001/v1"
     LLM_API_KEY: str = ""
     LLM_MODEL: str = "Qwen/Qwen4-35B-A3B"
+    # TODO(PR-PIPE-04): Thêm LLM_STRUCTURED_OUTPUT_MODE: "json_object" (mặc định) hoặc
+    # "json_schema".
     LLM_MOCK_MODE: bool = True
 
     # Slide illustration generator (FLUX.1-schnell)
@@ -85,14 +90,18 @@ class Settings(BaseSettings):
     ENABLE_SEMANTIC_SECTION_SUMMARY: bool = True
     ENABLE_GROUNDING_VERIFIER: bool = True
 
+    # TODO(PR-LIB-03): Thêm ELEMENT_REUSE_SIMILARITY_THRESHOLD: float = 0.86.
     # Lecture composition & review thresholds
     AGENT_MAX_REVISION_LOOPS: int = 2
     AGENT_MIN_APPROVAL_SCORE: float = 8.0
+    # TODO(PR-PIPE-03): Dùng biến này làm số chương soạn song song.
+    # TODO(PR-FLOW-03): Thêm hệ số gợi ý số slide: 3 phút/slide (mở đầu, kiến thức mới), 5 phút
+    # (luyện tập, vận dụng), trong khoảng 5-20.
     AGENT_CHAPTER_BATCH_SIZE: int = 3
 
     # Video rendering service (Remotion primary, FFmpeg fallback)
     RENDERER_ENGINE: Literal["remotion", "ffmpeg_pillow"] = "remotion"
-    REMOTION_SERVICE_URL: str = "http://renderer:4000"
+    REMOTION_SERVICE_URL: str = "http://localhost:4000"
     REMOTION_API_TOKEN: str = "internal-renderer-token"
 
     # Optional external academic PDF parser (Docling / MinerU)
@@ -103,7 +112,16 @@ class Settings(BaseSettings):
     DEFAULT_USER_CREDITS: int = 100
     COST_SLIDE_GENERATION: int = 10
     COST_IMAGE_PER_SLIDE: int = 2
-    COST_VIDEO_GENERATION: int = 25
+    COST_VIDEO_EXPORT: int = 15
+    COST_SLIDE_REWRITE: int = 1  # tạm
+    # Cập nhật video: phí cố định + phí mỗi slide đọc lại, tối đa bằng COST_VIDEO_EXPORT.
+    COST_VIDEO_UPDATE_BASE: int = 2
+    COST_VIDEO_UPDATE_PER_SLIDE: int = 1
+    # Giới hạn số lần (tạm). Chỉ đếm lần chạy thành công.
+    MAX_OUTLINE_RUNS: int = 5  # mỗi bài
+    MAX_FULL_NARRATION_RUNS: int = 3  # mỗi bài
+    NARRATION_PREVIEW_EXTRA: int = 10  # lượt nghe thử = số slide + số này
+    MAX_CURRICULUM_EXTRACTIONS_PER_DAY: int = 5  # mỗi tài khoản
     COST_PACK_ASSISTANT: int = 0
 
     @property

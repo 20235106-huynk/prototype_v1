@@ -1,6 +1,6 @@
 # 02. Thiết Kế Cơ Sở Dữ Liệu, Xác Thực & Tính Phí Credit
 
-> Bảng `lectures`, các cột mới của `lecture_jobs` và cách tính phí theo từng bước là **thiết kế mục tiêu** theo [11-user-flow.md](11-user-flow.md) (thẻ `PR-FLOW-*`), chưa có trong code. Sơ đồ dưới gồm cả cột và bảng của các thẻ mở rộng (`PR-CORE-02`, `PR-PIPE-*`, `PR-DS-02`, `PR-LIB-02`); số thứ tự migration nằm ở [10-implementation-tasks.md](10-implementation-tasks.md).
+> Bảng `lectures`, các cột mới của `lecture_jobs` và cách tính phí theo từng bước theo [11-user-flow.md](11-user-flow.md). Các bảng của luồng này **đã có** (migration `0003` → `0006`), còn phần trừ và hoàn tiền thì chưa viết (`PR-CORE-02`, `PR-FLOW-02`). Sơ đồ dưới gồm cả cột và bảng chưa làm của các thẻ mở rộng (`PR-PIPE-02`, `PR-DS-02`, `PR-LIB-02`); số thứ tự migration nằm ở [10-implementation-tasks.md](10-implementation-tasks.md).
 
 ## 1. Sơ đồ các bảng trong PostgreSQL
 
@@ -201,6 +201,7 @@ erDiagram
         int progress "0..100"
         int credit_cost "chỉ của lần chạy này"
         jsonb target_slide_ids "nullable, cho slide_rewrite, image, narration"
+        jsonb run_input "nullable, đầu vào riêng của lần chạy"
         jsonb deck_snapshot "nullable, bản chụp slide để dựng video"
         string input_hash "nullable, để biết video đã cũ"
         string voice "nullable, chỉ dùng cho video"
@@ -226,7 +227,6 @@ erDiagram
 - **`curricula` & `curriculum_items`** *(thẻ `PR-FLOW-12`)*: Chương trình dạy do người dùng nạp, mỗi dòng là một bài kèm yêu cầu cần đạt. Riêng tư theo mặc định; chỉ bản `ready` mới dùng để tạo bài. Bài giảng chép dữ liệu sang `objectives` nên không phụ thuộc bản gốc.
 - **`lectures`** *(thẻ `PR-FLOW-01`)*: Bài giảng của giáo viên, giữ toàn bộ nội dung: thông tin tiết dạy, môn học (`subject_pack` trỏ tới gói có sẵn hoặc `slug` của gói tự tạo), dàn ý (`outline_json`), slide (`deck_json`) và link chia sẻ. Không có trạng thái lỗi.
 - **`lecture_jobs`** ([domains/lectures/models.py](../apps/api/app/domains/lectures/models.py)): Một **lần chạy** của AI cho một bài giảng, giữ tiến độ, chi phí, nhật ký (`agent_trace`), lỗi và file MP4 nếu là lần dựng video. Chỉ mục duy nhất trên `lecture_id` với điều kiện `status NOT IN ('completed', 'failed', 'cancelled')` bảo đảm mỗi bài chỉ có một lần chạy đang hoạt động.
-  - *Trong code hiện tại*, bảng này đang kiêm cả vai trò của `lectures` (có `title`, `output_mode`, `lesson_plan_md`, `deck_json`, `slide_html_key`, `slide_image_keys`...). `PR-FLOW-01` chuyển dữ liệu cũ sang `lectures`; các cột thừa được gỡ khi web đã dùng API mới.
 
 ---
 
@@ -250,16 +250,16 @@ Logic tính phí nằm tại [domains/credits/service.py](../apps/api/app/domain
    - Lưu slide (`PATCH /lectures/{id}/deck`), trình chiếu, tải PowerPoint, nhân bản hoặc **đổi hình từ tài liệu gốc / Kho Visual Element**: **miễn phí (0 credit)**. Lưu slide không kéo theo việc xuất file.
    - AI soạn lại một slide: **1 credit** (mức tạm), là lần chạy `slide_rewrite`.
    - Bấm **Tạo bằng AI** ở một hoặc nhiều khung chờ hình: lần chạy `image`, thu `COST_IMAGE_PER_SLIDE` (**2 credits**) mỗi hình; hình nào lỗi thì hoàn hình đó, hình mới sinh ra được lưu bổ sung vào bảng `visual_elements` để tái sử dụng cho các bài sau.
-   - Dựng **video lần đầu**: **15 credits** (`COST_VIDEO_EXPORT`, thay cho `COST_VIDEO_GENERATION = 25` gộp cả slide). Tổng một bài có video vẫn là 25 credits, cộng tiền các hình AI giáo viên đã bấm tạo.
+   - Dựng **video lần đầu**: **15 credits** (`COST_VIDEO_EXPORT`). Tổng một bài có video vẫn là 25 credits, cộng tiền các hình AI giáo viên đã bấm tạo.
    - **Cập nhật video**: **2 credits + 1 credit mỗi slide phải đọc lại giọng, tối đa 15**. So với video thành công gần nhất, không phụ thuộc âm thanh nghe thử đã có hay chưa. Giọng đọc của slide không đổi được dùng lại (`PR-PIPE-05`).
 3. **An toàn khi trừ và hoàn tiền**:
    - Mọi thao tác đổi số dư đều chạy `SELECT ... FOR UPDATE` khóa dòng user đó trong PostgreSQL trước khi cộng/trừ. Nếu hai tab bấm tạo bài cùng lúc khi chỉ còn đủ tiền cho 1 bài, yêu cầu thứ hai sẽ nhận mã `402 Payment Required` ngay lập tức và không đẩy job thừa sang Redis.
    - Nếu một lần chạy lỗi do hệ thống (mạng chập chờn, Runpod lỗi, quá thời gian...), worker hoàn đúng `credit_cost` **của lần chạy đó** kèm bản ghi `job_refund`, tối đa một lần nhờ khóa `job_fail_refund:{job_id}` (`PR-CORE-02`). Quy tắc này áp dụng cho mọi loại lần chạy, kể cả cập nhật video.
    - Giáo viên bấm **Dừng**: còn trong hàng đợi thì hoàn đủ, đã bắt đầu thì không hoàn (`PR-FLOW-11`).
-   - *Hiện tại* code chỉ hoàn tiền khi lần tạo đầu gặp lỗi thông thường; xuất lại lỗi và job quá thời gian chưa được hoàn (sửa ở `PR-FLOW-02`, `PR-CORE-05`).
+   - *Hiện tại* chưa có lần chạy nào hoạt động nên chưa trừ hay hoàn tiền; phần này viết ở `PR-FLOW-02`, `PR-CORE-02` và `PR-CORE-05`.
    - Yêu cầu thứ hai trên cùng một bài khi đang có lần chạy hoạt động nhận `409 Conflict` và không bị trừ tiền.
 
-### Biến cấu hình (mục tiêu)
+### Biến cấu hình
 
 Mức phí và giới hạn nào cũng đặt trong `core/config.py` và `.env.example`, để đổi giá không phải sửa logic. Phía web không tự tính tiền mà hỏi `GET /lectures/{id}/estimate`.
 
@@ -267,7 +267,7 @@ Mức phí và giới hạn nào cũng đặt trong `core/config.py` và `.env.e
 | :--- | :---: | :--- |
 | `COST_SLIDE_GENERATION` | 10 | đã có |
 | `COST_IMAGE_PER_SLIDE` | 2 | đã có |
-| `COST_VIDEO_EXPORT` | 15 | `PR-FLOW-02` (thay `COST_VIDEO_GENERATION`) |
+| `COST_VIDEO_EXPORT` | 15 | `PR-FLOW-02` |
 | `COST_SLIDE_REWRITE` | 1 (tạm) | `PR-FLOW-05` |
 | `COST_VIDEO_UPDATE_BASE` / `COST_VIDEO_UPDATE_PER_SLIDE` | 2 / 1, trần bằng `COST_VIDEO_EXPORT` | `PR-FLOW-07` |
 | `MAX_OUTLINE_RUNS` / `MAX_FULL_NARRATION_RUNS` | 5 / 3 mỗi bài (tạm) | `PR-FLOW-03` / `PR-FLOW-06` |

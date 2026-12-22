@@ -89,7 +89,7 @@ Thiết kế theo [11-user-flow.md](11-user-flow.md), làm ở các thẻ `PR-FL
 | :--- | :--- | :--- |
 | `GET` | `/share/{token}` | Tên bài và URL video có hạn ngắn. Link đã tắt trả `404`. Không trả slide, ghi chú hay thông tin giáo viên |
 
-**API trong code hiện tại (sẽ được thay):** `POST /lectures` vừa tạo bài vừa trừ toàn bộ credit và chạy tới slide/video; `PATCH /lectures/{job_id}/deck` vừa lưu vừa xuất lại; `GET /lectures`, `GET /lectures/{job_id}` và `GET /lectures/{job_id}/stream` dùng ID của job.
+**Trạng thái trong code:** mọi đường dẫn ở mục 1.4, 1.5 và 1.6 đã khai báo đủ kiểu dữ liệu vào, ra. Đã chạy thật: `GET /lectures`, `GET /lectures/{lecture_id}`, `GET /materials` và `POST /materials/upload`. Phần còn lại trả `501` kèm mã thẻ cần làm.
 
 ### 1.7. Kho Visual Element tái sử dụng (`/api/v1/elements`) — Lộ trình mở rộng (thẻ `PR-LIB-05` theo thiết kế tại [spec/04](04-subject-design-and-element-library.md))
 | Method | Đường dẫn | Quyền | Chức năng |
@@ -190,3 +190,4 @@ Ngay khi trình duyệt mở kết nối `EventSource`, máy chủ gửi bản c
 - `413 Request Entity Too Large`: File tải lên nặng quá 25 MB.
 - `422 Unprocessable Entity`: File không đọc ra được chữ nào hoặc JSON gửi lên thiếu trường bắt buộc.
 - `429 Too Many Requests`: Gọi vượt ngưỡng giới hạn tần suất (`RateLimiter` — kèm header `Retry-After`).
+- `501 Not Implemented`: Chức năng đã có trong khung nhưng chưa viết; nội dung lỗi ghi mã thẻ.

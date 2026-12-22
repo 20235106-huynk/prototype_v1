@@ -1,0 +1,8 @@
+# Docker build API từ thư mục này nên không đọc .dockerignore ở gốc repo.
+.venv
+.pytest_cache
+.ruff_cache
+**/__pycache__
+.env
+.env.*
+storage

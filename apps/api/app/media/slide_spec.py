@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 from typing import Any, Literal
+from uuid import uuid4
 
 from pydantic import BaseModel, Field
 
@@ -32,6 +33,13 @@ BloomLevel = Literal[
 ]
 
 
+# Nguồn của hình trên slide: lấy từ tài liệu, AI tạo, hoặc giáo viên tự thêm.
+ImageSource = Literal["material", "ai", "teacher"]
+
+# Kết quả đối chiếu slide với tài liệu. needs_review gồm cả trường hợp bước kiểm tra bị lỗi.
+GroundingStatus = Literal["grounded", "needs_review"]
+
+
 class ThemeTokens(BaseModel):
     name: SlideThemeName = "academic_dark"
     background_color: str = "#0F172A"
@@ -46,7 +54,10 @@ class ThemeTokens(BaseModel):
     mono_font_family: str = "'JetBrains Mono', 'DejaVu Sans Mono', monospace"
 
 
+# TODO(PR-DS-02): Khai báo 19 kiểu SlideElement, gộp thành union phân biệt bằng trường "type".
 class SlideSpec(BaseModel):
+    # Mã cố định, sắp xếp lại không đổi. Hình, âm thanh và so sánh cũ/mới dựa vào mã này.
+    slide_id: str = Field(default_factory=lambda: str(uuid4()), max_length=64)
     slide_number: int = Field(ge=1)
     layout: SlideLayout = "bullets"
     title: str = Field(min_length=1, max_length=160)
@@ -59,13 +70,37 @@ class SlideSpec(BaseModel):
     code_block: str | None = None
     code_language: str | None = Field(default=None, max_length=32)
     callout: str | None = Field(default=None, max_length=280)
+    # image_prompt là lời nhắc cho model vẽ. image_hint là gợi ý hiện ở khung chờ hình,
+    # viết bằng ngôn ngữ của bài.
     image_prompt: str | None = None
+    image_hint: str | None = None
+    # Lưu trong database là image_key, audio_key. Máy chủ điền image_url, audio_url khi trả về.
+    image_key: str | None = None
+    image_source: ImageSource | None = None
     image_url: str | None = None
+    audio_key: str | None = None
+    # TODO(PR-PIPE-05): Dùng audio_hash để biết âm thanh cũ còn dùng lại được không.
+    audio_hash: str | None = None
     audio_url: str | None = None
     speaker_notes: str = ""
-    narration_script: str = Field(min_length=1)
+    # Lời đọc cho video. Để trống cho tới lần chạy "narration".
+    # TODO(PR-FLOW-04): Composer ngừng sinh lời đọc ở bước soạn slide.
+    narration_script: str = ""
+    # TODO(PR-FLOW-06): Tính narration_source_hash từ chữ nhìn thấy trên slide lúc viết lời đọc
+    # (không tính ghi chú, hình, màu, số thứ tự).
+    narration_source_hash: str | None = None
+    narration_edited: bool = False  # giáo viên đã sửa tay, AI không được tự ghi đè
+    # TODO(PR-AI-04): Thêm captions (danh sách {text, start, end}, không bắt buộc) cho phụ đề.
+    # Ba thông tin độ tin cậy tách nhau, để cái này không che cái kia.
+    # Mặc định needs_review: chưa kiểm tra thì không được coi là đạt.
+    # TODO(PR-FLOW-04): Composer điền grounding_status và grounding_issues sau bước đối chiếu.
+    grounding_status: GroundingStatus = "needs_review"
+    grounding_issues: list[str] = Field(default_factory=list)
+    teacher_edited: bool = False
+    teacher_reviewed: bool = False  # chỉ nút "Tôi đã kiểm tra" đặt được
     source_section_ids: list[str] = Field(default_factory=list)
     source_citations: list[str] = Field(default_factory=list)
+    # TODO(PR-DS-02): Thêm elements: list[SlideElement], mặc định rỗng để JSON cũ vẫn đọc được.
     estimated_duration_sec: float = Field(default=8.0, ge=2.0, le=180.0)
 
 
@@ -75,6 +110,7 @@ class SlideDeckSpec(BaseModel):
     pedagogical_framework: str = "Bloom's Taxonomy"
     target_audience: str = "Sinh viên / Người học"
     learning_objectives: list[str] = Field(default_factory=list)
+    # TODO(PR-DS-02): Thêm background_motif (mặc định "none"), LectureComposer gán theo gói môn.
     theme: ThemeTokens = Field(default_factory=ThemeTokens)
     slides: list[SlideSpec] = Field(min_length=1, max_length=40)
 
@@ -129,17 +165,19 @@ _FALLBACK_THEMES: dict[str, dict[str, Any]] = {
 }
 
 
-def _load_theme_presets() -> dict[SlideThemeName, ThemeTokens]:
+def _find_shared_themes(start: Path) -> Path | None:
+    """Tìm themes.json từ các thư mục cha. Trong container không có file này nên trả None."""
+    for folder in start.parents:
+        candidate = folder / "packages" / "design-system" / "src" / "tokens" / "themes.json"
+        if candidate.exists():
+            return candidate
+    return None
+
+
+def _load_theme_presets(start: Path = Path(__file__)) -> dict[SlideThemeName, ThemeTokens]:
     raw = dict(_FALLBACK_THEMES)
-    shared_json = (
-        Path(__file__).resolve().parents[4]
-        / "packages"
-        / "design-system"
-        / "src"
-        / "tokens"
-        / "themes.json"
-    )
-    if shared_json.exists():
+    shared_json = _find_shared_themes(start.resolve())
+    if shared_json:
         try:
             parsed = json.loads(shared_json.read_text(encoding="utf-8"))
             if isinstance(parsed, dict):
