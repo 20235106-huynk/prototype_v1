@@ -39,8 +39,8 @@ flowchart TB
     end
 
     subgraph Runpod["Runpod Serverless GPU (Scale-to-zero)"]
-        LLM["1. Qwen4-35B-A3B (Soạn bài + đọc ảnh OCR)"]
-        IMG["2. FLUX.1-schnell (Vẽ hình minh họa)"]
+        LLM["1. Qwen4-35B-A3B-FP8 (Soạn bài + đọc ảnh OCR)"]
+        IMG["2. FLUX.2-klein-4B (Vẽ hình minh họa)"]
         TTS["3. Vietnamese TTS (Đọc lời giảng)"]
     end
 
@@ -98,5 +98,5 @@ Thay vì gom tất cả model vào một chỗ, tất cả router vào một ch�
 
 | Nhu cầu sử dụng | Cấu hình CPU VPS | GPU trên Runpod Serverless (`workers_min=0`) |
 | :--- | :--- | :--- |
-| **Chạy thử nghiệm / nhóm nhỏ (10–30 người)** | **4 vCPU · 8 GB RAM · 80 GB SSD** (Hetzner CPX31 hoặc DigitalOcean Singapore), đặt `REMOTION_MAX_CONCURRENCY=1` | • **LLM + OCR**: `Qwen/Qwen4-35B-A3B` trên L40S / A40 (48 GB)<br>• **Ảnh**: `FLUX.1-schnell` trên RTX 4090 / L4 (24 GB)<br>• **Giọng đọc**: TTS tiếng Việt trên A4000 / L4 (16–24 GB) |
+| **Chạy thử nghiệm / nhóm nhỏ (10–30 người)** | **4 vCPU · 8 GB RAM · 80 GB SSD** (Hetzner CPX31 hoặc DigitalOcean Singapore), đặt `REMOTION_MAX_CONCURRENCY=1` | • **LLM + OCR**: `Qwen/Qwen4-35B-A3B-FP8` trên L40S (48 GB, cần chạy thử) hoặc H100 (80 GB)<br>• **Ảnh**: `FLUX.2-klein-4B` trên RTX 4090 / L4 (24 GB)<br>• **Giọng đọc**: `VieNeu-TTS-v3-Turbo` trên A4000 / L4 (16–24 GB) |
 | **Quy mô lớp học / trường (50–200 người)** | **8 vCPU · 16 GB RAM · 160 GB SSD**, tăng `REMOTION_MAX_CONCURRENCY=2..3` | Giữ `workers_min=0`, tăng `workers_max=3..5` cho từng endpoint |

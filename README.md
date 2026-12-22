@@ -34,7 +34,7 @@ Dự án được thiết kế theo mô hình tiết kiệm chi phí: chạy ph�
 | **Design System (`packages/design-system`)** | React component & design tokens dùng chung cho Web + Video | — |
 | **Database & Queue** | PostgreSQL 16 (`pgvector`), Redis 7 | `:5432`, `:6379` |
 | **Object Storage** | MinIO (local) / Cloudflare R2 (production) | `:9000` / `:9001` |
-| **AI Inference (prod)** | vLLM / Runpod Serverless (LLM, FLUX.1-schnell, TTS, OCR) | — |
+| **AI Inference (prod)** | vLLM / Runpod Serverless (LLM, FLUX.2-klein-4B, TTS, OCR) | — |
 
 ---
 

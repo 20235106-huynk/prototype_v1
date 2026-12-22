@@ -50,9 +50,9 @@ Bạn có thể chỉ bật Postgres + Redis + MinIO bằng Docker (`docker comp
 
 ### Bước 2: Tạo 3 Endpoint GPU trên Runpod Serverless
 Làm theo hướng dẫn từng lệnh trong [infra/runpod/README.md](../infra/runpod/README.md):
-1. **LLM + Vision OCR**: Dùng template vLLM chạy model `Qwen/Qwen4-35B-A3B` (`workers_min=0`, bật FlashBoot).
-2. **Tạo ảnh**: Build & đẩy image từ `infra/runpod/image_worker` (`FLUX.1-schnell`, `workers_min=0`).
-3. **Đọc giọng TTS**: Build & đẩy image từ `infra/runpod/tts_worker` (`workers_min=0`).
+1. **LLM + Vision OCR**: Dùng template vLLM chạy model `Qwen/Qwen4-35B-A3B-FP8` (`workers_min=0`, bật FlashBoot).
+2. **Tạo ảnh**: Build & đẩy image từ `infra/runpod/image_worker` (`FLUX.2-klein-4B`, `workers_min=0`).
+3. **Đọc giọng TTS**: Build & đẩy image từ `infra/runpod/tts_worker` (`VieNeu-TTS-v3-Turbo`, `workers_min=0`).
 
 ### Bước 3: Dựng ứng dụng trên CPU VPS (Ubuntu 24.04, tối thiểu 4 vCPU / 8 GB RAM)
 1. Trỏ DNS bản ghi `A` của `tenmien.com` về địa chỉ IP của VPS.

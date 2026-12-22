@@ -1,6 +1,6 @@
 # Build for Runpod x86_64 GPU hosts:
 # docker build --platform=linux/amd64 -t <docker-user>/lecture-tts-worker:v1.0.0 .
-# TODO(PR-AI-01): Đổi sang runpod/pytorch:2.4.0-py3.11-cuda12.4.1-devel-ubuntu22.04 để bật nhanh.
+# TODO(PR-AI-01): Đổi sang runpod/pytorch:3.1.1-cu1281-torch280-ubuntu2404 để bật nhanh.
 FROM nvidia/cuda:12.4.1-runtime-ubuntu22.04
 
 # TODO(PR-AI-01): Đặt HF_HOME để dùng được /runpod-volume/huggingface-cache.
@@ -17,7 +17,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /app
 
 # TODO(PR-AI-01): Bỏ cài torch, base image mới đã có sẵn.
-# TODO(PR-AI-03): Cài thư viện của model TTS tiếng Việt đã chọn (VieNeu-TTS hoặc F5-TTS).
+# TODO(PR-AI-03): Cài thư viện vieneu để chạy VieNeu-TTS-v3-Turbo.
 RUN pip3 install --no-cache-dir \
     "runpod~=1.7.6" \
     "numpy<2" \
