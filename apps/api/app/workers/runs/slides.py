@@ -14,6 +14,8 @@ async def run_slides(ctx: dict[str, Any], job_id: str) -> str:
     """
     # TODO(PR-CORE-04): Lưu bản nháp vào deck_snapshot ngay khi soạn xong chữ; chạy lại thì khỏi
     # gọi LLM.
+    # TODO(PR-PIPE-14): Slide có figure thì gọi render_figure, lưu image_key và image_source =
+    # "drawn". FigureError thì bỏ figure, để khung chờ hình; lần chạy vẫn thành công.
     # TODO(PR-LIB-04): Slide chưa có hình tài liệu thì tìm find_matching_element trong kho, lưu
     # visual_element_id; báo số hình lấy từ kho và số khung chờ vào agent_trace, SSE.
     # TODO(PR-FLOW-11): Khóa dòng job và kiểm tra chưa cancelled trước khi ghi kết quả.

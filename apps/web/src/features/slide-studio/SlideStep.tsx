@@ -12,6 +12,7 @@ import {
   restoreDeck,
   rewriteSlide,
   saveDeck,
+  updateFigure,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { saveFile } from "@/lib/download";
@@ -34,9 +35,12 @@ export function SlideStep({ state, lecture }: { state: LectureState; lecture: Le
   const dirty = JSON.stringify(deck) !== serverDeck;
   const payload: SaveDeckPayload = toSaveDeckPayload(deck, lecture.content_version);
 
-  /** Lưu chỗ đang sửa trước, để lệnh chạy sau đó không làm mất. */
+  /** Lưu chỗ đang sửa trước, để lệnh chạy sau đó không làm mất. Trả content_version mới nhất. */
   const saveFirst = async () => {
-    if (dirty) state.setLecture(await saveDeck(token, lecture.id, payload));
+    if (!dirty) return lecture.content_version;
+    const saved = await saveDeck(token, lecture.id, payload);
+    state.setLecture(saved);
+    return saved.content_version;
   };
 
   /** Lưu, chạy một lệnh AI rồi tải lại để thấy tiến độ. */
@@ -88,6 +92,14 @@ export function SlideStep({ state, lecture }: { state: LectureState; lecture: Le
           run(async () => {
             await saveFirst();
             state.setLecture(await attachImage(token, lecture.id, slideId, { file }));
+          })
+        }
+        onUpdateFigure={(slideId, figure) =>
+          run(async () => {
+            const content_version = await saveFirst();
+            state.setLecture(
+              await updateFigure(token, lecture.id, slideId, { content_version, figure })
+            );
           })
         }
       />
