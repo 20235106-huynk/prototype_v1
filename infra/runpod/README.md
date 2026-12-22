@@ -6,6 +6,8 @@ Kiến trúc chuẩn tách 3 model AI thành **3 Runpod Serverless Endpoint** đ
 >
 > `image_worker` hiện vẫn dùng pipeline của FLUX.1. Chỉ đặt `IMAGE_MODEL_ID` sang FLUX.2 như lệnh mẫu bên dưới sau khi `PR-AI-02` xong.
 
+> **Image build sẵn**: GitHub Actions (`.github/workflows/runpod-workers.yml`) build, kiểm tra và push hai worker lên `ghcr.io/20235106-huynk/lecture-flux-worker` và `ghcr.io/20235106-huynk/lecture-tts-worker`, tag là mã commit đầy đủ. Dùng các image này cho `--image` thì không cần build trên máy. Hai package phải để public thì Runpod mới tải được mà không cần đăng nhập.
+
 ## 1. LLM Endpoint — `Qwen/Qwen4-35B-A3B-FP8` (vLLM OpenAI-compatible)
 - **Lý do chọn**: MoE 35B tổng / 3B kích hoạt (streaming rất nhanh), hỗ trợ đa phương thức (Vision-Language), Apache 2.0, chạy gọn trên 1 GPU đơn.
 - **Bộ nhớ cần có**: bản FP8 chiếm 39,7 GB VRAM và thêm 20,5 GB RAM máy chủ cho bảng N-gram ([hướng dẫn của vLLM](https://recipes.vllm.ai/Qwen/Qwen4-35B-A3B)). Bản gốc BF16 cần 72,7 GB VRAM nên không vừa card 48 GB.
@@ -18,7 +20,7 @@ Kiến trúc chuẩn tách 3 model AI thành **3 Runpod Serverless Endpoint** đ
     - `TOOL_CALL_PARSER=qwen4`
     - `REASONING_PARSER=qwen4`
   - Cần vLLM `0.36.0` trở lên. Kiểm tra phiên bản vLLM trong template trước khi tạo endpoint.
-  - Bật **Cached Models** cho `Qwen/Qwen4-35B-A3B-FP8` để giảm cold start.
+  - Bật **Cached Models** để giảm cold start: điền `Qwen/Qwen4-35B-A3B-FP8` vào ô **Model** khi tạo endpoint. Chỉ đặt `MODEL_NAME` thì chưa bật cache. Mỗi endpoint chỉ gắn được một model.
   - Điền vào `.env` trên VPS:
     ```env
     LLM_MOCK_MODE=false
@@ -44,7 +46,9 @@ Kiến trúc chuẩn tách 3 model AI thành **3 Runpod Serverless Endpoint** đ
     --env '{"IMAGE_MODEL_ID":"black-forest-labs/FLUX.2-klein-4B"}'
 
   runpodctl serverless create --template-id <TEMPLATE_ID> --name lecture-image-gen \
-    --gpu-id "NVIDIA GeForce RTX 4090" --workers-min 0 --workers-max 3
+    --gpu-id "NVIDIA GeForce RTX 4090" --min-cuda-version 12.8 \
+    --model-reference https://huggingface.co/black-forest-labs/FLUX.2-klein-4B:main \
+    --workers-min 0 --workers-max 3
   ```
 - Điền vào `.env`:
   ```env
@@ -62,7 +66,7 @@ Kiến trúc chuẩn tách 3 model AI thành **3 Runpod Serverless Endpoint** đ
   docker build --platform=linux/amd64 -t <docker-user>/lecture-tts-worker:v1.0.0 ./infra/runpod/tts_worker
   docker push <docker-user>/lecture-tts-worker:v1.0.0
   ```
-- Tạo endpoint tương tự với `--workers-min 0 --workers-max 3` rồi điền vào `.env`:
+- Tạo endpoint tương tự với `--min-cuda-version 12.8 --workers-min 0 --workers-max 3` rồi điền vào `.env`:
   ```env
   TTS_MOCK_MODE=false
   TTS_PROVIDER="runpod_queue"

@@ -1,25 +1,18 @@
 # Build for Runpod x86_64 GPU hosts:
 # docker build --platform=linux/amd64 -t <docker-user>/lecture-flux-worker:v1.0.0 .
-# TODO(PR-AI-01): Đổi sang runpod/pytorch:3.1.1-cu1281-torch280-ubuntu2404 để bật nhanh.
-FROM nvidia/cuda:12.4.1-runtime-ubuntu22.04
+FROM runpod/pytorch:3.1.1-cu1281-torch280-ubuntu2404
 
-# TODO(PR-AI-01): Đặt HF_HOME để dùng được /runpod-volume/huggingface-cache.
+# Base image đặt HF_HOME ở /workspace; đổi sang nơi Runpod để Cached Models.
 ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1
-
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    python3.11 \
-    python3-pip \
-    git \
-    && rm -rf /var/lib/apt/lists/*
+    PYTHONUNBUFFERED=1 \
+    HF_HOME=/runpod-volume/huggingface-cache
 
 WORKDIR /app
 
-# TODO(PR-AI-01): Bỏ cài torch, base image mới đã có sẵn.
+# torch đã có sẵn trong base image, không cài lại.
 # TODO(PR-LIB-01): Cài thêm bộ tách nền (rembg hoặc BiRefNet-lite).
 RUN pip3 install --no-cache-dir \
     "runpod~=1.7.6" \
-    "torch>=2.4.0" \
     "diffusers>=0.31.0" \
     "transformers>=4.46.0" \
     "accelerate>=1.0.0" \
