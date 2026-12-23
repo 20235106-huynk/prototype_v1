@@ -313,7 +313,7 @@ async def test_stopped_run_writes_nothing(
 
     monkeypatch.setattr(LectureComposer, "_draft_chapter_slides", stop)
 
-    assert await _run(worker, lecture, quick=True) == "skipped"
+    assert await _run(worker, lecture, quick=True) == "stopped"
 
     saved, job, _ = await _reload(worker, lecture)
     assert (saved.outline_json, saved.deck_json, saved.deck_previous_json) == (OUTLINE, DECK, None)

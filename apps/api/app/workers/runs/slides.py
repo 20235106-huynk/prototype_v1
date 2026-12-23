@@ -26,7 +26,6 @@ async def run_slides(ctx: dict[str, Any], job_id: str) -> str:
     # "drawn". FigureError thì bỏ figure, để khung chờ hình; lần chạy vẫn thành công.
     # TODO(PR-LIB-04): Slide chưa có hình tài liệu thì tìm find_matching_element trong kho, lưu
     # visual_element_id; báo số hình lấy từ kho và số khung chờ vào agent_trace, SSE.
-    # TODO(PR-FLOW-11): Khóa dòng job và kiểm tra chưa cancelled trước khi ghi kết quả.
     async with AsyncSessionLocal() as db:
         job = await db.get_one(LectureJob, UUID(job_id))
         lecture = await db.get_one(Lecture, job.lecture_id)

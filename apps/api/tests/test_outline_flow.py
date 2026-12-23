@@ -709,7 +709,8 @@ async def test_progress_does_not_revive_a_refunded_run(
         stale = await db.get_one(LectureJob, job.id)
         async with sessions() as other:
             await runs.refund_failed_run(other, job_id=job.id, reason="Treo")
-        await common.update_progress(db, stale, LectureJobStatus.PLANNING, 30, "...")
+        with pytest.raises(common.RunStopped):
+            await common.update_progress(db, stale, LectureJobStatus.PLANNING, 30, "...")
 
     async with sessions() as db:
         assert (await db.get_one(LectureJob, job.id)).status == LectureJobStatus.FAILED
@@ -788,7 +789,9 @@ async def test_stream(
     assert json.loads(data.removeprefix("data: "))["id"] == lecture["id"]
     completed = 'event: completed\ndata: {"job_id": "j", "message": "Xong"}'
     assert rest == ([": ping", completed] if running else [])
-    assert stream == ["request session closed", "subscribe", "read", "read done", "unsubscribe"]
+    # Đang chạy thì nhịp ping đọc DB thêm một lần.
+    reads = ["read", "read done"] * (2 if running else 1)
+    assert stream == ["request session closed", "subscribe", *reads, "unsubscribe"]
 
 
 class FakePubSub:
