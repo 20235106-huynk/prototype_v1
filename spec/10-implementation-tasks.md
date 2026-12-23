@@ -1164,6 +1164,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - [ ] Nạp bằng file (`.xlsx`, `.docx`, `.pdf`, `.txt`, `.md`), dán chữ hoặc nhập tay; bảng sửa được chủ đề, tên bài, số tiết, trang nguồn và yêu cầu cần đạt
   - [ ] Ô AI không tìm thấy hiện trống và được đánh dấu; phải bấm **Dùng chương trình này** thì mới chọn được khi tạo bài
   - [ ] Bước Chuẩn bị có ô chọn chương trình và bài, chọn xong điền sẵn cả lớp, tên bài, thời lượng (từ số tiết), yêu cầu cần đạt và khoảng trang gợi ý; vẫn cho nhập tay hoàn toàn
+  - [ ] Hết lượt tách bảng miễn phí trong ngày thì hỏi xác nhận `1 credit` trước khi gửi file hoặc chữ dán (spec/11, mục 6). Hiện chưa có API lấy số lượt còn lại khi chưa có bài: `daily_free_remaining` chỉ có trong `GET /lectures/{id}/estimate`, nên cần thêm API trước
   - [ ] Review PR: Tách bảng lỗi thì vẫn nhập tay được trên cùng màn hình
 
 ---
