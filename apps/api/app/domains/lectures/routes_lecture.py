@@ -9,7 +9,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, status
 from fastapi.responses import StreamingResponse
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -19,6 +19,7 @@ from app.core.not_implemented import not_implemented
 from app.core.redis import lecture_subscription
 from app.domains.auth.deps import get_current_user, get_current_user_sse
 from app.domains.auth.models import User
+from app.domains.credits.models import CreditTransaction, CreditTransactionType
 from app.domains.curricula.models import CurriculumStatus
 from app.domains.lectures.access import (
     get_owned_lecture,
@@ -44,6 +45,7 @@ from app.domains.lectures.models import Lecture, LectureJob
 from app.domains.lectures.pricing import estimate_costs
 from app.domains.lectures.runs import FINISHED_STATUSES, cancel_run
 from app.domains.lectures.schemas import (
+    CancelledRun,
     CreateLectureRequest,
     LectureDetail,
     LectureEstimate,
@@ -283,15 +285,22 @@ async def duplicate_lecture(
     return await to_lecture_detail(db, copy, owner=current_user)
 
 
-@router.post("/{lecture_id}/runs/{job_id}/cancel", response_model=LectureRun)
+@router.post("/{lecture_id}/runs/{job_id}/cancel", response_model=CancelledRun)
 async def cancel_lecture_run(
     job_id: UUID,
     lecture: Lecture = Depends(get_owned_lecture),
     db: AsyncSession = Depends(get_db),
-) -> LectureRun:
+) -> CancelledRun:
     """Dừng một lần chạy đang hoạt động."""
     job = await cancel_run(db, lecture_id=lecture.id, job_id=job_id)
-    return LectureRun.model_validate(job)
+    # Đọc từ sổ cái, để bấm Dừng lần hai vẫn báo đúng số đã hoàn.
+    refunded = await db.scalar(
+        select(func.coalesce(func.sum(CreditTransaction.amount), 0)).where(
+            CreditTransaction.lecture_job_id == job.id,
+            CreditTransaction.tx_type == CreditTransactionType.JOB_REFUND,
+        )
+    )
+    return CancelledRun(**LectureRun.model_validate(job).model_dump(), refunded_credits=refunded)
 
 
 @router.get("/{lecture_id}/stream")

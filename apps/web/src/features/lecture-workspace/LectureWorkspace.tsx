@@ -2,9 +2,11 @@
 
 /** Trang một bài giảng: thanh bước, tiến độ đang chạy và nội dung của bước đang mở. */
 import Link from "next/link";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { JobProgressPanel } from "@/features/job-progress/JobProgressPanel";
+import { cancelResult } from "@/features/job-progress/run-messages";
 import { OutlineStep } from "@/features/outline-review/OutlineStep";
+import { useOutlineDraft } from "@/features/outline-review/use-outline-draft";
 import { SlideStep } from "@/features/slide-studio/SlideStep";
 import { SendStep } from "@/features/video-branch/SendStep";
 import { cancelRun } from "@/lib/api";
@@ -21,6 +23,13 @@ export function LectureWorkspace({ lectureId }: { lectureId: string }) {
   const [chosenStep, setChosenStep] = useState<Step | null>(null);
   const cancel = useAction();
   const { lecture, error } = state;
+  const outlineDraft = useOutlineDraft(lecture);
+  /** Kết quả lần bấm Dừng gần nhất, ẩn đi khi có lần chạy khác. */
+  const [stopped, setStopped] = useState<{ jobId: string; text: string } | null>(null);
+  const activeRunId = lecture?.active_run?.id;
+  useEffect(() => {
+    if (activeRunId) setStopped((old) => (old && old.jobId !== activeRunId ? null : old));
+  }, [activeRunId]);
 
   if (!lecture) {
     return error ? <Alert variant="danger">{error}</Alert> : <p>Đang tải bài giảng...</p>;
@@ -31,7 +40,8 @@ export function LectureWorkspace({ lectureId }: { lectureId: string }) {
 
   const stop = (jobId: string) =>
     cancel.run(async () => {
-      await cancelRun(token, lecture.id, jobId);
+      const result = await cancelRun(token, lecture.id, jobId);
+      setStopped({ jobId, text: cancelResult(result) });
       await state.reload();
       refreshUser();
     });
@@ -54,6 +64,7 @@ export function LectureWorkspace({ lectureId }: { lectureId: string }) {
 
       {error && <Alert variant="danger">{error}</Alert>}
       {cancel.error && <Alert variant="danger">{cancel.error}</Alert>}
+      {!activeRun && stopped && <Alert>{stopped.text}</Alert>}
       {!activeRun && lecture.last_failed_run && (
         <Alert variant="danger" title="Lần làm gần nhất bị lỗi">
           {lecture.last_failed_run.error_message} Nội dung cũ vẫn còn, bạn có thể thử lại.
@@ -62,6 +73,7 @@ export function LectureWorkspace({ lectureId }: { lectureId: string }) {
       {activeRun && (
         <JobProgressPanel
           run={activeRun}
+          typicalSeconds={lecture.active_run_typical_seconds}
           message={state.message}
           planText={state.planText}
           agentEvents={state.agentEvents}
@@ -74,7 +86,7 @@ export function LectureWorkspace({ lectureId }: { lectureId: string }) {
       )}
 
       {step === "prepare" && <PrepareStep state={state} lecture={lecture} />}
-      {step === "outline" && <OutlineStep state={state} lecture={lecture} />}
+      {step === "outline" && <OutlineStep state={state} lecture={lecture} draft={outlineDraft} />}
       {step === "slides" && <SlideStep state={state} lecture={lecture} />}
       {step === "send" && <SendStep state={state} lecture={lecture} />}
     </div>

@@ -5,6 +5,7 @@ import React from "react";
 import type { AgentTraceEntry, LectureRun, RunKind } from "@lecture/design-system";
 import type { ConnectionState } from "@/lib/api";
 import { Alert, Badge, Button, Card, CardContent, CardHeader, CardTitle, Progress } from "@/ui";
+import { cancelQuestion, typicalTimeText } from "./run-messages";
 
 const KIND_TITLES: Record<RunKind, string> = {
   outline: "Đang đề xuất dàn ý",
@@ -28,9 +29,9 @@ function agentBadgeVariant(agent: string): "brand" | "accent" | "success" | "neu
   return "neutral";
 }
 
-// TODO(PR-FE-11): Hiện thời gian dự kiến khi có đủ dữ liệu.
 export function JobProgressPanel({
   run,
+  typicalSeconds,
   message,
   planText,
   agentEvents,
@@ -41,6 +42,7 @@ export function JobProgressPanel({
   onCancel,
 }: {
   run: LectureRun;
+  typicalSeconds: number | null;
   message: string;
   planText: string;
   agentEvents: AgentTraceEntry[];
@@ -53,10 +55,7 @@ export function JobProgressPanel({
   const traceList = agentEvents.length > 0 ? agentEvents : run.agent_trace || [];
 
   function confirmCancel() {
-    const refund = run.credit_cost
-      ? ` Nếu việc chưa bắt đầu, bạn được hoàn ${run.credit_cost} credit; đã bắt đầu thì không hoàn.`
-      : "";
-    if (window.confirm(`Dừng việc đang làm?${refund}`)) onCancel();
+    if (window.confirm(cancelQuestion(run))) onCancel();
   }
 
   return (
@@ -82,6 +81,9 @@ export function JobProgressPanel({
         <p className="text-sm text-fg-muted">
           {message || "Bạn có thể đóng trang, mở lại vẫn thấy tiến độ."}
         </p>
+        {typicalSeconds !== null && (
+          <p className="text-sm text-fg-muted">{typicalTimeText(typicalSeconds)}</p>
+        )}
 
         {connection === "reconnecting" && (
           <p role="status" className="text-sm text-fg-muted">
