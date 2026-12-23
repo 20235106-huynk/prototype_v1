@@ -78,7 +78,9 @@ async def _add_lecture(sessions: Sessions, user: User, **fields) -> Lecture:
     return lecture
 
 
-async def _start(sessions: Sessions, lecture: Lecture, cost: int = 10, **options) -> LectureJob:
+async def _start(
+    sessions: Sessions, lecture: Lecture, cost: int | None = 10, **options
+) -> LectureJob:
     async with sessions() as session:
         return await runs.start_run(
             session, lecture_id=lecture.id, cost=cost, **{"kind": RunKind.SLIDES} | options
@@ -293,7 +295,7 @@ def test_every_run_kind_is_registered_and_refundable():
     assert WorkerSettings.job_timeout > common.RUN_TIMEOUT_SEC
 
 
-async def test_daily_quota_counts_only_todays_successes(
+async def test_daily_quota_counts_todays_successes_and_active_runs(
     db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ):
     monkeypatch.setattr(settings, "DAILY_FREE_OUTLINE_RUNS", 2)
@@ -322,10 +324,35 @@ async def test_daily_quota_counts_only_todays_successes(
 
     await add_run()
     assert (await left(), cost_within_quota(await left())) == (1, 0)
-    await add_run()
+    # Lần đang chạy giữ chỗ một lượt; nó lỗi hoặc bị dừng thì lượt được trả lại.
+    await add_run(status=LectureJobStatus.QUEUED)
     assert (await left(), cost_within_quota(await left())) == (0, 1)
     await add_run()
     assert await left() == 0
+
+
+async def test_last_free_run_is_used_once(
+    real_sessions: Sessions,
+    committed_user: User,
+    queue: FakeQueue,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """Bấm đề xuất dàn ý trên ba bài cùng lúc khi chỉ còn một lượt miễn phí."""
+    monkeypatch.setattr(settings, "DAILY_FREE_OUTLINE_RUNS", 1)
+    # Tài liệu không bắt buộc ở đây: bước kiểm tra nguồn đã có test riêng.
+    monkeypatch.setattr(runs, "_missing_step", _nothing_missing)
+    lectures = [await _add_lecture(real_sessions, committed_user) for _ in range(3)]
+
+    jobs = await asyncio.gather(
+        *(_start(real_sessions, lecture, None, kind=RunKind.OUTLINE) for lecture in lectures)
+    )
+
+    assert sorted(job.credit_cost for job in jobs) == [0, 1, 1]
+    assert await _amounts(real_sessions, committed_user) == [-1, -1]
+
+
+async def _nothing_missing(*_args: object) -> None:
+    return None
 
 
 async def test_estimate_shows_real_costs(

@@ -23,6 +23,7 @@ from app.domains.lectures.models import (
     LectureStatus,
     RunKind,
 )
+from app.domains.lectures.pricing import cost_within_quota, free_runs_left
 from app.domains.lectures.schemas import ConflictDetail
 from app.domains.lectures.source import lesson_sections
 
@@ -78,11 +79,13 @@ async def start_run(
     *,
     lecture_id: UUID,
     kind: RunKind,
-    cost: int,
+    cost: int | None,
     target_slide_ids: list[str] | None = None,
     run_input: dict[str, Any] | None = None,
 ) -> LectureJob:
     """Tạo lần chạy, trừ credit rồi đưa vào hàng đợi. Trả về lần chạy vừa tạo.
+
+    `cost` là None thì tính theo hạn mức miễn phí ngày của `kind` (dàn ý, lời đọc).
 
     Hàm này commit `db`. Bài đang có lần chạy khác hoặc chưa đủ điều kiện thì 409, thiếu credit
     thì 402, không vào được hàng đợi thì 503; cả ba trường hợp đều không mất credit.
@@ -119,7 +122,7 @@ async def _create_paid_run(
     *,
     lecture_id: UUID,
     kind: RunKind,
-    cost: int,
+    cost: int | None,
     target_slide_ids: list[str] | None,
     run_input: dict[str, Any] | None,
 ) -> LectureJob:
@@ -148,6 +151,9 @@ async def _create_paid_run(
         raise conflict("run_active", "Bài giảng đang có một lần chạy khác.")
     if missing := await _missing_step(db, lecture, kind, run_input or {}):
         raise conflict("not_ready", missing)
+    if cost is None:
+        # Đếm khi đang khóa dòng user, để các yêu cầu cùng lúc không cùng dùng lượt miễn phí cuối.
+        cost = cost_within_quota(await free_runs_left(db, user_id=lecture.user_id, kind=kind))
 
     job = LectureJob(
         lecture_id=lecture_id,

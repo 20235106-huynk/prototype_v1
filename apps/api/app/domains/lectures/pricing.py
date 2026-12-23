@@ -1,6 +1,6 @@
 """Hạn mức miễn phí mỗi ngày và chi phí dự kiến của một bài giảng.
 
-Hạn mức tính theo tài khoản, theo ngày UTC và chỉ đếm lần thành công (spec/02, mục 4).
+Hạn mức tính theo tài khoản, theo ngày UTC, đếm lần thành công và lần đang chạy (spec/02, mục 4).
 """
 
 from datetime import UTC, datetime, time
@@ -48,7 +48,10 @@ async def free_extractions_left(db: AsyncSession, *, user_id: UUID) -> int:
 
 
 async def free_runs_left(db: AsyncSession, *, user_id: UUID, kind: RunKind) -> int:
-    """Số lần chạy miễn phí còn lại hôm nay. Lần chạy tính vào ngày nó được tạo."""
+    """Số lần chạy miễn phí còn lại hôm nay. Lần chạy tính vào ngày nó được tạo.
+
+    Để trừ tiền thì phải gọi khi đang khóa dòng user, như start_run.
+    """
     limit = _daily_free_limit(kind)
     used = await db.scalar(
         select(func.count())
@@ -56,7 +59,8 @@ async def free_runs_left(db: AsyncSession, *, user_id: UUID, kind: RunKind) -> i
         .where(
             LectureJob.user_id == user_id,
             LectureJob.kind == kind,
-            LectureJob.status == LectureJobStatus.COMPLETED,
+            # Tính cả lần đang chạy, để chạy nhiều bài cùng lúc không vượt được hạn mức.
+            LectureJob.status.not_in([LectureJobStatus.FAILED, LectureJobStatus.CANCELLED]),
             LectureJob.created_at >= _start_of_day(),
         )
     )
