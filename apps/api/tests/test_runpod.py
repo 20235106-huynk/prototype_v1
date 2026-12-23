@@ -1,0 +1,125 @@
+"""Client Runpod: hủy job bị bỏ dở và thử lại khi hỏi trạng thái. Không gọi Runpod thật."""
+
+import asyncio
+from collections.abc import Awaitable, Callable
+from functools import partial
+
+import anyio
+import httpx
+import pytest
+
+from app.core import runpod
+from app.core.runpod import RunpodQueueClient
+
+Handler = Callable[[httpx.Request], Awaitable[httpx.Response]]
+
+
+class FakeRunpod:
+    """Endpoint giả: trả lần lượt các câu trả lời cho /status, câu cuối lặp mãi."""
+
+    def __init__(self, *statuses: str | int | Exception) -> None:
+        self.statuses = list(statuses) or ["IN_PROGRESS"]
+        self.calls: list[str] = []
+        self.polled = asyncio.Event()
+
+    async def __call__(self, request: httpx.Request) -> httpx.Response:
+        action = request.url.path.split("/")[2]
+        self.calls.append(action)
+        if action == "run":
+            return httpx.Response(200, json={"id": "job-1", "status": "IN_QUEUE"})
+        if action == "cancel":
+            return httpx.Response(200, json={"id": "job-1", "status": "CANCELLED"})
+        self.polled.set()
+        status = self.statuses.pop(0) if len(self.statuses) > 1 else self.statuses[0]
+        if isinstance(status, Exception):
+            raise status
+        if isinstance(status, int):
+            return httpx.Response(status)
+        return httpx.Response(200, json={"status": status, "output": {"ok": True}})
+
+
+@pytest.fixture
+def serve(monkeypatch: pytest.MonkeyPatch) -> Callable[[Handler], None]:
+    def install(handler: Handler) -> None:
+        transport = httpx.MockTransport(handler)
+        client = partial(httpx.AsyncClient, transport=transport)
+        monkeypatch.setattr(runpod.httpx, "AsyncClient", client)
+
+    return install
+
+
+async def _run(**options: float) -> dict:
+    client = RunpodQueueClient("https://runpod.test/v2/endpoint", "test-key")
+    return await client.run_and_wait({}, **{"poll_interval_sec": 0.001, **options})
+
+
+async def test_returns_output_without_cancelling(serve) -> None:
+    fake = FakeRunpod("IN_PROGRESS", "COMPLETED")
+    serve(fake)
+
+    assert await _run() == {"ok": True}
+    assert fake.calls == ["run", "status", "status"]
+
+
+@pytest.mark.parametrize("state", ["FAILED", "CANCELLED", "TIMED_OUT"])
+async def test_finished_job_is_not_cancelled(serve, state: str) -> None:
+    fake = FakeRunpod(state)
+    serve(fake)
+
+    with pytest.raises(RuntimeError, match=state):
+        await _run()
+    assert "cancel" not in fake.calls
+
+
+async def test_timeout_cancels_the_job(serve) -> None:
+    fake = FakeRunpod()
+    serve(fake)
+
+    with pytest.raises(TimeoutError, match="job-1 timed out"):
+        await _run(timeout_sec=0.05)
+    assert fake.calls[-1] == "cancel"
+
+
+async def test_cancelled_task_cancels_the_job(serve) -> None:
+    fake = FakeRunpod()
+    serve(fake)
+    task = asyncio.create_task(_run())
+    await fake.polled.wait()
+
+    task.cancel()
+
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert fake.calls[-1] == "cancel"
+
+
+async def test_cancelled_anyio_scope_still_sends_cancel(serve) -> None:
+    # Starlette hủy bằng cancel scope của anyio: mọi await sau đó đều bị hủy tiếp nếu không che.
+    fake = FakeRunpod()
+    serve(fake)
+
+    async with anyio.create_task_group() as group:
+        group.start_soon(_run)
+        await fake.polled.wait()
+        group.cancel_scope.cancel()
+
+    assert fake.calls[-1] == "cancel"
+
+
+@pytest.mark.parametrize("broken", ["error response", "no response"])
+async def test_failed_cancel_keeps_the_original_error(serve, monkeypatch, broken: str) -> None:
+    monkeypatch.setattr(runpod, "CANCEL_TIMEOUT_SEC", 0.05)
+    fake = FakeRunpod()
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        if "/cancel/" not in request.url.path:
+            return await fake(request)
+        if broken == "no response":
+            await asyncio.sleep(60)
+        return httpx.Response(500)
+
+    serve(handler)
+
+    async with asyncio.timeout(5):
+        with pytest.raises(TimeoutError, match="job-1 timed out"):
+            await _run(timeout_sec=0.05)
