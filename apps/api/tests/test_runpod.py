@@ -1,6 +1,7 @@
 """Client Runpod: hủy job bị bỏ dở và thử lại khi hỏi trạng thái. Không gọi Runpod thật."""
 
 import asyncio
+import json
 from collections.abc import Awaitable, Callable
 from functools import partial
 
@@ -21,11 +22,13 @@ class FakeRunpod:
         self.statuses = list(statuses) or ["IN_PROGRESS"]
         self.calls: list[str] = []
         self.polled = asyncio.Event()
+        self.submitted: dict = {}
 
     async def __call__(self, request: httpx.Request) -> httpx.Response:
         action = request.url.path.split("/")[3]
         self.calls.append(action)
         if action == "run":
+            self.submitted = json.loads(request.content)
             return httpx.Response(200, json={"id": "job-1", "status": "IN_QUEUE"})
         if action == "cancel":
             return httpx.Response(200, json={"id": "job-1", "status": "CANCELLED"})
@@ -167,11 +170,116 @@ async def test_retries_stop_at_the_deadline(serve) -> None:
     fake = FakeRunpod(503)
     serve(fake)
 
-    # Lần chờ sau (20 giây trở lên) dài hơn hạn: phải dừng ở hạn, không ngủ cho hết.
+    # Lần chờ sau (5 giây trở lên) dài hơn hạn: phải dừng ở hạn, không ngủ cho hết.
     async with asyncio.timeout(5):
         with pytest.raises(TimeoutError, match="job-1 timed out"):
             await _run(poll_interval_sec=10, timeout_sec=0.05)
-    assert fake.calls == ["run", "status", "cancel"]
+    assert fake.calls == ["run", "status", "status", "cancel"]
+
+
+async def test_retry_delay_never_exceeds_the_cap(serve, monkeypatch) -> None:
+    fake = FakeRunpod(429, 429, 429, 429, "COMPLETED")
+    serve(fake)
+    delays: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        delays.append(seconds)
+
+    monkeypatch.setattr(runpod.asyncio, "sleep", sleep)
+    monkeypatch.setattr(runpod.random, "uniform", lambda low, high: high)
+
+    await _run(poll_interval_sec=2.0)
+
+    assert delays == [4.0, 8.0, 10.0, 10.0]
+
+
+@pytest.mark.parametrize("state", ["COMPLETED", "FAILED"])
+async def test_job_finished_during_the_last_wait_is_not_lost(serve, state: str) -> None:
+    fake = FakeRunpod(503, state)
+    serve(fake)
+    options = {"poll_interval_sec": 10, "timeout_sec": 0.05}
+
+    if state == "COMPLETED":
+        assert await _run(**options) == {"ok": True}
+    else:
+        with pytest.raises(RuntimeError, match=state):
+            await _run(**options)
+    assert fake.calls == ["run", "status", "status"]
+
+
+async def test_hanging_status_stops_at_the_deadline(serve, monkeypatch) -> None:
+    monkeypatch.setattr(runpod, "FINAL_STATUS_TIMEOUT_SEC", 0.05)
+    fake = FakeRunpod()
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        response = await fake(request)
+        if "/status/" in request.url.path:
+            await asyncio.sleep(60)
+        return response
+
+    serve(handler)
+
+    async with asyncio.timeout(5):
+        with pytest.raises(TimeoutError, match="job-1 timed out"):
+            await _run(timeout_sec=0.05)
+    assert fake.calls == ["run", "status", "status", "cancel"]
+
+
+async def test_cancel_during_the_last_check_cancels_the_job(serve) -> None:
+    fake = FakeRunpod()
+    last_check = asyncio.Event()
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        response = await fake(request)
+        if "/status/" in request.url.path:
+            if fake.calls.count("status") > 1:
+                last_check.set()
+            await asyncio.sleep(60)
+        return response
+
+    serve(handler)
+    task = asyncio.create_task(_run(timeout_sec=0.05))
+    async with asyncio.timeout(5):
+        await last_check.wait()
+
+    task.cancel()
+
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert fake.calls[-1] == "cancel"
+
+
+async def test_non_json_status_is_retried(serve) -> None:
+    fake = FakeRunpod("COMPLETED")
+    replies = [httpx.Response(200, text="<html>Bad gateway</html>")]
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        response = await fake(request)
+        if "/status/" in request.url.path and replies:
+            return replies.pop()
+        return response
+
+    serve(handler)
+
+    assert await _run() == {"ok": True}
+    assert fake.calls == ["run", "status", "status"]
+
+
+@pytest.mark.parametrize(
+    ("timeout_sec", "execution_ms", "ttl_ms"), [(300, 300_000, 360_000), (1, 5_000, 61_000)]
+)
+async def test_submit_limits_how_long_the_job_may_live(
+    serve, timeout_sec: float, execution_ms: int, ttl_ms: int
+) -> None:
+    fake = FakeRunpod("COMPLETED")
+    serve(fake)
+
+    await _run(timeout_sec=timeout_sec)
+
+    assert fake.submitted == {
+        "input": {},
+        "policy": {"executionTimeout": execution_ms, "ttl": ttl_ms},
+    }
 
 
 @pytest.mark.parametrize("failure", [503, httpx.ConnectError("down")])

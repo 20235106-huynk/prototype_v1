@@ -1564,9 +1564,9 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 - **Chưa làm phần đánh thức (kiểm tra ngày 2026-12-23), chờ quyết định**:
   - `GET /health` chỉ trả số liệu job và worker ([operation reference](https://docs.runpod.io/serverless/endpoints/operation-reference)). Runpod bật worker khi có request cần xử lý ([overview](https://docs.runpod.io/serverless/overview)), nên ping như mô tả ở trên nhiều khả năng không đánh thức được gì.
   - Sau khi tải tài liệu chỉ LLM là có ích (dàn ý không dùng hình hay giọng đọc), và lúc tải lên LLM đã được gọi để tóm tắt từng mục dài từ 120 ký tự (`ENABLE_SEMANTIC_SECTION_SUMMARY=true` là mặc định).
-  - Worker tự tắt sau idle timeout, mặc định 5 giây ([endpoint settings](https://docs.runpod.io/serverless/endpoints/endpoint-configurations#idle-timeout)), ngắn hơn 10–25 giây người dùng cần để bấm tiếp. Muốn LLM còn nóng thì tăng idle timeout của endpoint LLM, không cần code. Đổi lại, mỗi lần worker chờ đều [tính tiền](https://docs.runpod.io/serverless/pricing).
+  - Worker tự tắt sau idle timeout, mặc định 5 giây nếu tạo endpoint trên console, 10 giây nếu tạo qua REST v2 ([endpoint settings](https://docs.runpod.io/serverless/endpoints/endpoint-configurations#idle-timeout)), không đủ cho 10–25 giây người dùng cần để bấm tiếp. Muốn LLM còn nóng thì tăng idle timeout của endpoint LLM, không cần code. Đổi lại, mỗi lần worker chờ đều [tính tiền](https://docs.runpod.io/serverless/pricing).
   - Đánh thức bằng job thật thì mỗi lần tải lên tốn thêm (thời gian khởi động + chạy + idle timeout) × giá GPU mỗi giây.
-  - Phần đã làm cùng nhánh: job Runpod bị bỏ dở được hủy, lỗi tạm thời khi hỏi trạng thái được thử lại (`core/runpod.py`).
+  - Phần đã làm cùng nhánh: job Runpod bị bỏ dở được hủy, lỗi tạm thời khi hỏi trạng thái được thử lại, và mỗi job gửi kèm `policy.executionTimeout`, `policy.ttl` để Runpod tự dừng nó (`core/runpod.py`).
 - **File chạm tới**:
   - `apps/api/app/core/runpod.py`
   - `apps/api/app/domains/materials/router.py`

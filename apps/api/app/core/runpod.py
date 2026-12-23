@@ -13,13 +13,33 @@ FINISHED_STATES = {"COMPLETED", "FAILED", "CANCELLED", "TIMED_OUT"}
 CANCEL_TIMEOUT_SEC = 5.0
 # Lỗi tạm thời khi hỏi trạng thái: job vẫn chạy trên Runpod, chờ rồi hỏi lại.
 RETRY_STATUS_CODES = {429, 502, 503, 504}
-MAX_RETRY_DELAY_SEC = 30.0
+# Chờ lâu nhất giữa hai lần hỏi: có mạng lại thì biết kết quả sớm.
+MAX_RETRY_DELAY_SEC = 10.0
+# Lần hỏi cuối khi đã hết hạn, trước khi hủy job.
+FINAL_STATUS_TIMEOUT_SEC = 5.0
+# Mức tối thiểu Runpod nhận cho policy.executionTimeout.
+MIN_EXECUTION_TIMEOUT_SEC = 5.0
+# Job sống lâu hơn hạn chờ của mình một chút: hết ttl là Runpod xóa job, hỏi lần cuối sẽ nhận 404.
+TTL_MARGIN_SEC = 60.0
 
 
-def _is_temporary(error: httpx.HTTPError) -> bool:
+def _is_temporary(error: httpx.HTTPError | ValueError) -> bool:
     if isinstance(error, httpx.HTTPStatusError):
         return error.response.status_code in RETRY_STATUS_CODES
-    return isinstance(error, httpx.TransportError)  # mất mạng, hết giờ chờ một yêu cầu
+    # Mất mạng, hết giờ chờ một yêu cầu, hoặc câu trả lời không phải JSON.
+    return isinstance(error, (httpx.TransportError, ValueError))
+
+
+def _job_policy(timeout_sec: float) -> dict[str, int]:
+    """Giới hạn để Runpod tự dừng job khi mình không hủy được (chưa kịp nhận job id).
+
+    Đơn vị là mili giây; ttl tính từ lúc gửi, gồm cả thời gian xếp hàng.
+    https://docs.runpod.io/serverless/endpoints/send-requests#execution-policies
+    """
+    return {
+        "executionTimeout": int(max(timeout_sec, MIN_EXECUTION_TIMEOUT_SEC) * 1000),
+        "ttl": int((timeout_sec + TTL_MARGIN_SEC) * 1000),
+    }
 
 
 class RunpodQueueClient:
@@ -45,12 +65,11 @@ class RunpodQueueClient:
     ) -> dict[str, Any]:
         deadline = asyncio.get_running_loop().time() + timeout_sec
         async with httpx.AsyncClient(timeout=60.0) as client:
-            job_id = await self._submit(client, payload)
+            job_id = await self._submit(client, payload, _job_policy(timeout_sec))
             # Bỏ chờ vì lý do gì (quá giờ, bị dừng, lỗi) thì cũng hủy job, để GPU khỏi chạy tiếp
             # và tính tiền.
             try:
-                async with asyncio.timeout_at(deadline):
-                    body = await self._wait_until_finished(client, job_id, poll_interval_sec)
+                body = await self._wait_for_result(client, job_id, poll_interval_sec, deadline)
             except TimeoutError as error:
                 await self._cancel(client, job_id)
                 raise TimeoutError(
@@ -66,10 +85,14 @@ class RunpodQueueClient:
         output = body.get("output")
         return output if isinstance(output, dict) else {"output": output}
 
-    async def _submit(self, client: httpx.AsyncClient, payload: dict[str, Any]) -> str:
+    async def _submit(
+        self, client: httpx.AsyncClient, payload: dict[str, Any], policy: dict[str, int]
+    ) -> str:
         # Không tự gửi lại: lần đầu có thể đã vào hàng đợi, gửi nữa là trả tiền hai job.
         response = await client.post(
-            f"{self.base_url}/run", json={"input": payload}, headers=self.headers
+            f"{self.base_url}/run",
+            json={"input": payload, "policy": policy},
+            headers=self.headers,
         )
         response.raise_for_status()
         job_data = response.json()
@@ -78,25 +101,49 @@ class RunpodQueueClient:
             raise RuntimeError(f"Runpod /run did not return a job id: {job_data}")
         return job_id
 
+    async def _wait_for_result(
+        self, client: httpx.AsyncClient, job_id: str, poll_interval_sec: float, deadline: float
+    ) -> dict[str, Any]:
+        try:
+            async with asyncio.timeout_at(deadline):
+                return await self._wait_until_finished(client, job_id, poll_interval_sec)
+        except TimeoutError:
+            # Job có thể đã xong trong lúc mình đang chờ để hỏi lại: hỏi lần cuối kẻo mất kết quả.
+            body = await self._last_status(client, job_id)
+            if body is None:
+                raise
+            return body
+
+    async def _last_status(self, client: httpx.AsyncClient, job_id: str) -> dict[str, Any] | None:
+        """Trả câu trả lời nếu job đã kết thúc; chưa xong hoặc không hỏi được thì trả None."""
+        try:
+            async with asyncio.timeout(FINAL_STATUS_TIMEOUT_SEC):
+                body = await self._get_status(client, job_id)
+        except (TimeoutError, httpx.HTTPError, ValueError) as error:
+            logger.warning("Status of Runpod job %s unavailable: %r", job_id, error)
+            return None
+        return body if body.get("status") in FINISHED_STATES else None
+
+    async def _get_status(self, client: httpx.AsyncClient, job_id: str) -> dict[str, Any]:
+        response = await client.get(f"{self.base_url}/status/{job_id}", headers=self.headers)
+        response.raise_for_status()
+        return response.json()
+
     async def _wait_until_finished(
         self, client: httpx.AsyncClient, job_id: str, poll_interval_sec: float
     ) -> dict[str, Any]:
         delay = poll_interval_sec
         while True:
             try:
-                response = await client.get(
-                    f"{self.base_url}/status/{job_id}", headers=self.headers
-                )
-                response.raise_for_status()
-            except httpx.HTTPError as error:
+                body = await self._get_status(client, job_id)
+            except (httpx.HTTPError, ValueError) as error:
                 if not _is_temporary(error):
                     raise
                 # Giãn dần, cộng một khoảng ngẫu nhiên để nhiều job không hỏi lại cùng lúc.
                 delay = min(delay * 2, MAX_RETRY_DELAY_SEC)
                 logger.warning("Status of Runpod job %s unavailable: %r", job_id, error)
-                await asyncio.sleep(delay * random.uniform(1.0, 1.5))
+                await asyncio.sleep(delay * random.uniform(0.5, 1.0))
                 continue
-            body = response.json()
             if body.get("status") in FINISHED_STATES:
                 return body
             delay = poll_interval_sec
