@@ -4,7 +4,7 @@ from typing import Any
 from uuid import UUID
 
 from openai import AsyncOpenAI
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -35,35 +35,51 @@ class MaterialIndexer:
                 timeout=90.0,
             )
 
-    async def index_sections(
+    async def describe_sections(self, raw_sections: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Thêm tóm tắt và vector. Gọi LLM nên chạy trước, không giữ khóa dòng nào."""
+        described: list[dict[str, Any]] = []
+        for sec in raw_sections:
+            heading = str(sec["heading"])[:255]
+            content = str(sec["content"]).strip()
+            summary, key_concepts = await self._summarize_section(heading=heading, content=content)
+            embedding = await self._embed_text(f"{heading}\n{summary}\n{content[:1500]}")
+            described.append(
+                {
+                    **sec,
+                    "heading": heading,
+                    "content": content,
+                    "summary": summary,
+                    "key_concepts": key_concepts,
+                    "embedding": embedding,
+                }
+            )
+        return described
+
+    async def add_sections(
         self,
         db: AsyncSession,
         *,
         material: LearningMaterial,
-        raw_sections: list[dict[str, Any]],
+        sections: list[dict[str, Any]],
+        first_index: int = 1,
     ) -> list[MaterialSection]:
+        """Cấp mã sec_XX từ first_index và ghi DB."""
         created: list[MaterialSection] = []
-        # TODO(PR-FLOW-10): Khi đọc thêm trang, mã sec_XX nối tiếp mã đã có, không đổi mã cũ.
-        # Lưu page_start, page_end cho từng mục.
-        for idx, sec in enumerate(raw_sections, start=1):
-            code = f"sec_{idx:02d}"
-            heading = str(sec.get("heading") or f"Section {idx}")[:255]
-            content = str(sec.get("content") or "").strip()
-            page_label = self._detect_page_label(heading, content)
-            summary, key_concepts = await self._summarize_section(heading=heading, content=content)
-            embedding = await self._embed_text(f"{heading}\n{summary}\n{content[:1500]}")
-
+        for idx, sec in enumerate(sections, start=first_index):
             node = MaterialSection(
                 material_id=material.id,
-                section_code=code,
+                section_code=f"sec_{idx:02d}",
                 section_index=idx,
-                heading=heading,
-                page_label=page_label,
-                summary=summary,
-                key_concepts=key_concepts,
-                content=content,
-                char_count=len(content),
-                embedding=embedding,
+                heading=sec["heading"],
+                page_label=sec.get("page_label")
+                or self._detect_page_label(sec["heading"], sec["content"]),
+                page_start=sec["page_start"],
+                page_end=sec["page_end"],
+                summary=sec["summary"],
+                key_concepts=sec["key_concepts"],
+                content=sec["content"],
+                char_count=len(sec["content"]),
+                embedding=sec["embedding"],
             )
             db.add(node)
             created.append(node)
@@ -71,14 +87,48 @@ class MaterialIndexer:
         await db.flush()
         return created
 
-    async def get_document_map(self, db: AsyncSession, material_id: UUID) -> str:
-        # TODO(PR-FLOW-10): Sắp mục lục theo số trang, vì mục đọc thêm sau có thể nằm trước.
+    async def list_sections(
+        self,
+        db: AsyncSession,
+        material_id: UUID,
+        *,
+        page_start: int | None = None,
+        page_end: int | None = None,
+    ) -> list[MaterialSection]:
+        """Các mục theo thứ tự trang, vì mục đọc thêm sau có thể nằm trước."""
         result = await db.execute(
             select(MaterialSection)
-            .where(MaterialSection.material_id == material_id)
-            .order_by(MaterialSection.section_index)
+            .where(
+                MaterialSection.material_id == material_id,
+                self._in_pages(page_start, page_end),
+            )
+            .order_by(MaterialSection.page_start.nulls_first(), MaterialSection.section_index)
         )
-        sections = list(result.scalars().all())
+        return list(result.scalars().all())
+
+    @staticmethod
+    def _in_pages(page_start: int | None, page_end: int | None) -> ColumnElement[bool]:
+        """Mục giao với khoảng trang. Mục không có số trang luôn được lấy."""
+        bounds = []
+        if page_start is not None:
+            bounds.append(MaterialSection.page_end >= page_start)
+        if page_end is not None:
+            bounds.append(MaterialSection.page_start <= page_end)
+        if not bounds:
+            return and_(True)
+        return or_(MaterialSection.page_start.is_(None), and_(*bounds))
+
+    async def get_document_map(
+        self,
+        db: AsyncSession,
+        material_id: UUID,
+        *,
+        page_start: int | None = None,
+        page_end: int | None = None,
+    ) -> str:
+        sections = await self.list_sections(
+            db, material_id, page_start=page_start, page_end=page_end
+        )
         if not sections:
             return "(Chưa có mục lục chỉ mục)"
 
@@ -97,13 +147,12 @@ class MaterialIndexer:
         section_codes: list[str],
         semantic_query: str | None = None,
         extra_semantic_k: int = 2,
+        page_start: int | None = None,
+        page_end: int | None = None,
     ) -> tuple[str, list[str]]:
-        result = await db.execute(
-            select(MaterialSection)
-            .where(MaterialSection.material_id == material_id)
-            .order_by(MaterialSection.section_index)
+        all_sections = await self.list_sections(
+            db, material_id, page_start=page_start, page_end=page_end
         )
-        all_sections = list(result.scalars().all())
         if not all_sections:
             return "", []
 
@@ -130,6 +179,7 @@ class MaterialIndexer:
                     .where(
                         MaterialSection.material_id == material_id,
                         MaterialSection.embedding.is_not(None),
+                        self._in_pages(page_start, page_end),
                     )
                     .order_by(MaterialSection.embedding.cosine_distance(q_vec))
                     .limit(extra_semantic_k + len(seen))

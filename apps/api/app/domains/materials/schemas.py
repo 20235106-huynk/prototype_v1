@@ -14,8 +14,6 @@ class PageRange(BaseModel):
 class ReadPagesRequest(PageRange):
     """Khoảng trang giáo viên muốn đọc thêm."""
 
-    # TODO(PR-FLOW-10): Khoảng ngược, ngoài file hoặc quá OCR_MAX_PAGES trang thì trả 422.
-
 
 class MaterialResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -26,7 +24,7 @@ class MaterialResponse(BaseModel):
     file_size: int
     char_count: int
     page_count: int = 1
-    # TODO(PR-FLOW-10): PDF quá dài lúc tải lên chỉ trả page_count, pages_read để rỗng.
+    # Rỗng khi file không có trang, hoặc PDF dài đang chờ chọn khoảng trang.
     pages_read: list[PageRange] = Field(default_factory=list)
     ocr_used: bool = False
     # TODO(PR-PIPE-02): Thêm indexing_status và indexing_error để web biết khi nào đọc xong.

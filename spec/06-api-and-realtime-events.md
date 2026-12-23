@@ -92,7 +92,7 @@ Thiết kế theo [11-user-flow.md](11-user-flow.md), làm ở các thẻ `PR-FL
 | :--- | :--- | :--- |
 | `GET` | `/share/{token}` | Tên bài, mục lục mốc thời gian các phần/slide (`chapters`) và URL video có hạn (trang xem tự gọi lại để gia hạn nếu hết hạn giữa lúc đang học). Link đã tắt trả `404`. Không trả nội dung chữ của slide, ghi chú hay thông tin giáo viên |
 
-**Trạng thái trong code:** mọi đường dẫn ở mục 1.4, 1.5 và 1.6 đã khai báo đủ kiểu dữ liệu vào, ra. Đã chạy thật: `GET /lectures`, `GET /lectures/{lecture_id}`, `GET /materials` và `POST /materials/upload`. Phần còn lại trả `501` kèm mã thẻ cần làm.
+**Trạng thái trong code:** mọi đường dẫn ở mục 1.4, 1.5 và 1.6 đã khai báo đủ kiểu dữ liệu vào, ra. Đã chạy thật: `GET /lectures`, `GET /lectures/{lecture_id}`, `GET /materials`, `POST /materials/upload`, `POST /materials/{material_id}/pages` và `GET /materials/{material_id}/pages/{page}/preview`. Phần còn lại trả `501` kèm mã thẻ cần làm.
 
 ### 1.7. Kho Visual Element tái sử dụng (`/api/v1/elements`) — Lộ trình mở rộng (thẻ `PR-LIB-05` theo thiết kế tại [spec/04](04-subject-design-and-element-library.md))
 | Method | Đường dẫn | Quyền | Chức năng |
