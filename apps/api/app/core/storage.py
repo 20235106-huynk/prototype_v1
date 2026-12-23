@@ -2,10 +2,29 @@ from abc import ABC, abstractmethod
 from pathlib import Path
 
 import aioboto3
+from aiobotocore.session import get_session
 from botocore.config import Config
 from botocore.exceptions import ClientError
 
 from app.core.config import settings
+
+# Mặc định của botocore là chờ 60 giây mỗi lần gọi và thử tới 5 lần, quá lâu khi API đang chờ.
+# read_timeout chỉ tính lúc chờ máy chủ gửi dữ liệu, không tính lúc đang gửi file lên, nên video
+# lớn tải lên chậm không bị cắt.
+S3_CONFIG = Config(
+    connect_timeout=5,
+    read_timeout=30,
+    retries={"mode": "standard", "total_max_attempts": 3},
+)
+
+
+def is_missing_key(error: ClientError) -> bool:
+    """File chưa có, khác với kho đang lỗi hoặc từ chối.
+
+    403 không tính là chưa có: AWS S3 trả 403 cho file không tồn tại khi khóa thiếu quyền
+    ListBucket, nhưng cũng trả 403 khi file có thật mà không được đọc.
+    """
+    return error.response.get("Error", {}).get("Code") in ("NoSuchKey", "404")
 
 
 class StorageProvider(ABC):
@@ -40,7 +59,9 @@ class StorageProvider(ABC):
 
 class S3StorageProvider(StorageProvider):
     def __init__(self) -> None:
-        self._session = aioboto3.Session()
+        session = get_session()
+        session.set_default_client_config(S3_CONFIG)
+        self._session = aioboto3.Session(botocore_session=session)
 
     def _client_kwargs(self) -> dict[str, str]:
         return {
@@ -89,7 +110,7 @@ class S3StorageProvider(StorageProvider):
                 )
             except ClientError as error:
                 # Để bên gọi phân biệt mất file với kho file đang lỗi.
-                if error.response.get("Error", {}).get("Code") in ("NoSuchKey", "404"):
+                if is_missing_key(error):
                     raise FileNotFoundError(source_key) from error
                 raise
         return clean_key
