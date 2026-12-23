@@ -2,6 +2,7 @@
 
 /** Phát video bằng URL có hạn. Hết hạn giữa chừng thì xin URL mới và phát tiếp đúng chỗ. */
 import React, { useRef, useState } from "react";
+import { errorMessage } from "@/lib/api";
 import { Alert, Button } from "@/ui";
 
 /** Phát được chừng này giây sau khi xin URL mới thì coi là file không hỏng. */
@@ -15,17 +16,21 @@ export interface VideoPlayerProps {
 
 export function VideoPlayer({ initialUrl, getFreshUrl }: VideoPlayerProps) {
   const [source, setSource] = useState({ url: initialUrl, attempt: 0 });
-  const [failed, setFailed] = useState(false);
+  const [failure, setFailure] = useState("");
   /** Chỗ cần phát tiếp, giữ tới khi video mới mở được. */
   const resume = useRef({ time: 0, playing: false });
   /** Giây mà lần tự xin URL gần nhất xảy ra; null là được tự xin tiếp. */
   const refreshedAt = useRef<number | null>(null);
 
   const refresh = async () => {
-    setFailed(false);
-    const url = await getFreshUrl().catch(() => null);
-    if (url) setSource((prev) => ({ url, attempt: prev.attempt + 1 }));
-    else setFailed(true);
+    setFailure("");
+    try {
+      const url = await getFreshUrl();
+      if (url) setSource((prev) => ({ url, attempt: prev.attempt + 1 }));
+      else setFailure("Không tìm thấy video của bài này.");
+    } catch (error) {
+      setFailure(errorMessage(error));
+    }
   };
 
   const handleError = (video: HTMLVideoElement) => {
@@ -35,7 +40,7 @@ export function VideoPlayer({ initialUrl, getFreshUrl }: VideoPlayerProps) {
     };
     // Vừa xin URL mới mà vẫn lỗi thì không phải do hết hạn: dừng lại, để giáo viên tự thử.
     if (refreshedAt.current !== null) {
-      setFailed(true);
+      setFailure("Không phát được video. Bạn thử lại sau ít phút.");
       return;
     }
     refreshedAt.current = resume.current.time;
@@ -68,9 +73,9 @@ export function VideoPlayer({ initialUrl, getFreshUrl }: VideoPlayerProps) {
         controls
         className="aspect-video w-full rounded-xl"
       />
-      {failed && (
+      {failure && (
         <Alert variant="danger">
-          <p>Không phát được video. Bạn kiểm tra mạng rồi thử lại.</p>
+          <p>{failure}</p>
           <Button type="button" variant="secondary" className="mt-2" onClick={refresh}>
             Thử lại
           </Button>

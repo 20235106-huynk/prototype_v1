@@ -59,7 +59,8 @@ Làm theo hướng dẫn từng lệnh trong [infra/runpod/README.md](../infra/r
 1. Trỏ DNS bản ghi `A` của `tenmien.com` về địa chỉ IP của VPS.
 2. Cài Docker & Docker Compose, kéo mã nguồn về và tạo file `.env` từ `.env.example`:
    - Đặt `APP_ENV="production"`, `DEBUG=false`, `APP_DOMAIN="tenmien.com"`, `NEXT_PUBLIC_API_URL="https://tenmien.com"`, `CORS_ORIGINS='["https://tenmien.com"]'`.
-   - Đổi toàn bộ mật khẩu và khóa bí mật (`SECRET_KEY`, `POSTGRES_PASSWORD`, `FIRST_ADMIN_PASSWORD`, `REMOTION_API_TOKEN`).
+   - Đổi toàn bộ mật khẩu và khóa bí mật (`SECRET_KEY`, `ADMIN_SESSION_SECRET_KEY`, `POSTGRES_PASSWORD`, `FIRST_ADMIN_PASSWORD`, `REMOTION_API_TOKEN`). Tạo mỗi giá trị bằng một lần chạy `openssl rand -hex 32`. Trừ `POSTGRES_PASSWORD`, các biến này còn để mặc định hoặc quá ngắn (khóa dưới 32 ký tự, mật khẩu admin dưới 15 ký tự) thì API và worker không khởi động; log ghi tên biến cần sửa, không ghi giá trị.
+   - Server đã chạy từ trước: thêm `ADMIN_SESSION_SECRET_KEY` trước khi nâng cấp. Đổi `SECRET_KEY` thì mọi người phải đăng nhập lại. Đổi `FIRST_ADMIN_PASSWORD` **không** đổi mật khẩu của tài khoản admin đã tạo; nếu tài khoản đó còn dùng mật khẩu mặc định thì phải đổi trong trang `/admin`, mục Users.
    - Điền thông tin Cloudflare R2 (`S3_ENDPOINT_URL`, `S3_PUBLIC_URL="https://assets.tenmien.com"`, `S3_PUBLIC_URL_INCLUDE_BUCKET=false`, `S3_PRIVATE_BUCKET_NAME="lecture-private"`; để trống `S3_PUBLIC_ENDPOINT_URL`).
    - Điền `RUNPOD_API_KEY`, đường dẫn 3 endpoint Runpod và đổi cả 4 cờ `*_MOCK_MODE=false`.
 3. Chạy lệnh khởi động (Caddy sẽ tự động lấy chứng chỉ HTTPS miễn phí):

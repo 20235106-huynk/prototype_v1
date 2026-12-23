@@ -184,7 +184,7 @@ Khi lưu slide, client chỉ gửi nội dung. Máy chủ **không nhận** `ima
 
 ## 3. Các sự kiện trả về qua luồng SSE (`GET /api/v1/lectures/{lecture_id}/stream`)
 
-Ngay khi trình duyệt mở kết nối `EventSource`, máy chủ gửi bản chụp trạng thái hiện tại (`snapshot`), sau đó đẩy tiếp các sự kiện của lần chạy đang hoạt động cho tới khi gặp `completed`, `failed` hoặc `cancelled`. Bài không có lần chạy nào thì luồng đóng ngay sau `snapshot`. Nguồn sự thật là cơ sở dữ liệu; SSE chỉ để cập nhật nhanh. Im lặng 15 giây thì máy chủ gửi dòng comment `: ping` để giữ kết nối; nếu lúc đó cơ sở dữ liệu cho thấy lần chạy đã kết thúc (sự kiện bị mất do Redis lỗi) thì máy chủ gửi `snapshot` mới rồi đóng luồng.
+Ngay khi trình duyệt mở kết nối `EventSource`, máy chủ gửi bản chụp trạng thái hiện tại (`snapshot`), sau đó đẩy tiếp các sự kiện của lần chạy đang hoạt động cho tới khi gặp `completed`, `failed` hoặc `cancelled` của chính lần chạy đó (sự kiện mang `job_id` khác, ví dụ của lần chạy vừa bị dừng, bị bỏ qua). Bài không có lần chạy nào thì luồng đóng ngay sau `snapshot`. Nguồn sự thật là cơ sở dữ liệu; SSE chỉ để cập nhật nhanh. Im lặng 15 giây thì máy chủ gửi dòng comment `: ping` để giữ kết nối. Lúc đó, và khi nhận sự kiện của lần chạy khác (tối đa 5 giây một lần), máy chủ kiểm tra cơ sở dữ liệu: nếu lần chạy đã kết thúc (sự kiện bị mất do Redis lỗi) thì gửi `snapshot` mới rồi đóng luồng.
 
 | Tên sự kiện | Dữ liệu JSON (`data`) | Ý nghĩa |
 | :--- | :--- | :--- |
@@ -207,6 +207,6 @@ Ngay khi trình duyệt mở kết nối `EventSource`, máy chủ gửi bản c
 - `404 Not Found`: Không tìm thấy tài liệu / bài giảng (hoặc ID đó thuộc về người dùng khác), hoặc link chia sẻ đã tắt.
 - `409 Conflict`: Bài đang có lần chạy khác, `content_version` đã cũ, chưa đủ điều kiện cho bước tiếp theo (ví dụ dựng video khi còn slide thiếu lời đọc hoặc lời đọc đã cũ), tài liệu nguồn vẫn đang quét OCR nền (`processing`), xóa bài giảng đang chạy dở, hoặc xóa học liệu vẫn còn bài giảng tham chiếu.
 - `413 Request Entity Too Large`: File tải lên nặng quá 25 MB.
-- `422 Unprocessable Entity`: File không đọc ra được chữ nào hoặc JSON gửi lên thiếu trường bắt buộc.
+- `422 Unprocessable Entity`: File không đọc ra được chữ nào, ảnh hoặc file Office bung ra quá lớn (giới hạn ở `spec/05` mục 1), hoặc JSON gửi lên thiếu trường bắt buộc.
 - `429 Too Many Requests`: Gọi vượt ngưỡng giới hạn tần suất (`RateLimiter` — kèm header `Retry-After`). Mỗi phút: `/auth/login` 10 lần theo IP; `/packs/generate-draft` 8 lần theo user; `/share/{token}` 300 lần theo IP (cả trường dùng chung một IP); các lệnh chạy AI của bài giảng và `POST /curricula` có file hoặc chữ dán dùng chung 10 lần theo user. Redis lỗi thì đếm tạm trong bộ nhớ từng tiến trình.
 - `501 Not Implemented`: Chức năng đã có trong khung nhưng chưa viết; nội dung lỗi ghi mã thẻ.

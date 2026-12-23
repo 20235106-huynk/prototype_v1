@@ -261,7 +261,8 @@ def test_private_bucket_must_differ_from_the_public_one():
 
     with pytest.raises(ValueError, match="S3_PRIVATE_BUCKET_NAME phải khác") as error:
         Settings(_env_file=None, STORAGE_BACKEND="s3", SECRET_KEY="khoa-bi-mat", **same)
-    assert "khoa-bi-mat" not in str(error.value)
+    # Pydantic cắt ngắn giá trị dài, nên tìm nhãn "input_value" thay vì tìm cả khóa.
+    assert "input_value" not in str(error.value)
 
     # Lưu file trên đĩa thì không dùng tới tên bucket.
     Settings(_env_file=None, STORAGE_BACKEND="local", **same)

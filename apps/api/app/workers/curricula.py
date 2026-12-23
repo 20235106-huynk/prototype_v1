@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
+from fastapi import HTTPException, status
 from sqlalchemy import select
 
 from app.core.database import AsyncSessionLocal
@@ -81,6 +82,11 @@ async def extract_curriculum(
             reason = "Quá thời gian xử lý."
         elif isinstance(error, extraction.ExtractionError):
             reason = str(error)
+        elif (
+            isinstance(error, HTTPException)
+            and error.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
+        ):
+            reason = str(error.detail)  # lỗi do file, câu báo viết cho giáo viên
         else:
             reason = "Hệ thống gặp lỗi khi tách bảng."
         async with AsyncSessionLocal() as db:

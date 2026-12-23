@@ -16,7 +16,7 @@ import { defaultStep, StepNav, type Step } from "./StepNav";
 import { useLecture } from "./use-lecture";
 
 export function LectureWorkspace({ lectureId }: { lectureId: string }) {
-  const { token, refreshUser } = useAuth();
+  const { token, refreshUser, signOut } = useAuth();
   const state = useLecture(lectureId);
   const [chosenStep, setChosenStep] = useState<Step | null>(null);
   const cancel = useAction();
@@ -65,6 +65,9 @@ export function LectureWorkspace({ lectureId }: { lectureId: string }) {
           message={state.message}
           planText={state.planText}
           agentEvents={state.agentEvents}
+          connection={state.connection}
+          onReconnect={state.reconnect}
+          onSignIn={signOut}
           cancelling={cancel.busy}
           onCancel={() => stop(activeRun.id)}
         />
