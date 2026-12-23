@@ -1,3 +1,4 @@
+import logging
 import re
 import secrets
 import unicodedata
@@ -5,11 +6,17 @@ from dataclasses import dataclass, field
 from typing import Literal
 from uuid import UUID
 
+from pydantic import ValidationError
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domains.lectures.models import CustomSubjectPack
+from app.domains.lectures.standards_check import SubjectStandards, load_default_standards
 from app.media.slide_spec import ThemeTokens, resolve_theme
+
+logger = logging.getLogger(__name__)
+
+_DEFAULT_STANDARDS = load_default_standards()
 
 
 @dataclass(frozen=True)
@@ -23,11 +30,11 @@ class SubjectPack:
     competency_standards: list[str]
     slide_blueprint_rules: str
     teacher_style_guidelines: str
-    # TODO(PR-FLOW-13): Thêm standards (đọc mặc định từ standards/defaults.json).
     preferred_layouts: list[str]
     # TODO(PR-DS-02): Thêm preferred_elements, visual_style_prompt, background_motif.
     critic_rubric: list[str]
     default_theme: ThemeTokens = field(default_factory=ThemeTokens)
+    standards: SubjectStandards = field(default_factory=SubjectStandards)
     source: Literal["builtin", "custom"] = "builtin"
     owner_id: UUID | None = None
     is_public: bool = True
@@ -59,6 +66,7 @@ BUILTIN_SUBJECT_PACKS: dict[str, SubjectPack] = {
             "Lời giảng TTS tự nhiên như lời thầy cô nói trên lớp, không đọc chép nguyên chữ trên slide.",
         ],
         default_theme=resolve_theme("academic_dark"),
+        standards=_DEFAULT_STANDARDS["general"],
     ),
     "stem_math_physics": SubjectPack(
         id="stem_math_physics",
@@ -86,6 +94,7 @@ BUILTIN_SUBJECT_PACKS: dict[str, SubjectPack] = {
             "Giải thích rõ ý nghĩa ký hiệu, không đưa quá 1 định lý lớn vào cùng một slide.",
         ],
         default_theme=resolve_theme("stem_blueprint"),
+        standards=_DEFAULT_STANDARDS["stem_math_physics"],
     ),
     "natural_sciences": SubjectPack(
         id="natural_sciences",
@@ -117,6 +126,7 @@ BUILTIN_SUBJECT_PACKS: dict[str, SubjectPack] = {
             "Có kết nối rõ ràng giữa kiến thức và hiện tượng thực tế.",
         ],
         default_theme=resolve_theme("modern_light"),
+        standards=_DEFAULT_STANDARDS["natural_sciences"],
     ),
     "computer_science": SubjectPack(
         id="computer_science",
@@ -143,6 +153,7 @@ BUILTIN_SUBJECT_PACKS: dict[str, SubjectPack] = {
             "Đoạn code đủ ngắn để đọc rõ trên khung 16:9 và ăn khớp với lời giảng.",
         ],
         default_theme=resolve_theme("academic_dark"),
+        standards=_DEFAULT_STANDARDS["computer_science"],
     ),
     "literature_history": SubjectPack(
         id="literature_history",
@@ -172,6 +183,7 @@ BUILTIN_SUBJECT_PACKS: dict[str, SubjectPack] = {
             "Không tự suy diễn thêm sự kiện hay nhận định lịch sử không có căn cứ nguồn.",
         ],
         default_theme=resolve_theme("minimal_slate"),
+        standards=_DEFAULT_STANDARDS["literature_history"],
     ),
     "humanities_business": SubjectPack(
         id="humanities_business",
@@ -198,6 +210,7 @@ BUILTIN_SUBJECT_PACKS: dict[str, SubjectPack] = {
             "Thể hiện rõ lập luận so sánh hoặc nguyên nhân - kết quả.",
         ],
         default_theme=resolve_theme("modern_light"),
+        standards=_DEFAULT_STANDARDS["humanities_business"],
     ),
     "languages": SubjectPack(
         id="languages",
@@ -224,12 +237,21 @@ BUILTIN_SUBJECT_PACKS: dict[str, SubjectPack] = {
             "Có ghi chú rõ những lỗi sai phổ biến cần tránh.",
         ],
         default_theme=resolve_theme("minimal_slate"),
+        standards=_DEFAULT_STANDARDS["languages"],
     ),
 }
 
 
-# TODO(PR-FLOW-13): Chuyển cả record.standards_json sang SubjectPack.
 # TODO(PR-DS-02): Chuyển cả 3 cột thiết kế mới sang SubjectPack.
+def _record_standards(record: CustomSubjectPack) -> SubjectStandards:
+    try:
+        return SubjectStandards.model_validate(record.standards_json or {})
+    except ValidationError:
+        # Một gói hỏng dữ liệu không được làm sập danh sách gói của mọi người.
+        logger.warning("standards_json của gói %s không hợp lệ", record.slug, exc_info=True)
+        return SubjectStandards()
+
+
 def custom_record_to_pack(record: CustomSubjectPack) -> SubjectPack:
     return SubjectPack(
         id=record.slug,
@@ -242,6 +264,7 @@ def custom_record_to_pack(record: CustomSubjectPack) -> SubjectPack:
         preferred_layouts=list(record.preferred_layouts or ["title", "bullets", "summary"]),
         critic_rubric=list(record.critic_rubric or []),
         default_theme=resolve_theme(record.default_theme_name),
+        standards=_record_standards(record),
         source="custom",
         owner_id=record.user_id,
         is_public=record.is_public,
@@ -278,11 +301,12 @@ async def list_available_packs(
     return packs
 
 
-async def resolve_subject_pack(
+async def find_subject_pack(
     db: AsyncSession,
     pack_id: str,
     user_id: UUID | None = None,
-) -> SubjectPack:
+) -> SubjectPack | None:
+    """Gói dựng sẵn, gói công khai hoặc gói của chính user. Không thấy thì None."""
     if pack_id in BUILTIN_SUBJECT_PACKS:
         return BUILTIN_SUBJECT_PACKS[pack_id]
 
@@ -292,5 +316,13 @@ async def resolve_subject_pack(
     record = result.scalar_one_or_none()
     if record and (record.is_public or (user_id is not None and record.user_id == user_id)):
         return custom_record_to_pack(record)
+    return None
 
-    return BUILTIN_SUBJECT_PACKS["general"]
+
+async def resolve_subject_pack(
+    db: AsyncSession,
+    pack_id: str,
+    user_id: UUID | None = None,
+) -> SubjectPack:
+    pack = await find_subject_pack(db, pack_id, user_id)
+    return pack or BUILTIN_SUBJECT_PACKS["general"]

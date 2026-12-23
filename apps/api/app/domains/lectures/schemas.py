@@ -11,6 +11,7 @@ from fastapi import UploadFile
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.domains.lectures.models import LectureJobStatus, LectureStatus, RunKind
+from app.domains.lectures.standards_check import SubjectStandards
 from app.media.figures import Figure
 from app.media.slide_spec import (
     BloomLevel,
@@ -54,8 +55,6 @@ class GeneratePackDraftRequest(BaseModel):
     language: str = Field(default="vi", max_length=16)
 
 
-# TODO(PR-FLOW-13): Thêm standards (lesson_structure, required_inputs, required_outputs) cho gói
-# môn, dùng kiểu SubjectStandards trong standards_check.py.
 class SubjectPackDraft(BaseModel):
     name: str = Field(min_length=2, max_length=140)
     description: str = Field(default="", max_length=500)
@@ -68,6 +67,8 @@ class SubjectPackDraft(BaseModel):
     # TODO(PR-DS-02): Thêm preferred_elements, visual_style_prompt, background_motif (cả ở
     # response).
     default_theme_name: SlideThemeName = "academic_dark"
+    # None khi sửa gói nghĩa là giữ tiêu chuẩn đang có.
+    standards: SubjectStandards | None = None
 
 
 class SaveCustomPackRequest(SubjectPackDraft):
@@ -85,6 +86,7 @@ class SubjectPackResponse(BaseModel):
     preferred_layouts: list[str]
     critic_rubric: list[str]
     default_theme_name: SlideThemeName
+    standards: SubjectStandards
     source: Literal["builtin", "custom"] = "builtin"
     is_public: bool = True
     is_owned: bool = False

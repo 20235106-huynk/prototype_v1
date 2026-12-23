@@ -2,9 +2,12 @@ import json
 import re
 
 from openai import AsyncOpenAI
+from pydantic import ValidationError
 
 from app.core.config import settings
+from app.domains.lectures.packs import BUILTIN_SUBJECT_PACKS
 from app.domains.lectures.schemas import GeneratePackDraftRequest, SubjectPackDraft
+from app.domains.lectures.standards_check import SubjectStandards
 from app.media.slide_spec import SlideLayout, SlideThemeName
 
 VALID_LAYOUTS: tuple[SlideLayout, ...] = (
@@ -34,7 +37,6 @@ class PackAssistantService:
             return self._build_mock_draft(req)
 
         schema_str = json.dumps(SubjectPackDraft.model_json_schema(), ensure_ascii=False)
-        # TODO(PR-FLOW-13): Bản nháp gói môn có thêm khung tiết, đầu vào và đầu ra.
         # TODO(PR-DS-09): Cho LLM chọn preferred_elements, background_motif, visual_style_prompt.
         system_prompt = (
             "Bạn là chuyên gia thiết kế chương trình giảng dạy. Dựa trên tên môn học, đối tượng "
@@ -46,6 +48,9 @@ class PackAssistantService:
             "'academic_dark' (CNTT/đại cương), 'stem_blueprint' (Toán/Kỹ thuật), "
             "'modern_light' (Y dược/Kinh tế/Luật/Lịch sử), 'minimal_slate' (Ngôn ngữ/Nhân văn).\n"
             "- `critic_rubric` phải có ít nhất 1 tiêu chí bắt buộc kiểm tra bám sát tài liệu gốc, không tự bịa số liệu/kiến thức.\n"
+            "- `standards`: `lesson_structure` là khung một tiết dạy (tổng `time_share` bằng 1), "
+            "`required_inputs` là thứ tài liệu nên có, `required_outputs` là thứ bộ slide phải "
+            "có. Không tự đặt chương trình học cụ thể (tên bài, số tiết, yêu cầu cần đạt).\n"
             f"- Viết bằng ngôn ngữ '{req.language}'. Chỉ xuất JSON hợp lệ theo schema:\n{schema_str}"
         )
         user_prompt = (
@@ -64,7 +69,17 @@ class PackAssistantService:
             response_format={"type": "json_object"},
         )
         raw = self._extract_json(resp.choices[0].message.content or "{}")
-        return SubjectPackDraft.model_validate_json(raw)
+        return self._parse_draft(raw)
+
+    @staticmethod
+    def _parse_draft(raw: str) -> SubjectPackDraft:
+        data = json.loads(raw)
+        try:
+            SubjectStandards.model_validate(data.get("standards") or {})
+        except ValidationError:
+            # Tiêu chuẩn sai cấu trúc thì bỏ riêng phần đó, giáo viên vẫn nhận được bản nháp.
+            data.pop("standards")
+        return SubjectPackDraft.model_validate(data)
 
     @staticmethod
     def _extract_json(text: str) -> str:
@@ -129,4 +144,5 @@ class PackAssistantService:
                 "Lời thuyết minh TTS mạch lạc, tự nhiên, không đọc vẹt nguyên văn gạch đầu dòng.",
             ],
             default_theme_name=theme,
+            standards=BUILTIN_SUBJECT_PACKS["general"].standards.model_copy(deep=True),
         )

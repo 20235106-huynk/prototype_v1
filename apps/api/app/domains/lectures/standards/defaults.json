@@ -1,0 +1,150 @@
+{
+  "general": {
+    "lesson_structure": [
+      {"activity": "opening", "label": "Mở đầu", "time_share": 0.1},
+      {"activity": "knowledge", "label": "Kiến thức mới", "time_share": 0.5},
+      {"activity": "practice", "label": "Luyện tập", "time_share": 0.25},
+      {"activity": "application", "label": "Vận dụng", "time_share": 0.15}
+    ],
+    "required_inputs": [
+      {"label": "Nội dung bài", "keywords": ["nội dung", "bài học", "bài", "chương", "chủ đề"]},
+      {"label": "Khái niệm chính", "keywords": ["khái niệm", "định nghĩa", "là gì", "được gọi là", "được hiểu là"]}
+    ],
+    "required_outputs": [
+      {"label": "Mục tiêu", "keywords": ["mục tiêu", "yêu cầu cần đạt", "sau bài học"]},
+      {"label": "Kiến thức chính", "keywords": ["kiến thức", "khái niệm", "định nghĩa", "nội dung chính", "trọng tâm"]},
+      {"label": "Câu hỏi củng cố", "keywords": ["câu hỏi", "củng cố", "ôn tập", "tự kiểm tra"], "signal": "question"},
+      {"label": "Tóm tắt", "keywords": ["tóm tắt", "tổng kết", "ghi nhớ", "kết luận"]}
+    ],
+    "figure_kinds": []
+  },
+  "stem_math_physics": {
+    "lesson_structure": [
+      {"activity": "opening", "label": "Đặt vấn đề", "time_share": 0.1},
+      {"activity": "knowledge", "label": "Hình thành kiến thức", "time_share": 0.4},
+      {"activity": "practice", "label": "Luyện tập giải toán", "time_share": 0.35},
+      {"activity": "application", "label": "Vận dụng thực tế", "time_share": 0.15}
+    ],
+    "required_inputs": [
+      {"label": "Định nghĩa hoặc định lý", "keywords": ["định nghĩa", "định lý", "định lí", "định luật", "tính chất", "được gọi là"]},
+      {"label": "Công thức", "keywords": ["công thức"], "signal": "formula"},
+      {"label": "Ví dụ có lời giải", "keywords": ["lời giải", "bài giải", "giải mẫu", "hướng dẫn giải", "giải:"]},
+      {"label": "Bài tập", "keywords": ["bài tập", "luyện tập", "tự luyện"]}
+    ],
+    "required_outputs": [
+      {"label": "Điều kiện áp dụng", "keywords": ["điều kiện", "áp dụng khi"]},
+      {"label": "Giải nghĩa ký hiệu và đơn vị", "keywords": ["trong đó", "ký hiệu", "kí hiệu", "đơn vị"]},
+      {"label": "Ít nhất một bài giải từng bước", "keywords": ["bước 1", "từng bước", "lời giải", "bài giải", "giải:"]},
+      {"label": "Bài tự luyện", "keywords": ["tự luyện", "bài tập", "luyện tập"]}
+    ],
+    "figure_kinds": [
+      "function_graph",
+      "variation_table",
+      "geometry_2d",
+      "solid_geometry",
+      "data_chart",
+      "force_diagram",
+      "lens_ray",
+      "circuit",
+      "molecule",
+      "periodic_table"
+    ]
+  },
+  "natural_sciences": {
+    "lesson_structure": [
+      {"activity": "opening", "label": "Quan sát hiện tượng", "time_share": 0.15},
+      {"activity": "knowledge", "label": "Tìm hiểu cấu tạo, cơ chế", "time_share": 0.45},
+      {"activity": "practice", "label": "Luyện tập", "time_share": 0.2},
+      {"activity": "application", "label": "Liên hệ thực tiễn", "time_share": 0.2}
+    ],
+    "required_inputs": [
+      {"label": "Khái niệm hoặc hiện tượng", "keywords": ["khái niệm", "hiện tượng", "định nghĩa", "là gì", "được gọi là"]},
+      {"label": "Sơ đồ/hình ảnh hoặc số liệu quan sát", "keywords": ["sơ đồ", "hình", "biểu đồ", "lược đồ", "bản đồ", "số liệu", "bảng", "quan sát"], "signal": "image"},
+      {"label": "Câu hỏi vận dụng", "keywords": ["câu hỏi", "vận dụng"], "signal": "question"}
+    ],
+    "required_outputs": [
+      {"label": "Mô tả cấu tạo hoặc cơ chế/quá trình", "keywords": ["cấu tạo", "cấu trúc", "cơ chế", "quá trình", "giai đoạn"]},
+      {"label": "Phân tích mối liên hệ thực tế", "keywords": ["thực tế", "thực tiễn", "đời sống", "liên hệ"]},
+      {"label": "Câu hỏi củng cố", "keywords": ["câu hỏi", "củng cố", "ôn tập"], "signal": "question"},
+      {"label": "Tóm tắt", "keywords": ["tóm tắt", "tổng kết", "ghi nhớ"]}
+    ],
+    "figure_kinds": []
+  },
+  "computer_science": {
+    "lesson_structure": [
+      {"activity": "opening", "label": "Nêu bài toán", "time_share": 0.1},
+      {"activity": "knowledge", "label": "Phân tích và đọc code", "time_share": 0.4},
+      {"activity": "practice", "label": "Thực hành", "time_share": 0.35},
+      {"activity": "application", "label": "Mở rộng, ứng dụng", "time_share": 0.15}
+    ],
+    "required_inputs": [
+      {"label": "Đề bài", "keywords": ["đề bài", "bài toán", "yêu cầu"]},
+      {"label": "Đoạn code hoặc thuật toán", "keywords": ["thuật toán", "mã nguồn", "đoạn code", "mã giả"], "signal": "code"},
+      {"label": "Dữ liệu vào/ra mẫu", "keywords": ["input", "output", "đầu vào", "đầu ra", "dữ liệu vào", "dữ liệu ra"]}
+    ],
+    "required_outputs": [
+      {"label": "Bài toán", "keywords": ["bài toán", "đề bài", "vấn đề"]},
+      {"label": "Giải thích code", "keywords": ["giải thích", "dòng lệnh", "cách hoạt động"]},
+      {"label": "Một lần chạy thử", "keywords": ["chạy thử", "ví dụ chạy", "kết quả chạy", "output", "đầu ra"]},
+      {"label": "Bài thực hành", "keywords": ["thực hành", "bài tập", "luyện tập", "tự làm"]}
+    ],
+    "figure_kinds": []
+  },
+  "literature_history": {
+    "lesson_structure": [
+      {"activity": "opening", "label": "Khởi động, bối cảnh", "time_share": 0.1},
+      {"activity": "knowledge", "label": "Đọc hiểu và phân tích", "time_share": 0.55},
+      {"activity": "practice", "label": "Luyện tập", "time_share": 0.2},
+      {"activity": "application", "label": "Liên hệ, suy ngẫm", "time_share": 0.15}
+    ],
+    "required_inputs": [
+      {"label": "Văn bản/đoạn trích hoặc tư liệu sự kiện có mốc thời gian", "keywords": ["văn bản", "đoạn trích", "trích", "tác phẩm", "tư liệu", "sự kiện", "năm", "thế kỷ", "thế kỉ"]},
+      {"label": "Câu hỏi tìm hiểu bài", "keywords": ["câu hỏi", "tìm hiểu bài"], "signal": "question"}
+    ],
+    "required_outputs": [
+      {"label": "Bối cảnh", "keywords": ["bối cảnh", "hoàn cảnh"]},
+      {"label": "Trích dẫn dẫn chứng nguyên văn từ tài liệu", "keywords": ["trích", "trích dẫn", "dẫn chứng", "nguyên văn"]},
+      {"label": "Phân tích nội dung/ý nghĩa", "keywords": ["phân tích", "nội dung", "ý nghĩa", "nghệ thuật", "giá trị"]},
+      {"label": "Câu hỏi suy ngẫm", "keywords": ["câu hỏi", "suy ngẫm", "cảm nhận"], "signal": "question"}
+    ],
+    "figure_kinds": []
+  },
+  "humanities_business": {
+    "lesson_structure": [
+      {"activity": "opening", "label": "Tình huống mở đầu", "time_share": 0.15},
+      {"activity": "knowledge", "label": "Khung lý thuyết, quy định", "time_share": 0.45},
+      {"activity": "practice", "label": "Phân tích tình huống", "time_share": 0.2},
+      {"activity": "application", "label": "Thảo luận, vận dụng", "time_share": 0.2}
+    ],
+    "required_inputs": [
+      {"label": "Tình huống hoặc bối cảnh", "keywords": ["tình huống", "bối cảnh", "trường hợp"]},
+      {"label": "Tư liệu/quy định hoặc số liệu có nguồn", "keywords": ["tư liệu", "quy định", "điều luật", "luật", "nghị định", "thông tư", "số liệu", "nguồn"]},
+      {"label": "Câu hỏi thảo luận", "keywords": ["câu hỏi", "thảo luận"], "signal": "question"}
+    ],
+    "required_outputs": [
+      {"label": "Khung khái niệm/quy định", "keywords": ["khái niệm", "quy định", "định nghĩa", "khung lý thuyết", "nguyên tắc"]},
+      {"label": "Phân tích tình huống có dẫn chứng", "keywords": ["tình huống", "dẫn chứng"]},
+      {"label": "Câu hỏi thảo luận", "keywords": ["câu hỏi", "thảo luận"], "signal": "question"},
+      {"label": "Kết luận", "keywords": ["kết luận", "tóm tắt", "tổng kết", "bài học rút ra"]}
+    ],
+    "figure_kinds": []
+  },
+  "languages": {
+    "lesson_structure": [
+      {"activity": "opening", "label": "Khởi động", "time_share": 0.1},
+      {"activity": "knowledge", "label": "Giới thiệu từ, cấu trúc", "time_share": 0.35},
+      {"activity": "practice", "label": "Luyện tập có kiểm soát", "time_share": 0.35},
+      {"activity": "application", "label": "Giao tiếp, vận dụng", "time_share": 0.2}
+    ],
+    "required_inputs": [
+      {"label": "Từ vựng hoặc cấu trúc mục tiêu", "keywords": ["từ vựng", "cấu trúc", "ngữ pháp", "mẫu câu", "vocabulary", "grammar", "structure"]},
+      {"label": "Bài đọc hoặc hội thoại mẫu", "keywords": ["bài đọc", "hội thoại", "reading", "dialogue", "conversation"]}
+    ],
+    "required_outputs": [
+      {"label": "Từ hoặc cấu trúc kèm ví dụ", "keywords": ["ví dụ", "example", "e.g."]},
+      {"label": "Luyện tập có kiểm soát", "keywords": ["luyện tập", "bài tập", "điền vào chỗ trống", "chọn đáp án", "practice", "exercise"]},
+      {"label": "Hoạt động giao tiếp", "keywords": ["giao tiếp", "hội thoại", "đóng vai", "role play", "speaking", "theo cặp"]}
+    ],
+    "figure_kinds": []
+  }
+}

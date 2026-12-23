@@ -288,7 +288,7 @@ class LectureComposer:
     # TODO(PR-FLOW-03): Gợi ý số slide theo loại hoạt động (3 hoặc 5 phút/slide, trong khoảng 5-20).
     # Chỉ dùng mục sec_XX nằm trong khoảng trang của bài.
     # TODO(PR-FLOW-03): Gợi ý số slide theo loại hoạt động (3 hoặc 5 phút/slide, trong khoảng 5-20).
-    # TODO(PR-FLOW-13): Dàn ý đi theo khung tiết dạy (choose_lesson_structure), không theo mục lục.
+    # TODO(PR-FLOW-03): Dàn ý đi theo khung tiết dạy (choose_lesson_structure), không theo mục lục.
     async def _plan_curriculum(
         self,
         *,
