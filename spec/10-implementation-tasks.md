@@ -925,6 +925,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - [ ] Thêm công tắc chuyển chế độ ở đầu mục Học liệu: **`Tải file mới`** | **`Chọn tài liệu đã có`** (gọi `GET /api/v1/materials`)
   - [ ] Hiển thị danh sách học liệu cũ gồm tên file, số trang, kích thước, nhãn `OCR` (nếu có) và trạng thái sẵn sàng
   - [ ] Chọn học liệu cũ vẫn chọn lại khoảng trang; trang đã đọc thì dùng ngay, không đọc lại
+  - [ ] Học liệu tải lên trước khi có `pages_read` (danh sách này rỗng dù học liệu đã có mục): không đọc lại qua `POST /materials/{id}/pages` vì sẽ sinh mục trùng; cần điền `pages_read` cho dữ liệu cũ hoặc chặn ở máy chủ
   - [ ] Khi chọn học liệu cũ, bỏ qua bước gọi `POST /materials/upload` mà truyền thẳng `material_id` vào `POST /api/v1/lectures` để tạo bài nháp
   - [ ] Review PR: Kiểm tra giao diện trên cả nền Sáng và nền Tối, đảm bảo dùng các class token ngữ nghĩa (`bg-surface`, `text-fg`, `border-border`)
 
@@ -1048,9 +1049,9 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `packages/design-system/src/types/api.ts` & `tokens/slide-themes.ts`
 - **Checklist triển khai & Review PR**:
   - [ ] Nhập lớp, tên bài, thời lượng, yêu cầu cần đạt và chọn trong 7 gói môn học; hỗ trợ chọn nhiều ảnh chụp trang sách gộp thành một học liệu; tự lưu bài nháp `draft` sớm lên máy chủ để đóng trang lúc chờ OCR vẫn còn nguyên; ở `PrepareStep` vẫn cho đổi học liệu và khoảng trang
-  - [ ] `PageRangePicker`: chọn trang đầu và trang cuối, hiện ảnh hai trang đó để xác nhận, báo ngay khi quá 30 trang
-  - [ ] Hiện phần tài liệu còn thiếu so với tiêu chuẩn môn, vẫn cho đi tiếp
-  - [ ] Lấy chi phí từ `/estimate`, xóa `estimateLectureCredits`; nút **Tạo nhanh** hiện hộp xác nhận chi phí **trước** khi chạy (hủy thì không chạy/chuyển trang); bấm **Tiếp tục đến dàn ý** tự bắt đầu đề xuất dàn ý ngay (kèm nút phụ *Tự viết dàn ý*)
+  - [x] `PageRangePicker`: chọn trang đầu và trang cuối, hiện ảnh hai trang đó để xác nhận, báo ngay khi quá 30 trang
+  - [x] Hiện phần tài liệu còn thiếu so với tiêu chuẩn môn, vẫn cho đi tiếp
+  - [x] Lấy chi phí từ `/estimate`, xóa `estimateLectureCredits`; nút **Tạo nhanh** hiện hộp xác nhận chi phí **trước** khi chạy (hủy thì không chạy/chuyển trang); bấm **Tiếp tục đến dàn ý** tự bắt đầu đề xuất dàn ý ngay (kèm nút phụ *Tự viết dàn ý*)
   - [ ] Review PR: Tải lại trang giữa chừng thì bài nháp vẫn còn
 
 ---

@@ -574,6 +574,7 @@ async def test_outline_endpoint_charges_only_over_quota(
     ("read", "pages", "message"),
     [
         ((1, 2), (84, 88), "Chưa đọc trang 84–88"),
+        ((84, 85, 87), (84, 89), "Chưa đọc trang 86, 88–89 của"),
         ((), (None, None), "chưa được đọc trang nào"),
     ],
 )
@@ -610,6 +611,33 @@ async def test_outline_needs_read_pages(
     assert error.value.detail["code"] == "not_ready"
     assert message in error.value.detail["message"]
     assert events.jobs == []
+
+
+@pytest.mark.parametrize("case", ["blank_page", "before_pages_read"])
+async def test_outline_accepts_fully_read_range(
+    db_session: AsyncSession, normal_user: User, events: Events, case: str
+):
+    """Trang trắng không có mục nào nhưng đã đọc; tài liệu cũ có mục mà pages_read rỗng."""
+    material = await _material(db_session, normal_user, pages=3, read=(1, 3))
+    if case == "blank_page":
+        material.pages_read = [{"page_start": 1, "page_end": 3}]
+    else:
+        material.pages_read = []
+        for section in material.sections:
+            section.page_start = section.page_end = None
+    lecture = Lecture(
+        user_id=normal_user.id,
+        material_id=material.id,
+        title="A",
+        source_page_start=1,
+        source_page_end=3,
+    )
+    db_session.add(lecture)
+    await db_session.commit()
+
+    await runs.start_run(db_session, lecture_id=lecture.id, kind=RunKind.OUTLINE, cost=0)
+
+    assert events.jobs == ["run_outline"]
 
 
 async def test_run_writes_outline(sessions: Sessions, committed_user: User, events: Events):

@@ -1,121 +1,193 @@
 "use client";
 
-/** Tạo bài nháp: tải tài liệu, điền thông tin, chưa trừ credit. */
+/** Tạo bài: tải tài liệu, điền thông tin. Chưa trừ credit cho tới khi giáo viên đồng ý. */
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import React, { useRef, useState } from "react";
-import type { Lecture, Material } from "@lecture/design-system";
+import React, { useState } from "react";
+import type { Lecture } from "@lecture/design-system";
 import { usePacks } from "@/features/subject-packs/use-packs";
-import {
-  createLecture,
-  proposeOutline,
-  quickCreate,
-  readMaterialPages,
-  updateLecture,
-  uploadMaterial,
-} from "@/lib/api";
+import { ApiError, getEstimate, proposeOutline, quickCreate } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { useAction } from "@/lib/use-action";
-import { Alert, Card, CardContent, CardHeader, CardTitle } from "@/ui";
-import { CreateLectureForm, type PageSelection } from "./CreateLectureForm";
-import { EMPTY_LESSON, lessonToPayload } from "./lesson-values";
+import { Alert, Button, Card, CardContent, CardHeader, CardTitle } from "@/ui";
+import { CostConfirmDialog } from "./CostConfirmDialog";
+import { CreateLectureForm } from "./CreateLectureForm";
+import { DraftConflict } from "./DraftConflict";
+import { MissingInputs } from "./MissingInputs";
+import { hasUnreadPages } from "./page-range";
+import { readChosenPages } from "./read-chosen-pages";
+import { useNewLesson } from "./use-new-lesson";
+
+/** Việc tốn credit đang chờ giáo viên đồng ý. */
+interface PendingCharge {
+  title: string;
+  cost: number;
+  start: () => Promise<void>;
+}
 
 export function NewLecture() {
-  const { token } = useAuth();
+  const { token, user, refreshUser } = useAuth();
   const router = useRouter();
   const { packs } = usePacks();
-  const [values, setValues] = useState(EMPTY_LESSON);
-  const [material, setMaterial] = useState<Material | null>(null);
-  const [pages, setPages] = useState<PageSelection>({ pageStart: 1, pageEnd: 1 });
-  // Bài nháp đã tạo ở lần bấm trước nhưng bước sau bị lỗi: dùng lại, không tạo thêm bài.
-  const draft = useRef<{ lecture: Lecture; sent: string } | null>(null);
-  const { busy, error, run } = useAction();
+  const lesson = useNewLesson();
+  const { material, pages } = lesson;
+  const { busy: submitting, error, run } = lesson.submission;
+  const [charge, setCharge] = useState<PendingCharge | null>(null);
+  /** Phần còn thiếu vừa phát hiện khi đọc trang: dừng lại cho giáo viên xem đã. */
+  const [newlyMissing, setNewlyMissing] = useState<string[]>([]);
 
-  const upload = (files: File[]) =>
-    run(async () => {
-      setMaterial(null);
-      const uploaded = await uploadMaterial(token, files);
-      setMaterial(uploaded);
-      setPages({ pageStart: 1, pageEnd: Math.min(uploaded.page_count, 30) });
-    });
+  const open = (lecture: Lecture) => router.push(`/lectures/${lecture.id}`);
 
-  async function prepareDraft(source: Material) {
-    const range = { page_start: pages.pageStart, page_end: pages.pageEnd };
-    // Tài liệu quá dài chưa được đọc lúc tải lên: đọc đúng khoảng đã chọn.
-    if (source.char_count === 0) await readMaterialPages(token, source.id, range);
-    const payload = {
-      ...lessonToPayload(values),
-      material_id: source.id,
-      source_page_start: source.page_count > 1 ? range.page_start : null,
-      source_page_end: source.page_count > 1 ? range.page_end : null,
-    };
-    const sent = JSON.stringify(payload);
-    const previous = draft.current;
-    if (previous?.sent === sent) return previous.lecture;
-    const lecture = previous
-      ? await updateLecture(token, previous.lecture.id, {
-          ...payload,
-          content_version: previous.lecture.content_version,
-        })
-      : await createLecture(token, payload);
-    draft.current = { lecture, sent };
-    return lecture;
-  }
+  /** Lưu bài và đọc nốt các trang đã chọn. null: chưa đi tiếp được. */
+  const prepare = async (): Promise<Lecture | null> => {
+    if (!material) return null;
+    setNewlyMissing([]);
+    const alreadyShown = lesson.missingInputs;
+    const lecture = await lesson.saveNow();
+    let missing = lecture.missing_inputs;
+    if (hasUnreadPages(material, pages)) {
+      const read = await readChosenPages(token, material, pages);
+      missing = await lesson.recheckMissingInputs(lecture.id);
+      lesson.setMaterial(read);
+    }
+    const unseen = missing.filter((item) => !alreadyShown.includes(item));
+    setNewlyMissing(unseen);
+    return unseen.length === 0 ? lecture : null;
+  };
+
+  const propose = async (lecture: Lecture) => {
+    try {
+      await proposeOutline(token, lecture.id);
+    } catch (err) {
+      // Máy chủ chưa làm phần này (501) thì vẫn mở bài để tự viết dàn ý.
+      if (!(err instanceof ApiError && err.status === 501)) throw err;
+    }
+    refreshUser();
+    open(lecture);
+  };
 
   const submit = () =>
     run(async () => {
-      if (!material) return;
-      const lecture = await prepareDraft(material);
-      // Gọi đề xuất dàn ý ngay để sang trang là thấy tiến độ; nếu khung còn trả 501 hoặc lỗi thì
-      // vẫn mở trang bài giảng để xem hoặc tự viết dàn ý.
-      try {
-        await proposeOutline(token, lecture.id);
-      } catch {
-        // TODO(PR-FE-10): Chỉ bỏ qua lỗi 501; lỗi khác (402, 409...) phải báo cho giáo viên.
-      }
-      router.push(`/lectures/${lecture.id}`);
+      const lecture = await prepare();
+      if (!lecture) return;
+      const { outline_cost } = await getEstimate(token, lecture.id);
+      if (outline_cost === 0) return propose(lecture);
+      setCharge({
+        title: "Hết lượt đề xuất dàn ý miễn phí hôm nay",
+        cost: outline_cost,
+        start: () => propose(lecture),
+      });
     });
 
   const submitManual = () =>
     run(async () => {
-      if (!material) return;
-      const lecture = await prepareDraft(material);
-      router.push(`/lectures/${lecture.id}`);
+      const lecture = await prepare();
+      if (lecture) open(lecture);
     });
 
-  const submitQuick = () => {
-    if (!material) return;
-    // TODO(PR-FE-10): Lấy giá slides_cost từ cấu hình/API và thay window.confirm bằng modal chi phí.
-    const confirmed = window.confirm(
-      "Tạo nhanh sẽ tự lên dàn ý và soạn slide liền mạch (thu phí soạn slide từ đầu, lỗi hoàn đủ). Bạn đồng ý?"
-    );
-    if (!confirmed) return;
+  const submitQuick = () =>
     run(async () => {
-      const lecture = await prepareDraft(material);
-      await quickCreate(token, lecture.id);
-      router.push(`/lectures/${lecture.id}`);
+      const lecture = await prepare();
+      if (!lecture) return;
+      const { slides_cost } = await getEstimate(token, lecture.id);
+      setCharge({
+        title: "Tạo nhanh: tự lên dàn ý và soạn slide",
+        cost: slides_cost,
+        start: async () => {
+          await quickCreate(token, lecture.id);
+          refreshUser();
+          open(lecture);
+        },
+      });
     });
+
+  const confirmCharge = () => {
+    if (!charge) return;
+    setCharge(null);
+    run(charge.start);
   };
 
   return (
     <Card>
       <CardHeader>
         <CardTitle>Chuẩn bị bài mới</CardTitle>
+        {lesson.isSaved && <p className="text-sm text-fg-muted">Đã lưu bản nháp.</p>}
       </CardHeader>
       <CardContent className="space-y-4">
         {error && <Alert variant="danger">{error}</Alert>}
-        <CreateLectureForm
-          packs={packs}
-          values={values}
-          onChange={setValues}
-          material={material}
-          pages={pages}
-          onPagesChange={setPages}
-          onFilesChange={upload}
-          busy={busy}
-          onSubmit={submit}
-          onManualOutline={submitManual}
-          onQuickCreate={submitQuick}
-        />
+        {lesson.uploadError && (
+          <Alert variant="danger" title="Chưa tải được file lên">
+            {lesson.uploadError}
+          </Alert>
+        )}
+        {lesson.conflict && (
+          <DraftConflict
+            disabled={submitting || lesson.uploading}
+            onUseLatest={lesson.takeLatest}
+            onKeepMine={lesson.keepMine}
+          />
+        )}
+        {lesson.saveError && (
+          <Alert variant="warning" title="Chưa lưu được bản nháp">
+            {lesson.saveError}
+          </Alert>
+        )}
+        {lesson.materialNotFound && (
+          <Alert variant="warning" title="Chưa mở được tài liệu của bài này">
+            Bài nháp dùng một tài liệu cũ không còn trong danh sách gần đây. Tài liệu vẫn được giữ
+            trong bài và thông tin bạn sửa vẫn được lưu. Bạn{" "}
+            <Link href={`/lectures/${lesson.draftId}`} className="underline">
+              mở bài
+            </Link>{" "}
+            để soạn tiếp, hoặc chọn file khác bên dưới.
+          </Alert>
+        )}
+        <MissingInputs items={lesson.missingInputs} />
+        {lesson.ready ? (
+          <CreateLectureForm
+            packs={packs}
+            values={lesson.values}
+            onChange={lesson.setValues}
+            material={material}
+            pages={pages}
+            onPagesChange={lesson.setPages}
+            onFilesChange={lesson.upload}
+            uploading={lesson.uploading}
+            submitting={submitting}
+            onSubmit={submit}
+            onManualOutline={submitManual}
+            onQuickCreate={submitQuick}
+          />
+        ) : lesson.restoreError ? (
+          <Alert variant="danger" title="Chưa mở được bản nháp">
+            <p>{lesson.restoreError} Bản nháp trên máy chủ không bị thay đổi.</p>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              className="mt-2"
+              onClick={lesson.retryRestore}
+            >
+              Thử lại
+            </Button>
+          </Alert>
+        ) : (
+          <p className="text-sm">Đang mở bản nháp...</p>
+        )}
+        {newlyMissing.length > 0 && (
+          <Alert variant="warning" title="Đã đọc xong các trang bạn chọn">
+            Tài liệu còn thiếu: {newlyMissing.join(", ")}. Bạn bấm lại nút bên trên nếu vẫn muốn đi
+            tiếp.
+          </Alert>
+        )}
+        {charge && (
+          <CostConfirmDialog
+            title={charge.title}
+            cost={charge.cost}
+            balance={user?.credit_balance ?? 0}
+            onConfirm={confirmCharge}
+            onCancel={() => setCharge(null)}
+          />
+        )}
       </CardContent>
     </Card>
   );

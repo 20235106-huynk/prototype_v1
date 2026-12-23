@@ -180,7 +180,7 @@ Lỗi và video đều không phải trạng thái của bài. Lần chạy lỗ
 
 | `kind` | Việc làm | Chạy khi | Kết quả ghi vào |
 | :--- | :--- | :--- | :--- |
-| `outline` | Đề xuất dàn ý | Có học liệu đã đọc ít nhất một mục trong khoảng trang của bài | `lectures.outline_json` |
+| `outline` | Đề xuất dàn ý | Có học liệu đã đọc đủ các trang trong khoảng của bài (trang trắng vẫn tính là đã đọc) và có chữ | `lectures.outline_json` |
 | `slides` | Soạn slide, ghi chú, gắn hình có sẵn (với Tạo nhanh: tự lên dàn ý trước rồi soạn slide trong cùng lần chạy) | Dàn ý đã duyệt, hoặc Tạo nhanh khi học liệu `ready` | `lectures.outline_json` (nếu Tạo nhanh), `lectures.deck_json` |
 | `slide_rewrite` | Soạn lại một slide | `slides_ready` | Đúng slide đó trong `lectures.deck_json` |
 | `image` | Tạo hình AI cho một hoặc nhiều khung chờ | `slides_ready` | Hình của các slide đã chọn + bảng `visual_elements` |
