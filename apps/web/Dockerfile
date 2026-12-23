@@ -3,11 +3,11 @@ RUN corepack enable && corepack prepare pnpm@10.0.0 --activate
 
 WORKDIR /workspace
 
-COPY pnpm-workspace.yaml package.json tsconfig.base.json ./
+COPY pnpm-workspace.yaml pnpm-lock.yaml package.json tsconfig.base.json ./
 COPY packages/design-system/package.json ./packages/design-system/package.json
 COPY apps/web/package.json ./apps/web/package.json
 
-RUN pnpm install --filter @lecture/web...
+RUN pnpm install --frozen-lockfile --filter @lecture/web...
 
 COPY packages/design-system ./packages/design-system
 COPY apps/web ./apps/web

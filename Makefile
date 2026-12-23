@@ -36,8 +36,6 @@ dev-renderer:
 dev-web:
 	pnpm --filter @lecture/web dev
 
-# TODO(PR-OPS-03): Thêm CI .github/workflows/ci.yml (backend, web + renderer, compose config)
-# và commit pnpm-lock.yaml, apps/api/uv.lock.
 check:
 	cd apps/api && python3 -m compileall -q app alembic
 	pnpm typecheck
