@@ -34,12 +34,14 @@ export function JobProgressPanel({
   message,
   planText,
   agentEvents,
+  cancelling,
   onCancel,
 }: {
   run: LectureRun;
   message: string;
   planText: string;
   agentEvents: AgentTraceEntry[];
+  cancelling: boolean;
   onCancel: () => void;
 }) {
   const traceList = agentEvents.length > 0 ? agentEvents : run.agent_trace || [];
@@ -57,8 +59,14 @@ export function JobProgressPanel({
         <CardTitle>{KIND_TITLES[run.kind]}</CardTitle>
         <div className="flex items-center gap-2">
           <Badge variant="brand">{run.progress}%</Badge>
-          <Button type="button" variant="danger" size="sm" onClick={confirmCancel}>
-            Dừng
+          <Button
+            type="button"
+            variant="danger"
+            size="sm"
+            loading={cancelling}
+            onClick={confirmCancel}
+          >
+            {cancelling ? "Đang dừng..." : "Dừng"}
           </Button>
         </div>
       </CardHeader>

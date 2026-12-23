@@ -35,6 +35,7 @@ from app.media import (
     TTSService,
     remotion_client,
 )
+from app.media.tts import audio_duration_sec
 from app.workers import common
 from app.workers.runs import video as video_worker
 from tests.conftest import auth_headers
@@ -364,25 +365,38 @@ async def test_two_updates_at_once_charge_the_estimate_once(
     assert await _amounts(sessions, committed_user) == [-15, -cost]
 
 
+@pytest.mark.parametrize("saved_before_pricing", [True, False])
 async def test_saving_at_the_same_time_never_splits_price_and_snapshot(
-    api: httpx.AsyncClient, sessions: Sessions, committed_user: User
+    api: httpx.AsyncClient,
+    sessions: Sessions,
+    committed_user: User,
+    monkeypatch: pytest.MonkeyPatch,
+    saved_before_pricing: bool,
 ):
-    """Lưu slide và bấm dựng cùng lúc: phí luôn là phí của đúng bản slide được chụp."""
+    """Lưu slide chen vào giữa lúc bấm dựng: phí luôn là phí của đúng bản slide được chụp."""
     lecture = await _lecture(sessions, committed_user, _deck("Một", "Hai"))
     await _build(api, lecture)
+    original = runs.plan_video_update
 
-    for turn in range(4):
-        script = f"Hai {turn}"
-        _, response = await asyncio.gather(
-            _save(api, lecture, lambda slides, s=script: slides[1].update(narration_script=s)),
-            api.post(f"/{lecture.id}/videos", json=VOICE),
-        )
-        assert response.status_code == 202, response.text
-        async with sessions() as db:
-            job = await db.get_one(LectureJob, UUID(response.json()["job"]["id"]))
-            changed = job.deck_snapshot["slides"][1]["narration_script"] != "Hai"
-            assert job.credit_cost == 2 + changed
-            await runs.refund_failed_run(db, job_id=job.id, reason="Hết lượt thử")
+    async def plan(*args: Any) -> Any:
+        # Bản trước khi lưu giá 2, bản sau khi lưu giá 3, nên lấy lệch bản là thấy ngay.
+        if saved_before_pricing:
+            await _save(api, lecture, _edit_script)
+        result = await original(*args)
+        if not saved_before_pricing:
+            await _save(api, lecture, _edit_script)
+        return result
+
+    monkeypatch.setattr(runs, "plan_video_update", plan)
+    response = await api.post(f"/{lecture.id}/videos", json=VOICE)
+
+    assert response.status_code == 202, response.text
+    async with sessions() as db:
+        job = await db.get_one(LectureJob, UUID(response.json()["job"]["id"]))
+        saved = await db.get_one(Lecture, lecture.id)
+    assert saved.deck_json["slides"][1]["narration_script"] == "Hai mới"
+    changed = job.deck_snapshot["slides"][1]["narration_script"] == "Hai mới"
+    assert job.credit_cost == 2 + changed
 
 
 async def test_changed_price_is_refused_without_charging(
@@ -494,6 +508,140 @@ async def test_cancel_before_the_renderer_does_not_call_it(
     assert await _amounts(sessions, committed_user) == [-15]
 
 
+async def _start_at_renderer(api: httpx.AsyncClient, sessions: Sessions, lecture: Lecture) -> UUID:
+    """Tạo lần chạy video đang ở renderer và chưa đọc giọng mới."""
+    response = await api.post(f"/{lecture.id}/videos", json=VOICE)
+    job_id = UUID(response.json()["job"]["id"])
+    async with sessions() as db:
+        (await db.get_one(LectureJob, job_id)).status = LectureJobStatus.ASSEMBLING_VIDEO
+        await db.commit()
+    return job_id
+
+
+async def test_two_stops_at_once_keep_the_refund(
+    api: httpx.AsyncClient,
+    sessions: Sessions,
+    committed_user: User,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """Lần đầu bỏ được video đang chờ; lần hai gặp 404 nhưng lại đặt cancelled trước."""
+    asked, second_done = asyncio.Event(), asyncio.Event()
+
+    async def cancel(self: RemotionClient) -> bool:
+        if asked.is_set():
+            return False
+        asked.set()
+        await second_done.wait()
+        return True
+
+    monkeypatch.setattr(RemotionClient, "cancel", cancel)
+    lecture = await _lecture(sessions, committed_user, _deck("Một"))
+    url = f"/{lecture.id}/runs/{await _start_at_renderer(api, sessions, lecture)}/cancel"
+
+    async with asyncio.timeout(20):
+        first = asyncio.create_task(api.post(url))
+        await asked.wait()
+        second = await api.post(url)
+        assert await _amounts(sessions, committed_user) == [-15]
+        second_done.set()
+        responses = [await first, second]
+
+    assert [r.json()["status"] for r in responses] == ["cancelled", "cancelled"]
+    assert await _amounts(sessions, committed_user) == [-15, 15]
+    assert (await api.post(url)).json()["status"] == "cancelled"
+    assert await _amounts(sessions, committed_user) == [-15, 15]
+
+
+@pytest.mark.parametrize(
+    ("change", "status", "refunds"),
+    [("completed", "completed", []), ("failed", "failed", [15]), ("voiced", "cancelled", [])],
+)
+async def test_run_changes_while_the_renderer_is_asked(
+    api: httpx.AsyncClient,
+    sessions: Sessions,
+    committed_user: User,
+    monkeypatch: pytest.MonkeyPatch,
+    change: str,
+    status: str,
+    refunds: list[int],
+):
+    """Renderer nói "còn chờ", nhưng lần chạy vừa xong, vừa lỗi hoặc vừa đọc giọng mới."""
+    lecture = await _lecture(sessions, committed_user, _deck("Một"))
+    job_id = await _start_at_renderer(api, sessions, lecture)
+
+    async def nothing(*_args: Any) -> None: ...
+
+    async def cancel(self: RemotionClient) -> bool:
+        if change == "completed":
+            await common.finish_run(job_id, nothing)
+        elif change == "failed":
+            async with sessions() as db:
+                await runs.refund_failed_run(db, job_id=job_id, reason="Lỗi")
+        else:
+            await video_worker._mark_voiced(job_id)
+        return True
+
+    monkeypatch.setattr(RemotionClient, "cancel", cancel)
+    async with asyncio.timeout(20):
+        stopped = await api.post(f"/{lecture.id}/runs/{job_id}/cancel")
+
+    assert stopped.json()["status"] == status
+    assert await _amounts(sessions, committed_user) == [-15, *refunds]
+
+
+@pytest.mark.parametrize("fallback_fails", [False, True])
+async def test_fallback_started_before_the_stop_is_saved(
+    api: httpx.AsyncClient,
+    sessions: Sessions,
+    committed_user: User,
+    monkeypatch: pytest.MonkeyPatch,
+    fallback_fails: bool,
+):
+    """Renderer bỏ video, worker kịp chuyển sang FFmpeg rồi lần chạy mới được đặt cancelled."""
+    lecture = await _lecture(sessions, committed_user, _deck("Một", "Hai"))
+    await _build(api, lecture)
+    at_renderer, dropped, fallback_started, stopped = (asyncio.Event() for _ in range(4))
+
+    async def render(self: RemotionClient, deck: SlideDeckSpec, render_options: dict) -> bytes:
+        at_renderer.set()
+        await dropped.wait()
+        raise httpx.HTTPError("409 Render cancelled")
+
+    async def cancel(self: RemotionClient) -> bool:
+        dropped.set()
+        await fallback_started.wait()
+        return True
+
+    async def assemble(self: FFmpegVideoAssembler, segments: list) -> bytes:
+        fallback_started.set()
+        await stopped.wait()
+        if fallback_fails:
+            raise RuntimeError("FFmpeg failed")
+        return b"mp4"
+
+    monkeypatch.setattr(RemotionClient, "render_video", render)
+    monkeypatch.setattr(RemotionClient, "cancel", cancel)
+    monkeypatch.setattr(FFmpegVideoAssembler, "assemble", assemble)
+    monkeypatch.setattr(
+        video_worker, "render_slide_pngs", lambda deck, *_args, **_options: [b"png"] * 2
+    )
+    job = (await api.post(f"/{lecture.id}/videos", json=VOICE)).json()["job"]
+
+    async with asyncio.timeout(20):
+        worker = asyncio.create_task(video_worker.run_video({}, job["id"]))
+        await at_renderer.wait()
+        response = await api.post(f"/{lecture.id}/runs/{job['id']}/cancel")
+        stopped.set()
+        [result] = await asyncio.gather(worker, return_exceptions=True)
+
+    assert response.json()["status"] == "cancelled"
+    assert isinstance(result, RuntimeError) if fallback_fails else result == "skipped"
+    async with sessions() as db:
+        run = await db.get_one(LectureJob, UUID(job["id"]))
+    assert (run.status, run.video_key) == (LectureJobStatus.CANCELLED, None)
+    assert await _amounts(sessions, committed_user) == [-15, -2, 2]
+
+
 @pytest.mark.parametrize(
     ("status", "body", "expected"),
     [(200, {"was_waiting": True}, True), (200, {"was_waiting": False}, False), (404, {}, False)],
@@ -520,10 +668,73 @@ async def test_remotion_client_cancel(
     assert request.headers["authorization"] == f"Bearer {settings.REMOTION_API_TOKEN}"
 
 
+async def test_remotion_client_cancel_has_one_overall_deadline(monkeypatch: pytest.MonkeyPatch):
+    async def never_answer(_request: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(30)
+        return httpx.Response(200, json={"was_waiting": True})
+
+    original = httpx.AsyncClient
+    monkeypatch.setattr(remotion_client, "CANCEL_TIMEOUT_SEC", 0.05)
+    monkeypatch.setattr(
+        remotion_client.httpx,
+        "AsyncClient",
+        lambda **options: original(transport=httpx.MockTransport(never_answer), **options),
+    )
+
+    async with asyncio.timeout(5):
+        with pytest.raises(TimeoutError):
+            await RemotionClient("run-1").cancel()
+
+
+# --- Độ dài lời đọc ---
+
+needs_ffmpeg = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="cần ffmpeg")
+
+
+async def test_streamed_wav_is_measured_by_its_data():
+    voice = bytearray(TTSService._build_mock_wav(duration_sec=3.0))
+    voice[4:8] = voice[40:44] = b"\xff" * 4  # độ dài chưa biết lúc bắt đầu gửi
+    assert await audio_duration_sec(bytes(voice)) == pytest.approx(3.0)
+
+
+@needs_ffmpeg
+async def test_mp3_narration_is_never_cut(
+    api: httpx.AsyncClient,
+    sessions: Sessions,
+    committed_user: User,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """Lời đọc 12 giây trên slide ước lượng 8 giây: cả hai bản dựng phải chờ đọc hết."""
+    encode = ["ffmpeg", "-v", "error", "-i", "pipe:0", "-f", "mp3", "pipe:1"]
+    wav = TTSService._build_mock_wav(duration_sec=12.0)
+    mp3 = subprocess.run(encode, input=wav, capture_output=True, check=True).stdout
+    durations: list[float] = []
+
+    async def synthesize(self: TTSService, **_options: Any) -> tuple[bytes, str]:
+        return mp3, "mp3"
+
+    async def render(self: RemotionClient, deck: SlideDeckSpec, render_options: dict) -> bytes:
+        durations.extend(slide.estimated_duration_sec for slide in deck.slides)
+        return b"mp4"
+
+    monkeypatch.setattr(TTSService, "synthesize", synthesize)
+    monkeypatch.setattr(RemotionClient, "render_video", render)
+    lecture = await _lecture(sessions, committed_user, _deck("Một"))
+    await _build(api, lecture)
+
+    assert durations == [pytest.approx(12.0 + video_worker.PAUSE_SEC, abs=0.1)]
+
+
+@needs_ffmpeg
+async def test_unreadable_narration_is_an_error():
+    with pytest.raises(RuntimeError, match="Cannot read narration audio"):
+        await audio_duration_sec(b"not audio")
+
+
 # --- Bản dựng dự phòng ---
 
 
-@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="cần ffmpeg")
+@needs_ffmpeg
 async def test_fallback_video_lasts_as_long_as_the_chapters_say(tmp_path):
     png = io.BytesIO()
     Image.new("RGB", (320, 180), "navy").save(png, format="PNG")

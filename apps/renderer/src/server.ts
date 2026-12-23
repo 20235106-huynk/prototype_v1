@@ -134,15 +134,16 @@ app.post("/render-video", async (req, res) => {
   try {
     await acquireRenderSlot(signal);
   } catch {
-    renders.delete(renderId);
+    if (renders.get(renderId) === render) renders.delete(renderId);
     if (!res.destroyed) res.status(409).json({ error: "Render cancelled" });
     return;
   }
   render.waiting = false;
-  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "remotion-lecture-"));
-  const outPath = path.join(tmpDir, "lecture.mp4");
+  let tmpDir: string | undefined;
 
   try {
+    tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "remotion-lecture-"));
+    const outPath = path.join(tmpDir, "lecture.mp4");
     const serveUrl = await getBundleLocation();
     const inputProps = { deck, options };
     const composition = await selectComposition({
@@ -187,7 +188,7 @@ app.post("/render-video", async (req, res) => {
     // Lần chạy được ARQ chạy lại dùng cùng ID, nên chỉ xóa đúng lượt này.
     if (renders.get(renderId) === render) renders.delete(renderId);
     releaseRenderSlot();
-    await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
+    if (tmpDir) await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
   }
 });
 

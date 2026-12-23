@@ -1,3 +1,4 @@
+import asyncio
 from typing import Any
 
 import httpx
@@ -7,8 +8,8 @@ from app.media.slide_spec import SlideDeckSpec
 
 # Video dài dựng lâu; vẫn chừa thời gian ghép bằng FFmpeg trước hạn RUN_TIMEOUT_SEC của lần chạy.
 RENDER_TIMEOUT_SEC = 1300.0
-# Lúc hủy đang giữ khóa dòng job nên không được chờ lâu.
-CANCEL_TIMEOUT_SEC = 3.0
+# Tổng thời gian chờ renderer trả lời lệnh hủy, vì giáo viên đang đợi nút Dừng.
+CANCEL_TIMEOUT_SEC = 10.0
 
 
 class RemotionClient:
@@ -42,7 +43,11 @@ class RemotionClient:
 
     async def cancel(self) -> bool:
         """Dừng dựng. Trả True nếu video còn chờ tới lượt, tức là chưa tốn gì ở renderer."""
-        async with httpx.AsyncClient(timeout=CANCEL_TIMEOUT_SEC) as client:
+        # timeout của httpx tính riêng từng chặng (kết nối, gửi, nhận), nên đặt hạn chung ở ngoài.
+        async with (
+            asyncio.timeout(CANCEL_TIMEOUT_SEC),
+            httpx.AsyncClient(timeout=None) as client,
+        ):
             resp = await client.delete(
                 f"{self._base_url}/renders/{self._render_id}", headers=self._headers
             )

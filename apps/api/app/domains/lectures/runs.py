@@ -233,24 +233,7 @@ async def _create_paid_run(
     return job
 
 
-async def _stop_render(job: LectureJob) -> bool:
-    """Báo renderer bỏ video đang dựng. Trả True nếu video đó còn chờ tới lượt."""
-    if settings.RENDERER_ENGINE != "remotion":
-        return False
-    try:
-        return await RemotionClient(str(job.id)).cancel()
-    except Exception:
-        # Worker cũng ngắt kết nối trong vài giây, lúc đó renderer tự dừng.
-        logger.warning("Could not cancel render of run %s", job.id, exc_info=True)
-        return False
-
-
-async def cancel_run(db: AsyncSession, *, lecture_id: UUID, job_id: UUID) -> LectureJob:
-    """Dừng một lần chạy. Hàm này commit `db`. Lần chạy đã kết thúc thì trả nguyên.
-
-    Còn trong hàng đợi thì hoàn đủ, đã bắt đầu thì không hoàn. Riêng video chưa đọc giọng mới và
-    còn chờ tới lượt ở renderer thì vẫn hoàn đủ.
-    """
+async def _lock_run(db: AsyncSession, *, lecture_id: UUID, job_id: UUID) -> LectureJob:
     job = await db.scalar(
         select(LectureJob)
         .where(LectureJob.id == job_id, LectureJob.lecture_id == lecture_id)
@@ -261,16 +244,46 @@ async def cancel_run(db: AsyncSession, *, lecture_id: UUID, job_id: UUID) -> Lec
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy lần chạy."
         )
-    if job.status in FINISHED_STATUSES:
+    return job
+
+
+async def _stop_render(job: LectureJob) -> bool:
+    """Báo renderer bỏ video đang dựng. Trả True nếu video đó còn chờ tới lượt."""
+    if settings.RENDERER_ENGINE != "remotion":
+        return False
+    try:
+        return await RemotionClient(str(job.id)).cancel()
+    except Exception:
+        # Lần chạy vẫn bị dừng nên worker sẽ ngắt kết nối, lúc đó renderer tự bỏ video.
+        logger.warning("Could not cancel render of run %s", job.id, exc_info=True)
+        return False
+
+
+async def cancel_run(db: AsyncSession, *, lecture_id: UUID, job_id: UUID) -> LectureJob:
+    """Dừng một lần chạy. Hàm này commit `db`. Lần chạy đã kết thúc thì trả nguyên.
+
+    Còn trong hàng đợi thì hoàn đủ, đã bắt đầu thì không hoàn. Riêng video chưa đọc giọng mới và
+    còn chờ tới lượt ở renderer thì vẫn hoàn đủ; không hỏi được renderer thì không hoàn.
+    """
+    job = await _lock_run(db, lecture_id=lecture_id, job_id=job_id)
+    was_waiting = False
+    if job.kind == RunKind.VIDEO and job.status == LectureJobStatus.ASSEMBLING_VIDEO:
+        # Renderer có thể trả lời chậm nên nhả khóa rồi mới hỏi. Trong lúc đó lần chạy có thể đã
+        # đổi, vì vậy khóa và đọc lại từ đầu.
+        await db.commit()
+        was_waiting = await _stop_render(job)
+        job = await _lock_run(db, lecture_id=lecture_id, job_id=job_id)
+
+    refund_waiting_video = was_waiting and not (job.run_input or {}).get("voiced")
+    # Bấm Dừng hai lần cùng lúc: renderer chỉ báo "còn chờ" cho một lần, còn lần kia có thể đặt
+    # cancelled trước. Khi đó vẫn phải hoàn; refund_for_job chỉ hoàn một lần cho mỗi lần chạy.
+    refund_is_missing = job.status == LectureJobStatus.CANCELLED and refund_waiting_video
+    if job.status in FINISHED_STATUSES and not refund_is_missing:
         # commit chứ không rollback: chỉ để nhả khóa, rollback làm `job` hết hạn.
         await db.commit()
         return job
 
-    refundable = job.status == LectureJobStatus.QUEUED
-    if job.kind == RunKind.VIDEO and job.status == LectureJobStatus.ASSEMBLING_VIDEO:
-        # Gọi khi đang khóa dòng job, để worker không kịp chuyển sang dựng bằng FFmpeg.
-        was_waiting = await _stop_render(job)
-        refundable = was_waiting and not (job.run_input or {}).get("voiced")
+    refundable = job.status == LectureJobStatus.QUEUED or refund_waiting_video
     refunded = job.credit_cost if refundable else 0
     job.status = LectureJobStatus.CANCELLED
     if refunded > 0:

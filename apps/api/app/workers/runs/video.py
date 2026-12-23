@@ -20,7 +20,7 @@ from app.media import (
     SlideRenderer,
     SlideSpec,
 )
-from app.media.tts import wav_duration_sec
+from app.media.tts import audio_duration_sec
 from app.workers.common import (
     MAX_MEDIA_CONCURRENCY,
     finish_run,
@@ -97,7 +97,7 @@ async def voice_all_slides(
             marked = True
             await _mark_voiced(job.id)
         # TODO(PR-AI-04): Lưu thêm captions (mốc thời gian từng cụm từ) do TTS trả về.
-        duration = wav_duration_sec(data, ext, slide.estimated_duration_sec)
+        duration = await audio_duration_sec(data)
         # Tối thiểu 2 giây, như renderer, để mốc chapters khớp với video.
         slide.estimated_duration_sec = max(2.0, round(duration + PAUSE_SEC, 2))
         return data, ext
