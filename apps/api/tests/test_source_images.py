@@ -118,6 +118,7 @@ async def test_mock_copies_first_section_picture_to_the_lecture(
 async def test_only_offered_ids_in_visible_layouts_are_used_once(
     db_session: AsyncSession, normal_user: User, monkeypatch: pytest.MonkeyPatch
 ):
+    monkeypatch.setattr(settings, "AGENT_CHAPTER_BATCH_SIZE", 1)
     lecture, _ = await _lesson(db_session, normal_user)
     wanted = {"material_image": "img_1", "image_prompt": "p", "image_hint": "h"}
     prompts = _fake_llm(
@@ -139,7 +140,7 @@ async def test_only_offered_ids_in_visible_layouts_are_used_once(
         assert (slide.image_prompt, slide.image_hint, slide.image_source) == ("p", "h", None)
     listed = prompts[0].split("HÌNH GỐC TRONG TÀI LIỆU:\n<tai_lieu>\n")[1]
     assert listed.startswith("img_1 | mục sec_01 | Page 1 | 400x300 | gần đoạn: Trang 1. Nội dung")
-    assert listed.endswith("</tai_lieu>") and "img_2" not in listed
+    assert "\n</tai_lieu>\n" in listed and "img_2" not in listed
     assert "HÌNH GỐC" not in prompts[1]
 
 
@@ -174,8 +175,8 @@ async def test_only_the_kept_draft_copies_files(
     monkeypatch.setattr(LocalStorageProvider, "copy_key", copy)
     _fake_llm(
         monkeypatch,
-        [{"material_image": "img_1"}],  # thiếu slide nên soạn lại
-        [{}, {"material_image": "img_2"}],
+        [{"material_image": "img_1"}],  # thiếu slide nên viết tiếp
+        [{"material_image": "img_2", "replaces": 1}, {}],
     )
     monkeypatch.setattr(settings, "AGENT_MAX_REVISION_LOOPS", 2)
     section = OutlineSection(

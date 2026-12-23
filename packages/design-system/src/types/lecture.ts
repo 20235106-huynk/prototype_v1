@@ -153,7 +153,8 @@ export interface OutlineSection {
   /** Yêu cầu cần đạt mà phần này phụ trách. */
   objectives: string[];
   minutes: number;
-  slide_count: number;
+  /** null: AI soạn dần tới khi đủ nội dung. Có số: giáo viên đã đặt trước. */
+  slide_count: number | null;
   source_section_ids: string[];
 }
 

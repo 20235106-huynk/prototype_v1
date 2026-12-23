@@ -1,4 +1,4 @@
-"""Quy tắc tính bằng code cho dàn ý: gợi ý số slide và chỉnh lại kết quả AI."""
+"""Quy tắc tính bằng code cho dàn ý: trần số slide và chỉnh lại kết quả AI."""
 
 from typing import TYPE_CHECKING, get_args
 
@@ -28,17 +28,19 @@ def slide_weight(activity: str, minutes: float) -> float:
     )
 
 
-def suggest_slide_count(duration_minutes: int, structure: list[LessonActivity]) -> int:
-    # Khung tự tạo có thể không chia hết tiết, nên tính theo tỷ lệ giữa các hoạt động.
-    total_share = sum(a.time_share for a in structure)
-    if total_share:
-        count = sum(
-            slide_weight(a.activity, duration_minutes * a.time_share / total_share)
-            for a in structure
-        )
-    else:
-        count = slide_weight("knowledge", duration_minutes)
-    return min(settings.SLIDE_SUGGESTED_MAX, max(settings.SLIDE_SUGGESTED_MIN, round(count)))
+def slide_rooms(outline: list[OutlineSection]) -> list[int]:
+    """Số slide tối đa của từng phần.
+
+    Phần giáo viên đã đặt số slide thì theo số đó. Các phần còn lại chia nhau chỗ còn trống của
+    MAX_DECK_SLIDES theo số phút; đây chỉ là trần an toàn, không phải số slide cần soạn.
+    """
+    open_minutes = [float(s.minutes) for s in outline if s.slide_count is None]
+    if not open_minutes:
+        return [s.slide_count or 1 for s in outline]
+    pinned = sum(s.slide_count or 0 for s in outline)
+    left = max(settings.MAX_DECK_SLIDES - pinned, len(open_minutes))
+    rooms = iter(apportion(open_minutes, left, low=1, high=left))
+    return [s.slide_count or next(rooms) for s in outline]
 
 
 def apportion(weights: list[float], total: int, *, low: int, high: int) -> list[int]:
@@ -66,8 +68,12 @@ def sanitize_outline(
     valid_codes: set[str],
     objectives: list[str],
     duration_minutes: int,
+    target_slide_count: int | None = None,
 ) -> list[OutlineSection]:
-    """Không tin kết quả AI: mã mục, yêu cầu cần đạt, số phút và số slide đều chỉnh lại."""
+    """Không tin kết quả AI: mã mục, yêu cầu cần đạt, số phút và số slide đều chỉnh lại.
+
+    Giáo viên không đặt số slide thì để trống, lúc soạn mới biết cần bao nhiêu.
+    """
     size = len(chapters)
     minutes = apportion(
         [max(0, c.minutes) for c in chapters],
@@ -75,10 +81,14 @@ def sanitize_outline(
         low=1 if duration_minutes >= size else 0,
         high=duration_minutes,
     )
-    weights = [max(1, c.slide_count) for c in chapters]
-    # Một phần tối đa 20 slide (OutlineSection), cả bài 3..30.
-    total = min(max(sum(weights), 3, size), 30, 20 * size)
-    slides = apportion(weights, total, low=1, high=20)
+    slides: list[int | None] = [None] * size
+    if target_slide_count:
+        weights = [
+            float(c.slide_count or 0) or slide_weight(c.activity, m)
+            for c, m in zip(chapters, minutes, strict=True)
+        ]
+        total = max(min(target_slide_count, settings.MAX_DECK_SLIDES), size)
+        slides = [*apportion(weights, total, low=1, high=total)]
     allowed = {o.strip(): o for o in objectives}
 
     sections = []

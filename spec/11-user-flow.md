@@ -13,7 +13,7 @@ Người dùng chính là giáo viên, phần lớn ngoài 30 tuổi. Người t
 Họ cần trước hết một bộ slide để đứng lớp. Một phần không nhỏ còn muốn gửi video cho học sinh tự xem ở nhà. Từ đó có bốn nguyên tắc:
 
 1. **Slide là chính, video là phần thêm.** Bài nào cũng có slide. Video chỉ làm khi giáo viên muốn, và làm từ bộ slide đã duyệt.
-2. **Hỏi theo cách giáo viên nghĩ.** Họ nghĩ bằng lớp, bài và số phút, nên ta hỏi đúng những thứ đó rồi tự gợi ý số slide.
+2. **Hỏi theo cách giáo viên nghĩ.** Họ nghĩ bằng lớp, bài và số phút, nên ta hỏi đúng những thứ đó, còn số slide để nội dung bài quyết định.
 3. **Duyệt rồi mới làm phần tốn tiền.** Hình AI, giọng đọc và video đều phải chờ giáo viên đồng ý.
 4. **Không làm mất công của giáo viên.** Một bước hỏng thì chỉ hỏng bước đó. Kể cả khi AI soạn lại thành công, giáo viên vẫn lấy lại được bản trước mà không mất những chỗ vừa tự sửa ở các slide khác.
 
@@ -61,7 +61,7 @@ Bài nháp (`draft`) được tạo và tự lưu sớm ngay cả khi chưa ch�
 
 **Khi tài liệu chưa đủ.** Mỗi môn có tiêu chuẩn về những gì tài liệu nên có. Bài Toán mà không có bài tập, chẳng hạn, thì hệ thống nói rõ đang thiếu gì rồi vẫn cho đi tiếp. Trang nào không đọc được cũng phải báo, không được lặng lẽ bỏ qua.
 
-**Gợi ý số slide.** Lúc mở đầu và dạy kiến thức mới, tính khoảng 3 phút một slide. Lúc luyện tập và vận dụng, học sinh cần thời gian làm bài nên tính 5 phút một slide. Một tiết 45 phút ra khoảng 13 slide (nằm trong dải gợi ý 5–20). Giáo viên sửa được số slide mong muốn trong khoảng 3–30, và một bài giảng chứa tối đa 30 slide. Chưa sửa thì con số đi theo gợi ý mới khi đổi thời lượng hoặc môn. Hệ số phút và dải gợi ý đặt bằng các biến `SLIDE_*`.
+**Số slide.** Không định trước. AI xây bài như giáo viên soạn tay: viết vài slide, nhìn lại, viết tiếp tới khi từng phần đã đủ giải thích, ví dụ và câu hỏi, cuối cùng đọc lại cả bài để tinh chỉnh. Vì vậy số slide theo độ dài và độ khó của bài. Số phút chỉ dùng để nhắc AI vừa sức và cảnh báo khi phần giảng có nhiều hơn khoảng một slide mỗi phút. Giáo viên muốn đúng một số slide thì tự nhập, lúc đó AI soạn theo số này. `MAX_DECK_SLIDES` (ban đầu 60) chỉ là trần an toàn để chặn chi phí bất thường.
 
 Khi bấm **Tiếp tục đến dàn ý**, hệ thống lưu thông tin và **bắt đầu đề xuất dàn ý ngay** khi tài liệu đã sẵn sàng (không bắt sang màn hình kế tiếp bấm thêm lần nữa). Ai muốn tự chia mục từ đầu không dùng AI có thể chọn **Tự viết dàn ý**.
 
@@ -81,7 +81,7 @@ Giáo viên cũng có thể quay lại sửa bước 1 hoặc sửa dàn ý khi 
 
 AI viết nội dung slide và ghi chú đứng lớp (`speaker_notes`), gắn những hình đã có sẵn, rồi đối chiếu với tài liệu. Xong bước này bài ở trạng thái `slides_ready`, nghĩa là mang đi dạy được.
 
-Giáo viên sửa chữ, thêm, xóa hoặc đổi thứ tự slide (tối đa 30 slide mỗi bài), thêm hoặc gỡ hình, mở đoạn gốc ra so, hoặc nhờ AI soạn lại riêng một slide. Mọi thay đổi được tự lưu. Lưu không tốn credit và không kéo theo việc xuất file. Khi đang tạo hình AI hoặc nhờ AI soạn lại một slide lẻ, hệ thống **chỉ khóa đúng những slide đang xử lý**, các slide còn lại vẫn gõ sửa bình thường.
+Giáo viên sửa chữ, thêm, xóa hoặc đổi thứ tự slide (tối đa `MAX_DECK_SLIDES` slide mỗi bài), thêm hoặc gỡ hình, mở đoạn gốc ra so, hoặc nhờ AI soạn lại riêng một slide. Mọi thay đổi được tự lưu. Lưu không tốn credit và không kéo theo việc xuất file. Khi đang tạo hình AI hoặc nhờ AI soạn lại một slide lẻ, hệ thống **chỉ khóa đúng những slide đang xử lý**, các slide còn lại vẫn gõ sửa bình thường.
 
 **Slide có đáng tin không?** Mỗi slide mang ba thông tin riêng để cái này không che cái kia:
 
@@ -257,7 +257,7 @@ Bản đầu chỉ báo kết quả trong danh sách bài giảng, chưa gửi e
 
 ## 7. Phạm vi bản đầu
 
-Bản đầu có đủ các bước ở mục 3: nạp chương trình dạy (gồm cả `.xlsx`), tải tài liệu hoặc gộp nhiều ảnh chụp trang sách, chọn khoảng trang, 7 gói môn học mặc định bao phủ chương trình phổ thông, duyệt hoặc tự viết dàn ý, sửa slide (tối đa 30 slide) với hình gốc, hình khoa học vẽ từ thông số, khung chờ hình và gỡ hình, đối chiếu nguồn, khôi phục hai cấp (cả bộ hoặc một slide), cảnh báo khi dàn ý/slide/lời đọc/video đã cũ, trình chiếu kèm ghi chú, tải PowerPoint (công thức và hình khoa học xuất PNG sắc nét), làm video kèm mục lục phần và tốc độ phát trên trang học sinh, chia sẻ link và nhân bản bài.
+Bản đầu có đủ các bước ở mục 3: nạp chương trình dạy (gồm cả `.xlsx`), tải tài liệu hoặc gộp nhiều ảnh chụp trang sách, chọn khoảng trang, 7 gói môn học mặc định bao phủ chương trình phổ thông, duyệt hoặc tự viết dàn ý, sửa slide với hình gốc, hình khoa học vẽ từ thông số, khung chờ hình và gỡ hình, đối chiếu nguồn, khôi phục hai cấp (cả bộ hoặc một slide), cảnh báo khi dàn ý/slide/lời đọc/video đã cũ, trình chiếu kèm ghi chú, tải PowerPoint (công thức và hình khoa học xuất PNG sắc nét), làm video kèm mục lục phần và tốc độ phát trên trang học sinh, chia sẻ link và nhân bản bài.
 
 Những thứ sau để lại cho sau, vì thiếu chúng giáo viên vẫn đi hết được luồng chính:
 
@@ -283,7 +283,7 @@ Mấy con số dưới đây là mức cấu hình ban đầu để triển khai
 | Hạn mức miễn phí mỗi ngày cho một tài khoản (chỉ đếm lần thành công) | Tách bảng chương trình: **5** · Đề xuất dàn ý: **15** · Viết lời đọc: **10** · Nghe thử mới: **30** |
 | Khi vượt hạn mức miễn phí trong ngày | Vẫn cho chạy tiếp với **1 credit/lần** (có hỏi xác nhận trước; nghe lại đoạn đã có không tính lượt) |
 | Phí nhờ AI soạn lại một slide | **1 credit** |
-| Trần số slide của một bài | Gợi ý mặc định `5–20` theo số phút; giáo viên chỉnh/thêm tối đa **30 slide** |
+| Trần số slide của một bài | Số slide theo nội dung; trần an toàn `MAX_DECK_SLIDES` = **60**. Phí soạn vẫn 10 credit, xem lại sau khi đo chi phí thật ở `PR-AI-06` |
 | Hạn của link chia sẻ | Link chia sẻ không hết hạn cho tới khi giáo viên tắt; URL file video ký bên dưới có hạn vài giờ và trang xem tự xin lại khi sắp hết hạn |
 
 Ngoài ra còn vài điều ta đang đoán về giáo viên. Trước khi làm `PR-FLOW-03` và các thẻ web từ `PR-FE-10`, nên mang bản vẽ màn hình đi hỏi 3–5 người, vì câu trả lời có thể giúp tinh chỉnh thêm bước 1 và bước 2:

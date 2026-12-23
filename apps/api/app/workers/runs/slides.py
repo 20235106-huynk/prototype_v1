@@ -87,7 +87,9 @@ async def run_slides(ctx: dict[str, Any], job_id: str) -> str:
                 job,
                 LectureJobStatus.GENERATING_DECK,
                 20 + 70 * done // total,
-                f"Đã soạn xong phần {done}/{total}.",
+                f"Đã soạn xong {done}/{total} phần."
+                if done < total
+                else "Đang đọc lại và tinh chỉnh cả bài...",
             )
 
         await update_progress(

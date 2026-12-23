@@ -38,7 +38,7 @@ export function OutlineStep({ state, lecture }: { state: LectureState; lecture: 
         learning_goal: "",
         objectives: [],
         minutes: Math.min(lecture.duration_minutes, 10),
-        slide_count: 2,
+        slide_count: null,
         source_section_ids: [],
       },
     ]);

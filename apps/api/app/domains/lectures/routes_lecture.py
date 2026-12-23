@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.core.config import settings
 from app.core.database import AsyncSessionLocal, get_db
 from app.core.not_implemented import not_implemented
 from app.core.redis import lecture_subscription
@@ -27,7 +28,6 @@ from app.domains.lectures.curriculum_fill import (
     find_visible_item,
     get_usable_item,
     lesson_fields,
-    lesson_structure_for,
     suggested_pages,
 )
 from app.domains.lectures.duplicate import create_copy
@@ -40,8 +40,6 @@ from app.domains.lectures.editing import (
 )
 from app.domains.lectures.lecture_view import to_lecture_detail, to_lecture_summary
 from app.domains.lectures.models import Lecture, LectureJob
-from app.domains.lectures.outline_rules import lesson_structure_of, suggest_slide_count
-from app.domains.lectures.packs import resolve_subject_pack
 from app.domains.lectures.pricing import estimate_costs
 from app.domains.lectures.runs import FINISHED_STATUSES, cancel_run
 from app.domains.lectures.schemas import (
@@ -74,15 +72,11 @@ async def create_lecture(
         material = await get_own_material(db, body.material_id, current_user.id)
     if body.curriculum_item_id is not None:
         body = await _filled_from_curriculum(db, body, material, current_user.id)
-    pack = await require_pack(db, body.subject_pack, current_user.id)
+    await require_pack(db, body.subject_pack, current_user.id)
     check_page_range(material, body.source_page_start, body.source_page_end)
 
     options = body.render_options
-    if "target_slide_count" not in options.slide.model_fields_set:
-        structure = await lesson_structure_for(db, body.curriculum_item_id, current_user.id)
-        options.slide.target_slide_count = suggest_slide_count(
-            body.duration_minutes, lesson_structure_of(pack, structure)
-        )
+    _check_slide_count(options)
     title = (body.title or "").strip()
     if not title and material:
         title = Path(material.filename).stem.strip()[:200]
@@ -165,7 +159,7 @@ async def update_lecture(
     await _apply_curriculum(db, lecture, changes)
     if "subject_pack" in changes:
         await require_pack(db, changes["subject_pack"], lecture.user_id)
-    options = await _updated_options(db, lecture, changes, body.render_options)
+    options = _updated_options(lecture, body.render_options)
 
     for name, value in changes.items():
         setattr(lecture, name, value)
@@ -224,39 +218,21 @@ async def _check_source(db: AsyncSession, lecture: Lecture, changes: dict[str, A
     )
 
 
-async def _suggested_slides(
-    db: AsyncSession, lecture: Lecture, duration: int, pack_id: str, item_id: UUID | None
-) -> int:
-    pack = await resolve_subject_pack(db, pack_id, user_id=lecture.user_id)
-    structure = await lesson_structure_for(db, item_id, lecture.user_id)
-    return suggest_slide_count(duration, lesson_structure_of(pack, structure))
+def _check_slide_count(options: RenderOptions) -> None:
+    if (options.slide.target_slide_count or 0) > settings.MAX_DECK_SLIDES:
+        raise invalid(f"Một bài có tối đa {settings.MAX_DECK_SLIDES} slide.")
 
 
-async def _updated_options(
-    db: AsyncSession, lecture: Lecture, changes: dict[str, Any], sent: RenderOptions | None
-) -> RenderOptions:
-    """Số slide đang bằng gợi ý cũ thì đi theo gợi ý mới; giáo viên đã chỉnh thì giữ."""
+def _updated_options(lecture: Lecture, sent: RenderOptions | None) -> RenderOptions:
+    """Không gửi số slide thì giữ số đang lưu; gửi null là để AI soạn tới khi đủ nội dung."""
     old = RenderOptions.model_validate(lecture.render_options or {})
-    old_count = old.slide.target_slide_count
-    options = sent or old.model_copy(deep=True)
-    # Web gửi lại cả render_options nên số trùng số đang lưu không tính là số mới.
-    if (
-        sent
-        and "target_slide_count" in sent.slide.model_fields_set
-        and sent.slide.target_slide_count != old_count
-    ):
-        return options
-
-    options.slide.target_slide_count = old_count
-    before = (lecture.duration_minutes, lecture.subject_pack, lecture.curriculum_item_id)
-    after = (
-        changes.get("duration_minutes", lecture.duration_minutes),
-        changes.get("subject_pack", lecture.subject_pack),
-        changes.get("curriculum_item_id", lecture.curriculum_item_id),
-    )
-    if after != before and old_count == await _suggested_slides(db, lecture, *before):
-        options.slide.target_slide_count = await _suggested_slides(db, lecture, *after)
-    return options
+    if sent is None:
+        return old
+    if "target_slide_count" not in sent.slide.model_fields_set:
+        sent.slide.target_slide_count = old.slide.target_slide_count
+    else:
+        _check_slide_count(sent)
+    return sent
 
 
 @router.get("/{lecture_id}/estimate", response_model=LectureEstimate)

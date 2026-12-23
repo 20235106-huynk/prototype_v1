@@ -146,7 +146,7 @@ Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng m�
   - `apps/api/tests/test_outline_flow.py` *(mới)*
 - **Checklist triển khai & Review PR**:
   - [ ] `POST /lectures` tạo bài nháp (cho phép `material_id = None` lúc lưu nháp sớm) với `grade_level`, `duration_minutes`, `teaching_goals`; `PATCH /lectures/{id}` cho sửa cả thông tin tiết dạy, `material_id`, khoảng trang và `curriculum_item_id`, không trừ credit
-  - [ ] Thêm `minutes`, `activity` và `objectives` vào `ChapterBlueprint`; gợi ý số slide theo loại hoạt động (dải gợi ý `5..20`, cho phép chỉnh `3..30`), hệ số đặt trong cấu hình
+  - [ ] Thêm `minutes`, `activity` và `objectives` vào `ChapterBlueprint`; số slide để trống trừ khi giáo viên đặt trước (đổi ở `PR-PIPE-03`)
   - [ ] Tách `_plan_curriculum` thành lần chạy `outline`, lưu `outline_json` và `outline_source_hash`; chỉ chuyển `draft` sang `outline_ready`, bài đang `slides_ready` giữ nguyên trạng thái; tính `outline_outdated` khi thông tin Bước 1 đã đổi
   - [ ] `PUT /lectures/{id}/outline` cho phép lưu cả dàn ý giáo viên tự viết từ `draft` (chuyển sang `outline_ready`), kiểm tra `content_version` và mã `sec_XX` có thật; nếu bài đã có slide thì tính `slides_outdated`; áp dụng hạn mức ngày `DAILY_FREE_OUTLINE_RUNS` (vượt ngưỡng thu `1 credit` qua `start_run`)
   - [ ] SSE theo bài giảng: gửi `snapshot` lấy từ DB **sau khi** đã đăng ký kênh Redis, và không giữ phiên DB trong lúc phát
@@ -170,7 +170,7 @@ Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng m�
   - `packages/design-system/src/types/slide.ts`
   - `apps/api/tests/test_slides_run.py` *(mới)*
 - **Checklist triển khai & Review PR**:
-  - [ ] `POST /lectures/{id}/slides` soạn slide từ `outline_json` (tối đa 30 slide), chỉ gắn hình có sẵn; chỗ thiếu hình giữ `image_prompt` và `image_hint`, không gọi model vẽ hình; chỉ thay `deck_json` và cập nhật `slides_source_hash` khi cả lần chạy thành công
+  - [ ] `POST /lectures/{id}/slides` soạn slide từ `outline_json` (tối đa `MAX_DECK_SLIDES` slide), chỉ gắn hình có sẵn; chỗ thiếu hình giữ `image_prompt` và `image_hint`, không gọi model vẽ hình; chỉ thay `deck_json` và cập nhật `slides_source_hash` khi cả lần chạy thành công
   - [ ] `POST /lectures/{id}/quick-create` thu luôn `COST_SLIDE_GENERATION` ngay từ đầu qua một lần chạy `slides` có cờ `propose_outline=True` (worker tự lên dàn ý lưu vào `outline_json` rồi soạn slide luôn; lỗi ở chặng nào cũng hoàn đủ 10 credit)
   - [ ] Cho phép `narration_script` rỗng và ngừng sinh lời đọc ở bước này
   - [ ] Thêm `slide_id` cố định cho từng slide ở cả Python và TypeScript; bài cũ được cấp khi đọc lên lần đầu và lưu lại
@@ -192,7 +192,7 @@ Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng m�
   - `apps/api/app/media/slide_renderer.py`
   - `apps/api/tests/test_deck_editing.py` *(mới)*
 - **Checklist triển khai & Review PR**:
-  - [ ] `PATCH /lectures/{id}/deck` chỉ lưu (tối đa 30 slide), trả `200`, tăng `content_version`; khóa theo phạm vi: trả `409` nếu đang chạy `outline`/`slides`, hoặc nếu sửa nội dung của slide nằm trong `target_slide_ids` của lần chạy `slide_rewrite`/`image` đang hoạt động (các slide khác vẫn lưu bình thường), hoặc khi `content_version` đã cũ
+  - [ ] `PATCH /lectures/{id}/deck` chỉ lưu (tối đa `MAX_DECK_SLIDES` slide), trả `200`, tăng `content_version`; khóa theo phạm vi: trả `409` nếu đang chạy `outline`/`slides`, hoặc nếu sửa nội dung của slide nằm trong `target_slide_ids` của lần chạy `slide_rewrite`/`image` đang hoạt động (các slide khác vẫn lưu bình thường), hoặc khi `content_version` đã cũ
   - [ ] Bỏ `image_url` và `audio_url` khỏi dữ liệu client gửi; máy chủ giữ hoặc gắn media theo ID thuộc bài giảng
   - [ ] Slide thêm mới (`slide_id = None`) được gắn `grounding_status = "manual"`. Slide có nội dung thay đổi đặt `teacher_edited = true`, giữ nguyên `grounding_status`; khi `teacher_reviewed = true` đã bật thì giữ qua các lần sửa tay và chỉ reset về `false` khi chạy `slide_rewrite`
   - [ ] `POST /lectures/{id}/slides/{slide_id}/rewrite` là lần chạy `slide_rewrite` qua `start_run`: soạn lại một slide từ các mục nguồn của nó, cất bản cũ vào `previous_slide` ngay trên slide đó (không đụng tới `deck_previous_json`), các slide khác không đổi
@@ -621,19 +621,26 @@ Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng m�
 ---
 
 ### `[PR-PIPE-03]` Soạn và Kiểm tra chéo song song nhiều chương trong `LectureComposer`
-- **Labels**: `backend`, `P1`, `Size-M` (2h · ~130 dòng)
+- **Labels**: `backend`, `P1`, `Size-L`
 - **Blocked by**: `PR-FLOW-04`
 - **Nhánh Git**: `perf/pr-pipe-03-parallel-chapter-compose`
 - **Giải thích bối cảnh & Lý do**:
   Sau khi `CurriculumArchitect` chia bài học thành các chương độc lập gắn mã `sec_XX`, hiện `LectureComposer.compose` (`app/domains/lectures/composer.py`) chạy vòng `for` tuần tự từng chương, khiến bài giảng 4 chương phải chờ tuần tự 8–12 lượt gọi LLM.
+  Thẻ này cũng bỏ số slide định trước (gợi ý 5–20, tối đa 30): mỗi phần được xây dần theo vòng lặp tới khi đủ nội dung.
 - **File chạm tới**:
   - `apps/api/app/domains/lectures/composer.py`
-  - `apps/api/tests/test_composer_parallel.py` *(mới)*
+  - `apps/api/app/domains/lectures/outline_rules.py`, `schemas.py`, `routes_lecture.py`, `routes_outline.py`
+  - `apps/api/app/core/config.py`
+  - `apps/api/tests/test_composer_parallel.py`, `test_composer_loop.py`, `test_composer_polish.py` *(mới)*
 - **Checklist triển khai & Review PR**:
   - [ ] Đọc trước văn bản nguồn `sec_XX` của từng chương từ `AsyncSession` ra bộ nhớ trước khi chạy song song (tránh dùng chung 1 `AsyncSession` SQLAlchemy trong nhiều coroutine đồng thời!)
-  - [ ] Tách hàm `_compose_single_chapter` và chạy song song qua `asyncio.gather` có khóa `asyncio.Semaphore(settings.AGENT_CHAPTER_BATCH_SIZE)`
+  - [ ] Soạn các phần song song bằng `asyncio` task có khóa `asyncio.Semaphore(settings.AGENT_CHAPTER_BATCH_SIZE)`
   - [ ] Sắp xếp lại kết quả theo `chapter_index` tăng dần, ghép mảng slide và đánh lại `slide_number` liên tục từ `1..N`
   - [ ] Viết unit test giả lập chương 1 xử lý chậm hơn chương 2, xác nhận slide đầu ra vẫn giữ đúng thứ tự chương 1 rồi tới chương 2 với `slide_number = 1, 2, 3...`
+  - [ ] Soạn từng phần theo vòng lặp: mỗi lượt viết tiếp vài slide dựa trên slide đã có, dừng khi đủ, khi không thêm được gì hoặc khi chạm `MAX_DECK_SLIDES`
+  - [ ] Bước đối chiếu xét thêm phần đã dạy đủ chưa; chỉ thay hoặc chèn slide cần sửa, tài liệu không có thì báo chứ không bịa
+  - [ ] Soạn xong thì AI đọc lại cả bài và tinh chỉnh (ý trùng, thuật ngữ, chỗ nối, tổng kết); phần bị sửa được đối chiếu lại, kém hơn thì giữ bản cũ
+  - [ ] `slide_count` và `target_slide_count` để trống được; giáo viên đặt số thì soạn đúng số đó
   - [ ] Review PR: Soi kỹ việc không gọi truy vấn trên cùng `db: AsyncSession` bên trong `asyncio.gather`
 
 ---

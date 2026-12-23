@@ -49,9 +49,12 @@ async def save_outline(
 ) -> LectureDetail:
     """Lưu dàn ý giáo viên đã sửa hoặc tự viết."""
     lecture = await lock_for_edit(db, lecture.id, content_version=body.content_version)
-    total = sum(section.slide_count for section in body.sections)
-    if not 3 <= total <= 30:
-        raise invalid(f"Tổng số slide phải từ 3 đến 30, dàn ý đang có {total}.")
+    # Phần để trống số slide vẫn cần ít nhất một slide.
+    total = sum(section.slide_count or 1 for section in body.sections)
+    if total > settings.MAX_DECK_SLIDES:
+        raise invalid(
+            f"Một bài có tối đa {settings.MAX_DECK_SLIDES} slide, dàn ý đang cần ít nhất {total}."
+        )
     used = {code for section in body.sections for code in section.source_section_ids}
     known = {section.section_code for section in await lesson_sections(db, lecture)}
     if wrong := sorted(used - known):

@@ -73,7 +73,7 @@ Thiết kế theo [11-user-flow.md](11-user-flow.md), làm ở các thẻ `PR-FL
 | `PUT` | `/lectures/{lecture_id}/outline` | 0 | Lưu dàn ý giáo viên tự viết hoặc đã sửa; chuyển `draft` sang `outline_ready`; nếu đã có slide thì bật `slides_outdated` |
 | `POST` | `/lectures/{lecture_id}/slides` | 10 | Duyệt dàn ý và soạn slide. Không tạo hình AI; cất bộ cũ vào `deck_previous_json` |
 | `POST` | `/lectures/{lecture_id}/quick-create` | 10 | Tạo nhanh: thu luôn 10 credit ngay từ đầu trên một lần chạy `slides` (tự đề xuất dàn ý rồi soạn slide liền mạch; lỗi chặng nào cũng hoàn đủ 10 credit) |
-| `PATCH` | `/lectures/{lecture_id}/deck` | 0 | Lưu slide đã sửa (`200`, tối đa 30 slide). Chỉ khóa đúng các `slide_id` đang chạy `slide_rewrite`/`image`. Lần chạy `narration` thì khóa riêng `narration_script` |
+| `PATCH` | `/lectures/{lecture_id}/deck` | 0 | Lưu slide đã sửa (`200`, tối đa `MAX_DECK_SLIDES` slide). Chỉ khóa đúng các `slide_id` đang chạy `slide_rewrite`/`image`. Lần chạy `narration` thì khóa riêng `narration_script` |
 | `POST` | `/lectures/{lecture_id}/deck/restore` | 0 | Đổi chỗ cả bộ slide hiện tại với `deck_previous_json` (trước lần chạy `slides` gần nhất). `409` khi đang chạy `slide_rewrite`, `image` hoặc `narration` |
 | `POST` | `/lectures/{lecture_id}/slides/{slide_id}/rewrite` | 1 | AI soạn lại một slide; chỉ cất bản cũ của slide đó vào `previous_slide` trên chính slide đó |
 | `POST` | `/lectures/{lecture_id}/slides/{slide_id}/restore` | 0 | Đổi chỗ nội dung của riêng một slide với `previous_slide` của nó (không ảnh hưởng các slide khác) |
@@ -130,7 +130,7 @@ Kho không có lệnh tạo hình riêng. Hình mới luôn được tạo qua `
   "render_options": {
     "slide": {
       "theme_name": "modern_light",
-      "target_slide_count": 13,
+      "target_slide_count": null,
       "detail_level": "balanced",
       "show_citations": true
     }
@@ -150,7 +150,7 @@ Kho không có lệnh tạo hình riêng. Hình mới luôn được tạo qua `
       "learning_goal": "Giải thích được vì sao lực gây ra gia tốc",
       "objectives": [],
       "minutes": 15,
-      "slide_count": 5,
+      "slide_count": null,
       "source_section_ids": ["sec_02", "sec_03"]
     }
   ]
@@ -162,7 +162,8 @@ Quy tắc lưu bài (`PATCH` và `PUT .../outline`):
 - `PATCH` chỉ đổi trường được gửi; `null` chỉ hợp lệ cho `material_id`, `curriculum_item_id`, `source_page_start`, `source_page_end`. Đổi `material_id` mà không gửi khoảng trang thì khoảng trang cũ bị xóa.
 - `curriculum_item_id`: bài phải thuộc chương trình của mình hoặc công khai (không thì `404`) và đã duyệt (`422`). Tên bài, lớp, yêu cầu cần đạt, thời lượng (`periods` × 45 phút, trong 5–240) và khoảng trang gợi ý từ `page_label` được chép vào những trường request không gửi. Gửi lại đúng mã đang gắn thì không kiểm tra lại; gửi `null` chỉ bỏ liên kết.
 - Khoảng trang phải đủ hai đầu, nằm trong tài liệu có chia trang và không dài quá `OCR_MAX_PAGES` (sai thì `422`). Trang chưa đọc vẫn lưu được.
-- `PUT .../outline`: tổng `slide_count` từ 3 đến 30; mã `sec_XX` phải có trong phần tài liệu của bài.
+- `target_slide_count` và `slide_count` là `null` khi để AI soạn tới lúc đủ nội dung; có số thì soạn đúng số đó.
+- `PUT .../outline`: tổng `slide_count` (phần để trống tính là 1) không quá `MAX_DECK_SLIDES`; mã `sec_XX` phải có trong phần tài liệu của bài.
 
 **Dựng video** — `POST /api/v1/lectures/{lecture_id}/videos`
 

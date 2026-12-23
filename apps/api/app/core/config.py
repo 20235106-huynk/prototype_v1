@@ -93,15 +93,19 @@ class Settings(BaseSettings):
     # TODO(PR-LIB-03): Thêm ELEMENT_REUSE_SIMILARITY_THRESHOLD: float = 0.86.
     # Lecture composition & review thresholds
     AGENT_MAX_REVISION_LOOPS: int = 2
+    # Số lần tối đa đọc lại cả bài để tinh chỉnh sau khi soạn xong; 0 là tắt.
+    AGENT_DECK_POLISH_LOOPS: int = 2
     AGENT_MIN_APPROVAL_SCORE: float = 8.0
-    # TODO(PR-PIPE-03): Dùng biến này làm số chương soạn song song.
+    # Số phần của một bài được soạn cùng lúc.
     AGENT_CHAPTER_BATCH_SIZE: int = 3
 
-    # Gợi ý số slide: số phút cho một slide theo loại hoạt động, và dải gợi ý.
+    # Trần an toàn cho số slide của một bài, để chặn chi phí bất thường. Không dùng để tính số slide:
+    # AI soạn tới khi đủ nội dung.
+    MAX_DECK_SLIDES: int = 60
+
+    # Chỉ dùng để chia số slide giáo viên đã đặt cho các phần, và cho chế độ mock.
     SLIDE_MINUTES_TEACHING: int = 3  # mở đầu, kiến thức mới
     SLIDE_MINUTES_PRACTICE: int = 5  # luyện tập, vận dụng: học sinh cần thời gian làm bài
-    SLIDE_SUGGESTED_MIN: int = 5
-    SLIDE_SUGGESTED_MAX: int = 20
 
     # Video rendering service (Remotion primary, FFmpeg fallback)
     RENDERER_ENGINE: Literal["remotion", "ffmpeg_pillow"] = "remotion"

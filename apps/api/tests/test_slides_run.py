@@ -257,7 +257,8 @@ async def test_quick_create_saves_outline_with_deck(
 
     saved, job, balance = await _reload(worker, lecture)
     deck = _deck(saved)
-    assert len(deck.slides) == sum(s["slide_count"] for s in saved.outline_json)
+    assert {s["slide_count"] for s in saved.outline_json} == {None}
+    assert len(deck.slides) > len(saved.outline_json)
     assert saved.slides_source_hash == slides_source_hash(saved.outline_json)
     assert saved.outline_source_hash and saved.status == LectureStatus.SLIDES_READY
     assert (saved.deck_previous_json, balance) == (None, 20)
@@ -326,6 +327,7 @@ async def test_stopped_run_writes_nothing(
 @pytest.fixture
 def live(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "AGENT_MAX_REVISION_LOOPS", 2)
+    monkeypatch.setattr(settings, "AGENT_DECK_POLISH_LOOPS", 0)
 
 
 async def test_best_draft_wins_and_high_score_without_grounding_fails(
@@ -333,8 +335,11 @@ async def test_best_draft_wins_and_high_score_without_grounding_fails(
 ):
     feedback = _fake_composer(
         monkeypatch,
-        [_draft(title="Tốt hơn"), _draft(title="Kém hơn")],
-        [_review(9.9, grounding_ok=False, issues=["Số liệu bịa"]), _review(5, approved=False)],
+        [_draft(title="Tốt hơn"), _draft(1, title="Kém hơn", replaces=1)],
+        [
+            _review(8, approved=False, issues=["Số liệu bịa"]),
+            _review(9.9, grounding_ok=False),
+        ],
     )
 
     deck = await _write(db_session, normal_user)
@@ -350,13 +355,17 @@ async def test_passing_retry_is_kept_over_higher_score(
 ):
     _fake_composer(
         monkeypatch,
-        [_draft(title="Bịa"), _draft(title="Đúng")],
+        [_draft(title="Bịa"), _draft(1, title="Đúng", replaces=2)],
         [_review(9.9, grounding_ok=False), _review(8.5)],
     )
 
     deck = await _write(db_session, normal_user)
 
-    assert [(s.title, s.grounding_status) for s in deck.slides] == [("Đúng", "grounded")] * 2
+    # Chỉ slide bị nêu tên được thay.
+    assert [(s.title, s.grounding_status) for s in deck.slides] == [
+        ("Bịa", "grounded"),
+        ("Đúng", "grounded"),
+    ]
 
 
 async def test_review_error_marks_needs_review_without_redraft(
@@ -401,34 +410,39 @@ async def test_review_error_marks_needs_review_without_redraft(
     assert first.source_section_ids == ["sec_01"]
 
 
-async def test_slide_count_is_cut_or_redrafted(
+async def test_teacher_slide_count_is_followed(
     db_session: AsyncSession, normal_user: User, monkeypatch: pytest.MonkeyPatch, live: None
 ):
-    feedback = _fake_composer(
+    monkeypatch.setattr(settings, "AGENT_CHAPTER_BATCH_SIZE", 1)  # bản nháp giả trả theo thứ tự
+    _fake_composer(
         monkeypatch,
-        [_draft(25), _draft(1), _draft(3), _draft(2), _draft(1)],
-        [_review() for _ in range(5)],
+        [_draft(25), _draft(1), _draft(2), _draft(1), _draft(1), _draft(0), _draft(0)],
+        [_review() for _ in range(3)],
     )
 
     deck = await _write(
         db_session,
         normal_user,
         _section(slide_count=20),  # thừa: cắt
-        _section(slide_count=3),  # thiếu rồi đủ
-        _section(slide_count=3),  # vẫn thiếu: nhận bản nhiều nhất
+        _section(slide_count=3),  # viết tiếp tới khi đủ
+        _section(slide_count=3),  # hết ý khi mới có 2 slide
     )
 
-    assert len(deck.slides) == 25 and len(feedback) == 5
-    assert "1/3" in feedback[2]
+    assert len(deck.slides) == 25
     assert {s.grounding_status for s in deck.slides[:23]} == {"grounded"}
-    assert deck.slides[-1].grounding_status == "needs_review"
     assert "2/3" in deck.slides[-1].grounding_issues[0]
 
 
-async def test_deck_never_exceeds_thirty_slides(db_session: AsyncSession, normal_user: User):
-    deck = await _write(db_session, normal_user, *[_section(slide_count=20)] * 3)
+async def test_open_sections_stay_under_the_safety_limit(
+    db_session: AsyncSession, normal_user: User, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(settings, "MAX_DECK_SLIDES", 5)
 
-    assert len(deck.slides) == 30
+    deck = await _write(
+        db_session, normal_user, *[_section(slide_count=None, minutes=60)] * 2
+    )
+
+    assert len(deck.slides) == 5
 
 
 @pytest.mark.parametrize("no_source", [False, True])

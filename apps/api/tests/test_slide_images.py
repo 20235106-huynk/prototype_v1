@@ -10,6 +10,7 @@ from PIL import Image, PngImagePlugin
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.config import settings
 from app.core.storage import get_storage
 from app.domains.auth.models import User
 from app.domains.credits.models import CreditTransaction
@@ -154,7 +155,7 @@ async def test_images_charge_once_and_keep_edited_prompts(
 
 @pytest.mark.parametrize(
     ("slide_ids", "status"),
-    [(["s1", "s1"], 422), (["s9"], 404), ([], 422), ([f"s{n}" for n in range(31)], 422)],
+    [(["s1", "s1"], 422), (["s9"], 404), ([], 422), ([f"s{n}" for n in range(settings.MAX_DECK_SLIDES + 1)], 422)],
 )
 async def test_images_reject_bad_slide_list(
     client, db_session, normal_user, user_headers, slide_ids, status

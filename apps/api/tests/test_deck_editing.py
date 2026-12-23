@@ -264,7 +264,7 @@ async def test_save_rejects_bad_requests(
         [first | {"slide_id": "không có"}],
         [first | {"slide_id": ""}],
         [first | {"slide_id": "x" * 65}],
-        [first | {"slide_id": None}] * 31,
+        [first | {"slide_id": None}] * (settings.MAX_DECK_SLIDES + 1),
         [],
     ):
         response = await _save(client, user_headers, detail, _payload(detail, slides=slides))
