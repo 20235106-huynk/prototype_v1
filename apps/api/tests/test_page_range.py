@@ -224,9 +224,6 @@ async def test_vector_search_is_not_crowded_out_by_other_materials(
     def vector(x: float, y: float) -> list[float]:
         return [x, y] + [0.0] * (settings.EMBEDDING_DIM - 2)
 
-    material = await _upload_pdf(client, user_headers, _text_pdf(5))
-    for section in await _sections(db_session, material["id"]):
-        section.embedding = vector(0.0, 1.0)
     other_sections = [
         MaterialSection(section_code=f"sec_{i}", section_index=i, embedding=vector(1.0, i / 1000))
         for i in range(200)
@@ -241,6 +238,10 @@ async def test_vector_search_is_not_crowded_out_by_other_materials(
             sections=other_sections,
         )
     )
+    await db_session.commit()
+    material = await _upload_pdf(client, user_headers, _text_pdf(5))
+    for section in await _sections(db_session, material["id"]):
+        section.embedding = vector(0.0, 1.0)
     await db_session.commit()
     # Ép PostgreSQL ưu tiên chỉ mục HNSW như khi kho tài liệu đã lớn.
     for option in ("enable_seqscan", "enable_bitmapscan", "enable_sort"):
