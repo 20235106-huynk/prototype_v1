@@ -91,6 +91,8 @@ export interface Curriculum {
 
 /** Một bài trong chương trình dạy, lúc gửi lên. Ô AI không tìm thấy thì để trống. */
 export interface CurriculumItemInput {
+  /** Gửi id của bài đang có để sửa tại chỗ; không gửi thì tạo bài mới. */
+  id?: string | null;
   item_index: number;
   topic: string;
   lesson_title: string;

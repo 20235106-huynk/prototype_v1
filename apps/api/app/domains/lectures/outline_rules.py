@@ -13,9 +13,11 @@ if TYPE_CHECKING:
 ACTIVITIES = get_args(LessonActivity.model_fields["activity"].annotation)
 
 
-def lesson_structure_of(pack: SubjectPack) -> list[LessonActivity]:
+def lesson_structure_of(
+    pack: SubjectPack, curriculum_structure: list[LessonActivity] | None = None
+) -> list[LessonActivity]:
     general = BUILTIN_SUBJECT_PACKS["general"].standards
-    return choose_lesson_structure(None, pack.standards, general)
+    return choose_lesson_structure(curriculum_structure, pack.standards, general)
 
 
 def slide_weight(activity: str, minutes: float) -> float:

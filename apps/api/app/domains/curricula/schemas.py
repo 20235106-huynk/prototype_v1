@@ -5,21 +5,31 @@ from typing import Literal
 from uuid import UUID
 
 from fastapi import UploadFile
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.domains.curricula.models import CurriculumStatus
 from app.domains.lectures.standards_check import LessonActivity
+
+# Số bài tối đa của một chương trình.
+MAX_ITEMS = 500
 
 
 class CurriculumItem(BaseModel):
     """Một bài trong chương trình. Ô không có trong file thì để trống."""
 
+    # Gửi id của bài đang có để sửa tại chỗ; không gửi thì tạo bài mới.
+    id: UUID | None = None
     item_index: int = Field(ge=0)
     topic: str = Field(default="", max_length=255)
     lesson_title: str = Field(default="", max_length=255)
-    periods: int | None = Field(default=None, ge=1, description="Số tiết")
+    periods: int | None = Field(default=None, ge=1, le=999, description="Số tiết")
     objectives: list[str] = Field(default_factory=list, description="Yêu cầu cần đạt")
     page_label: str | None = Field(default=None, max_length=64)
+
+    @field_validator("objectives")
+    @classmethod
+    def _drop_blank_objectives(cls, value: list[str]) -> list[str]:
+        return [text for item in value if (text := item.strip())]
 
 
 class CurriculumItemResponse(CurriculumItem):
@@ -51,7 +61,7 @@ class UpdateCurriculumRequest(BaseModel):
     subject_name: str = Field(default="", max_length=140)
     grade_level: str = Field(default="", max_length=80)
     lesson_structure: list[LessonActivity] | None = None
-    items: list[CurriculumItem] = Field(default_factory=list)
+    items: list[CurriculumItem] = Field(default_factory=list, max_length=MAX_ITEMS)
     status: Literal["draft", "ready"] = "draft"
     is_public: bool = False  # chỉ Admin được đổi
 

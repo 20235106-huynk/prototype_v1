@@ -101,7 +101,8 @@ class CreateLectureRequest(BaseModel):
     material_id: UUID | None = None
     source_page_start: int | None = Field(default=None, ge=1)
     source_page_end: int | None = Field(default=None, ge=1)
-    # Có curriculum_item_id thì tên bài, lớp, yêu cầu cần đạt còn trống được chép từ chương trình.
+    # Có curriculum_item_id thì tên bài, lớp, yêu cầu cần đạt, thời lượng và khoảng trang không
+    # gửi lên được chép từ chương trình.
     curriculum_item_id: UUID | None = None
     title: str | None = Field(default=None, max_length=200)
     grade_level: str = Field(default="", max_length=80)

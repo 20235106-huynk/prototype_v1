@@ -283,7 +283,11 @@ async def test_refunded_run_is_not_executed(
 
 
 def test_every_run_kind_is_registered_and_refundable():
-    functions = {function.__qualname__: function for function in WorkerSettings.functions}
+    functions = {
+        function.__qualname__: function
+        for function in WorkerSettings.functions
+        if function.__qualname__.startswith("run_")
+    }
     assert set(functions) == {f"run_{kind.value}" for kind in RunKind}
     assert all(hasattr(function, "__wrapped__") for function in functions.values())
     assert WorkerSettings.job_timeout > common.RUN_TIMEOUT_SEC

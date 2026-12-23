@@ -282,4 +282,4 @@ Mức phí và hạn mức nào cũng đặt trong `core/config.py` và `.env.ex
 | `DAILY_FREE_NARRATION_RUNS` | 10 mỗi tài khoản/ngày | `PR-FLOW-06` |
 | `DAILY_FREE_NARRATION_PREVIEWS` | 30 mỗi tài khoản/ngày | `PR-FLOW-06` |
 
-Mọi hạn mức ngày chỉ đếm lần **thành công** (theo ngày UTC), nên lỗi hệ thống không làm giáo viên mất lượt miễn phí.
+Mọi hạn mức ngày chỉ đếm lần **thành công** (theo ngày UTC), nên lỗi hệ thống không làm giáo viên mất lượt miễn phí. Riêng tách chương trình tính cả bản đang tách, vì giáo viên có thể gửi nhiều file cùng lúc; bản lỗi được trả lại lượt.

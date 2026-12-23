@@ -44,6 +44,10 @@
 | `PUT` | `/curricula/{id}` | Chủ sở hữu / Admin | Lưu bảng đã sửa; đặt `status = ready` khi giáo viên duyệt. Chỉ Admin đặt được `is_public` |
 | `DELETE` | `/curricula/{id}` | Chủ sở hữu / Admin | Xóa chương trình; bài giảng đã tạo không bị ảnh hưởng |
 
+- `POST`: bảng rỗng trả `201` (`draft`), có nguồn trả `202` (`extracting`). Chỉ gửi file hoặc chữ, không cả hai; nguồn không đọc được trả `422` trước khi thu phí. PDF dài hơn giới hạn phải kèm khoảng trang.
+- `PUT`: bài gửi kèm `id` được sửa tại chỗ (giữ liên kết với bài giảng), không có `id` thì tạo mới, `item_index` đánh lại theo vị trí. Đang `extracting` trả `409`; `ready` cần ít nhất một bài có tên.
+- `DELETE` khi đang `extracting` thì hoàn phí của lần tách.
+
 ### 1.5. Tài liệu đầu vào (`/api/v1/materials`)
 | Method | Đường dẫn | Quyền | Chức năng |
 | :--- | :--- | :---: | :--- |
@@ -155,6 +159,7 @@ Kho không có lệnh tạo hình riêng. Hình mới luôn được tạo qua `
 Quy tắc lưu bài (`PATCH` và `PUT .../outline`):
 - Gửi kèm `content_version`; bản cũ nhận `409 version_conflict`, đang chạy `outline` hoặc `slides` nhận `409 content_locked`. Lưu thành công thì `content_version` tăng 1.
 - `PATCH` chỉ đổi trường được gửi; `null` chỉ hợp lệ cho `material_id`, `curriculum_item_id`, `source_page_start`, `source_page_end`. Đổi `material_id` mà không gửi khoảng trang thì khoảng trang cũ bị xóa.
+- `curriculum_item_id`: bài phải thuộc chương trình của mình hoặc công khai (không thì `404`) và đã duyệt (`422`). Tên bài, lớp, yêu cầu cần đạt, thời lượng (`periods` × 45 phút, trong 5–240) và khoảng trang gợi ý từ `page_label` được chép vào những trường request không gửi. Gửi lại đúng mã đang gắn thì không kiểm tra lại; gửi `null` chỉ bỏ liên kết.
 - Khoảng trang phải đủ hai đầu, nằm trong tài liệu có chia trang và không dài quá `OCR_MAX_PAGES` (sai thì `422`). Trang chưa đọc vẫn lưu được.
 - `PUT .../outline`: tổng `slide_count` từ 3 đến 30; mã `sec_XX` phải có trong phần tài liệu của bài.
 
