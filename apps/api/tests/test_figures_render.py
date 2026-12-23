@@ -130,7 +130,8 @@ def test_graph_marks_hole_and_uses_pi_for_trigonometry():
 # --- Tiến trình vẽ --------------------------------------------------------------------------------
 
 
-async def test_unknown_template_is_refused():
+async def test_unknown_template_is_refused(monkeypatch):
+    monkeypatch.setattr(renderer, "_BUILDERS", {})
     molecule = Molecule(kind="molecule", name="aspirin")
 
     with pytest.raises(FigureError, match="Chưa vẽ được"):

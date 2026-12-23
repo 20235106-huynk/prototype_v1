@@ -31,7 +31,7 @@
   {"name": "lactic acid", "formula": "C3H6O3", "chemfig": "H_3C-CH(-[2,,1,1]OH)-C(=[2,,1,1]O)-OH", "aliases": ["axit lactic"]},
   {"name": "benzoic acid", "formula": "C7H6O2", "chemfig": "*6(-=-(-C(=[2,,1,1]O)-OH)=-=)", "aliases": ["axit benzoic"]},
   {"name": "salicylic acid", "formula": "C7H6O3", "chemfig": "*6(-=-(-C(=[2,,1,1]O)-OH)=(-OH)-=)", "aliases": ["axit salicylic"]},
-  {"name": "aspirin", "formula": "C9H8O4", "chemfig": "*6(-=-(-C(=[2,,1,1]O)-OH)=(-O-C(=[2,,1,1]O)-CH_3)-=)", "aliases": ["acetylsalicylic acid", "axit axetylsalixylic"]},
+  {"name": "aspirin", "formula": "C9H8O4", "chemfig": "*6(-=-(-C(=[2,,1,1]O)-OH)=(-O-[:150]C(=[:90]O)-[:210]H_3C)-=)", "aliases": ["acetylsalicylic acid", "axit axetylsalixylic"]},
   {"name": "methyl salicylate", "formula": "C8H8O3", "chemfig": "*6(-=-(-C(=[2,,1,1]O)-O-CH_3)=(-OH)-=)", "aliases": ["metyl salixylat"]},
   {"name": "paracetamol", "formula": "C8H9NO2", "chemfig": "HO-*6(-=-(-NH-C(=[2,,1,1]O)-CH_3)=-=)", "aliases": ["acetaminophen"]},
   {"name": "methyl formate", "formula": "C2H4O2", "chemfig": "H-C(=[2,,1,1]O)-O-CH_3", "aliases": ["metyl fomat", "HCOOCH3"]},

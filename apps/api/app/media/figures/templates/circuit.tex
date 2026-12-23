@@ -1,0 +1,22 @@
+<# Mọi linh kiện nằm ngang từ trái sang phải, nên chữ A, V trên đồng hồ luôn đứng thẳng. #>
+<% extends "_base.tex" %>
+<% block preamble %>
+\usepackage[european]{circuitikz}
+\ctikzset{bipoles/length=1.1cm}
+<% endblock %>
+<% block body %>
+\begin{circuitikz}[line width=0.7pt]
+<% for a, b in wires %>
+\draw (<< a[0] >>,<< a[1] >>) -- (<< b[0] >>,<< b[1] >>);
+<% endfor %>
+<% for part in components %>
+\draw (<< part.start[0] >>,<< part.start[1] >>) to[<< part.symbol >>] (<< part.end[0] >>,<< part.end[1] >>);
+<% if part.label %>
+\node[anchor=<< part.anchor >>, align=center, text width=2.3cm, inner sep=1pt] at (<< part.position[0] >>,<< part.position[1] >>) {<< part.label >>};
+<% endif %>
+<% endfor %>
+<% for x, y in junctions %>
+\fill (<< x >>,<< y >>) circle[radius=2pt];
+<% endfor %>
+\end{circuitikz}
+<% endblock %>

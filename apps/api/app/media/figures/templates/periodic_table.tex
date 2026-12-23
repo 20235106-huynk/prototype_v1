@@ -1,0 +1,46 @@
+<# Ô có góc trên trái ở (x, y). #>
+<% extends "_base.tex" %>
+<% block preamble %>
+\definecolor{alkalimetal}{HTML}{FCA5A5}
+\definecolor{alkalineearth}{HTML}{FDBA74}
+\definecolor{transitionmetal}{HTML}{FDE68A}
+\definecolor{posttransition}{HTML}{BBF7D0}
+\definecolor{metalloid}{HTML}{99F6E4}
+\definecolor{nonmetal}{HTML}{BFDBFE}
+\definecolor{halogen}{HTML}{C7D2FE}
+\definecolor{noblegas}{HTML}{E9D5FF}
+\definecolor{lanthanide}{HTML}{FBCFE8}
+\definecolor{actinide}{HTML}{F5D0C5}
+\definecolor{unknown}{HTML}{E5E7EB}
+<% endblock %>
+<% block body %>
+\begin{tikzpicture}
+<% for cell in cells %>
+\begin{scope}[shift={(<< cell.x >>,<< cell.y >>)}]
+\filldraw[fill=<< cell.color >><% if cell.faded %>!30<% endif %>, draw=white, line width=1pt] (0,0) rectangle (<< width >>,<< -height >>);
+<% if cell.highlighted %>
+\draw[figasymptote, line width=2.8pt] (0.05,-0.05) rectangle (<< width - 0.05 >>,<< 0.05 - height >>);
+<% endif %>
+\begin{scope}<% if cell.faded %>[text=figguide]<% endif %>
+
+\node[anchor=north west, inner sep=2.5pt, font=\footnotesize] at (0,0) {<< cell.z >>};
+\node[anchor=base, font=\LARGE\bfseries] at (<< width / 2 >>,<< -height * 0.63 >>) {<< cell.symbol >>};
+\node[anchor=base, inner sep=0pt, font=\scriptsize] at (<< width / 2 >>,<< 0.17 - height >>) {<< cell.mass >>};
+\end{scope}
+\end{scope}
+<% endfor %>
+<% for group in groups %>
+\node[anchor=south, align=center, inner sep=2pt] at (<< group.x >>,<< group.y >>) {\small << group.number >>\\[-2pt]\small\bfseries << group.label >>};
+<% endfor %>
+<% for period in periods %>
+\node[anchor=east, font=\bfseries] at (-0.1,<< period.y >>) {<< period.number >>};
+<% endfor %>
+<% for row in series %>
+\node[anchor=east] at (<< series_x >>,<< row.y >>) {<< row.name >>};
+<% endfor %>
+<% for item in legend %>
+\filldraw[fill=<< item.color >>, draw=figguide] (<< item.x >>,<< item.y >>) rectangle +(0.4,-0.4);
+\node[anchor=west] at (<< item.x + 0.45 >>,<< item.y - 0.2 >>) {<< item.name >>};
+<% endfor %>
+\end{tikzpicture}
+<% endblock %>

@@ -44,6 +44,11 @@ _BUILDERS = {
     "geometry_2d": ("app.media.figures.geometry_drawing", "plane_context"),
     "solid_geometry": ("app.media.figures.geometry_drawing", "solid_context"),
     "data_chart": ("app.media.figures.geometry_drawing", "chart_context"),
+    "force_diagram": ("app.media.figures.physics_drawing", "force_context"),
+    "lens_ray": ("app.media.figures.physics_drawing", "lens_context"),
+    "circuit": ("app.media.figures.physics_drawing", "circuit_context"),
+    "molecule": ("app.media.figures.chemistry", "molecule_context"),
+    "periodic_table": ("app.media.figures.chemistry", "periodic_context"),
 }
 
 logger = logging.getLogger(__name__)

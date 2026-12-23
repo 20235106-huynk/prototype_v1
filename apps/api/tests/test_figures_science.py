@@ -336,3 +336,8 @@ def test_periodic_table_data():
 def test_periodic_table_rejects_unknown_symbol():
     with pytest.raises(ValidationError, match="Xx"):
         PeriodicTable(kind="periodic_table", highlighted=["Na", "Xx"])
+
+
+def test_light_object_does_not_show_zero_newton():
+    figure = ForceDiagram(kind="force_diagram", scene="flat_surface", mass_kg=0.001)
+    assert {f["text"] for f in compute_forces(figure)["forces"]} == {"0,0098 N"}

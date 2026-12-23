@@ -20,6 +20,12 @@ _WEIGHT_LENGTH = 2.0  # độ dài mũi tên P; lực khác vẽ theo tỉ lệ
 _MIN_LENGTH = 0.4
 
 
+def _force_number(magnitude: float) -> str:
+    # Dưới 1 N thì giữ ba chữ số có nghĩa, kẻo vật nhẹ bị ghi "0 N".
+    digits = 1 if magnitude >= 1 else 2 - math.floor(math.log10(magnitude))
+    return format_number(magnitude, digits)
+
+
 def compute_forces(figure: ForceDiagram) -> dict[str, Any]:
     """Hướng và độ dài các lực, vật trượt hay đứng yên.
 
@@ -63,7 +69,7 @@ def compute_forces(figure: ForceDiagram) -> dict[str, Any]:
                 "angle": angle,
                 "magnitude": magnitude,
                 "length": round(max(_MIN_LENGTH, _WEIGHT_LENGTH * magnitude / weight), 3),
-                "text": f"{format_number(magnitude, 1)} N",
+                "text": f"{_force_number(magnitude)} N",
             }
             for name, angle, magnitude in forces
         ],

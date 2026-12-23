@@ -1,0 +1,31 @@
+<# Tọa độ cm, đã tính ở physics_drawing.py. #>
+<% extends "_base.tex" %>
+<% block body %>
+\begin{tikzpicture}[line cap=round, line join=round]
+<% if slope %>
+\draw[line width=0.9pt, fill=black!6] (<< slope[0][0] >>,<< slope[0][1] >>)
+  -- (<< slope[1][0] >>,<< slope[1][1] >>) -- (<< slope[2][0] >>,<< slope[2][1] >>) -- cycle;
+<% endif %>
+<% for a, b in hatch %>
+\draw[figguide, line width=0.6pt] (<< a[0] >>,<< a[1] >>) -- (<< b[0] >>,<< b[1] >>);
+<% endfor %>
+<% for a, b in lines %>
+\draw[line width=1pt] (<< a[0] >>,<< a[1] >>) -- (<< b[0] >>,<< b[1] >>);
+<% endfor %>
+<% if mark %>
+\draw[line width=0.7pt] (<< mark.radius >>,0) arc[start angle=0, end angle=<< mark.degrees >>, radius=<< mark.radius >>];
+\node[anchor=<< mark.anchor >>, inner sep=1pt] at (<< mark.position[0] >>,<< mark.position[1] >>) {<< mark.text >>};
+<% endif %>
+\draw[line width=0.9pt, fill=white]
+<% for x, y in block %>
+  (<< x >>,<< y >>) --
+<% endfor %>
+  cycle;
+<% for force in forces %>
+\draw[figcurve, -{Stealth[length=3mm]}, line width=1.4pt] (<< center[0] >>,<< center[1] >>) -- (<< force.end[0] >>,<< force.end[1] >>);
+\node[anchor=<< force.anchor >>, align=center, inner sep=1.5pt, text=figcurve] at (<< force.position[0] >>,<< force.position[1] >>) {<< force.name >>\\[-1pt]\small << force.value >>};
+<% endfor %>
+\fill (<< center[0] >>,<< center[1] >>) circle[radius=2pt];
+\node[font=\bfseries] at (<< status_position[0] >>,<< status_position[1] >>) {<< status >>};
+\end{tikzpicture}
+<% endblock %>
