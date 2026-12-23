@@ -37,7 +37,12 @@ export function NewLecture() {
 
   const open = (lecture: Lecture) => router.push(`/lectures/${lecture.id}`);
 
-  /** Lưu bài và đọc nốt các trang đã chọn. null: chưa đi tiếp được. */
+  /**
+   * Lưu bài và đọc nốt các trang đã chọn. Trả null thì dừng lại, trong hai trường hợp:
+   * - Chưa có tài liệu. Các nút đã khóa sẵn lúc này nên không cần báo gì.
+   * - Đọc xong mới thấy tài liệu thiếu phần giáo viên chưa được báo: hiện ra để họ xem đã, bấm lại
+   *   lần nữa thì đi tiếp.
+   */
   const prepare = async (): Promise<Lecture | null> => {
     if (!material) return null;
     setNewlyMissing([]);
@@ -122,7 +127,7 @@ export function NewLecture() {
         {lesson.conflict && (
           <DraftConflict
             disabled={submitting || lesson.uploading}
-            onUseLatest={lesson.takeLatest}
+            onUseServerVersion={lesson.takeServerVersion}
             onKeepMine={lesson.keepMine}
           />
         )}
@@ -142,7 +147,7 @@ export function NewLecture() {
           </Alert>
         )}
         <MissingInputs items={lesson.missingInputs} />
-        {lesson.ready ? (
+        {lesson.draftLoaded ? (
           <CreateLectureForm
             packs={packs}
             values={lesson.values}

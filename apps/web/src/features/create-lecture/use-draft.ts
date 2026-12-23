@@ -30,13 +30,13 @@ export function useDraft() {
   const [missingInputs, setMissingInputs] = useState<string[]>([]);
   /** Bài nháp đã bị sửa ở nơi khác: giáo viên phải chọn giữ bản nào mới lưu tiếp. */
   const [conflict, setConflict] = useState(false);
-  const latest = useRef<SavedDraft | null>(null);
+  const lastSaved = useRef<SavedDraft | null>(null);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
 
   /** Ghi nhận `form` là nội dung máy chủ đang giữ: sau khi lưu, hoặc khi mở lại bài nháp. */
-  const keep = useCallback((lecture: Lecture, form: DraftForm) => {
-    latest.current = { lecture, sent: JSON.stringify(draftPayload(form)) };
-    setSaved(latest.current);
+  const markSaved = useCallback((lecture: Lecture, form: DraftForm) => {
+    lastSaved.current = { lecture, sent: JSON.stringify(draftPayload(form)) };
+    setSaved(lastSaved.current);
     setMissingInputs(lecture.missing_inputs);
     setConflict(false);
   }, []);
@@ -57,7 +57,7 @@ export function useDraft() {
     (form: DraftForm) =>
       enqueue(async () => {
         const payload = validPayload(form);
-        const previous = latest.current;
+        const previous = lastSaved.current;
         if (previous?.sent === JSON.stringify(payload)) return previous.lecture;
         const lecture = previous
           ? await updateLecture(token, previous.lecture.id, {
@@ -65,17 +65,17 @@ export function useDraft() {
               content_version: previous.lecture.content_version,
             })
           : await createLecture(token, payload);
-        keep(lecture, form);
+        markSaved(lecture, form);
         return lecture;
       }),
-    [token, keep, enqueue]
+    [token, markSaved, enqueue]
   );
 
   /** Giáo viên chọn giữ bản đang gõ: lưu đè lên bản vừa sửa ở nơi khác. */
   const overwrite = (form: DraftForm) =>
     enqueue(async () => {
       const payload = validPayload(form);
-      const previous = latest.current;
+      const previous = lastSaved.current;
       if (!previous) throw new Error("Bài nháp chưa được lưu lần nào.");
       const current = await getLecture(token, previous.lecture.id);
       if (!isPreparing(current)) {
@@ -89,7 +89,7 @@ export function useDraft() {
         ...source,
         content_version: current.content_version,
       });
-      keep(lecture, form);
+      markSaved(lecture, form);
       return lecture;
     });
 
@@ -103,5 +103,5 @@ export function useDraft() {
     return missing_inputs;
   };
 
-  return { saved, missingInputs, conflict, save, overwrite, keep, recheckMissingInputs };
+  return { saved, missingInputs, conflict, save, overwrite, markSaved, recheckMissingInputs };
 }

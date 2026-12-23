@@ -79,6 +79,7 @@ class Settings(BaseSettings):
     OCR_MODEL: str = ""
     OCR_MOCK_MODE: bool = True
     OCR_MIN_CHARS_PER_PAGE: int = 50
+    # Đổi thì sửa cả MAX_PAGES ở apps/web/src/features/create-lecture/page-range.ts.
     OCR_MAX_PAGES: int = 30
 
     # Document section indexing & optional pgvector embeddings

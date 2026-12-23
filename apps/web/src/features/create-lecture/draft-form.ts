@@ -6,12 +6,18 @@ import { defaultPages, pageRangeProblem, type PageSelection } from "./page-range
 export interface DraftForm {
   values: LessonValues;
   material: Material | null;
-  pages: PageSelection;
+  /** null: bài trên máy chủ chưa có khoảng trang. */
+  pages: PageSelection | null;
 }
 
-/** Tên máy chủ đặt khi bài chưa có tên; ô "Tên bài" để trống lại cho giáo viên. */
+/** Form đang hiện trên màn hình: luôn có khoảng trang để điền. */
+export type VisibleForm = DraftForm & { pages: PageSelection };
+
+/**
+ * Tên đặt cho bài chưa có tên lẫn tài liệu. Phải giống DEFAULT_TITLE ở
+ * apps/api/app/domains/lectures/routes_lecture.py.
+ */
 const UNTITLED = "Bài giảng chưa đặt tên";
-const NO_PAGES: PageSelection = { pageStart: 0, pageEnd: 0 };
 
 /** Giáo viên đã điền gì đáng giữ lại chưa. */
 export function worthSaving({ values, material }: DraftForm): boolean {
@@ -19,9 +25,15 @@ export function worthSaving({ values, material }: DraftForm): boolean {
   return material !== null || typed.some((text) => text.trim() !== "");
 }
 
+/** Tài liệu có chia trang mà khoảng trang còn thiếu hoặc sai. */
 function hasPageProblem({ material, pages }: DraftForm): boolean {
   if (!material || material.page_count <= 1) return false;
-  return pageRangeProblem(pages, material.page_count) !== null;
+  return pages === null || pageRangeProblem(pages, material.page_count) !== null;
+}
+
+/** Tên bài khi giáo viên bỏ trống ô "Tên bài": lấy theo tên file. */
+function automaticTitle(material: Material | null): string {
+  return material?.filename.replace(/\.[^.]+$/, "").trim().slice(0, 200) || UNTITLED;
 }
 
 /** null: số phút đang gõ dở (máy chủ chỉ nhận 5 đến 240) nên chưa lưu. */
@@ -31,13 +43,13 @@ export function draftPayload(form: DraftForm): CreateLecturePayload | null {
   if (!Number.isInteger(minutes) || minutes < 5 || minutes > 240) return null;
 
   const payload: CreateLecturePayload = lessonToPayload(values);
-  // Bỏ trống tên thì lấy theo tên file, kể cả khi bài nháp được tạo trước lúc có file.
-  payload.title ??= material?.filename.replace(/\.[^.]+$/, "").slice(0, 200) || UNTITLED;
+  // Luôn gửi, kể cả khi bài nháp được tạo trước lúc có file.
+  payload.title ??= automaticTitle(material);
   if (!material) return payload;
 
   payload.material_id = material.id;
-  // Khoảng trang đang sai thì chưa gửi, để máy chủ không từ chối cả bản nháp.
-  if (material.page_count > 1 && !hasPageProblem(form)) {
+  // Khoảng trang thiếu hoặc đang sai thì chưa gửi, để máy chủ không từ chối cả bản nháp.
+  if (pages && material.page_count > 1 && !hasPageProblem(form)) {
     payload.source_page_start = pages.pageStart;
     payload.source_page_end = pages.pageEnd;
   }
@@ -49,20 +61,20 @@ export function isFormSaved(form: DraftForm, sent: string): boolean {
   return !hasPageProblem(form) && JSON.stringify(draftPayload(form)) === sent;
 }
 
-/** Đúng những gì máy chủ đang giữ; bài chưa có khoảng trang thì để khoảng không hợp lệ. */
+/** Đúng những gì máy chủ đang giữ. */
 export function formFromLecture(lecture: Lecture, material: Material | null): DraftForm {
   const values = lessonFromLecture(lecture);
-  const untitled = lecture.title === UNTITLED && !lecture.material_id;
+  // Tên tự đặt thì để trống ô lại, để đổi file là tên đổi theo.
+  const untitled = lecture.title === automaticTitle(material);
   const { source_page_start: pageStart, source_page_end: pageEnd } = lecture;
   return {
     values: untitled ? { ...values, title: "" } : values,
     material,
-    pages: pageStart && pageEnd ? { pageStart, pageEnd } : NO_PAGES,
+    pages: pageStart && pageEnd ? { pageStart, pageEnd } : null,
   };
 }
 
 /** Điền sẵn khoảng trang mặc định nếu bài chưa có, để hiện lên form. */
-export function withDefaultPages(form: DraftForm): DraftForm {
-  if (form.pages !== NO_PAGES) return form;
-  return { ...form, pages: defaultPages(form.material?.page_count ?? 1) };
+export function withDefaultPages(form: DraftForm): VisibleForm {
+  return { ...form, pages: form.pages ?? defaultPages(form.material?.page_count ?? 1) };
 }

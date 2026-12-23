@@ -187,7 +187,7 @@ Lỗi và video đều không phải trạng thái của bài. Lần chạy lỗ
 | `narration` | Viết lời đọc cho slide còn thiếu hoặc đã cũ | `slides_ready` | `narration_script` của các slide đó |
 | `video` | Đọc giọng, dựng MP4 | Mọi slide có lời đọc và không lời đọc nào cũ | `lecture_jobs.video_key` |
 
-Nghe thử không tạo dòng trong `lecture_jobs` để không khóa bài giảng. Mọi hạn mức miễn phí trong ngày chỉ đếm những lần thực hiện **thành công**.
+Nghe thử không tạo dòng trong `lecture_jobs` để không khóa bài giảng. Cách đếm lượt miễn phí trong ngày ở mục 8: dàn ý, lời đọc và tách bảng tính cả lần đang chạy, nghe thử chỉ tính khi đọc mới thành công.
 
 ### 4.2. Quy tắc
 

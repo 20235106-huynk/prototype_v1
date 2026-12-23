@@ -925,7 +925,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - [ ] Thêm công tắc chuyển chế độ ở đầu mục Học liệu: **`Tải file mới`** | **`Chọn tài liệu đã có`** (gọi `GET /api/v1/materials`)
   - [ ] Hiển thị danh sách học liệu cũ gồm tên file, số trang, kích thước, nhãn `OCR` (nếu có) và trạng thái sẵn sàng
   - [ ] Chọn học liệu cũ vẫn chọn lại khoảng trang; trang đã đọc thì dùng ngay, không đọc lại
-  - [ ] Học liệu tải lên trước khi có `pages_read` (danh sách này rỗng dù học liệu đã có mục): không đọc lại qua `POST /materials/{id}/pages` vì sẽ sinh mục trùng; cần điền `pages_read` cho dữ liệu cũ hoặc chặn ở máy chủ
+  - [x] Học liệu tải lên trước khi có `pages_read` (danh sách này rỗng dù học liệu đã có mục) được coi là đã đọc cả file: `POST /materials/{id}/pages` trả nguyên học liệu, không đọc lại nên không sinh mục trùng; `hasUnreadPages` ở web hiểu giống vậy
   - [ ] Khi chọn học liệu cũ, bỏ qua bước gọi `POST /materials/upload` mà truyền thẳng `material_id` vào `POST /api/v1/lectures` để tạo bài nháp
   - [ ] Review PR: Kiểm tra giao diện trên cả nền Sáng và nền Tối, đảm bảo dùng các class token ngữ nghĩa (`bg-surface`, `text-fg`, `border-border`)
 
@@ -1164,6 +1164,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - [ ] Nạp bằng file (`.xlsx`, `.docx`, `.pdf`, `.txt`, `.md`), dán chữ hoặc nhập tay; bảng sửa được chủ đề, tên bài, số tiết, trang nguồn và yêu cầu cần đạt
   - [ ] Ô AI không tìm thấy hiện trống và được đánh dấu; phải bấm **Dùng chương trình này** thì mới chọn được khi tạo bài
   - [ ] Bước Chuẩn bị có ô chọn chương trình và bài, chọn xong điền sẵn cả lớp, tên bài, thời lượng (từ số tiết), yêu cầu cần đạt và khoảng trang gợi ý; vẫn cho nhập tay hoàn toàn
+  - [ ] Hết lượt tách bảng miễn phí trong ngày thì hỏi xác nhận `1 credit` trước khi gửi file hoặc chữ dán (spec/11, mục 6). Hiện chưa có API lấy số lượt còn lại khi chưa có bài: `daily_free_remaining` chỉ có trong `GET /lectures/{id}/estimate`, nên cần thêm API trước
   - [ ] Review PR: Tách bảng lỗi thì vẫn nhập tay được trên cùng màn hình
 
 ---

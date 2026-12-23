@@ -12,7 +12,7 @@ import {
   isFormSaved,
   withDefaultPages,
   worthSaving,
-  type DraftForm,
+  type VisibleForm,
 } from "./draft-form";
 import { EMPTY_LESSON } from "./lesson-values";
 import { loadDraft } from "./load-draft";
@@ -29,20 +29,21 @@ export function useNewLesson() {
   const [material, setMaterial] = useState<Material | null>(null);
   const [pages, setPages] = useState<PageSelection>(defaultPages(1));
   /** false: chưa mở được bài nháp trên địa chỉ, nên chưa hiện form và chưa tự lưu. */
-  const [ready, setReady] = useState(false);
+  const [draftLoaded, setDraftLoaded] = useState(false);
   const [restoreError, setRestoreError] = useState("");
   const [restoreAttempt, setRestoreAttempt] = useState(0);
   const [saveError, setSaveError] = useState("");
   /** Đang lưu, đọc trang hoặc gọi AI: khóa cả form. */
   const submission = useAction();
-  const { saved, missingInputs, conflict, save, overwrite, keep, recheckMissingInputs } = useDraft();
+  const { saved, missingInputs, conflict, save, overwrite, markSaved, recheckMissingInputs } =
+    useDraft();
   const { upload, uploading, error: uploadError } = useMaterialUpload((uploaded) => {
     setMaterial(uploaded);
     setPages(defaultPages(uploaded.page_count));
   });
 
-  const form: DraftForm = { values, material, pages };
-  const showForm = (next: DraftForm) => {
+  const form: VisibleForm = { values, material, pages };
+  const showForm = (next: VisibleForm) => {
     setValues(next.values);
     setMaterial(next.material);
     setPages(next.pages);
@@ -52,7 +53,7 @@ export function useNewLesson() {
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get("draft");
     if (!id) {
-      setReady(true);
+      setDraftLoaded(true);
       return;
     }
     let active = true;
@@ -65,8 +66,8 @@ export function useNewLesson() {
           return;
         }
         showForm(withDefaultPages(loaded.form));
-        keep(loaded.lecture, loaded.form);
-        setReady(true);
+        markSaved(loaded.lecture, loaded.form);
+        setDraftLoaded(true);
       })
       .catch((err) => {
         if (active) setRestoreError(errorMessage(err));
@@ -74,7 +75,7 @@ export function useNewLesson() {
     return () => {
       active = false;
     };
-  }, [token, router, keep, restoreAttempt]);
+  }, [token, router, markSaved, restoreAttempt]);
 
   const draftId = saved?.lecture.id;
   useEffect(() => {
@@ -87,7 +88,7 @@ export function useNewLesson() {
   useEffect(() => {
     // Vẫn lưu trong lúc tài liệu đang tải lên và đọc chữ, để không mất thông tin đã gõ.
     const current = { values, material, pages };
-    if (!ready || conflict || !worthSaving(current)) return;
+    if (!draftLoaded || conflict || !worthSaving(current)) return;
     const timer = setTimeout(() => {
       // Số phút đang gõ dở: ô nhập đã tự báo, đợi gõ xong rồi lưu.
       if (draftPayload(current) === null) return;
@@ -96,7 +97,7 @@ export function useNewLesson() {
         .catch((err) => setSaveError(isVersionConflict(err) ? "" : errorMessage(err)));
     }, AUTOSAVE_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [ready, conflict, values, material, pages, save]);
+  }, [draftLoaded, conflict, values, material, pages, save]);
 
   /** Lưu ngay bản đang điền, trước khi chạy một bước tiếp theo. */
   const saveNow = async () => {
@@ -106,16 +107,16 @@ export function useNewLesson() {
   };
 
   /** Bài nháp bị sửa ở nơi khác: bỏ phần đang gõ, thay form bằng bản trên máy chủ. */
-  const takeLatest = () =>
+  const takeServerVersion = () =>
     submission.run(async () => {
       if (!draftId) return;
-      const latest = await loadDraft(token, draftId);
-      if (!latest.form) {
+      const onServer = await loadDraft(token, draftId);
+      if (!onServer.form) {
         router.replace(`/lectures/${draftId}`);
         return;
       }
-      showForm(withDefaultPages(latest.form));
-      keep(latest.lecture, latest.form);
+      showForm(withDefaultPages(onServer.form));
+      markSaved(onServer.lecture, onServer.form);
       setSaveError("");
     });
 
@@ -135,7 +136,7 @@ export function useNewLesson() {
     uploading,
     uploadError,
     submission,
-    ready,
+    draftLoaded,
     restoreError,
     retryRestore: () => setRestoreAttempt((attempt) => attempt + 1),
     saveNow,
@@ -148,7 +149,7 @@ export function useNewLesson() {
     missingInputs,
     recheckMissingInputs,
     conflict,
-    takeLatest,
+    takeServerVersion,
     keepMine,
   };
 }

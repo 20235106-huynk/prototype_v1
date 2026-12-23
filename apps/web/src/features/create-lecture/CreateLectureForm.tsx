@@ -41,7 +41,8 @@ export function CreateLectureForm({
 }) {
   const busy = uploading || submitting;
   const paged = material !== null && material.page_count > 1;
-  const ready = material !== null && !(paged && pageRangeProblem(pages, material.page_count));
+  const canContinue =
+    material !== null && !(paged && pageRangeProblem(pages, material.page_count));
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -68,7 +69,7 @@ export function CreateLectureForm({
           <Button
             type="button"
             variant="ghost"
-            disabled={!ready || busy}
+            disabled={!canContinue || busy}
             onClick={onManualOutline}
           >
             Tự viết dàn ý
@@ -76,12 +77,12 @@ export function CreateLectureForm({
           <Button
             type="button"
             variant="secondary"
-            disabled={!ready || busy}
+            disabled={!canContinue || busy}
             onClick={onQuickCreate}
           >
             Tạo nhanh
           </Button>
-          <Button type="submit" size="lg" loading={busy} disabled={!ready}>
+          <Button type="submit" size="lg" loading={busy} disabled={!canContinue}>
             Tiếp tục đến dàn ý
           </Button>
         </div>

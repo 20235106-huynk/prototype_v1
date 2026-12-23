@@ -55,6 +55,7 @@ from app.domains.materials.models import LearningMaterial
 
 router = APIRouter(prefix="/lectures", tags=["Lectures"])
 
+# Phải giống UNTITLED ở apps/web/src/features/create-lecture/draft-form.ts.
 DEFAULT_TITLE = "Bài giảng chưa đặt tên"
 # Chỉ các trường này được gửi null để xóa giá trị.
 NULLABLE_FIELDS = {"material_id", "curriculum_item_id", "source_page_start", "source_page_end"}

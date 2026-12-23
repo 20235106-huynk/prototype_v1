@@ -1,6 +1,7 @@
 import type { Lecture } from "@lecture/design-system";
-import { getLecture, listMaterials } from "@/lib/api";
+import { getLecture } from "@/lib/api";
 import { formFromLecture, type DraftForm } from "./draft-form";
+import { findMaterial } from "./find-material";
 
 /** Bài còn ở bước Chuẩn bị: chưa có dàn ý và AI không đang làm. */
 export function isPreparing(lecture: Lecture): boolean {
@@ -14,8 +15,6 @@ export async function loadDraft(
 ): Promise<{ lecture: Lecture; form: DraftForm | null }> {
   const lecture = await getLecture(token, id);
   if (!isPreparing(lecture)) return { lecture, form: null };
-  // TODO(PR-PIPE-02): Dùng getMaterial. Danh sách chỉ có 50 tài liệu mới nhất nên có thể thiếu.
-  const materials = lecture.material_id ? await listMaterials(token) : [];
-  const material = materials.find((item) => item.id === lecture.material_id) ?? null;
+  const material = await findMaterial(token, lecture.material_id);
   return { lecture, form: formFromLecture(lecture, material) };
 }
