@@ -3,11 +3,12 @@
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
 from functools import wraps
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import AsyncSessionLocal
@@ -24,7 +25,33 @@ MAX_MEDIA_CONCURRENCY = 3
 # Thời gian tối đa của một lần chạy. Phải ngắn hơn job_timeout của ARQ (workers/settings.py).
 RUN_TIMEOUT_SEC = 1800
 
+# Khoảng cách giữa hai lần báo lần chạy còn sống.
+HEARTBEAT_SEC = 60
+
 RunFunction = Callable[[dict[str, Any], str], Awaitable[str]]
+
+
+async def _touch_run(job_id: UUID) -> bool:
+    """Làm mới updated_at. Trả False nếu lần chạy không còn hoạt động."""
+    async with AsyncSessionLocal() as db:
+        touched = await db.scalar(
+            update(LectureJob)
+            .where(LectureJob.id == job_id, LectureJob.status.not_in(FINISHED_STATUSES))
+            .values(updated_at=datetime.now(UTC))
+            .returning(LectureJob.id)
+        )
+        await db.commit()
+    return touched is not None
+
+
+async def _heartbeat(job_id: UUID) -> None:
+    """Báo lần chạy còn sống, để reap_stale_jobs không thu hồi nhầm một chặng kéo dài."""
+    while True:
+        await asyncio.sleep(HEARTBEAT_SEC)
+        try:
+            await _touch_run(job_id)
+        except Exception:
+            logger.warning("Heartbeat failed for run %s", job_id, exc_info=True)
 
 
 def lecture_run(run: RunFunction) -> RunFunction:
@@ -36,13 +63,12 @@ def lecture_run(run: RunFunction) -> RunFunction:
 
     @wraps(run)
     async def wrapper(ctx: dict[str, Any], job_id: str) -> str:
-        async with AsyncSessionLocal() as db:
-            status = await db.scalar(select(LectureJob.status).where(LectureJob.id == UUID(job_id)))
-        if status is None or status in FINISHED_STATUSES:
-            # Ví dụ: đã hoàn tiền vì tưởng không vào được hàng đợi. Chạy tiếp là làm miễn phí.
-            logger.warning("Skipping run %s: status is %s", job_id, status)
+        if not await _touch_run(UUID(job_id)):
+            # Ví dụ: đã bị thu hồi và hoàn tiền. Chạy tiếp là làm miễn phí.
+            logger.warning("Skipping run %s: it is no longer active", job_id)
             return "skipped"
 
+        heartbeat = asyncio.create_task(_heartbeat(UUID(job_id)))
         deadline = asyncio.timeout(RUN_TIMEOUT_SEC)
         try:
             async with deadline:
@@ -52,11 +78,12 @@ def lecture_run(run: RunFunction) -> RunFunction:
             async with AsyncSessionLocal() as db:
                 await refund_failed_run(db, job_id=UUID(job_id), reason=reason)
             raise
+        finally:
+            heartbeat.cancel()
 
     return wrapper
 
 
-# TODO(PR-CORE-05): Mỗi chặng phải làm mới job.updated_at để job dài không bị thu hồi nhầm.
 async def update_progress(
     db: AsyncSession,
     job: LectureJob,
@@ -68,6 +95,8 @@ async def update_progress(
     # TODO(PR-FLOW-11): Trước mỗi chặng, đọc lại trạng thái; đã cancelled thì dừng.
     job.status = status
     job.progress = progress
+    # Đặt rõ, vì trạng thái và tiến độ không đổi thì SQLAlchemy không ghi gì.
+    job.updated_at = datetime.now(UTC)
     await db.commit()
     await publish_lecture_event(
         str(job.lecture_id),

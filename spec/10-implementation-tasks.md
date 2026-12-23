@@ -552,7 +552,7 @@ Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng m�
 - **Checklist triển khai & Review PR**:
   - [ ] Trong `lectures/runs.py`, truyền mã định danh tất định `_job_id=f"run:{job.id}"` vào `arq_pool.enqueue_job(...)` cho mọi loại lần chạy để khóa Redis `arq:in-progress:*` luôn tra cứu được theo `job.id`
   - [ ] Viết hàm `reap_stale_jobs(ctx)` tìm các `LectureJob` có `status` chưa kết thúc (`NOT IN ('completed', 'failed', 'cancelled')`) và `updated_at` cũ hơn 25 phút
-  - [ ] Kiểm tra khóa `arq:in-progress:run:{job.id}` trên Redis; nếu worker thực sự đã chết, chuyển `status = FAILED`, ghi thông báo lỗi rõ ràng, bắn sự kiện SSE `failed`, và gọi `CreditService.refund_for_job` hoàn đúng `credit_cost` **của lần chạy đó**. Nội dung trong `lectures` giữ nguyên
+  - [ ] Bỏ qua lần chạy còn đang chờ trong hàng đợi (có trong `arq:queue`, chưa có khóa `arq:in-progress:run:{job.id}`); còn lại là worker đã chết, chuyển `status = FAILED`, ghi thông báo lỗi rõ ràng, bắn sự kiện SSE `failed`, và gọi `CreditService.refund_for_job` hoàn đúng `credit_cost` **của lần chạy đó**. Nội dung trong `lectures` giữ nguyên
   - [ ] Đăng ký `arq.cron(reap_stale_jobs, minute={0, 5, 10, ..., 55})` (5 phút/lần) vào `WorkerSettings`
   - [ ] Viết test tạo 1 lần chạy `slides` treo 30 phút, 1 lần chạy `video` treo 30 phút và 1 lần chạy mới 3 phút: hai lần chạy treo được thu hồi và hoàn đúng tiền của mình, slide của bài có video treo còn nguyên, lần chạy 3 phút giữ nguyên
   - [ ] Review PR: Đảm bảo hàm `_update_progress` luôn chạm làm mới `job.updated_at` ở mỗi chặng để job dài hợp lệ không bị thu hồi nhầm

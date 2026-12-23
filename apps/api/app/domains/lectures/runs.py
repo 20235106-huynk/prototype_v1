@@ -5,6 +5,7 @@ Tên job trong hàng đợi là `run_<kind>` (xem app/workers/runs/).
 """
 
 import logging
+from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
@@ -30,6 +31,11 @@ logger = logging.getLogger(__name__)
 FINISHED_STATUSES = frozenset(
     {LectureJobStatus.COMPLETED, LectureJobStatus.FAILED, LectureJobStatus.CANCELLED}
 )
+
+
+def queue_job_id(job_id: UUID) -> str:
+    """Mã của lần chạy trong hàng đợi ARQ, để tra được nó trên Redis."""
+    return f"run:{job_id}"
 
 
 def _conflict(code: Literal["run_active", "not_ready"], message: str) -> HTTPException:
@@ -79,9 +85,8 @@ async def start_run(
         raise
 
     try:
-        # TODO(PR-CORE-05): Truyền _job_id=f"run:{job.id}" để tra được job đang chạy.
         pool = await get_arq_pool()
-        await pool.enqueue_job(f"run_{kind.value}", str(job.id))
+        await pool.enqueue_job(f"run_{kind.value}", str(job.id), _job_id=queue_job_id(job.id))
     except Exception as error:
         logger.exception("Could not enqueue run %s", job.id)
         await refund_failed_run(db, job_id=job.id, reason="Không đưa được vào hàng đợi.")
@@ -155,11 +160,14 @@ async def cancel_run(db: AsyncSession, *, lecture_id: UUID, job_id: UUID) -> Lec
     raise NotImplementedError("PR-FLOW-11")
 
 
-async def refund_failed_run(db: AsyncSession, *, job_id: UUID, reason: str) -> bool:
+async def refund_failed_run(
+    db: AsyncSession, *, job_id: UUID, reason: str, stale_before: datetime | None = None
+) -> bool:
     """Đặt lần chạy thành failed và hoàn đúng phí của nó. Hàm này commit `db`.
 
     Lần chạy đã kết thúc thì không đổi gì và trả False, nên gọi nhiều lần vẫn chỉ hoàn một lần.
-    `reason` hiện cho giáo viên xem.
+    `reason` hiện cho giáo viên xem. Có `stale_before` thì chỉ thu hồi khi updated_at vẫn cũ hơn
+    mốc đó, phòng khi worker vừa bắt đầu chạy job.
     """
     job = await db.scalar(
         select(LectureJob)
@@ -168,6 +176,9 @@ async def refund_failed_run(db: AsyncSession, *, job_id: UUID, reason: str) -> b
         .execution_options(populate_existing=True)
     )
     if job is None or job.status in FINISHED_STATUSES:
+        await db.rollback()
+        return False
+    if stale_before is not None and job.updated_at >= stale_before:
         await db.rollback()
         return False
 
