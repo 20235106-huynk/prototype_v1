@@ -647,7 +647,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 
 ---
 
-### `[PR-PIPE-04]` Hỗ trợ `json_schema` Strict Output (XGrammar) & Tự sửa lỗi JSON 1 lần trong `LectureComposer`
+### `[PR-PIPE-04]` Hỗ trợ `json_schema` Strict Output (XGrammar) & Tự sửa lỗi JSON 1 lần trong `LectureComposer` ✅
 - **Labels**: `backend`, `P1`, `Size-S` (1.5h · ~110 dòng)
 - **Blocked by**: `PR-PIPE-03`
 - **Nhánh Git**: `feat/pr-pipe-04-strict-json-and-retry`
@@ -658,11 +658,11 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/api/app/domains/lectures/composer.py`
   - `apps/api/tests/test_composer_json_retry.py` *(mới)*
 - **Checklist triển khai & Review PR**:
-  - [ ] Thêm cấu hình `LLM_STRUCTURED_OUTPUT_MODE` (`"json_object"` mặc định, hoặc `"json_schema"` khi chạy với vLLM bật XGrammar)
-  - [ ] Gom logic gọi LLM có cấu trúc vào hàm `_call_structured_llm`: tự lọc sạch thẻ `<think>...</think>` và khung ```` ```json ```` trước khi đưa vào Pydantic validate
-  - [ ] Nếu lần đầu gặp `ValidationError` hoặc `JSONDecodeError`, tự động gửi lại 1 yêu cầu sửa ngắn kèm nội dung lỗi của Pydantic ở `temperature=0.0`
-  - [ ] Viết unit test: lượt 1 trả JSON thiếu trường bắt buộc + thẻ `<think>`, lượt 2 trả JSON hợp lệ → hàm trả về model thành công
-  - [ ] Review PR: Giới hạn đúng 1 lần retry sửa lỗi JSON để không bị lặp tốn token nếu model cấu hình sai hoàn toàn
+  - [x] Thêm cấu hình `LLM_STRUCTURED_OUTPUT_MODE` (`"json_object"` mặc định, hoặc `"json_schema"` khi chạy với vLLM bật XGrammar)
+  - [x] Gom logic gọi LLM có cấu trúc vào hàm `_call_structured_llm`: tự lọc sạch thẻ `<think>...</think>` và khung ```` ```json ```` trước khi đưa vào Pydantic validate. Dùng cho dàn ý, soạn slide và đối chiếu; đọc lại cả bài, sửa thông số hình và viết lời đọc giữ cách xử lý lỗi riêng
+  - [x] Nếu lần đầu gặp `ValidationError` hoặc `JSONDecodeError`, tự động gửi lại 1 yêu cầu sửa ngắn kèm nội dung lỗi của Pydantic ở `temperature=0.0`
+  - [x] Viết unit test: lượt 1 trả JSON thiếu trường bắt buộc + thẻ `<think>`, lượt 2 trả JSON hợp lệ → hàm trả về model thành công
+  - [x] Review PR: Giới hạn đúng 1 lần retry sửa lỗi JSON để không bị lặp tốn token nếu model cấu hình sai hoàn toàn
 
 ---
 
