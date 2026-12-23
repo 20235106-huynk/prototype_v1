@@ -185,7 +185,7 @@ Hình khoa học sai một góc hay một nhãn là dạy sai, mà model sinh �
 
 | `kind` | Dùng cho | Thông số AI điền | Phần code tự tính | Gói |
 | :--- | :--- | :--- | :--- | :--- |
-| `function_graph` | Đồ thị hàm số | Biểu thức, khoảng x | Dãy điểm, cực trị, tiệm cận | PGFPlots |
+| `function_graph` | Đồ thị hàm số | Biểu thức, khoảng x | Dãy điểm, cực trị, tiệm cận, chỗ đặt nhãn | TikZ |
 | `variation_table` | Bảng biến thiên | Biểu thức | Nghiệm đạo hàm, dấu, giới hạn, chiều biến thiên | `tkz-tab` |
 | `geometry_2d` | Hình học phẳng | Tọa độ và tên điểm, đường cần dựng | Chân đường cao, tâm và bán kính đường tròn | `tkz-euclide` |
 | `solid_geometry` | Hình chóp, lăng trụ, nón, trụ, cầu | Loại khối, tên đỉnh | Vị trí đỉnh, nét khuất theo mẫu từng khối | TikZ |

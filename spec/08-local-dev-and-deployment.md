@@ -17,6 +17,7 @@ Bạn có thể chỉ bật Postgres + Redis + MinIO bằng Docker (`docker comp
 - `make dev-renderer` — chạy dịch vụ xuất video Remotion ở cổng `:4000`.
 - `make dev-web` — chạy giao diện Next.js ở cổng `:3000`.
 - Đặt breakpoint: chọn **API**, **Worker** hoặc **Web (Chrome)** trong mục Run and Debug của VS Code ([launch.json](../.vscode/launch.json)).
+- Vẽ hình khoa học cần [Tectonic](https://github.com/tectonic-typesetting/tectonic/releases) 0.17.0: khai `TECTONIC_BIN`, `TECTONIC_CACHE_DIR` trong `.env`, rồi chạy một lần `cd apps/api && uv run python -m app.media.figures.samples` (cần mạng) để nạp gói LaTeX. Không cài thì các test vẽ được bỏ qua.
 - `make check` — kiểm tra nhanh cú pháp toàn bộ file Python và kiểu TypeScript trước khi commit (chạy `pnpm install` một lần trước đó).
 
 ---

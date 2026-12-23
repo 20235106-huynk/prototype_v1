@@ -247,7 +247,7 @@ def _y_window(
         margin = 0.5 * max(high - low, 2.0)
     else:
         margin = 0.08 * (high - low) or 1.0
-    return round(low - margin, 4), round(high + margin, 4)
+    return low - margin, high + margin
 
 
 def _clip(run: list, y_min: float, y_max: float) -> list[list[list[float]]]:
@@ -255,7 +255,7 @@ def _clip(run: list, y_min: float, y_max: float) -> list[list[list[float]]]:
     pieces: list[list[list[float]]] = [[]]
 
     def add(x: float, y: float) -> None:
-        pieces[-1].append([round(x, 5), round(y, 5)])
+        pieces[-1].append([x, y])  # không làm tròn: hàm giá trị rất nhỏ sẽ thành bậc thang
 
     def cross(a: tuple, b: tuple, edge: float) -> None:
         add(a[0] + (b[0] - a[0]) * (edge - a[1]) / (b[1] - a[1]), edge)
@@ -312,6 +312,15 @@ def _tex(value: Any) -> str:
     if value.has(sp.CRootOf) or len(text) > 40:
         return format_number(float(value)).replace(",", "{,}")
     return text
+
+
+def _limit(f: Any, x: Any, end: Any, direction: str = "+") -> Any:
+    """SymPy tính sai giới hạn mũ tại -∞ (limit(2**x, x, -oo) ra +∞), nên đổi biến x thành -x."""
+    import sympy as sp
+
+    if end == -sp.oo:
+        return sp.limit(f.subs(x, -x), x, sp.oo)
+    return sp.limit(f, x, end, direction)
 
 
 def _number(value: Any) -> dict[str, Any]:
@@ -450,7 +459,7 @@ def _solve_variation(tree: Node) -> dict[str, Any]:
                     sides[side] = _number(g.subs(x, mark))
                     slopes.append(sp.limit(derivative, x, mark, direction))
                 else:
-                    sides[side] = _number(sp.limit(g, x, mark, direction))
+                    sides[side] = _number(_limit(g, x, mark, direction))
         mark_derivative = None
         if not infinite:
             if not defined:
@@ -507,15 +516,15 @@ def _solve_graph(tree: Node, low: float, high: float) -> dict[str, Any]:
             continue
         try:
             g = _without_abs(f, x, sp.Integer(int(probe)))
-            limit = sp.limit(g, x, end)
+            limit = _limit(g, x, end)
             if limit.is_real and limit.is_finite:
                 if float(limit) not in horizontal:
                     horizontal.append(float(limit))
                 continue
-            slope = sp.limit(g / x, x, end)
+            slope = _limit(g / x, x, end)
             if not (slope.is_real and slope.is_finite) or slope == 0:
                 continue
-            intercept = sp.limit(g - slope * x, x, end)
+            intercept = _limit(g - slope * x, x, end)
             curved = sp.simplify(g - slope * x) != intercept  # đường thẳng thì không tính
             if intercept.is_real and intercept.is_finite and curved:
                 line = {"slope": float(slope), "intercept": float(intercept)}

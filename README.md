@@ -108,6 +108,7 @@ Nếu muốn code/debug trực tiếp trên máy host với hot-reload:
    make env
    docker compose up -d postgres redis minio minio-init
    ```
+   Muốn vẽ hình khoa học thì cài thêm [Tectonic](https://github.com/tectonic-typesetting/tectonic/releases) 0.17.0, khai `TECTONIC_BIN` và `TECTONIC_CACHE_DIR` (một thư mục bạn ghi được) trong `.env`, rồi nạp gói LaTeX một lần (cần mạng, mất vài phút): `cd apps/api && uv run python -m app.media.figures.samples`.
 3. Không cần sửa `.env`: địa chỉ trong đó đã là `localhost`. Nếu `.env` của bạn tạo từ trước và còn ghi `@postgres`, `redis://redis`, `minio:9000`, `renderer:4000`, hãy đổi các tên đó thành `localhost`.
 4. Chạy migration & tạo admin:
    ```bash

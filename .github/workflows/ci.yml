@@ -15,10 +15,13 @@ concurrency:
 jobs:
   backend:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: apps/api
+    env:
+      TECTONIC_CACHE_DIR: ${{ github.workspace }}/.tectonic-cache
+      REQUIRE_TECTONIC: "1"  # test vẽ hình không được bỏ qua
     # Tài khoản khớp với DATABASE_URL mặc định trong app/core/config.py.
     services:
       postgres:
@@ -46,6 +49,19 @@ jobs:
           enable-cache: true
           cache-dependency-glob: apps/api/uv.lock
       - run: uv sync --frozen
+      # Cùng phiên bản và mã kiểm tra với apps/api/Dockerfile.
+      - name: Cài Tectonic
+        run: |
+          curl -fsSL -o /tmp/tectonic.tar.gz https://github.com/tectonic-typesetting/tectonic/releases/download/tectonic%400.17.0/tectonic-0.17.0-x86_64-unknown-linux-musl.tar.gz
+          echo "8533d07f9ccbd7a65824b9e0459041bca34af1eb33daba48f59215593753a3b7  /tmp/tectonic.tar.gz" | sha256sum -c -
+          sudo tar -xzf /tmp/tectonic.tar.gz -C /usr/local/bin tectonic
+      - uses: actions/cache@v6
+        with:
+          path: ${{ env.TECTONIC_CACHE_DIR }}
+          key: tectonic-0.17.0-${{ hashFiles('apps/api/app/media/figures/templates/**', 'apps/api/app/media/figures/samples.py') }}
+          restore-keys: tectonic-0.17.0-
+      - name: Nạp bộ nhớ đệm Tectonic
+        run: uv run python -m app.media.figures.samples
       - run: uv run ruff check .
       - run: uv run alembic upgrade head
       - run: uv run pytest
