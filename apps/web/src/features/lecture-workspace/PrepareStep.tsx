@@ -3,6 +3,7 @@
 /** Bước Chuẩn bị của một bài đã tạo: xem và sửa thông tin tiết dạy. */
 import React, { useEffect, useState } from "react";
 import type { Lecture, Material } from "@lecture/design-system";
+import { findMaterial } from "@/features/create-lecture/find-material";
 import { LessonFields } from "@/features/create-lecture/LessonFields";
 import {
   lessonFromLecture,
@@ -20,7 +21,7 @@ import { PageRangePicker } from "@/features/create-lecture/PageRangePicker";
 import { readChosenPages } from "@/features/create-lecture/read-chosen-pages";
 import { useMaterialUpload } from "@/features/create-lecture/use-material-upload";
 import { usePacks } from "@/features/subject-packs/use-packs";
-import { errorMessage, listMaterials, updateLecture } from "@/lib/api";
+import { errorMessage, updateLecture } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useAction } from "@/lib/use-action";
 import { Alert, Button, Card, CardContent } from "@/ui";
@@ -32,6 +33,11 @@ export function PrepareStep({ state, lecture }: { state: LectureState; lecture: 
   const { packs } = usePacks();
   const [values, setValues] = useState(() => lessonFromLecture(lecture));
   const [material, setMaterial] = useState<Material | null>(null);
+  /** Bài có tài liệu nhưng không tìm thấy trong danh sách máy chủ trả về. */
+  const [materialNotFound, setMaterialNotFound] = useState(false);
+  /** Chưa hỏi được máy chủ (ví dụ mất mạng), nên chưa biết tài liệu còn hay không. */
+  const [materialError, setMaterialError] = useState("");
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [pages, setPages] = useState<PageSelection>({
     pageStart: lecture.source_page_start ?? 1,
     pageEnd: lecture.source_page_end ?? 1,
@@ -40,16 +46,14 @@ export function PrepareStep({ state, lecture }: { state: LectureState; lecture: 
   const locked = writingWholeLecture(lecture);
 
   useEffect(() => {
-    if (!lecture.material_id) {
-      setMaterial(null);
-      return;
-    }
     let active = true;
-    listMaterials(token)
-      .then((items) => {
+    setMaterialNotFound(false);
+    setMaterialError("");
+    findMaterial(token, lecture.material_id)
+      .then((found) => {
         if (!active) return;
-        const found = items.find((item) => item.id === lecture.material_id) ?? null;
         setMaterial(found);
+        setMaterialNotFound(Boolean(lecture.material_id) && found === null);
         if (found) {
           setPages({
             pageStart: lecture.source_page_start ?? 1,
@@ -57,13 +61,21 @@ export function PrepareStep({ state, lecture }: { state: LectureState; lecture: 
           });
         }
       })
-      .catch(() => {
-        if (active) setMaterial(null);
+      .catch((err) => {
+        if (!active) return;
+        setMaterial(null);
+        setMaterialError(errorMessage(err));
       });
     return () => {
       active = false;
     };
-  }, [lecture.material_id, lecture.source_page_end, lecture.source_page_start, token]);
+  }, [
+    lecture.material_id,
+    lecture.source_page_end,
+    lecture.source_page_start,
+    token,
+    loadAttempt,
+  ]);
 
   const paged = material !== null && material.page_count > 1;
   const rangeProblem = paged ? pageRangeProblem(pages, material.page_count) : null;
@@ -114,6 +126,27 @@ export function PrepareStep({ state, lecture }: { state: LectureState; lecture: 
       <CardContent className="space-y-4">
         {error && <Alert variant="danger">{error}</Alert>}
         {uploadError && <Alert variant="danger">{uploadError}</Alert>}
+        {!material && materialNotFound && (
+          <Alert variant="warning" title="Chưa mở được tài liệu của bài này">
+            Bài dùng một tài liệu cũ không còn trong danh sách gần đây. Tài liệu vẫn được giữ trong
+            bài và bạn vẫn sửa, lưu được thông tin tiết dạy. Muốn đổi khoảng trang thì bạn chọn lại
+            file bên dưới.
+          </Alert>
+        )}
+        {!material && materialError && (
+          <Alert variant="danger" title="Chưa tải được tài liệu của bài này">
+            <p>{materialError} Tài liệu vẫn được giữ trong bài.</p>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              className="mt-2"
+              onClick={() => setLoadAttempt((attempt) => attempt + 1)}
+            >
+              Thử lại
+            </Button>
+          </Alert>
+        )}
         <MissingInputs items={lecture.missing_inputs} />
         {state.estimate && (
           <p className="text-sm text-fg-secondary">
