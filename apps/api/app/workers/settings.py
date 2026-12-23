@@ -1,7 +1,9 @@
+from arq import cron
 from arq.connections import RedisSettings
 
 from app.core.config import settings
 from app.workers.common import RUN_TIMEOUT_SEC
+from app.workers.reaper import reap_stale_jobs
 from app.workers.runs.image import run_image
 from app.workers.runs.narration import run_narration
 from app.workers.runs.outline import run_outline
@@ -24,7 +26,6 @@ class WorkerSettings:
     ]
     redis_settings = RedisSettings.from_dsn(settings.REDIS_URL)
     max_jobs = 4
-    # TODO(PR-CORE-05): Thêm cron reap_stale_jobs chạy 5 phút/lần: thu hồi và hoàn tiền job treo quá
-    # 25 phút.
+    cron_jobs = [cron(reap_stale_jobs, minute=set(range(0, 60, 5)))]
     # Dài hơn thời hạn của lần chạy, để @lecture_run kịp hoàn tiền trước khi ARQ hủy job.
     job_timeout = RUN_TIMEOUT_SEC + 60

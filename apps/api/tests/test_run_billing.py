@@ -39,9 +39,10 @@ class FakeQueue:
         self.events: list[tuple[str, dict]] = []
         self.broken = False
 
-    async def enqueue_job(self, name: str, job_id: str) -> None:
+    async def enqueue_job(self, name: str, job_id: str, *, _job_id: str) -> None:
         if self.broken:
             raise ConnectionError("Redis is down")
+        assert _job_id == f"run:{job_id}"
         self.jobs.append((name, job_id))
 
     async def publish(self, lecture_id: str, event: str, data: dict) -> None:
