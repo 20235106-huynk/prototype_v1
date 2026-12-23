@@ -11,7 +11,7 @@ import { useAuth } from "@/lib/auth";
 import { Alert, Button, Card, CardContent, CardHeader, CardTitle } from "@/ui";
 import { CostConfirmDialog } from "./CostConfirmDialog";
 import { CreateLectureForm } from "./CreateLectureForm";
-import { ClashNotice, DraftConflict } from "./DraftConflict";
+import { DraftConflict } from "./DraftConflict";
 import { MissingInputs } from "./MissingInputs";
 import { hasUnreadPages } from "./page-range";
 import { readChosenPages } from "./read-chosen-pages";
@@ -119,8 +119,13 @@ export function NewLecture() {
             {lesson.uploadError}
           </Alert>
         )}
-        {lesson.conflict && <DraftConflict busy={submitting} onLoadLatest={lesson.loadLatest} />}
-        <ClashNotice clashes={lesson.clashes} onDismiss={lesson.dismissClashes} />
+        {lesson.conflict && (
+          <DraftConflict
+            disabled={submitting || lesson.uploading}
+            onUseLatest={lesson.takeLatest}
+            onKeepMine={lesson.keepMine}
+          />
+        )}
         {lesson.saveError && (
           <Alert variant="warning" title="Chưa lưu được bản nháp">
             {lesson.saveError}

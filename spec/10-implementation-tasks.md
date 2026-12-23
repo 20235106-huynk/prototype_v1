@@ -923,6 +923,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - [ ] Thêm công tắc chuyển chế độ ở đầu mục Học liệu: **`Tải file mới`** | **`Chọn tài liệu đã có`** (gọi `GET /api/v1/materials`)
   - [ ] Hiển thị danh sách học liệu cũ gồm tên file, số trang, kích thước, nhãn `OCR` (nếu có) và trạng thái sẵn sàng
   - [ ] Chọn học liệu cũ vẫn chọn lại khoảng trang; trang đã đọc thì dùng ngay, không đọc lại
+  - [ ] Học liệu tải lên trước khi có `pages_read` (danh sách này rỗng dù học liệu đã có mục): không đọc lại qua `POST /materials/{id}/pages` vì sẽ sinh mục trùng; cần điền `pages_read` cho dữ liệu cũ hoặc chặn ở máy chủ
   - [ ] Khi chọn học liệu cũ, bỏ qua bước gọi `POST /materials/upload` mà truyền thẳng `material_id` vào `POST /api/v1/lectures` để tạo bài nháp
   - [ ] Review PR: Kiểm tra giao diện trên cả nền Sáng và nền Tối, đảm bảo dùng các class token ngữ nghĩa (`bg-surface`, `text-fg`, `border-border`)
 

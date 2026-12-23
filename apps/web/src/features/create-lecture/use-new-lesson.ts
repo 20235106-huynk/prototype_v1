@@ -16,7 +16,6 @@ import {
 } from "./draft-form";
 import { EMPTY_LESSON } from "./lesson-values";
 import { loadDraft } from "./load-draft";
-import { mergeForms, type Clash } from "./merge-forms";
 import { defaultPages, type PageSelection } from "./page-range";
 import { isVersionConflict, useDraft } from "./use-draft";
 import { useMaterialUpload } from "./use-material-upload";
@@ -34,10 +33,9 @@ export function useNewLesson() {
   const [restoreError, setRestoreError] = useState("");
   const [restoreAttempt, setRestoreAttempt] = useState(0);
   const [saveError, setSaveError] = useState("");
-  const [clashes, setClashes] = useState<Clash[]>([]);
   /** Đang lưu, đọc trang hoặc gọi AI: khóa cả form. */
   const submission = useAction();
-  const { saved, missingInputs, conflict, save, keep, recheckMissingInputs } = useDraft();
+  const { saved, missingInputs, conflict, save, overwrite, keep, recheckMissingInputs } = useDraft();
   const { upload, uploading, error: uploadError } = useMaterialUpload((uploaded) => {
     setMaterial(uploaded);
     setPages(defaultPages(uploaded.page_count));
@@ -100,20 +98,32 @@ export function useNewLesson() {
     return () => clearTimeout(timer);
   }, [ready, conflict, values, material, pages, save]);
 
-  /** Bài nháp bị sửa ở nơi khác: lấy bản mới nhưng giữ những ô giáo viên đang sửa. */
-  const loadLatest = () =>
+  /** Lưu ngay bản đang điền, trước khi chạy một bước tiếp theo. */
+  const saveNow = async () => {
+    const lecture = await save(form);
+    setSaveError("");
+    return lecture;
+  };
+
+  /** Bài nháp bị sửa ở nơi khác: bỏ phần đang gõ, thay form bằng bản trên máy chủ. */
+  const takeLatest = () =>
     submission.run(async () => {
-      if (!saved) return;
-      const latest = await loadDraft(token, saved.lecture.id);
+      if (!draftId) return;
+      const latest = await loadDraft(token, draftId);
       if (!latest.form) {
-        throw new Error(
-          "Bài này đã qua bước Chuẩn bị ở nơi khác. Bạn chép lại chữ cần giữ rồi mở bài trong danh sách."
-        );
+        router.replace(`/lectures/${draftId}`);
+        return;
       }
-      const merged = mergeForms(saved.form, form, withDefaultPages(latest.form));
-      showForm(merged.form);
-      setClashes(merged.clashes);
+      showForm(withDefaultPages(latest.form));
       keep(latest.lecture, latest.form);
+      setSaveError("");
+    });
+
+  /** Bài nháp bị sửa ở nơi khác: lưu phần đang gõ đè lên bản đó. */
+  const keepMine = () =>
+    submission.run(async () => {
+      await overwrite(form);
+      setSaveError("");
     });
 
   return {
@@ -128,8 +138,7 @@ export function useNewLesson() {
     ready,
     restoreError,
     retryRestore: () => setRestoreAttempt((attempt) => attempt + 1),
-    /** Lưu ngay bản đang điền, trước khi chạy một bước tiếp theo. */
-    saveNow: () => save(form),
+    saveNow,
     saveError,
     isSaved:
       saved !== null && !uploading && !conflict && !saveError && isFormSaved(form, saved.sent),
@@ -139,8 +148,7 @@ export function useNewLesson() {
     missingInputs,
     recheckMissingInputs,
     conflict,
-    loadLatest,
-    clashes,
-    dismissClashes: () => setClashes([]),
+    takeLatest,
+    keepMine,
   };
 }

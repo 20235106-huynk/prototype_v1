@@ -26,6 +26,8 @@ from app.domains.lectures.models import (
 from app.domains.lectures.pricing import cost_within_quota, free_runs_left
 from app.domains.lectures.schemas import ConflictDetail
 from app.domains.lectures.source import lesson_sections, narration_source_hash
+from app.domains.materials.models import LearningMaterial
+from app.domains.materials.parser import pages_in, to_ranges
 from app.media.slide_spec import SlideDeckSpec
 
 logger = logging.getLogger(__name__)
@@ -55,16 +57,39 @@ def conflict(
 
 
 async def _missing_pages(db: AsyncSession, lecture: Lecture) -> str | None:
-    """AI chỉ lên dàn ý được khi có ít nhất một mục đã đọc trong khoảng trang của bài."""
+    """AI chỉ lên dàn ý được khi mọi trang trong khoảng của bài đã đọc và có chữ."""
     # TODO(PR-PIPE-02): Tài liệu phải đọc xong (indexing_status = ready).
     if not lecture.material_id:
         return "Bài giảng chưa có học liệu."
-    if await lesson_sections(db, lecture):
-        return None
+    has_text = bool(await lesson_sections(db, lecture))
     start, end = lecture.source_page_start, lecture.source_page_end
-    if start is None:
+    if start is None or end is None:
+        if has_text:
+            return None
         return "Tài liệu chưa được đọc trang nào. Hãy chọn khoảng trang và đọc trước."
-    return f"Chưa đọc trang {start}–{end} của tài liệu. Hãy đọc các trang này trước."
+
+    pages_read = await db.scalar(
+        select(LearningMaterial.pages_read).where(LearningMaterial.id == lecture.material_id)
+    )
+    if has_text and not pages_read:
+        return None  # Tài liệu tải lên trước khi có pages_read: đã đọc cả file.
+    unread = to_ranges(set(range(start, end + 1)) - pages_in(pages_read or []))
+    if unread:
+        return (
+            f"Chưa đọc trang {_page_list(unread)} của tài liệu. "
+            "Hãy mở bước Chuẩn bị và bấm Lưu thông tin để đọc các trang này."
+        )
+    return None if has_text else f"Trang {start}–{end} không có chữ nào. Hãy chọn trang khác."
+
+
+def _page_list(ranges: list[dict[str, int]]) -> str:
+    """Ví dụ "84, 86–88"."""
+    return ", ".join(
+        str(r["page_start"])
+        if r["page_start"] == r["page_end"]
+        else f"{r['page_start']}–{r['page_end']}"
+        for r in ranges
+    )
 
 
 async def _missing_step(

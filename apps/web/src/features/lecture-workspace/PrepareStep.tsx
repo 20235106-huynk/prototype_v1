@@ -73,28 +73,40 @@ export function PrepareStep({ state, lecture }: { state: LectureState; lecture: 
     setPages(defaultPages(uploaded.page_count));
   });
 
+  /** Đọc đủ trang rồi mới đổi nguồn, để dàn ý không chạy trên khoảng trang mới đọc một phần. */
+  const saveSource = async (source: Material, contentVersion: number) => {
+    setMaterial(await readChosenPages(token, source, pages));
+    // Đổi sang tài liệu không chia trang thì máy chủ tự xóa khoảng trang cũ.
+    const range = paged
+      ? { source_page_start: pages.pageStart, source_page_end: pages.pageEnd }
+      : {};
+    state.setLecture(
+      await updateLecture(token, lecture.id, {
+        material_id: source.id,
+        ...range,
+        content_version: contentVersion,
+      })
+    );
+  };
+
   const save = () =>
     run(async () => {
-      // Đổi sang tài liệu không chia trang thì máy chủ tự xóa khoảng trang cũ.
-      const range = paged
-        ? { source_page_start: pages.pageStart, source_page_end: pages.pageEnd }
-        : {};
-      state.setLecture(
-        await updateLecture(token, lecture.id, {
-          ...lessonToPayload(values),
-          ...range,
-          material_id: material?.id,
-          content_version: lecture.content_version,
-        })
-      );
-      // Đọc trang sau khi lưu: đọc lỗi thì tên bài và các ô khác vẫn giữ được.
-      if (material && hasUnreadPages(material, pages)) {
-        const read = await readChosenPages(token, material, pages).catch((err) => {
-          throw new Error(`Đã lưu thông tin, nhưng chưa đọc được trang: ${errorMessage(err)}`);
-        });
-        setMaterial(read);
-        await state.reload();
-      }
+      const saved = await updateLecture(token, lecture.id, {
+        ...lessonToPayload(values),
+        content_version: lecture.content_version,
+      });
+      state.setLecture(saved);
+      if (!material) return;
+      const rangeChanged =
+        paged &&
+        (pages.pageStart !== saved.source_page_start || pages.pageEnd !== saved.source_page_end);
+      const sourceChanged = material.id !== saved.material_id || rangeChanged;
+      if (!sourceChanged && !hasUnreadPages(material, pages)) return;
+      await saveSource(material, saved.content_version).catch((err) => {
+        throw new Error(
+          `Đã lưu thông tin tiết dạy, nhưng chưa lưu được tài liệu và khoảng trang: ${errorMessage(err)}`
+        );
+      });
     });
 
   return (
