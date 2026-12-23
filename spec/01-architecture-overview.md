@@ -8,7 +8,7 @@ Người dùng chính là **giáo viên**: slide để đứng lớp là kết q
 4. Giáo viên sửa slide trên web (xem trước khung 16:9 tức thì, chỉ khóa đúng slide đang tạo hình/viết lại lẻ), sau đó **trình chiếu hoặc tải PowerPoint** để đứng lớp.
 5. Nếu cần gửi học sinh: worker viết lời đọc từ chữ và thông số hình khoa học trên slide đã duyệt, giáo viên duyệt lời đọc, hệ thống đọc giọng (TTS), xuất **video MP4** qua Remotion và tạo link chia sẻ kèm mục lục từng phần.
 
-> Code hiện đã có bộ khung tách riêng từng bước, nhưng phần xử lý bên trong chưa viết (API trả `501`). Các thẻ `PR-FLOW-*` trong [10-implementation-tasks.md](10-implementation-tasks.md) sẽ hoàn thiện.
+> Backend của bước 1–4 đã chạy. Bước 5 (lời đọc, video, link chia sẻ) chưa viết, API trả `501`: làm ở `PR-FLOW-06` → `PR-FLOW-08` trong [10-implementation-tasks.md](10-implementation-tasks.md). Quét OCR nền cho PDF scan dài làm ở `PR-PIPE-02`.
 
 ---
 
@@ -77,7 +77,7 @@ Thay vì gom tất cả model vào một chỗ, tất cả router vào một ch�
 
 - **`packages/design-system/`**: Chứa những gì cả Web lẫn trình xuất Video đều cần dùng (`tokens/`, `types/`, `components/SlideCanvas.tsx`). Nhờ gói này mà slide hiển thị trên trình duyệt lúc giáo viên đang gõ sửa giống hệt khung hình trong file MP4.
 - **`apps/api/app/core/`**: Chỉ chứa phần hạ tầng dùng chung (`config.py`, `database.py`, `redis.py`, `security.py`, `storage.py`, `runpod.py`).
-- **`apps/api/app/domains/`**: Chứa 4 mảng nghiệp vụ chính (`auth/`, `credits/`, `materials/`, `lectures/`). Hai mảng sẽ thêm: `curricula/` (chương trình dạy, `PR-FLOW-12`) và `elements/` (kho hình, `PR-LIB-02`). Cần sửa gì về học liệu hay OCR thì chỉ cần mở đúng thư mục `domains/materials/`.
+- **`apps/api/app/domains/`**: Chứa 5 mảng nghiệp vụ chính (`auth/`, `credits/`, `materials/`, `curricula/`, `lectures/`). Sẽ thêm `elements/` (kho hình, `PR-LIB-02`). Cần sửa gì về học liệu hay OCR thì chỉ cần mở đúng thư mục `domains/materials/`.
 - **`apps/api/app/media/`**: Toàn bộ các bước biến dữ liệu JSON của bài giảng thành hình ảnh (`image_gen.py`), âm thanh (`tts.py`), trang trình chiếu (`slide_renderer.py`) và video (`remotion_client.py`, `ffmpeg_fallback.py`).
 - **`apps/web/src/`**: Tách gọn thành `ui/` (các thành phần giao diện nhỏ không dính tới nghiệp vụ) và `features/` (6 khu vực thực tế xuất hiện trên màn hình: `top-bar`, `auth`, `create-lecture`, `subject-packs`, `job-progress`, `slide-studio`).
 

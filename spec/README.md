@@ -19,7 +19,7 @@ Thư mục này ghi lại cách hệ thống được thiết kế, tổ chức 
 | :--- | :--- |
 | [03-design-system-and-ui.md](03-design-system-and-ui.md) | Biến màu Sáng/Tối của Web, 4 bảng màu & 8 bố cục nền, và cách dùng chung `<SlideCanvas />` `1920×1080` giữa Web với Remotion. |
 | [04-subject-design-and-element-library.md](04-subject-design-and-element-library.md) | **Design System 3 tầng theo môn học**, bộ `SlideElement` chuyên ngành và **Kho Visual Element AI tách nền PNG (`pgvector`) tái sử dụng**. |
-| [05-document-and-lecture-pipeline.md](05-document-and-lecture-pipeline.md) | Luồng đọc file & Hybrid OCR, đánh mã mục lục `sec_01..sec_N`, Gói môn học, tiêu chuẩn môn và chương trình dạy do người dùng nạp, quy trình 3 bước soạn + kiểm tra chéo chống bịa nguồn. |
+| [05-document-and-lecture-pipeline.md](05-document-and-lecture-pipeline.md) | Luồng đọc file & Hybrid OCR, đánh mã mục lục `sec_01..sec_N`, Gói môn học, tiêu chuẩn môn và chương trình dạy do người dùng nạp, quy trình 4 bước soạn, kiểm tra chéo chống bịa nguồn và tinh chỉnh cả bài. |
 | [06-api-and-realtime-events.md](06-api-and-realtime-events.md) | Hợp đồng REST API (`/api/v1/*`), cấu trúc JSON tạo bài giảng, danh sách sự kiện SSE và mã lỗi HTTP. |
 
 ### Phần III — Giải pháp kỹ thuật sâu & Vận hành

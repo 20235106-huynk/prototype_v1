@@ -1,6 +1,6 @@
 # 11. Luồng Sử Dụng Của Giáo Viên
 
-> **Trạng thái**: đây là thiết kế mục tiêu, cập nhật ngày 2026-12-22. Code **đã có bộ khung** của luồng này: bảng dữ liệu, đường dẫn API, sáu loại lần chạy và các trang web theo từng bước. Phần xử lý bên trong **chưa viết**: API trả `501`, còn worker báo `NotImplementedError` kèm mã thẻ. Việc cần làm nằm ở các thẻ `PR-FLOW-01` → `PR-FLOW-13` (backend) và `PR-FE-10` → `PR-FE-17` (web) trong [10-implementation-tasks.md](10-implementation-tasks.md). Lý do chọn hướng này ghi ở [ADR 005](decisions/005-stepwise-lecture-flow.md).
+> **Trạng thái** (2026-12-23): Backend đã chạy từ tạo bài, dàn ý, soạn và sửa slide, vẽ hình khoa học, tạo hình AI tới tải PowerPoint. Lời đọc, video và link chia sẻ chưa viết (`PR-FLOW-06` → `PR-FLOW-08`, API trả `501`). Web mới có bản cơ bản của từng bước, hoàn thiện ở `PR-FE-10` → `PR-FE-17`. Mới kiểm thử với LLM giả; nghiệm thu với model thật ở `PR-AI-06`. Các thẻ nằm trong [10-implementation-tasks.md](10-implementation-tasks.md). Lý do chọn hướng này ghi ở [ADR 005](decisions/005-stepwise-lecture-flow.md).
 >
 > Nếu tài liệu khác nói khác file này về luồng sử dụng thì theo file này.
 
@@ -286,7 +286,7 @@ Mấy con số dưới đây là mức cấu hình ban đầu để triển khai
 | Trần số slide của một bài | Số slide theo nội dung; trần an toàn `MAX_DECK_SLIDES` = **60**. Phí soạn vẫn 10 credit, xem lại sau khi đo chi phí thật ở `PR-AI-06` |
 | Hạn của link chia sẻ | Link chia sẻ không hết hạn cho tới khi giáo viên tắt; URL file video ký bên dưới có hạn vài giờ và trang xem tự xin lại khi sắp hết hạn |
 
-Ngoài ra còn vài điều ta đang đoán về giáo viên. Trước khi làm `PR-FLOW-03` và các thẻ web từ `PR-FE-10`, nên mang bản vẽ màn hình đi hỏi 3–5 người, vì câu trả lời có thể giúp tinh chỉnh thêm bước 1 và bước 2:
+Ngoài ra còn vài điều ta đang đoán về giáo viên. Trước khi làm các thẻ web từ `PR-FE-10`, nên mang bản vẽ màn hình đi hỏi 3–5 người, vì câu trả lời có thể giúp tinh chỉnh thêm bước 1 và bước 2:
 
 - Họ bắt đầu soạn từ tài liệu hay từ bài cũ?
 - Họ có thật sự đọc dàn ý trước khi duyệt không?

@@ -1,6 +1,6 @@
 # 02. Thiết Kế Cơ Sở Dữ Liệu, Xác Thực & Tính Phí Credit
 
-> Bảng `lectures`, các cột mới của `lecture_jobs` và cách tính phí theo từng bước theo [11-user-flow.md](11-user-flow.md). Các bảng của luồng này **đã có** (migration `0003` → `0006`), còn phần trừ và hoàn tiền thì chưa viết (`PR-CORE-02`, `PR-FLOW-02`). Sơ đồ dưới gồm cả cột và bảng chưa làm của các thẻ mở rộng (`PR-PIPE-02`, `PR-DS-02`, `PR-LIB-02`); số thứ tự migration nằm ở [10-implementation-tasks.md](10-implementation-tasks.md).
+> Bảng `lectures`, các cột mới của `lecture_jobs` và cách tính phí theo từng bước theo [11-user-flow.md](11-user-flow.md). Các bảng của luồng này **đã có** (migration `0003` → `0006`), phần trừ và hoàn tiền theo từng lần chạy cũng đã chạy (riêng phí cập nhật video chờ `PR-FLOW-07`). Sơ đồ dưới gồm cả cột và bảng chưa làm của các thẻ mở rộng (`PR-PIPE-02`, `PR-DS-02`, `PR-LIB-02`); số thứ tự migration nằm ở [10-implementation-tasks.md](10-implementation-tasks.md).
 
 ## 1. Sơ đồ các bảng trong PostgreSQL
 
@@ -262,7 +262,7 @@ Logic tính phí nằm tại [domains/credits/service.py](../apps/api/app/domain
    - Mọi thao tác đổi số dư đều chạy `SELECT ... FOR UPDATE` khóa dòng user đó trong PostgreSQL trước khi cộng/trừ. Nếu hai tab bấm tạo bài cùng lúc khi chỉ còn đủ tiền cho 1 bài, yêu cầu thứ hai sẽ nhận mã `402 Payment Required` ngay lập tức và không đẩy job thừa sang Redis.
    - Nếu một lần chạy lỗi do hệ thống (mạng chập chờn, Runpod lỗi, quá thời gian...), worker hoàn đúng `credit_cost` **của lần chạy đó** kèm bản ghi `job_refund`, tối đa một lần nhờ khóa `job_fail_refund:{job_id}` (`PR-CORE-02`). Quy tắc này áp dụng cho mọi khoản có thu phí, kể cả lượt vượt hạn mức ngày của tách chương trình hay nghe thử.
    - Giáo viên bấm **Dừng**: còn nằm trong hàng đợi (`queued`), hoặc lần chạy `video` chưa phát sinh đọc giọng mới và vẫn đang xếp hàng chờ tới lượt ở `renderer`, thì hoàn đủ; đã bắt đầu xử lý thì không hoàn (`PR-FLOW-11`).
-   - *Hiện tại* chưa có lần chạy nào hoạt động nên chưa trừ hay hoàn tiền; phần này viết ở `PR-FLOW-02`, `PR-CORE-02` và `PR-CORE-05`.
+   - Worker chết giữa chừng thì cron `reap_stale_jobs` thu hồi lần chạy và hoàn tiền (`PR-CORE-05`).
    - Yêu cầu chạy AI thứ hai trên cùng một bài khi đang có lần chạy hoạt động nhận `409 Conflict` và không bị trừ tiền.
 
 ### Biến cấu hình
