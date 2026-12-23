@@ -229,7 +229,7 @@ def test_pdf_mask_size_can_be_a_reference(monkeypatch: pytest.MonkeyPatch):
     width = doc.get_new_xref()
     doc.xref_set_key(smask, "Width", f"{width} 0 R")
 
-    for value, kept in (("400", 1), ("800", 0), (f"{width} 0 R", 0)):
+    for value, kept in (("400", 1), ("800", 0), ("null", 0)):
         doc.update_object(width, value)
         assert len(parser._pdf_raw_images(doc.tobytes(), 1, 1)) == kept
 
