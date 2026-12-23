@@ -1,6 +1,8 @@
 """Lời đọc, nghe thử và dựng video (PR-PIPE-05, PR-FLOW-06, PR-FLOW-07)."""
 
+import asyncio
 import json
+from collections.abc import AsyncGenerator
 from types import SimpleNamespace
 from typing import Any
 from uuid import uuid4
@@ -11,7 +13,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import settings
-from app.core.storage import get_storage
+from app.core.database import get_db
+from app.core.storage import LocalStorageProvider, get_storage
 from app.domains.auth.models import User
 from app.domains.credits.models import CreditTransaction
 from app.domains.lectures import runs
@@ -25,11 +28,12 @@ from app.domains.lectures.models import (
 )
 from app.domains.lectures.narration import slides_to_narrate, voice_slide
 from app.domains.lectures.source import narration_source_hash
+from app.main import app
 from app.media import RemotionClient, SlideDeckSpec, TTSService
 from app.workers import common
 from app.workers.runs import narration as narration_worker
 from app.workers.runs import video as video_worker
-from tests.conftest import needs_ffmpeg
+from tests.conftest import auth_headers, needs_ffmpeg
 
 Sessions = async_sessionmaker[AsyncSession]
 LECTURES = "/api/v1/lectures"
@@ -231,7 +235,7 @@ async def test_replaying_a_preview_is_free(
     monkeypatch: pytest.MonkeyPatch,
 ):
     monkeypatch.setattr(settings, "DAILY_FREE_NARRATION_PREVIEWS", 1)
-    lecture = await _lecture(db_session, normal_user, _deck("Một", "Hai", ""))
+    lecture = await _lecture(db_session, normal_user, _deck("Một", "Hai", "", "Bốn"))
 
     async def listen(slide_id: str) -> httpx.Response:
         return await client.post(
@@ -250,9 +254,103 @@ async def test_replaying_a_preview_is_free(
 
     normal_user.credit_balance = 0
     await db_session.commit()
-    assert (await listen("s2")).status_code == 402
+    assert (await listen("s2")).status_code == 200
+    assert (await listen("s4")).status_code == 402
+    assert (spoken, normal_user.daily_preview_count) == (["Một", "Hai"], 2)
     empty = await listen("s3")
     assert empty.json()["detail"]["code"] == "narration_not_ready"
+
+
+@pytest.fixture
+async def api(real_sessions: Sessions, committed_user: User) -> AsyncGenerator[httpx.AsyncClient]:
+    """API với phiên DB thật, để các yêu cầu đồng thời khóa dòng của nhau."""
+
+    async def real_db() -> AsyncGenerator[AsyncSession]:
+        async with real_sessions() as session:
+            yield session
+
+    app.dependency_overrides[get_db] = real_db
+    try:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url="http://test",
+            headers=auth_headers(committed_user),
+        ) as http:
+            yield http
+    finally:
+        app.dependency_overrides.pop(get_db)
+
+
+async def _charges(sessions: Sessions, user: User) -> tuple[int, int, list[int]]:
+    """Số lượt nghe thử đã tính, số dư và các giao dịch credit."""
+    async with sessions() as db:
+        saved = await db.get_one(User, user.id)
+        amounts = await db.scalars(
+            select(CreditTransaction.amount).where(CreditTransaction.user_id == user.id)
+        )
+        return saved.daily_preview_count, saved.credit_balance, list(amounts)
+
+
+@pytest.mark.parametrize(
+    ("free_previews", "charges"),
+    [
+        pytest.param(1, (1, 30, []), id="last-free-preview"),
+        pytest.param(0, (1, 29, [-1]), id="over-quota"),
+    ],
+)
+async def test_simultaneous_previews_are_counted_once(
+    api: httpx.AsyncClient,
+    real_sessions: Sessions,
+    committed_user: User,
+    monkeypatch: pytest.MonkeyPatch,
+    free_previews: int,
+    charges: tuple[int, int, list[int]],
+):
+    monkeypatch.setattr(settings, "DAILY_FREE_NARRATION_PREVIEWS", free_previews)
+    async with real_sessions() as db:
+        lecture = await _lecture(db, committed_user, _deck("Một"))
+    both_reading = asyncio.Barrier(2)
+    original = TTSService.synthesize
+
+    async def synthesize(self: TTSService, **options: Any) -> tuple[bytes, str]:
+        # Chỉ đọc xong khi cả hai yêu cầu đều đã thấy kho chưa có file.
+        async with asyncio.timeout(10):
+            await both_reading.wait()
+        return await original(self, **options)
+
+    monkeypatch.setattr(TTSService, "synthesize", synthesize)
+    url = f"{LECTURES}/{lecture.id}/narration/preview"
+
+    first, second = await asyncio.gather(
+        *(api.post(url, json={"slide_id": "s1"}) for _ in range(2))
+    )
+
+    assert (first.status_code, second.status_code) == (200, 200), (first.text, second.text)
+    assert first.json() == second.json()
+    assert await _charges(real_sessions, committed_user) == charges
+
+
+async def test_preview_is_not_charged_when_saving_fails(
+    api: httpx.AsyncClient,
+    real_sessions: Sessions,
+    committed_user: User,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    monkeypatch.setattr(settings, "DAILY_FREE_NARRATION_PREVIEWS", 0)
+    async with real_sessions() as db:
+        lecture = await _lecture(db, committed_user, _deck("Một"))
+    url = f"{LECTURES}/{lecture.id}/narration/preview"
+
+    async def broken(*_args: Any, **_options: Any) -> str:
+        raise OSError("storage is down")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(LocalStorageProvider, "upload_bytes", broken)
+        assert (await api.post(url, json={"slide_id": "s1"})).status_code == 503
+    assert await _charges(real_sessions, committed_user) == (0, 30, [])
+
+    assert (await api.post(url, json={"slide_id": "s1"})).status_code == 200
+    assert await _charges(real_sessions, committed_user) == (1, 29, [-1])
 
 
 @needs_ffmpeg
@@ -277,19 +375,29 @@ async def test_unreadable_voice_is_neither_saved_nor_charged(
         return (await client.post(url, headers=user_headers, json={"slide_id": "s1"})).status_code
 
     assert await listen() == 503
+    assert not list((get_storage().root / f"lectures/{lecture.id}/audio").glob("*"))
     assert (normal_user.daily_preview_count, normal_user.credit_balance) == (0, 30)
 
     assert await listen() == 200
     assert (voices, normal_user.daily_preview_count, normal_user.credit_balance) == ([], 1, 29)
 
 
+def _wav_without_sample_rate() -> bytes:
+    wav = bytearray(TTSService._build_mock_wav(duration_sec=2.0))
+    wav[24:28] = bytes(4)  # ô sample rate trong phần đầu file WAV
+    return bytes(wav)
+
+
 @needs_ffmpeg
-async def test_unreadable_stored_voice_is_read_again(spoken: list[str]):
+@pytest.mark.parametrize(
+    "broken", [b"not audio", _wav_without_sample_rate()], ids=["not-audio", "zero-sample-rate"]
+)
+async def test_unreadable_stored_voice_is_read_again(spoken: list[str], broken: bytes):
     """File hỏng lưu từ trước khi có bước kiểm tra."""
     slide = SlideDeckSpec.model_validate(_deck("Một")).slides[0]
     lecture_id, options = uuid4(), {"voice": "vi-male-1", "language": "vi", "speech_rate": 1.0}
     first = await voice_slide(lecture_id, slide, **options)
-    await get_storage().upload_bytes(slide.audio_key, b"not audio")
+    await get_storage().upload_bytes(slide.audio_key, broken)
 
     again = await voice_slide(lecture_id, slide, **options)
 

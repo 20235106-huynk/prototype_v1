@@ -221,7 +221,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - [x] Lời đọc giáo viên tự sửa còn LaTeX hoặc mũi tên thì báo "lời đọc còn ký hiệu"; giáo viên có thể nhờ AI viết lại thành lời rồi xem lại, không tự thay
   - [x] Lưu `narration_source_hash` trên từng slide, tính từ phần chữ nhìn thấy + thông số `figure` (cùng dấu hiệu đổi/gỡ hình ở bố cục `visual_focus`, `image_split`), không gồm ghi chú, màu, số thứ tự
   - [x] Mặc định chỉ viết cho slide chưa có hoặc đã cũ; lời đọc giáo viên tự sửa chỉ bị thay khi được yêu cầu rõ trong `overwrite_slide_ids`; có thao tác xác nhận "Vẫn khớp" để cập nhật dấu vết
-  - [x] `POST /lectures/{id}/narration/preview` đọc thử một slide, lưu theo `audio_hash` để dùng lại khi dựng; nghe lại đoạn đã có không tính lượt; áp dụng hạn mức miễn phí ngày theo tài khoản (`DAILY_FREE_NARRATION_RUNS`, `DAILY_FREE_NARRATION_PREVIEWS`), vượt ngưỡng thu `1 credit` (lỗi tự hoàn)
+  - [x] `POST /lectures/{id}/narration/preview` đọc thử một slide, lưu theo `audio_hash` để dùng lại khi dựng; nghe lại đoạn đã có không tính lượt; áp dụng hạn mức miễn phí ngày theo tài khoản (`DAILY_FREE_NARRATION_RUNS`, `DAILY_FREE_NARRATION_PREVIEWS`), vượt ngưỡng thu `1 credit` (chỉ thu khi đọc xong và lưu được âm thanh, nên lỗi thì chưa thu gì và không có bước hoàn)
   - [x] Viết test: sửa chữ hoặc sửa thông số `figure` ở slide 3 thì slide 3 báo cần xem lại; đổi thứ tự hoặc sửa ghi chú thì không slide nào báo; lời đọc sửa tay không bị mất
   - [ ] Review PR: Lời đọc không chứa ký hiệu LaTeX hoặc Markdown
 

@@ -86,6 +86,36 @@ async def _stored_voice(storage: StorageProvider, base: str) -> Voice | None:
     return None
 
 
+def _audio_base(
+    lecture_id: UUID, slide: SlideSpec, *, voice: str, language: str, speech_rate: float
+) -> str:
+    """Ghi audio_hash vào `slide`, trả đường dẫn lưu âm thanh (chưa có đuôi file)."""
+    slide.audio_hash = audio_hash(
+        slide.narration_script, voice=voice, language=language, speech_rate=speech_rate
+    )
+    return f"lectures/{lecture_id}/audio/{slide.audio_hash}"
+
+
+async def _read_aloud(slide: SlideSpec, *, voice: str, language: str, speech_rate: float) -> Voice:
+    """Gọi TTS. Âm thanh hỏng thì ném lỗi ở đây, trước khi ai kịp lưu nó."""
+    data, ext = await TTSService().synthesize(
+        text=slide.narration_script,
+        voice=voice,
+        language=language,
+        speech_rate=speech_rate,
+        fallback_duration_sec=slide.estimated_duration_sec,
+    )
+    return Voice(data, ext, await audio_duration_sec(data), is_new=True)
+
+
+async def _save_voice(storage: StorageProvider, base: str, spoken: Voice) -> str:
+    return await storage.upload_bytes(
+        f"{base}.{spoken.ext}",
+        spoken.data,
+        content_type=MIME_TYPES.get(spoken.ext, "application/octet-stream"),
+    )
+
+
 async def voice_slide(
     lecture_id: UUID, slide: SlideSpec, *, voice: str, language: str, speech_rate: float
 ) -> Voice:
@@ -94,64 +124,71 @@ async def voice_slide(
     Ghi audio_key và audio_hash vào `slide`. TTS trả âm thanh hỏng thì ném lỗi và không lưu.
     """
     storage = get_storage()
-    slide.audio_hash = audio_hash(
-        slide.narration_script, voice=voice, language=language, speech_rate=speech_rate
-    )
-    base = f"lectures/{lecture_id}/audio/{slide.audio_hash}"
+    base = _audio_base(lecture_id, slide, voice=voice, language=language, speech_rate=speech_rate)
     if stored := await _stored_voice(storage, base):
         slide.audio_key = f"{base}.{stored.ext}"
         return stored
-    data, ext = await TTSService().synthesize(
-        text=slide.narration_script,
-        voice=voice,
-        language=language,
-        speech_rate=speech_rate,
-        fallback_duration_sec=slide.estimated_duration_sec,
-    )
-    # Đo trước khi lưu: file hỏng mà đã lưu thì lần thử lại nào cũng lấy đúng file đó.
-    duration_sec = await audio_duration_sec(data)
-    slide.audio_key = await storage.upload_bytes(
-        f"{base}.{ext}", data, content_type=MIME_TYPES.get(ext, "application/octet-stream")
-    )
-    return Voice(data, ext, duration_sec, is_new=True)
+    spoken = await _read_aloud(slide, voice=voice, language=language, speech_rate=speech_rate)
+    slide.audio_key = await _save_voice(storage, base, spoken)
+    return spoken
 
 
 async def preview(
     db: AsyncSession, lecture: Lecture, slide: SlideSpec, *, voice: str, speech_rate: float
 ) -> str:
-    """Nghe thử một slide, trả URL âm thanh. Chỉ tính lượt khi đọc mới thành công. Có commit."""
-    user_id, lecture_id, language = lecture.user_id, lecture.id, lecture.language
-    owner = await db.get_one(User, user_id)
-    if owner.credit_balance < cost_within_quota(free_previews_left(owner)):
-        raise HTTPException(
-            status_code=status.HTTP_402_PAYMENT_REQUIRED,
-            detail="Hết lượt nghe thử miễn phí hôm nay và không đủ credit.",
-        )
+    """Nghe thử một slide, trả URL âm thanh. Đoạn đã có thì luôn miễn phí. Có commit."""
+    storage, user_id = get_storage(), lecture.user_id
+    options = {"voice": voice, "language": lecture.language, "speech_rate": speech_rate}
+    base = _audio_base(lecture.id, slide, **options)
+    if stored := await _stored_voice(storage, base):
+        return storage.get_public_url(f"{base}.{stored.ext}")
+
+    _preview_cost(await db.get_one(User, user_id))  # không đủ credit thì báo trước khi gọi TTS
     # Trả kết nối về pool trước khi chờ TTS, có thể mất vài phút khi GPU khởi động nguội.
     await db.commit()
     try:
-        spoken = await voice_slide(
-            lecture_id, slide, voice=voice, language=language, speech_rate=speech_rate
-        )
+        spoken = await _read_aloud(slide, **options)
+        audio_key = await _charge_and_save(db, user_id, base, spoken)
+    except HTTPException:
+        raise
     except Exception as error:
+        await db.rollback()
         logger.exception("Could not voice slide %s", slide.slide_id)
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Chưa đọc được giọng, bạn thử lại sau. Bạn không bị trừ credit hay lượt.",
         ) from error
-    if spoken.is_new:
-        await _count_preview(db, user_id)
-    return get_storage().get_public_url(slide.audio_key)
+    await db.commit()
+    return storage.get_public_url(audio_key)
 
 
-async def _count_preview(db: AsyncSession, user_id: UUID) -> None:
+def _preview_cost(user: User) -> int:
+    """Phí của một lượt đọc mới. Không đủ credit thì ném 402."""
+    cost = cost_within_quota(free_previews_left(user))
+    if user.credit_balance < cost:
+        raise HTTPException(
+            status_code=status.HTTP_402_PAYMENT_REQUIRED,
+            detail="Hết lượt nghe thử miễn phí hôm nay và không đủ credit.",
+        )
+    return cost
+
+
+async def _charge_and_save(db: AsyncSession, user_id: UUID, base: str, spoken: Voice) -> str:
+    """Tính một lượt rồi lưu đoạn vừa đọc, trả key. Bên gọi commit.
+
+    File đã lưu chính là dấu "đã tính". Khóa dòng user rồi mới xem lại kho, nên hai yêu cầu cùng
+    lúc cho một đoạn thì yêu cầu sau thấy file của yêu cầu trước và không bị tính nữa.
+    """
     user = await db.scalar(
         select(User)
         .where(User.id == user_id)
         .with_for_update()
         .execution_options(populate_existing=True)
     )
-    cost = cost_within_quota(free_previews_left(user))
+    storage = get_storage()
+    if stored := await _stored_voice(storage, base):
+        return f"{base}.{stored.ext}"
+    cost = _preview_cost(user)
     if cost > 0:
         await CreditService.adjust_credits(
             db,
@@ -163,4 +200,5 @@ async def _count_preview(db: AsyncSession, user_id: UUID) -> None:
     user.daily_preview_count, user.preview_quota_date = add_use(
         user.daily_preview_count, user.preview_quota_date
     )
-    await db.commit()
+    # Lưu sau cùng: trừ credit lỗi thì chưa có file, lưu lỗi thì giao dịch được hủy.
+    return await _save_voice(storage, base, spoken)
