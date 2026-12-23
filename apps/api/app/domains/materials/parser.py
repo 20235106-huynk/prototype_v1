@@ -25,9 +25,11 @@ from app.domains.materials.images import (
     ExtractedImage,
     ImageTooLargeError,
     RawImage,
+    UnsupportedImageError,
     docx_images,
+    jpx_pixels,
     load_upright,
-    open_image,
+    open_photo,
     pptx_images,
     select_images,
     text_length,
@@ -111,10 +113,17 @@ def _reading_photo(name: str) -> Iterator[None]:
     try:
         yield
     except ImageTooLargeError as exc:
-        limit = material_images.MAX_PHOTO_PIXELS // 1_000_000
+        jpeg_limit = material_images.MAX_JPEG_PHOTO_PIXELS // 1_000_000
+        limit = material_images.MAX_PIXELS // 1_000_000
         raise _unreadable(
-            f"{name} quá lớn, tối đa {limit} triệu điểm ảnh. "
+            f"{name} quá lớn, tối đa {jpeg_limit} triệu điểm ảnh với ảnh JPG, "
+            f"{limit} triệu với định dạng khác. "
             "Vui lòng chụp ở độ phân giải thấp hơn hoặc thu nhỏ ảnh."
+        ) from exc
+    except UnsupportedImageError as exc:
+        raise _unreadable(
+            f"{name} có định dạng chưa hỗ trợ (HEIC hoặc AVIF). "
+            "Vui lòng chuyển sang JPG hoặc PNG rồi tải lên."
         ) from exc
     except Exception as exc:
         raise _unreadable(
@@ -238,21 +247,47 @@ def _drawn_images(page: fitz.Page) -> list[tuple]:
     ]
 
 
+def _pdf_value(doc: fitz.Document, xref: int, key: str) -> str:
+    """Giá trị của một khóa. PDF được phép ghi giá trị ở đối tượng khác ("12 0 R")."""
+    _, value = doc.xref_get_key(xref, key)
+    for _ in range(5):  # tham chiếu có thể trỏ vòng tròn
+        reference = re.fullmatch(r"(\d+) \d+ R", value)
+        if not reference:
+            break
+        value = doc.xref_object(int(reference[1])).strip()
+    return value
+
+
 def _smask_pixels(doc: fitz.Document, smask: int) -> float:
-    """Số điểm ảnh của mặt nạ trong suốt. Mặt nạ có kích thước riêng, khác với hình."""
+    """Số điểm ảnh của mặt nạ trong suốt. Mặt nạ có kích thước riêng, khác với hình.
+
+    Không biết chắc kích thước thì coi như quá lớn.
+    """
     if not smask:
         return 0
-    sides = [doc.xref_get_key(smask, key) for key in ("Width", "Height")]
-    if any(kind != "int" for kind, _ in sides):
-        return math.inf  # không biết kích thước thì coi như quá lớn
-    return math.prod(int(value) for _, value in sides)
+    filters = _pdf_value(doc, smask, "Filter")
+    # MuPDF giải mã JPEG 2000 theo kích thước trong luồng ảnh, bỏ qua Width và Height.
+    if re.fullmatch(r"\[?\s*/JPXDecode\s*\]?", filters):
+        return jpx_pixels(doc.xref_stream(smask))
+    if "JPX" in filters or " R" in filters:
+        return math.inf
+    sides = [_pdf_value(doc, smask, key) for key in ("Width", "Height")]
+    if not all(side.isdecimal() for side in sides):
+        return math.inf
+    return math.prod(int(side) for side in sides)
+
+
+def _largest_image(page: fitz.Page, items: list[tuple]) -> float:
+    """Số điểm ảnh của hình hoặc mặt nạ lớn nhất trên trang. `items` lấy từ get_images."""
+    # get_image_info đọc kích thước thật mà không giải mã; get_images chỉ chép số khai trong PDF.
+    pixels = [info["width"] * info["height"] for info in page.get_image_info()]
+    pixels += [_smask_pixels(page.parent, item[1]) for item in items]
+    return max(pixels, default=0)
 
 
 def _draw_page(page: fitz.Page, zoom: float) -> fitz.Pixmap:
     """Vẽ trang thành ảnh. Trang khổ quá lớn thì vẽ nhỏ lại cho vừa MAX_PIXELS."""
-    pixels = [info["width"] * info["height"] for info in page.get_image_info()]
-    pixels += [_smask_pixels(page.parent, item[1]) for item in page.get_images(full=True)]
-    if max(pixels, default=0) > MAX_PAGE_IMAGE_PIXELS:
+    if _largest_image(page, page.get_images(full=True)) > MAX_PAGE_IMAGE_PIXELS:
         raise _unreadable(
             f"Trang {page.number + 1} có hình quá lớn, không đọc được. "
             "Vui lòng quét lại ở độ phân giải thấp hơn (300 dpi là đủ)."
@@ -289,10 +324,7 @@ def _pdf_raw_images(content: bytes, first: int, last: int) -> list[RawImage]:
             page = doc.load_page(number - 1)
             items = _drawn_images(page)
             # get_image_rects giải nén mọi ảnh của trang, nên chặn ảnh quá lớn trước đó.
-            if any(
-                max(item[2] * item[3], _smask_pixels(doc, item[1])) > material_images.MAX_PIXELS
-                for item in items
-            ):
+            if not items or _largest_image(page, items) > material_images.MAX_PIXELS:
                 continue
             placed = [(rect, item) for item in items for rect in page.get_image_rects(item[0])]
             visible = page.rect * page.derotation_matrix
@@ -372,7 +404,7 @@ class DocumentProcessor:
 
         if ext in IMAGE_EXTENSIONS:
             with _reading_photo("Ảnh"):
-                open_image(content, material_images.MAX_PHOTO_PIXELS)
+                open_photo(content)
             mime = content_type if content_type.startswith("image/") else f"image/{ext.lstrip('.')}"
             ocr_md = await self.ocr.extract_markdown_from_image(
                 image_bytes=content,

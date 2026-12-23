@@ -1,6 +1,7 @@
 """File nhỏ nhưng bung ra rất lớn phải bị chặn trước khi giải mã, và báo 422 dễ hiểu."""
 
 import io
+import math
 import struct
 import zipfile
 import zlib
@@ -56,7 +57,8 @@ async def _upload(
 # --- Ảnh chụp ---
 
 
-@pytest.mark.parametrize("size", [(9000, 9000), (20_000, 20_000)])
+# 7000 x 7000 vẫn được nhận nếu là JPEG.
+@pytest.mark.parametrize("size", [(7000, 7000), (20_000, 20_000)])
 @pytest.mark.parametrize("count", [1, 2])
 async def test_photo_with_too_many_pixels_is_rejected(
     client: httpx.AsyncClient, user_headers: dict[str, str], size: tuple[int, int], count: int
@@ -66,7 +68,29 @@ async def test_photo_with_too_many_pixels_is_rejected(
     response = await _upload(client, user_headers, *[photo] * count)
 
     assert response.status_code == 422
-    assert "tối đa 65 triệu điểm ảnh" in response.json()["detail"]
+    detail = response.json()["detail"]
+    assert "65 triệu điểm ảnh với ảnh JPG, 40 triệu với định dạng khác" in detail
+
+
+def test_oversized_jpeg_photo_is_rejected(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(material_images, "MAX_PIXELS", 10_000)
+    monkeypatch.setattr(material_images, "MAX_JPEG_PHOTO_PIXELS", 40_000)
+
+    assert material_images.open_photo(make_image((200, 200), image_format="JPEG"))
+    for size, image_format in (((201, 200), "JPEG"), ((101, 100), "PNG")):
+        with pytest.raises(material_images.ImageTooLargeError):
+            material_images.open_photo(make_image(size, image_format=image_format))
+
+
+async def test_heic_photo_renamed_to_jpg_is_reported_as_unsupported(
+    client: httpx.AsyncClient, user_headers: dict[str, str]
+):
+    heic = b"\x00\x00\x00\x18ftypheic" + bytes(100)
+
+    response = await _upload(client, user_headers, ("trang.jpg", heic, "image/jpeg"))
+
+    assert response.status_code == 422
+    assert "chưa hỗ trợ (HEIC hoặc AVIF)" in response.json()["detail"]
 
 
 async def test_broken_single_photo_is_rejected(
@@ -147,6 +171,67 @@ def test_pdf_mask_size_is_checked_before_decoding(
     monkeypatch.setattr(material_images, "MAX_PIXELS", 200_000)
 
     assert len(parser._read_pdf_images(_pdf_with_mask(width, height), 1, 1)) == kept
+
+
+def _jpx(size: tuple[int, int], **options) -> bytes:
+    buffer = io.BytesIO()
+    Image.new("L", size, 128).save(buffer, format="JPEG2000", **options)
+    return buffer.getvalue()
+
+
+def _pdf_with_jpx(jpx: bytes, *, as_mask: bool) -> bytes:
+    """PDF khai 400 x 300 cho hình hoặc mặt nạ, bất kể kích thước thật của luồng JPEG 2000."""
+    doc = fitz.open(stream=_pdf_with_mask("400", "300"))
+    picture, smask = doc[0].get_images(full=True)[0][:2]
+    target = smask if as_mask else picture
+    doc.update_object(
+        target,
+        "<</Type/XObject/Subtype/Image/Width 400/Height 300"
+        "/ColorSpace/DeviceGray/BitsPerComponent 8>>",
+    )
+    doc.update_stream(target, jpx, compress=False)
+    doc.xref_set_key(target, "Filter", "/JPXDecode")
+    return doc.tobytes()
+
+
+@pytest.mark.parametrize("as_mask", [True, False])
+@pytest.mark.parametrize("options", [{}, {"no_jp2": True}])
+def test_real_jpx_size_is_used_instead_of_the_declared_one(
+    monkeypatch: pytest.MonkeyPatch, as_mask: bool, options: dict
+):
+    monkeypatch.setattr(material_images, "MAX_PIXELS", 200_000)
+    monkeypatch.setattr(parser, "MAX_PAGE_IMAGE_PIXELS", 200_000)
+    honest = _pdf_with_jpx(_jpx((400, 300), **options), as_mask=as_mask)
+    lying = _pdf_with_jpx(_jpx((800, 600), **options), as_mask=as_mask)
+
+    # Hình xám một màu bị bộ lọc hình bỏ, nên đếm trước bước lọc.
+    assert len(parser._pdf_raw_images(honest, 1, 1)) == 1
+    assert parser._pdf_raw_images(lying, 1, 1) == []
+    assert parser.render_preview(filename="a.pdf", content=honest, page=1)
+    with pytest.raises(HTTPException) as error:
+        parser.render_preview(filename="a.pdf", content=lying, page=1)
+    assert "hình quá lớn" in error.value.detail
+
+
+def test_jpx_size_cannot_be_hidden():
+    real = _jpx((800, 600), no_jp2=True)
+    decoy = _jpx((40, 30), no_jp2=True)
+
+    assert material_images.jpx_pixels(decoy[:51] + real) == 800 * 600
+    assert material_images.jpx_pixels(real[:20]) == math.inf
+    assert material_images.jpx_pixels(b"") == math.inf
+
+
+def test_pdf_mask_size_can_be_a_reference(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(material_images, "MAX_PIXELS", 200_000)
+    doc = fitz.open(stream=_pdf_with_mask("400", "300"))
+    smask = doc[0].get_images(full=True)[0][1]
+    width = doc.get_new_xref()
+    doc.xref_set_key(smask, "Width", f"{width} 0 R")
+
+    for value, kept in (("400", 1), ("800", 0), (f"{width} 0 R", 0)):
+        doc.update_object(width, value)
+        assert len(parser._pdf_raw_images(doc.tobytes(), 1, 1)) == kept
 
 
 def test_mask_is_checked_again_when_normalizing(monkeypatch: pytest.MonkeyPatch):
@@ -231,6 +316,31 @@ def test_total_and_xml_limits_are_separate(monkeypatch: pytest.MonkeyPatch):
     for data in (b"PNG" + b"a" * 2000, b"<a>" + b"a" * 1000, utf16_xml):
         with pytest.raises(office_zip.UnzippedTooLargeError):
             office_zip.check_unzipped_size(_zip(data))
+
+
+@pytest.mark.parametrize("item", [b"<p/>", b'<p a="1" b="2" c="3"/>'])
+def test_number_of_xml_items_is_limited(monkeypatch: pytest.MonkeyPatch, item: bytes):
+    monkeypatch.setattr(office_zip, "MAX_XML_ITEMS", 300)
+    per_item = max(item.count(b"<"), item.count(b"="))
+    allowed = 300 // per_item
+
+    office_zip.check_unzipped_size(_zip(item * allowed))
+    office_zip.check_unzipped_size(_zip(b"PNG" + item * 1000))  # không phải XML
+    with pytest.raises(office_zip.UnzippedTooLargeError):
+        office_zip.check_unzipped_size(_zip(item * (allowed + 1)))
+
+
+async def test_docx_with_too_many_tags_is_rejected(
+    client: httpx.AsyncClient, user_headers: dict[str, str]
+):
+    data = b"<a>" + b"<p/>" * office_zip.MAX_XML_ITEMS
+    assert len(data) < office_zip.MAX_XML_BYTES
+    bomb = _add_part(make_docx([LINE]), "extra.xml", data)
+
+    response = await _upload(client, user_headers, ("a.docx", bomb, DOCX_TYPE))
+
+    assert response.status_code == 422
+    assert "quá lớn sau khi giải nén" in response.json()["detail"]
 
 
 def test_zip_that_lies_about_its_size_is_rejected():
