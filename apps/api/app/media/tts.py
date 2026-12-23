@@ -8,6 +8,7 @@ import httpx
 
 from app.core.config import settings
 from app.core.runpod import RunpodQueueClient
+from app.media.tts_normalizer import normalize_for_tts
 
 
 def wav_duration_sec(audio_bytes: bytes, ext: str, fallback: float) -> float:
@@ -33,7 +34,7 @@ class TTSService:
         speech_rate: float = 1.0,
         fallback_duration_sec: float = 4.0,
     ) -> tuple[bytes, str]:
-        # TODO(PR-PIPE-06): Gọi normalize_for_tts(text, language) (tts_normalizer.py) trước khi đọc.
+        text = normalize_for_tts(text, language)
         rate = max(0.75, min(1.35, speech_rate))
         if settings.TTS_MOCK_MODE:
             duration = max(2.0, min(12.0, fallback_duration_sec / rate))
