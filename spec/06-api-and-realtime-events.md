@@ -88,7 +88,7 @@ Thiết kế theo [11-user-flow.md](11-user-flow.md), làm ở các thẻ `PR-FL
 | `POST` | `/lectures/{lecture_id}/videos` | 15, hoặc phí xuất lại | Dựng video từ bản chụp slide hiện tại. `409` kèm danh sách slide nếu lời đọc thiếu hoặc cũ |
 | `GET` | `/lectures/{lecture_id}/video.mp4` | 0 | Tải video mới nhất qua URL có hạn (`PR-FLOW-08`) |
 | `PUT` / `DELETE` | `/lectures/{lecture_id}/share` | 0 | Bật hoặc tắt link chia sẻ video |
-| `POST` | `/lectures/{lecture_id}/duplicate` | 0 | Nhân bản thành bài mới (`201`) |
+| `POST` | `/lectures/{lecture_id}/duplicate` | 0 | Nhân bản thông tin, dàn ý, slide và file hình thành bài mới (`201`); không chép âm thanh, video, lần chạy, link chia sẻ. Mất file hình thì slide đó về khung chờ |
 | `DELETE` | `/lectures/{lecture_id}` | 0 | Xóa bài không có lần chạy đang hoạt động, dọn media, giữ sổ cái Credit (`PR-PIPE-09`) |
 | `GET` | `/lectures/{lecture_id}/stream` | 0 | Luồng **SSE** của lần chạy đang hoạt động (nhận JWT qua header hoặc `?token=`) |
 

@@ -20,7 +20,10 @@ class StorageProvider(ABC):
 
     @abstractmethod
     async def copy_key(self, source_key: str, target_key: str) -> str:
-        """Chép file sang khóa mới, để bên dùng không mất file khi bản gốc bị xóa."""
+        """Chép file sang khóa mới, để bên dùng không mất file khi bản gốc bị xóa.
+
+        Không có file gốc thì ném FileNotFoundError.
+        """
 
     # TODO(PR-FLOW-08): Thêm cách lấy URL có hạn cho file riêng tư (video, tài liệu gốc).
     # URL phải ký theo địa chỉ mà trình duyệt mở được, không phải địa chỉ nội bộ của Docker.
@@ -73,11 +76,17 @@ class S3StorageProvider(StorageProvider):
     async def copy_key(self, source_key: str, target_key: str) -> str:
         clean_key = target_key.lstrip("/")
         async with self._session.client(**self._client_kwargs()) as client:
-            await client.copy_object(
-                Bucket=settings.S3_BUCKET_NAME,
-                Key=clean_key,
-                CopySource={"Bucket": settings.S3_BUCKET_NAME, "Key": source_key.lstrip("/")},
-            )
+            try:
+                await client.copy_object(
+                    Bucket=settings.S3_BUCKET_NAME,
+                    Key=clean_key,
+                    CopySource={"Bucket": settings.S3_BUCKET_NAME, "Key": source_key.lstrip("/")},
+                )
+            except ClientError as error:
+                # Để bên gọi phân biệt mất file với kho file đang lỗi.
+                if error.response.get("Error", {}).get("Code") in ("NoSuchKey", "404"):
+                    raise FileNotFoundError(source_key) from error
+                raise
         return clean_key
 
     # TODO(PR-PIPE-09): Xóa theo lô (S3 delete_objects), trên cả hai bucket.
