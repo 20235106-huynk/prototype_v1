@@ -3,7 +3,8 @@
 /** Tiến độ của lần AI đang chạy, dùng chung cho mọi loại việc. */
 import React from "react";
 import type { AgentTraceEntry, LectureRun, RunKind } from "@lecture/design-system";
-import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Progress } from "@/ui";
+import type { ConnectionState } from "@/lib/api";
+import { Alert, Badge, Button, Card, CardContent, CardHeader, CardTitle, Progress } from "@/ui";
 
 const KIND_TITLES: Record<RunKind, string> = {
   outline: "Đang đề xuất dàn ý",
@@ -27,21 +28,26 @@ function agentBadgeVariant(agent: string): "brand" | "accent" | "success" | "neu
   return "neutral";
 }
 
-// TODO(PR-FE-02): Hiện dòng "Mạng chập chờn, đang kết nối lại..." khi đang nối lại.
 // TODO(PR-FE-11): Hiện thời gian dự kiến khi có đủ dữ liệu.
 export function JobProgressPanel({
   run,
   message,
   planText,
   agentEvents,
+  connection,
   cancelling,
+  onReconnect,
+  onSignIn,
   onCancel,
 }: {
   run: LectureRun;
   message: string;
   planText: string;
   agentEvents: AgentTraceEntry[];
+  connection: ConnectionState;
   cancelling: boolean;
+  onReconnect: () => void;
+  onSignIn: () => void;
   onCancel: () => void;
 }) {
   const traceList = agentEvents.length > 0 ? agentEvents : run.agent_trace || [];
@@ -76,6 +82,28 @@ export function JobProgressPanel({
         <p className="text-sm text-fg-muted">
           {message || "Bạn có thể đóng trang, mở lại vẫn thấy tiến độ."}
         </p>
+
+        {connection === "reconnecting" && (
+          <p role="status" className="text-sm text-fg-muted">
+            Mạng chập chờn, đang kết nối lại...
+          </p>
+        )}
+        {connection === "lost" && (
+          <Alert variant="warning" title="Chưa xem được tiến độ">
+            <p>Không nối lại được. Việc đang làm trên máy chủ không bị ảnh hưởng.</p>
+            <Button type="button" size="sm" className="mt-2" onClick={onReconnect}>
+              Thử lại
+            </Button>
+          </Alert>
+        )}
+        {connection === "expired" && (
+          <Alert variant="warning" title="Phiên đăng nhập đã hết hạn">
+            <p>Bạn đăng nhập lại để xem tiếp. Việc đang làm trên máy chủ không bị ảnh hưởng.</p>
+            <Button type="button" size="sm" className="mt-2" onClick={onSignIn}>
+              Đăng nhập lại
+            </Button>
+          </Alert>
+        )}
 
         <div className="grid gap-4 lg:grid-cols-2">
           {traceList.length > 0 && (
