@@ -3,6 +3,7 @@
 import hashlib
 import json
 import logging
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -20,7 +21,7 @@ from app.domains.lectures.models import Lecture
 from app.domains.lectures.pricing import cost_within_quota, free_previews_left
 from app.domains.lectures.source import narration_source_hash
 from app.media.slide_spec import SlideDeckSpec, SlideSpec
-from app.media.tts import TTSService
+from app.media.tts import TTSService, audio_duration_sec
 from app.media.tts_normalizer import normalize_for_tts
 
 logger = logging.getLogger(__name__)
@@ -62,30 +63,44 @@ def audio_hash(text: str, *, voice: str, language: str, speech_rate: float) -> s
     return hashlib.sha256(json.dumps(value, ensure_ascii=False).encode()).hexdigest()[:32]
 
 
-async def _stored_audio(storage: StorageProvider, base: str) -> tuple[bytes, str] | None:
+@dataclass(frozen=True)
+class Voice:
+    """Âm thanh lời đọc của một slide, đã chắc là nghe được."""
+
+    data: bytes
+    ext: str
+    duration_sec: float
+    is_new: bool  # vừa gọi TTS, không phải lấy lại đoạn đã lưu
+
+
+async def _stored_voice(storage: StorageProvider, base: str) -> Voice | None:
     for ext in MIME_TYPES:
         try:
-            return await storage.download_bytes(f"{base}.{ext}"), ext
+            data = await storage.download_bytes(f"{base}.{ext}")
         except (FileNotFoundError, ClientError):
-            continue  # chưa có, hoặc không đọc được: đọc giọng lại
+            continue  # chưa có, hoặc không tải được: đọc giọng lại
+        try:
+            return Voice(data, ext, await audio_duration_sec(data), is_new=False)
+        except RuntimeError:
+            logger.warning("Stored narration %s.%s is unreadable", base, ext, exc_info=True)
     return None
 
 
 async def voice_slide(
     lecture_id: UUID, slide: SlideSpec, *, voice: str, language: str, speech_rate: float
-) -> tuple[bytes, str, bool]:
-    """Đọc lời của một slide. Trả (âm thanh, đuôi file, có phải đọc mới không).
+) -> Voice:
+    """Đọc lời của một slide. Đoạn đã đọc thì lấy lại, không gọi TTS.
 
-    Ghi audio_key và audio_hash vào `slide`. Đoạn đã đọc thì lấy lại, không gọi TTS.
+    Ghi audio_key và audio_hash vào `slide`. TTS trả âm thanh hỏng thì ném lỗi và không lưu.
     """
     storage = get_storage()
     slide.audio_hash = audio_hash(
         slide.narration_script, voice=voice, language=language, speech_rate=speech_rate
     )
     base = f"lectures/{lecture_id}/audio/{slide.audio_hash}"
-    if stored := await _stored_audio(storage, base):
-        slide.audio_key = f"{base}.{stored[1]}"
-        return *stored, False
+    if stored := await _stored_voice(storage, base):
+        slide.audio_key = f"{base}.{stored.ext}"
+        return stored
     data, ext = await TTSService().synthesize(
         text=slide.narration_script,
         voice=voice,
@@ -93,10 +108,12 @@ async def voice_slide(
         speech_rate=speech_rate,
         fallback_duration_sec=slide.estimated_duration_sec,
     )
+    # Đo trước khi lưu: file hỏng mà đã lưu thì lần thử lại nào cũng lấy đúng file đó.
+    duration_sec = await audio_duration_sec(data)
     slide.audio_key = await storage.upload_bytes(
         f"{base}.{ext}", data, content_type=MIME_TYPES.get(ext, "application/octet-stream")
     )
-    return data, ext, True
+    return Voice(data, ext, duration_sec, is_new=True)
 
 
 async def preview(
@@ -113,7 +130,7 @@ async def preview(
     # Trả kết nối về pool trước khi chờ TTS, có thể mất vài phút khi GPU khởi động nguội.
     await db.commit()
     try:
-        _, _, is_new = await voice_slide(
+        spoken = await voice_slide(
             lecture_id, slide, voice=voice, language=language, speech_rate=speech_rate
         )
     except Exception as error:
@@ -122,7 +139,7 @@ async def preview(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Chưa đọc được giọng, bạn thử lại sau. Bạn không bị trừ credit hay lượt.",
         ) from error
-    if is_new:
+    if spoken.is_new:
         await _count_preview(db, user_id)
     return get_storage().get_public_url(slide.audio_key)
 

@@ -3,6 +3,7 @@
 import json
 from types import SimpleNamespace
 from typing import Any
+from uuid import uuid4
 
 import httpx
 import pytest
@@ -22,12 +23,13 @@ from app.domains.lectures.models import (
     LectureStatus,
     RunKind,
 )
-from app.domains.lectures.narration import slides_to_narrate
+from app.domains.lectures.narration import slides_to_narrate, voice_slide
 from app.domains.lectures.source import narration_source_hash
 from app.media import RemotionClient, SlideDeckSpec, TTSService
 from app.workers import common
 from app.workers.runs import narration as narration_worker
 from app.workers.runs import video as video_worker
+from tests.conftest import needs_ffmpeg
 
 Sessions = async_sessionmaker[AsyncSession]
 LECTURES = "/api/v1/lectures"
@@ -251,6 +253,48 @@ async def test_replaying_a_preview_is_free(
     assert (await listen("s2")).status_code == 402
     empty = await listen("s3")
     assert empty.json()["detail"]["code"] == "narration_not_ready"
+
+
+@needs_ffmpeg
+async def test_unreadable_voice_is_neither_saved_nor_charged(
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    normal_user: User,
+    user_headers: dict,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    monkeypatch.setattr(settings, "DAILY_FREE_NARRATION_PREVIEWS", 0)
+    lecture = await _lecture(db_session, normal_user, _deck("Một"))
+    voices = [b"not audio", TTSService._build_mock_wav(duration_sec=2.0)]
+
+    async def synthesize(self: TTSService, **_options: Any) -> tuple[bytes, str]:
+        return voices.pop(0), "wav"
+
+    monkeypatch.setattr(TTSService, "synthesize", synthesize)
+
+    async def listen() -> int:
+        url = f"{LECTURES}/{lecture.id}/narration/preview"
+        return (await client.post(url, headers=user_headers, json={"slide_id": "s1"})).status_code
+
+    assert await listen() == 503
+    assert (normal_user.daily_preview_count, normal_user.credit_balance) == (0, 30)
+
+    assert await listen() == 200
+    assert (voices, normal_user.daily_preview_count, normal_user.credit_balance) == ([], 1, 29)
+
+
+@needs_ffmpeg
+async def test_unreadable_stored_voice_is_read_again(spoken: list[str]):
+    """File hỏng lưu từ trước khi có bước kiểm tra."""
+    slide = SlideDeckSpec.model_validate(_deck("Một")).slides[0]
+    lecture_id, options = uuid4(), {"voice": "vi-male-1", "language": "vi", "speech_rate": 1.0}
+    first = await voice_slide(lecture_id, slide, **options)
+    await get_storage().upload_bytes(slide.audio_key, b"not audio")
+
+    again = await voice_slide(lecture_id, slide, **options)
+
+    assert (again, spoken) == (first, ["Một", "Một"])
+    assert await get_storage().download_bytes(slide.audio_key) == first.data
 
 
 # --- Video ---
