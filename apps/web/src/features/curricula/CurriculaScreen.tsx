@@ -52,7 +52,11 @@ export function CurriculaScreen() {
     });
 
   const remove = (curriculum: Curriculum) => {
-    if (!window.confirm(`Xóa chương trình "${curriculum.name}"?`)) return;
+    const warning =
+      curriculum.status === "extracting"
+        ? " AI đã bắt đầu tách bảng thì bạn không được trả lại credit hay lượt miễn phí."
+        : "";
+    if (!window.confirm(`Xóa chương trình "${curriculum.name}"?${warning}`)) return;
     run(async () => {
       await deleteCurriculum(token, curriculum.id);
       setSelected(null);

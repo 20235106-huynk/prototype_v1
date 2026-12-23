@@ -11,7 +11,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.domains.auth.models import User
-from app.domains.curricula.models import Curriculum, CurriculumStatus
 from app.domains.lectures.models import Lecture, LectureJob, LectureJobStatus, RunKind
 from app.domains.lectures.schemas import DailyFreeQuota, LectureEstimate
 from app.media.slide_spec import SlideDeckSpec
@@ -31,17 +30,10 @@ def _start_of_day() -> datetime:
 
 async def free_extractions_left(db: AsyncSession, *, user_id: UUID) -> int:
     """Số lượt AI tách bảng chương trình còn miễn phí hôm nay."""
+    # Bộ đếm nằm ở user, không đếm theo bảng curricula, để xóa chương trình không lấy lại được lượt.
     used = await db.scalar(
-        select(func.count())
-        .select_from(Curriculum)
-        .where(
-            Curriculum.user_id == user_id,
-            Curriculum.storage_key.is_not(None),
-            # PUT giữ error_message, nên lần tách lỗi không bao giờ bị tính.
-            Curriculum.error_message.is_(None),
-            # Tính cả bản đang tách, để gửi nhiều file cùng lúc không vượt được hạn mức.
-            Curriculum.status != CurriculumStatus.FAILED,
-            Curriculum.created_at >= _start_of_day(),
+        select(User.daily_extraction_count).where(
+            User.id == user_id, User.extraction_quota_date == datetime.now(UTC).date()
         )
     )
     return max(0, settings.DAILY_FREE_CURRICULUM_EXTRACTIONS - (used or 0))
