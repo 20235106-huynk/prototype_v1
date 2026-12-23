@@ -32,8 +32,14 @@ class CreditService:
             )
 
         # Lock the user row inside the current DB transaction so concurrent requests
-        # cannot double-spend the remaining balance.
-        result = await db.execute(select(User).where(User.id == user_id).with_for_update())
+        # cannot double-spend the remaining balance. populate_existing re-reads the balance:
+        # get_current_user already loaded this user, and that copy may be stale by now.
+        result = await db.execute(
+            select(User)
+            .where(User.id == user_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
         user = result.scalar_one_or_none()
         if not user:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
