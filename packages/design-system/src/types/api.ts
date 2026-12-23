@@ -104,6 +104,11 @@ export interface CurriculumItemInput {
 export interface CurriculumItem extends CurriculumItemInput {
   id: string;
   curriculum_id: string;
+  /** Tính từ số tiết. */
+  duration_minutes: number | null;
+  /** Đọc từ page_label, chưa so với số trang của tài liệu. */
+  suggested_page_start: number | null;
+  suggested_page_end: number | null;
 }
 
 export interface CurriculumDetail extends Curriculum {

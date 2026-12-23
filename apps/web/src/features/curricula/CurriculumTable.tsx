@@ -1,7 +1,7 @@
 "use client";
 
 /** Bảng các bài trong một chương trình dạy, cho giáo viên sửa trước khi duyệt. */
-import React, { useRef, useState } from "react";
+import React, { memo, useCallback, useEffect, useRef, useState } from "react";
 import { Button, Input, Textarea } from "@/ui";
 import { emptyRow, type Row } from "./table-draft";
 
@@ -26,8 +26,16 @@ export function CurriculumTable({
   const [addedKey, setAddedKey] = useState("");
   const addButton = useRef<HTMLButtonElement>(null);
 
-  const setCell = (key: string, field: Field, value: string) =>
-    onChange(rows.map((row) => (row.key === key ? { ...row, [field]: value } : row)));
+  // Hai hàm truyền xuống từng dòng phải giữ nguyên giữa các lần vẽ, nên đọc bảng mới nhất qua ref.
+  const latest = useRef({ rows, onChange });
+  useEffect(() => {
+    latest.current = { rows, onChange };
+  }, [rows, onChange]);
+
+  const setCell = useCallback((key: string, field: Field, value: string) => {
+    const table = latest.current;
+    table.onChange(table.rows.map((row) => (row.key === key ? { ...row, [field]: value } : row)));
+  }, []);
 
   const addRow = () => {
     const row = emptyRow();
@@ -35,11 +43,13 @@ export function CurriculumTable({
     onChange([...rows, row]);
   };
 
-  const removeRow = (key: string) => {
-    onChange(rows.filter((row) => row.key !== key));
-    // Nút vừa bấm biến mất, chuyển focus để người dùng bàn phím không bị mất chỗ.
-    addButton.current?.focus();
-  };
+  const removeRow = useCallback((key: string, button: HTMLButtonElement) => {
+    // Nút vừa bấm sắp biến mất: chuyển focus sang nút Xóa của dòng kế tiếp, hết dòng thì nút Thêm.
+    const nextRow = button.closest("tr")?.nextElementSibling;
+    (nextRow?.querySelector("button") ?? addButton.current)?.focus();
+    const table = latest.current;
+    table.onChange(table.rows.filter((row) => row.key !== key));
+  }, []);
 
   return (
     <div className="space-y-2">
@@ -64,47 +74,14 @@ export function CurriculumTable({
           </thead>
           <tbody>
             {rows.map((row, index) => (
-              <tr key={row.key} className="align-top">
-                {COLUMNS.map(({ field, label, width, maxLength }) => {
-                  const empty = !row[field].trim();
-                  const cell = {
-                    "aria-label": `${label}, dòng ${index + 1}`,
-                    value: row[field],
-                    maxLength,
-                    placeholder: empty ? "Trống" : undefined,
-                    className: empty ? "!border-warning" : "",
-                  };
-                  return (
-                    <td key={field} className={`p-1 ${width}`}>
-                      {field === "objectives" ? (
-                        <Textarea
-                          {...cell}
-                          rows={2}
-                          onChange={(e) => setCell(row.key, field, e.target.value)}
-                        />
-                      ) : (
-                        <Input
-                          {...cell}
-                          inputMode={field === "periods" ? "numeric" : undefined}
-                          autoFocus={field === "topic" && row.key === addedKey}
-                          onChange={(e) => setCell(row.key, field, e.target.value)}
-                        />
-                      )}
-                    </td>
-                  );
-                })}
-                <td className="p-1">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    aria-label={`Xóa dòng ${index + 1}`}
-                    onClick={() => removeRow(row.key)}
-                  >
-                    Xóa
-                  </Button>
-                </td>
-              </tr>
+              <TableRow
+                key={row.key}
+                row={row}
+                index={index}
+                justAdded={row.key === addedKey}
+                onCell={setCell}
+                onRemove={removeRow}
+              />
             ))}
           </tbody>
         </table>
@@ -115,3 +92,62 @@ export function CurriculumTable({
     </div>
   );
 }
+
+/** Một dòng. Dùng memo để bảng dài vài trăm dòng chỉ vẽ lại dòng đang gõ. */
+const TableRow = memo(function TableRow({
+  row,
+  index,
+  justAdded,
+  onCell,
+  onRemove,
+}: {
+  row: Row;
+  index: number;
+  justAdded: boolean;
+  onCell: (key: string, field: Field, value: string) => void;
+  onRemove: (key: string, button: HTMLButtonElement) => void;
+}) {
+  return (
+    <tr className="align-top">
+      {COLUMNS.map(({ field, label, width, maxLength }) => {
+        const empty = !row[field].trim();
+        const cell = {
+          "aria-label": `${label}, dòng ${index + 1}`,
+          value: row[field],
+          maxLength,
+          placeholder: empty ? "Trống" : undefined,
+          className: empty ? "!border-warning" : "",
+        };
+        return (
+          <td key={field} className={`p-1 ${width}`}>
+            {field === "objectives" ? (
+              <Textarea
+                {...cell}
+                rows={2}
+                onChange={(e) => onCell(row.key, field, e.target.value)}
+              />
+            ) : (
+              <Input
+                {...cell}
+                inputMode={field === "periods" ? "numeric" : undefined}
+                autoFocus={field === "topic" && justAdded}
+                onChange={(e) => onCell(row.key, field, e.target.value)}
+              />
+            )}
+          </td>
+        );
+      })}
+      <td className="p-1">
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          aria-label={`Xóa dòng ${index + 1}`}
+          onClick={(e) => onRemove(row.key, e.currentTarget)}
+        >
+          Xóa
+        </Button>
+      </td>
+    </tr>
+  );
+});

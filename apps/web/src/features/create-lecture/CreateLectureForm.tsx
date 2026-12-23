@@ -2,7 +2,7 @@
 
 /** Form bước Chuẩn bị: chọn tài liệu, khoảng trang và thông tin tiết dạy. */
 import React, { FormEvent } from "react";
-import type { Material, SubjectPackInfo } from "@lecture/design-system";
+import type { CurriculumItem, Material, SubjectPackInfo } from "@lecture/design-system";
 import { Button } from "@/ui";
 import { CurriculumPicker } from "./CurriculumPicker";
 import { LessonFields } from "./LessonFields";
@@ -18,7 +18,8 @@ export function CreateLectureForm({
   material,
   pages,
   onPagesChange,
-  onPageLabelChange,
+  onLessonChange,
+  lostItemId,
   onFilesChange,
   onCancelUpload,
   onChooseMaterial,
@@ -34,7 +35,8 @@ export function CreateLectureForm({
   material: Material | null;
   pages: PageSelection;
   onPagesChange: (pages: PageSelection) => void;
-  onPageLabelChange: (pageLabel: string | null) => void;
+  onLessonChange: (item: CurriculumItem | null) => void;
+  lostItemId: string | null;
   onFilesChange: (files: File[]) => void;
   onCancelUpload: () => void;
   onChooseMaterial: (material: Material) => void;
@@ -77,7 +79,8 @@ export function CreateLectureForm({
           material={material}
           pages={pages}
           onPagesChange={onPagesChange}
-          onPageLabelChange={onPageLabelChange}
+          onLessonChange={onLessonChange}
+          lostItemId={lostItemId}
         />
 
         <LessonFields values={values} packs={packs} onChange={onChange} />

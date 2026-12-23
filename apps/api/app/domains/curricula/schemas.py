@@ -5,8 +5,9 @@ from typing import Literal
 from uuid import UUID
 
 from fastapi import UploadFile
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
 
+from app.domains.curricula.lesson_hints import minutes_for, pages_from_label
 from app.domains.curricula.models import CurriculumStatus
 from app.domains.lectures.standards_check import LessonActivity
 
@@ -37,6 +38,24 @@ class CurriculumItemResponse(CurriculumItem):
 
     id: UUID
     curriculum_id: UUID
+
+    @computed_field
+    @property
+    def duration_minutes(self) -> int | None:
+        return minutes_for(self.periods)
+
+    # Đọc từ page_label. Chưa so với số trang của tài liệu.
+    @computed_field
+    @property
+    def suggested_page_start(self) -> int | None:
+        pages = pages_from_label(self.page_label)
+        return pages[0] if pages else None
+
+    @computed_field
+    @property
+    def suggested_page_end(self) -> int | None:
+        pages = pages_from_label(self.page_label)
+        return pages[1] if pages else None
 
 
 class CreateCurriculumForm(BaseModel):

@@ -21,6 +21,9 @@ export interface TableDraft {
   rows: Row[];
 }
 
+/** Phải giống MAX_ITEMS ở apps/api/app/domains/curricula/schemas.py. */
+const MAX_ROWS = 500;
+
 let newRowCount = 0;
 
 export function emptyRow(): Row {
@@ -66,6 +69,10 @@ export function draftProblem(draft: TableDraft, status: "draft" | "ready"): stri
   if (!draft.name.trim()) return "Bạn đặt tên cho chương trình.";
   const wrong = draft.rows.findIndex((row) => !isPeriods(row.periods));
   if (wrong >= 0) return `Số tiết ở dòng ${wrong + 1} phải là số từ 1 đến 999, hoặc để trống.`;
+  const count = draft.rows.filter((row) => !isBlankNewRow(row)).length;
+  if (count > MAX_ROWS) {
+    return `Bảng có ${count} dòng, tối đa là ${MAX_ROWS}. Bạn xóa bớt hoặc tách làm hai chương trình.`;
+  }
   if (status === "ready" && !draft.rows.some((row) => row.lessonTitle.trim())) {
     return "Cần ít nhất một bài có tên trước khi dùng.";
   }

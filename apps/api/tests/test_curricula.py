@@ -207,7 +207,11 @@ async def test_vietnamese_xlsx_becomes_a_draft_table(api, headers, queue: FakeQu
         "periods": 2,
         "objectives": ["Nêu được khái niệm"],
         "page_label": "84-88",
+        "duration_minutes": 90,
+        "suggested_page_start": 84,
+        "suggested_page_end": 88,
     }
+    assert (long["duration_minutes"], long["suggested_page_start"]) == (None, None)
     assert len(long["lesson_title"]) <= 255 and long["periods"] is None
     assert last["lesson_title"] == "Bài ôn tập cuối năm"
 

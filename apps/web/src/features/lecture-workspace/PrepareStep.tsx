@@ -1,9 +1,8 @@
 "use client";
 
 /** Bước Chuẩn bị của một bài đã tạo: xem và sửa thông tin tiết dạy. */
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import type { Lecture, Material } from "@lecture/design-system";
-import { suggestedPages } from "@/features/create-lecture/curriculum-fill";
 import { CurriculumPicker } from "@/features/create-lecture/CurriculumPicker";
 import { findMaterial } from "@/features/create-lecture/find-material";
 import { LessonFields } from "@/features/create-lecture/LessonFields";
@@ -21,6 +20,7 @@ import {
 } from "@/features/create-lecture/page-range";
 import { PageRangePicker } from "@/features/create-lecture/PageRangePicker";
 import { readChosenPages } from "@/features/create-lecture/read-chosen-pages";
+import { saveLesson } from "@/features/create-lecture/save-lesson";
 import { useMaterialUpload } from "@/features/create-lecture/use-material-upload";
 import { useRememberedPages } from "@/features/create-lecture/use-remembered-pages";
 import { usePacks } from "@/features/subject-packs/use-packs";
@@ -41,6 +41,8 @@ export function PrepareStep({ state, lecture }: { state: LectureState; lecture: 
   /** Chưa hỏi được máy chủ (ví dụ mất mạng), nên chưa biết tài liệu còn hay không. */
   const [materialError, setMaterialError] = useState("");
   const [loadAttempt, setLoadAttempt] = useState(0);
+  /** Bài trong chương trình mà lần lưu vừa rồi không gắn được. */
+  const [lostItemId, setLostItemId] = useState<string | null>(null);
   const [pages, setPages] = useState<PageSelection>({
     pageStart: lecture.source_page_start ?? 1,
     pageEnd: lecture.source_page_end ?? 1,
@@ -86,22 +88,17 @@ export function PrepareStep({ state, lecture }: { state: LectureState; lecture: 
   const rangeProblem = paged ? pageRangeProblem(pages, material.page_count) : null;
 
   const { material_id: savedId, source_page_start: start, source_page_end: end } = lecture;
-  const pagesFor = useRememberedPages(
+  const { pagesFor, setLesson } = useRememberedPages(
     material,
     pages,
     savedId && start && end
       ? { materialId: savedId, pages: { pageStart: start, pageEnd: end } }
       : undefined
   );
-  /** Dùng ref vì tải file xong có thể sau lúc giáo viên chọn bài. */
-  const pageLabel = useRef<string | null>(null);
-  const setPageLabel = useCallback((label: string | null) => {
-    pageLabel.current = label;
-  }, []);
   const switchMaterial = (next: Material) => {
     sourceChosen.current = true;
     setMaterial(next);
-    setPages(pagesFor(next, suggestedPages(pageLabel.current, next.page_count)));
+    setPages(pagesFor(next));
   };
   const uploader = useMaterialUpload(switchMaterial);
   const { upload, uploading, error: uploadError } = uploader;
@@ -129,10 +126,9 @@ export function PrepareStep({ state, lecture }: { state: LectureState; lecture: 
 
   const save = () =>
     run(async () => {
-      const saved = await updateLecture(token, lecture.id, {
-        ...lessonToPayload(values),
-        content_version: lecture.content_version,
-      });
+      const result = await saveLesson(token, lecture, lessonToPayload(values));
+      const saved = result.lecture;
+      setLostItemId(result.lostItemId);
       state.setLecture(saved);
       if (!material) return;
       const rangeChanged =
@@ -196,7 +192,8 @@ export function PrepareStep({ state, lecture }: { state: LectureState; lecture: 
             material={material}
             pages={pages}
             onPagesChange={setPages}
-            onPageLabelChange={setPageLabel}
+            onLessonChange={setLesson}
+            lostItemId={lostItemId}
           />
           <LessonFields values={values} packs={packs} onChange={setValues} />
           <Button

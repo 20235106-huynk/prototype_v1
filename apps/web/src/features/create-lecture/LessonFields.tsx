@@ -44,7 +44,7 @@ export function LessonFields({
             min={5}
             max={240}
             value={values.durationMinutes}
-            onChange={(e) => set({ durationMinutes: Number(e.target.value) })}
+            onChange={(e) => set({ durationMinutes: Number(e.target.value), minutesTyped: true })}
             required
           />
         </div>

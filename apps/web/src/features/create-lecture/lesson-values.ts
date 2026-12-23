@@ -10,6 +10,8 @@ export interface LessonValues {
   title: string;
   gradeLevel: string;
   durationMinutes: number;
+  /** Giáo viên đã tự gõ số phút, nên 45 không còn là số mặc định. Không lưu lên máy chủ. */
+  minutesTyped: boolean;
   /** Yêu cầu cần đạt, mỗi dòng một ý. */
   objectives: string;
   subjectPack: string;
@@ -18,18 +20,22 @@ export interface LessonValues {
   renderOptions: RenderOptions;
   /** Bài trong chương trình dạy đang gắn với bài giảng. */
   curriculumItemId: string | null;
+  /** Chương trình chứa bài đó, để mở lại đúng chương trình. Máy chủ tự suy ra nên không gửi. */
+  curriculumId: string | null;
 }
 
 export const EMPTY_LESSON: LessonValues = {
   title: "",
   gradeLevel: "",
   durationMinutes: 45,
+  minutesTyped: false,
   objectives: "",
   subjectPack: "general",
   includeImages: true,
   language: "vi",
   renderOptions: DEFAULT_RENDER_OPTIONS,
   curriculumItemId: null,
+  curriculumId: null,
 };
 
 export function lessonFromLecture(lecture: Lecture): LessonValues {
@@ -37,12 +43,14 @@ export function lessonFromLecture(lecture: Lecture): LessonValues {
     title: lecture.title,
     gradeLevel: lecture.grade_level,
     durationMinutes: lecture.duration_minutes,
+    minutesTyped: false,
     objectives: lecture.objectives.join("\n"),
     subjectPack: lecture.subject_pack,
     includeImages: lecture.include_images,
     language: lecture.language,
     renderOptions: lecture.render_options ?? DEFAULT_RENDER_OPTIONS,
     curriculumItemId: lecture.curriculum_item_id,
+    curriculumId: lecture.curriculum_id,
   };
 }
 

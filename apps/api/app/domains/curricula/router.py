@@ -1,4 +1,4 @@
-"""5 endpoint /curricula (spec/06 mục 1.4). Nghiệp vụ nằm ở service.py."""
+"""Các endpoint /curricula (spec/06 mục 1.4). Nghiệp vụ nằm ở service.py."""
 
 from typing import Annotated
 from uuid import UUID
