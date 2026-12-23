@@ -1,4 +1,4 @@
-"""Hình của slide: tạo bằng AI, giáo viên tải lên, hình có sẵn trong tài liệu, gỡ hình.
+"""Hình của slide: tạo bằng AI, tải lên, hình trong tài liệu, hình vẽ từ thông số, gỡ hình.
 
 File ảnh cũ không xóa ở đây vì bản slide trước và previous_slide có thể còn dùng; PR-PIPE-09
 dọn theo thư mục của bài.
@@ -23,8 +23,10 @@ from app.core.storage import get_storage
 from app.domains.lectures.editing import ensure_slides_unlocked, invalid, lock_for_edit
 from app.domains.lectures.models import Lecture, LectureJob, RunKind
 from app.domains.lectures.runs import conflict, start_run
-from app.domains.lectures.schemas import AttachImageForm, ImageRequestItem
+from app.domains.lectures.schemas import AttachImageForm, ImageRequestItem, UpdateFigureRequest
+from app.domains.lectures.source_images import LAYOUTS_WITHOUT_IMAGE
 from app.domains.materials.models import LearningMaterial, MaterialImage
+from app.media.figures import Figure, FigureError, figure_file_name, render_figure
 from app.media.slide_spec import SlideDeckSpec, SlideSpec
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
@@ -71,6 +73,17 @@ async def save_slide_image(lecture_id: UUID, slide_id: str, data: bytes, extensi
     key = _image_key(lecture_id, slide_id, data, extension)
     content_type = mimetypes.types_map.get(f".{extension}", "application/octet-stream")
     return await get_storage().upload_bytes(key, data, content_type=content_type)
+
+
+async def draw_figure(lecture_id: UUID, figure: Figure) -> str:
+    """Vẽ và lưu hình khoa học. Không vẽ được thì FigureError. Tên file là hash thông số."""
+    png = await render_figure(figure)
+    key = f"lectures/{lecture_id}/visuals/{figure_file_name(figure)}"
+    return await get_storage().upload_bytes(key, png, content_type="image/png")
+
+
+def set_drawn_figure(slide: SlideSpec, figure: Figure, key: str) -> None:
+    slide.figure, slide.image_key, slide.image_source = figure, key, "drawn"
 
 
 def find_slide(deck: SlideDeckSpec | None, slide_id: str) -> SlideSpec:
@@ -159,6 +172,38 @@ async def remove_image(db: AsyncSession, lecture_id: UUID, slide_id: str) -> Lec
     return await _edit_slide(db, lecture_id, slide_id, _clear_image)
 
 
+def _figure_invalid(message: str) -> HTTPException:
+    """422 cùng dạng với lỗi kiểm tra của FastAPI, để web chỉ đúng trường figure."""
+    error = {"type": "value_error", "loc": ["body", "figure"], "msg": message}
+    return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=[error])
+
+
+def _check_shows_image(slide: SlideSpec) -> None:
+    if slide.layout in LAYOUTS_WITHOUT_IMAGE:
+        raise _figure_invalid("Bố cục của slide này không hiện hình, hãy đổi bố cục trước.")
+
+
+async def update_figure(
+    db: AsyncSession, lecture_id: UUID, slide_id: str, body: UpdateFigureRequest
+) -> Lecture:
+    """Vẽ lại hình theo thông số mới (0 credit). Không giữ khóa dòng trong lúc vẽ."""
+    lecture = await lock_for_edit(db, lecture_id, content_version=body.content_version)
+    ensure_slides_unlocked(lecture, {slide_id})
+    _check_shows_image(find_slide(deck_of(lecture), slide_id))
+    await db.commit()
+    try:
+        key = await draw_figure(lecture_id, body.figure)
+    except FigureError as error:
+        raise _figure_invalid(str(error)) from error
+
+    def apply(slide: SlideSpec) -> None:
+        set_drawn_figure(slide, body.figure, key)
+        slide.teacher_edited = True
+
+    # Kiểm tra lại phiên bản và khóa: bài có thể đã đổi trong lúc vẽ.
+    return await _edit_slide(db, lecture_id, slide_id, apply, content_version=body.content_version)
+
+
 def _clear_image(slide: SlideSpec) -> None:
     slide.image_key = slide.image_source = slide.figure = None
     if not (slide.image_prompt or slide.image_hint):
@@ -188,9 +233,14 @@ async def copy_deck_images(deck: SlideDeckSpec, lecture_id: UUID) -> None:
 
 
 async def _edit_slide(
-    db: AsyncSession, lecture_id: UUID, slide_id: str, apply: Callable[[SlideSpec], None]
+    db: AsyncSession,
+    lecture_id: UUID,
+    slide_id: str,
+    apply: Callable[[SlideSpec], None],
+    *,
+    content_version: int | None = None,
 ) -> Lecture:
-    lecture = await lock_for_edit(db, lecture_id, content_version=None)
+    lecture = await lock_for_edit(db, lecture_id, content_version=content_version)
     ensure_slides_unlocked(lecture, {slide_id})
     deck = deck_of(lecture)
     apply(find_slide(deck, slide_id))

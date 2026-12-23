@@ -1,5 +1,7 @@
 """Lần chạy `slides`: soạn slide từ dàn ý đã duyệt, hoặc Tạo nhanh."""
 
+import asyncio
+import logging
 from typing import Any
 from uuid import UUID
 
@@ -9,8 +11,43 @@ from app.core.database import AsyncSessionLocal
 from app.domains.lectures.composer import LectureComposer
 from app.domains.lectures.models import Lecture, LectureJob, LectureJobStatus, LectureStatus
 from app.domains.lectures.schemas import OutlineSection
+from app.domains.lectures.slide_images import draw_figure, set_drawn_figure
 from app.domains.lectures.source import outline_source_hash, slides_source_hash
+from app.media.figures import figure_file_name
+from app.media.slide_spec import SlideSpec
 from app.workers.common import finish_run, lecture_run, run_event_publisher, update_progress
+
+logger = logging.getLogger(__name__)
+
+
+async def draw_figures(lecture_id: UUID, slides: list[SlideSpec]) -> list[dict[str, Any]]:
+    """Vẽ mọi figure của bộ slide. Hình lỗi thì để khung chờ; trả nhật ký các hình lỗi."""
+    same: dict[str, list[SlideSpec]] = {}  # cùng thông số thì chỉ vẽ một lần
+    for slide in slides:
+        if slide.figure:
+            same.setdefault(figure_file_name(slide.figure), []).append(slide)
+    failed: list[dict[str, Any]] = []
+
+    async def draw(group: list[SlideSpec]) -> None:
+        figure = group[0].figure
+        try:
+            key = await draw_figure(lecture_id, figure)
+        except Exception as error:
+            # Một hình lỗi không đáng bỏ cả lần soạn; CancelledError vẫn bay ra.
+            logger.warning("Figure of lecture %s failed", lecture_id, exc_info=True)
+            for slide in group:
+                slide.figure = None
+                slide.image_hint = slide.image_hint or slide.title
+                detail = f"Không vẽ được hình của slide '{slide.title}': {error}"
+                failed.append(
+                    {"agent": "FigureRenderer", "action": "figure_failed", "detail": detail}
+                )
+            return
+        for slide in group:
+            set_drawn_figure(slide, figure, key)
+
+    await asyncio.gather(*(draw(group) for group in same.values()))
+    return failed
 
 
 @lecture_run
@@ -22,8 +59,6 @@ async def run_slides(ctx: dict[str, Any], job_id: str) -> str:
     """
     # TODO(PR-CORE-04): Lưu bản nháp vào deck_snapshot ngay khi soạn xong chữ; chạy lại thì khỏi
     # gọi LLM.
-    # TODO(PR-PIPE-14): Slide có figure thì gọi render_figure, lưu image_key và image_source =
-    # "drawn". FigureError thì bỏ figure, để khung chờ hình; lần chạy vẫn thành công.
     # TODO(PR-LIB-04): Slide chưa có hình tài liệu thì tìm find_matching_element trong kho, lưu
     # visual_element_id; báo số hình lấy từ kho và số khung chờ vào agent_trace, SSE.
     async with AsyncSessionLocal() as db:
@@ -65,6 +100,11 @@ async def run_slides(ctx: dict[str, Any], job_id: str) -> str:
             on_event=on_event,
             on_section_done=section_done,
         )
+        if any(slide.figure for slide in deck.slides):
+            await update_progress(
+                db, job, LectureJobStatus.GENERATING_DECK, 92, "Đang vẽ hình khoa học..."
+            )
+            write_trace += await draw_figures(lecture.id, deck.slides)
     deck.outline_hash = slides_source_hash(outline_json)
 
     async def save(_: AsyncSession, job: LectureJob, lecture: Lecture) -> None:
