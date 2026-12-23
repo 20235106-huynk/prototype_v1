@@ -1,30 +1,53 @@
 import base64
 import io
-import os
+import subprocess
 import wave
 from typing import Any
 
 import numpy as np
 import runpod
+from vieneu import Vieneu
 
-# TODO(PR-AI-03): Nạp sẵn model TTS tiếng Việt ở đây (ngoài handler) để giữ nóng trong VRAM.
-# Default example uses Kokoro/pluggable TTS interface.
-# Swap `_synthesize_pcm` with your preferred Vietnamese TTS engine (e.g. F5-TTS, VieNeu-TTS, XTTS).
-TTS_ENGINE = os.getenv("TTS_ENGINE", "kokoro")
-SAMPLE_RATE = int(os.getenv("TTS_SAMPLE_RATE", "24000"))
+# Nạp ở cấp module để model nằm sẵn trong VRAM giữa các job.
+# Image chỉ đóng sẵn trọng số PyTorch, nên không để SDK tự chuyển sang ONNX khi thiếu GPU.
+TTS = Vieneu(backend="pytorch")
+
+# Mã giọng của ứng dụng -> giọng dựng sẵn của VieNeu.
+VOICES = {
+    "vi-female-1": "Ngọc Huyền",
+    "vi-male-1": "Minh Quân",
+    "vi-female-2": "Thùy Dung",
+    "en-female-1": "Mai Anh",
+}
+MIN_SPEED, MAX_SPEED = 0.75, 1.5
+PEAK_LIMIT = 0.95
 
 
-# TODO(PR-AI-03): Thay âm thanh im lặng bằng model thật. Câu dài thì chia mệnh đề rồi nối,
-# nghỉ 150ms giữa các đoạn; chỉnh âm lượng để không bị rè.
-def _synthesize_pcm(text: str, voice: str, language: str) -> tuple[np.ndarray, int]:
-    """
-    Replace this function body with your chosen Vietnamese TTS model inference
-    (loaded at module level outside `handler` to keep VRAM warm across jobs).
-    Returns (float32_mono_waveform, sample_rate).
-    """
-    duration_sec = max(2.0, min(60.0, len(text) / 14.0))
-    samples = np.zeros(int(duration_sec * SAMPLE_RATE), dtype=np.float32)
-    return samples, SAMPLE_RATE
+def _change_speed(waveform: np.ndarray, sample_rate: int, speed: float) -> np.ndarray:
+    """Đổi tốc độ đọc mà giữ nguyên cao độ. VieNeu không có tham số tốc độ."""
+    if abs(speed - 1.0) < 0.01:
+        return waveform
+    raw = ["-f", "f32le", "-ar", str(sample_rate), "-ac", "1"]
+    result = subprocess.run(
+        ["ffmpeg", "-v", "error", *raw, "-i", "pipe:0", "-af", f"atempo={speed}", *raw, "pipe:1"],
+        input=waveform.astype("<f4").tobytes(),
+        capture_output=True,
+        check=True,
+    )
+    return np.frombuffer(result.stdout, dtype="<f4")
+
+
+def _synthesize_pcm(text: str, voice: str, speed: float) -> tuple[np.ndarray, int]:
+    """Trả về (sóng âm mono float32, sample_rate)."""
+    # SDK tự chia câu dài rồi nối lại, nghỉ dài ngắn theo dấu câu.
+    waveform = np.asarray(TTS.infer(text, voice=voice), dtype=np.float32).reshape(-1)
+    if waveform.size == 0:
+        return waveform, TTS.sample_rate
+    waveform = _change_speed(waveform, TTS.sample_rate, speed)
+    peak = float(np.abs(waveform).max())
+    if peak > PEAK_LIMIT:
+        waveform = waveform * (PEAK_LIMIT / peak)
+    return waveform, TTS.sample_rate
 
 
 def _pcm_to_wav_bytes(waveform: np.ndarray, sample_rate: int) -> bytes:
@@ -44,12 +67,21 @@ def handler(job: dict[str, Any]) -> dict[str, Any]:
     if not text:
         return {"error": "Missing 'text' in input."}
 
-    # TODO(PR-AI-03): Ánh xạ mã giọng (vi-female-1, vi-male-1, en-female-1) và đọc thêm
-    # tham số speed (0.75..1.5) mà API gửi sang.
-    voice = str(inp.get("voice", "vi-female-1"))
-    language = str(inp.get("language", "vi"))
+    voice_code = str(inp.get("voice", "vi-female-1"))
+    voice = VOICES.get(voice_code)
+    if voice is None:
+        return {"error": f"Unknown voice '{voice_code}'. Available: {', '.join(VOICES)}."}
 
-    waveform, sr = _synthesize_pcm(text=text, voice=voice, language=language)
+    try:
+        speed = float(inp.get("speed", 1.0))
+    except (TypeError, ValueError):
+        return {"error": "'speed' must be a number."}
+    if not MIN_SPEED <= speed <= MAX_SPEED:
+        return {"error": f"'speed' must be between {MIN_SPEED} and {MAX_SPEED}."}
+
+    waveform, sr = _synthesize_pcm(text=text, voice=voice, speed=speed)
+    if waveform.size == 0:
+        return {"error": "The text has nothing to read aloud."}
     # TODO(PR-AI-04): Căn mốc thời gian (WhisperX) trên waveform, trả thêm captions
     # gồm các cụm 8–14 từ.
     wav_bytes = _pcm_to_wav_bytes(waveform, sr)

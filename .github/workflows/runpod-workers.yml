@@ -35,7 +35,8 @@ jobs:
             smoke: "import runpod, torch; from diffusers import FluxPipeline"
           - image: lecture-tts-worker
             context: infra/runpod/tts_worker
-            smoke: "import numpy, runpod, torch, torchaudio"
+            # Trọng số có sẵn trong image nên đọc thử được một câu bằng CPU.
+            smoke: "import torch, handler; out = handler.handler({'input': {'text': 'Xin chào các em.', 'speed': 1.2}}); assert out.get('sample_rate') == 48000, out"
     env:
       # Tag theo commit của nhánh, không phải commit merge tạm của PR.
       COMMIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -61,12 +62,12 @@ jobs:
             -t "$IMAGE:$COMMIT_SHA" "${{ matrix.context }}"
           df -h /
 
-      # Runner không có GPU nên chỉ kiểm tra import và phiên bản torch, không nạp model.
+      # Runner không có GPU: worker hình chỉ kiểm tra import, worker giọng đọc chạy bằng CPU.
       - name: Smoke test
         env:
           SMOKE: ${{ matrix.smoke }}
         run: |
-          docker run --rm --entrypoint python3 "$IMAGE:$COMMIT_SHA" -c "$SMOKE
+          docker run --rm --network none --entrypoint python3 "$IMAGE:$COMMIT_SHA" -c "$SMOKE
           print('torch', torch.__version__)
           assert torch.__version__ == '2.8.0+cu128', 'torch was replaced'"
           docker history --format '{{.Size}}\t{{.CreatedBy}}' "$IMAGE:$COMMIT_SHA" | head -8
