@@ -1,12 +1,18 @@
 """Bước sửa slide: lưu, khôi phục, soạn lại, thêm hình, tải PowerPoint."""
 
+import asyncio
+import logging
+import re
+import unicodedata
 from typing import Annotated
+from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, Form, Response, status
+from fastapi import APIRouter, Depends, Form, HTTPException, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.not_implemented import not_implemented
+from app.core.storage import get_storage
 from app.domains.auth.deps import get_current_user
 from app.domains.auth.models import User
 from app.domains.lectures import deck_editing, slide_images
@@ -15,6 +21,7 @@ from app.domains.lectures.lecture_view import to_lecture_detail
 from app.domains.lectures.models import Lecture
 from app.domains.lectures.schemas import (
     AttachImageForm,
+    ConflictDetail,
     CreateImagesRequest,
     LectureDetail,
     LectureRun,
@@ -22,6 +29,14 @@ from app.domains.lectures.schemas import (
     SaveDeckRequest,
     UpdateFigureRequest,
 )
+from app.media.pptx_exporter import PPTXExporter
+from app.media.slide_spec import SlideDeckSpec
+
+PPTX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+# Tải hình song song nhưng có giới hạn, để một bài nhiều hình không chiếm hết kết nối.
+IMAGE_DOWNLOADS = 6
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/lectures", tags=["Lectures: slide"])
 
@@ -129,8 +144,50 @@ async def update_figure(
     not_implemented("PR-PIPE-14", "sửa hình khoa học")
 
 
+async def _download_slide_images(deck: SlideDeckSpec) -> dict[int, bytes]:
+    """Số thứ tự slide -> ảnh. Hình không tải được thì bỏ qua, file vẫn xuất."""
+    limit = asyncio.Semaphore(IMAGE_DOWNLOADS)
+    images: dict[int, bytes] = {}
+
+    async def download(number: int, key: str) -> None:
+        async with limit:
+            try:
+                images[number] = await get_storage().download_bytes(key)
+            except Exception:
+                logger.warning("Không tải được hình %s khi xuất PowerPoint", key, exc_info=True)
+
+    await asyncio.gather(
+        *(download(slide.slide_number, slide.image_key) for slide in deck.slides if slide.image_key)
+    )
+    return images
+
+
+def _attachment_header(title: str) -> str:
+    """Content-Disposition có tên tiếng Việt, kèm tên ASCII cho trình duyệt cũ."""
+    # Bỏ ký tự điều khiển (chống chèn header) và ký tự không được có trong tên file.
+    name = "".join(" " if unicodedata.category(c).startswith("C") else c for c in title)
+    name = " ".join(re.sub(r'[\\/:*?"<>|]', "-", name).split())[:100].strip(" .") or "bai-giang"
+    plain = unicodedata.normalize("NFKD", name.replace("đ", "d").replace("Đ", "D"))
+    plain = " ".join(re.sub(r"[^A-Za-z0-9 ._()-]", "", plain).split()).strip(" .") or "bai-giang"
+    return f"attachment; filename=\"{plain}.pptx\"; filename*=UTF-8''{quote(name, safe='')}.pptx"
+
+
 @router.get("/{lecture_id}/export.pptx", response_class=Response)
-async def export_pptx(lecture: Lecture = Depends(get_viewable_lecture)) -> Response:
+async def export_pptx(
+    lecture: Lecture = Depends(get_viewable_lecture),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
     """Tải PowerPoint 16:9 kèm ghi chú đứng lớp (0 credit)."""
-    # TODO(PR-PIPE-07): Gọi PPTXExporter, trả file đính kèm.
-    not_implemented("PR-PIPE-07", "tải PowerPoint")
+    if not lecture.deck_json:
+        detail = ConflictDetail(code="not_ready", message="Bài giảng chưa có slide.")
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=detail.model_dump())
+    deck = SlideDeckSpec.model_validate(lecture.deck_json)
+    disposition = _attachment_header(lecture.title)
+    # Đóng giao dịch đọc trước khi tải hình và dựng file, để không giữ kết nối DB.
+    await db.commit()
+
+    images = await _download_slide_images(deck)
+    content = await asyncio.to_thread(PPTXExporter().export, deck, images)
+    return Response(
+        content, media_type=PPTX_MEDIA_TYPE, headers={"Content-Disposition": disposition}
+    )

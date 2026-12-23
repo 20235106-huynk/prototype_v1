@@ -32,6 +32,8 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    # Web đọc tên file tải về từ header này.
+    expose_headers=["Content-Disposition"],
 )
 
 # TODO(PR-LIB-05): Gắn router /elements và PATCH /admin/elements/{id}.
