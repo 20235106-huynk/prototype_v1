@@ -8,7 +8,9 @@ from functools import wraps
 from typing import Any
 from uuid import UUID
 
+import asyncpg
 from sqlalchemy import select, update
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import AsyncSessionLocal
@@ -29,6 +31,9 @@ RUN_TIMEOUT_SEC = 1800
 # Khoảng cách giữa hai lần báo lần chạy còn sống, cũng là độ trễ tối đa để một lần chạy đang chờ
 # LLM nhận ra mình đã bị dừng.
 HEARTBEAT_SEC = 15
+
+# DB chớp. Lỗi lúc mở kết nối không được SQLAlchemy bọc lại nên phải kể cả lỗi mạng và lỗi asyncpg.
+DB_ERRORS = (SQLAlchemyError, asyncpg.PostgresError, asyncpg.InterfaceError, OSError)
 
 RunFunction = Callable[[dict[str, Any], str], Awaitable[str]]
 
@@ -156,6 +161,25 @@ async def update_progress(
             "message": message,
         },
     )
+
+
+async def save_checkpoint(job_id: UUID, change: Callable[[LectureJob], None]) -> None:
+    """Giữ lại phần đã tốn tiền làm xong, để ARQ chạy lại thì không phải làm lại.
+
+    Khóa dòng job nên nhiều việc song song gọi được. Lần chạy đã dừng thì không ghi, ném RunStopped.
+    DB lỗi thì chỉ ghi log: thiếu checkpoint chỉ làm lượt chạy lại tốn hơn, không đáng bỏ cả lượt này.
+    """
+    try:
+        async with AsyncSessionLocal() as db:
+            job = await db.scalar(
+                select(LectureJob).where(LectureJob.id == job_id).with_for_update()
+            )
+            if job is None or job.status in FINISHED_STATUSES:
+                raise RunStopped
+            change(job)
+            await db.commit()
+    except DB_ERRORS:
+        logger.warning("Could not save a checkpoint of run %s", job_id, exc_info=True)
 
 
 async def _publish_safely(lecture_id: UUID, event: str, data: dict[str, Any]) -> None:

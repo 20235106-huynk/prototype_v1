@@ -578,23 +578,26 @@ async def test_reaper_refunds_stuck_tables_only(
 ):
     monkeypatch.setattr(settings, "DAILY_FREE_CURRICULUM_EXTRACTIONS", 0)
     ids = [
-        uuid.UUID((await _create(api, headers, pasted_text=TABLE)).json()["id"]) for _ in range(3)
+        uuid.UUID((await _create(api, headers, pasted_text=TABLE)).json()["id"]) for _ in range(4)
     ]
-    stuck, waiting, fresh = ids
+    lost, died, waiting, fresh = ids
     old = datetime.now(UTC) - reaper.STALE_AFTER - timedelta(minutes=1)
     async with real_sessions() as session:
-        for curriculum_id in (stuck, waiting):
+        for curriculum_id in (lost, died, waiting):
             (await session.get(Curriculum, curriculum_id)).updated_at = old
+        (await session.get(Curriculum, died)).extraction_started_at = old
         await session.commit()
     redis = FakeRedis()
-    redis.queued.add(f"curriculum:{waiting}")
+    # Worker chết và khóa in-progress đã hết hạn thì job vẫn nằm trong hàng đợi như đang chờ.
+    redis.queued = {f"curriculum:{died}", f"curriculum:{waiting}"}
 
-    assert await reaper.reap_stale_jobs({"redis": redis}) == 1
+    assert await reaper.reap_stale_jobs({"redis": redis}) == 2
     assert await reaper.reap_stale_curricula({"redis": redis}) == 0
 
     async with real_sessions() as session:
         states = [(await session.get(Curriculum, i)).status for i in ids]
     assert states == [
+        CurriculumStatus.FAILED,
         CurriculumStatus.FAILED,
         CurriculumStatus.EXTRACTING,
         CurriculumStatus.EXTRACTING,

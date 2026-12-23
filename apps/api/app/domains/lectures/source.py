@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.domains.lectures.models import Lecture
 from app.domains.lectures.schemas import OutlineSection, RenderOptions
 from app.domains.materials.indexer import MaterialIndexer
-from app.domains.materials.models import MaterialSection
+from app.domains.materials.models import LearningMaterial, MaterialSection
 from app.media.slide_spec import SlideDeckSpec, SlideSpec, visible_text
 
 
@@ -23,6 +23,17 @@ async def lesson_sections(db: AsyncSession, lecture: Lecture) -> list[MaterialSe
         page_start=lecture.source_page_start,
         page_end=lecture.source_page_end,
     )
+
+
+async def unsectioned_text(db: AsyncSession, lecture: Lecture) -> str:
+    """Phần đầu văn bản, dùng khi tài liệu chưa chia mục.
+
+    Bài chỉ chọn vài trang thì để trống, vì không biết chữ nào thuộc trang nào.
+    """
+    if lecture.material_id is None or lecture.source_page_start is not None:
+        return ""
+    material = await db.get(LearningMaterial, lecture.material_id)
+    return material.extracted_text[:12000] if material else ""
 
 
 def _digest(value: Any) -> str:
