@@ -113,6 +113,8 @@ export interface SlideDeckSpec {
   // TODO(PR-DS-01): Thêm background_motif?: BackgroundMotif.
   theme: ThemeTokens;
   slides: SlideSpec[];
+  /** Hash dàn ý đã dùng để soạn. */
+  outline_hash?: string | null;
 }
 
 export type DetailLevel = "concise" | "balanced" | "detailed";
