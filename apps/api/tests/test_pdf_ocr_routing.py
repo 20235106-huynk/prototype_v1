@@ -7,13 +7,10 @@ from app.core.config import settings
 from app.domains.materials.parser import DocumentProcessor, ProcessedMaterial
 from tests.sample_files import make_image
 
-# Font dựng sẵn của PyMuPDF có đủ tiếng Việt và ký hiệu toán.
-FONT = fitz.Font("cjk").buffer
 ENGLISH = "The net force on a body equals its mass multiplied by its acceleration. "
 VIETNAMESE = "Định luật II Newton: gia tốc của vật tỉ lệ thuận với lực tác dụng lên nó. "
+REPLACEMENT, PRIVATE_USE = 0xFFFD, 0xE000
 MATH = "Với mọi x ∈ ℝ: ∑ aᵢ ≤ √(n·∑ aᵢ²), ∫ f(x) dx ≥ 0, α + β ≠ π, Δ → ∞. "
-REPLACEMENT = "\N{REPLACEMENT CHARACTER}"
-PRIVATE_USE = chr(0xE000)
 LEFT = fitz.Rect(50, 100, 291, 780)
 RIGHT = fitz.Rect(303, 100, 545, 780)
 FULL = fitz.Rect(50, 100, 545, 780)
@@ -31,10 +28,29 @@ class FakeOCR:
         return self.reply
 
 
-def _write(page: fitz.Page, rect: fitz.Rect, text: str, align: int = fitz.TEXT_ALIGN_LEFT) -> None:
-    page.insert_font(fontname="F0", fontbuffer=FONT)
-    left_over = page.insert_textbox(rect, text, fontname="F0", fontsize=10, align=align)
-    assert left_over >= 0, "chữ không vừa khung"
+def _write(page: fitz.Page, rect: fitz.Rect, text: str, align: str = "left") -> None:
+    """Vẽ bằng HTML vì PyMuPDF tự chọn font đủ tiếng Việt và ký hiệu toán."""
+    html = f'<p style="font-size: 10px; text-align: {align}">{text}</p>'
+    spare_height, _ = page.insert_htmlbox(rect, html, scale_low=1)
+    assert spare_height >= 0, "chữ không vừa khung"
+
+
+def _write_broken(page: fitz.Page, text: str, codepoint: int) -> None:
+    """Chữ có bảng mã font hỏng: mọi dấu # trong text đọc ra thành ký tự `codepoint`."""
+    assert page.insert_textbox(FULL, text, fontname="helv", fontsize=10) >= 0
+    cmap = (
+        "/CIDInit /ProcSet findresource begin 12 dict begin begincmap "
+        "1 begincodespacerange <00> <FF> endcodespacerange "
+        "2 beginbfrange <20> <22> <0020> <24> <7E> <0024> endbfrange "
+        f"1 beginbfchar <23> <{codepoint:04X}> endbfchar "
+        "endcmap end end"
+    )
+    doc = page.parent
+    xref = doc.get_new_xref()
+    doc.update_object(xref, "<<>>")
+    doc.update_stream(xref, cmap.encode())
+    [font] = page.get_fonts()
+    doc.xref_set_key(font[0], "ToUnicode", f"{xref} 0 R")
 
 
 def one_column(page: fitz.Page, sentence: str = ENGLISH) -> None:
@@ -43,12 +59,12 @@ def one_column(page: fitz.Page, sentence: str = ENGLISH) -> None:
 
 def two_columns(page: fitz.Page, sentence: str = ENGLISH) -> None:
     for rect in (LEFT, RIGHT):
-        _write(page, rect, sentence * 18, fitz.TEXT_ALIGN_JUSTIFY)
+        _write(page, rect, sentence * 18, "justify")
 
 
 def two_columns_with_title(page: fitz.Page) -> None:
     title = fitz.Rect(150, 50, 445, 90)
-    _write(page, title, "A centred title of the paper", fitz.TEXT_ALIGN_CENTER)
+    _write(page, title, "A centred title of the paper", "center")
     two_columns(page)
 
 
@@ -69,26 +85,31 @@ def figure_beside_text(page: fitz.Page) -> None:
 
 def two_short_lists(page: fitz.Page) -> None:
     _write(page, fitz.Rect(50, 50, 545, 90), ENGLISH)
-    _write(page, LEFT, "\n".join(f"- item {n}" for n in range(20)))
-    _write(page, RIGHT, "\n".join(f"- mục {n}" for n in range(20)))
+    _write(page, LEFT, "<br>".join(f"- item {n}" for n in range(20)))
+    _write(page, RIGHT, "<br>".join(f"- mục {n}" for n in range(20)))
 
 
 def centred_heading(page: fitz.Page) -> None:
     heading = fitz.Rect(150, 50, 445, 90)
-    _write(page, heading, "Chapter 2: Newton's laws", fitz.TEXT_ALIGN_CENTER)
+    _write(page, heading, "Chapter 2: Newton's laws", "center")
     one_column(page)
 
 
 def few_broken_characters(page: fitz.Page) -> None:
-    _write(page, FULL, ENGLISH * 10 + f"{REPLACEMENT} {REPLACEMENT} {PRIVATE_USE} {PRIVATE_USE}")
+    _write_broken(page, ENGLISH * 10 + "# # # #", REPLACEMENT)
 
 
-def broken_font(page: fitz.Page) -> None:
-    _write(page, FULL, (ENGLISH + REPLACEMENT * 6 + " ") * 8)
+def replacement_characters(page: fitz.Page) -> None:
+    _write_broken(page, (ENGLISH + "###### ") * 8, REPLACEMENT)
 
 
 def private_use_glyphs(page: fitz.Page) -> None:
-    _write(page, FULL, (ENGLISH + PRIVATE_USE * 6 + " ") * 8)
+    _write_broken(page, (ENGLISH + "###### ") * 8, PRIVATE_USE)
+
+
+def missing_glyphs(page: fitz.Page) -> None:
+    """Helvetica không có chữ Việt có dấu, nên các chữ đó đọc ra thành ký tự NUL."""
+    assert page.insert_textbox(FULL, VIETNAMESE * 12, fontname="helv", fontsize=10) >= 0
 
 
 def scan(page: fitz.Page) -> None:
@@ -143,10 +164,18 @@ async def test_readable_page_does_not_call_ocr(draw):
         two_columns,
         lambda page: two_columns(page, VIETNAMESE),
         two_columns_with_title,
-        broken_font,
+        replacement_characters,
         private_use_glyphs,
+        missing_glyphs,
     ],
-    ids=["two_columns", "vietnamese_columns", "columns_with_title", "replacement", "private_use"],
+    ids=[
+        "two_columns",
+        "vietnamese_columns",
+        "columns_with_title",
+        "replacement",
+        "private_use",
+        "missing_glyphs",
+    ],
 )
 async def test_complex_page_is_replaced_by_ocr(draw):
     ocr = FakeOCR()
@@ -155,6 +184,14 @@ async def test_complex_page_is_replaced_by_ocr(draw):
     assert ocr.calls == ["Page 1"]
     assert result.ocr_used is True
     assert result.text == "Chữ từ OCR."
+
+
+@pytest.mark.parametrize(
+    "codepoint", [REPLACEMENT, PRIVATE_USE], ids=["replacement", "private_use"]
+)
+def test_broken_sample_really_contains_the_character(codepoint):
+    with fitz.open(stream=make_pages(lambda page: _write_broken(page, "a # b", codepoint))) as doc:
+        assert chr(codepoint) in doc[0].get_text()
 
 
 async def test_sample_text_survives_the_pdf():
