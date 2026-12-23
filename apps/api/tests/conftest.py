@@ -37,6 +37,7 @@ from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
+from app.core import rate_limit
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.security import create_access_token, hash_password
@@ -51,6 +52,17 @@ def auth_headers(user: User) -> dict[str, str]:
     """Header đăng nhập của một user trong test."""
     token = create_access_token(subject=str(user.id), role=user.role.value)
     return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture(autouse=True)
+def memory_rate_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Mỗi test đếm tần suất trong bộ nhớ từ số 0, không dồn vào khóa Redis của test khác."""
+
+    async def hit(key: str, window_seconds: int) -> tuple[int, int]:
+        return rate_limit._hit_memory(key, window_seconds)
+
+    rate_limit._memory.clear()
+    monkeypatch.setattr(rate_limit, "_hit", hit)
 
 
 @pytest.fixture

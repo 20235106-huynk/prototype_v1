@@ -501,7 +501,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 
 ---
 
-### `[PR-CORE-03]` Giới hạn tần suất gọi API (`RateLimiter` bằng Redis) chống spam & brute-force
+### `[PR-CORE-03]` Giới hạn tần suất gọi API (`RateLimiter` bằng Redis) chống spam & brute-force ✅
 - **Labels**: `backend`, `P1`, `Size-M` (1.5h · ~130 dòng)
 - **Blocked by**: `PR-TEST-02`
 - **Nhánh Git**: `feat/pr-core-03-redis-rate-limiter`
@@ -515,10 +515,10 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `docker-compose.prod.yml`
   - `apps/api/tests/test_rate_limit.py` *(mới)*
 - **Checklist triển khai & Review PR**:
-  - [ ] Viết dependency `rate_limit(scope, max_requests, window_seconds)` dùng bộ đếm nguyên tử `INCR` + `EXPIRE` trên Redis (có fallback bộ nhớ trong cho môi trường test không bật Redis)
-  - [ ] Gắn vào `POST /auth/login` (10 lần/phút theo IP thực của client từ `X-Forwarded-For` / `request.client.host`, đồng thời bật `--proxy-headers --forwarded-allow-ips="*"` cho `uvicorn` trong `docker-compose.prod.yml` để không nhận nhầm IP nội bộ của container `caddy`), `POST /packs/generate-draft` (8 lần/phút theo `user_id`) và các lệnh chạy AI của bài giảng: `/outline`, `/slides`, `/quick-create`, `/rewrite`, `/images`, `/narration`, `/narration/preview`, `/videos` (tổng 10 lần/phút theo `user_id`), cùng `POST /curricula` khi có dùng AI
-  - [ ] Trả mã `429 Too Many Requests` kèm header `Retry-After` và thông báo tiếng Việt rõ ràng khi vượt ngưỡng
-  - [ ] Review PR: Với các route đã đăng nhập, bắt buộc tính giới hạn theo `user_id` thay vì IP để nhiều giáo viên cùng mạng Wi-Fi trường học không khóa nhầm nhau; với `/auth/login`, kiểm tra 2 IP `X-Forwarded-For` khác nhau có bộ đếm tách biệt
+  - [x] Viết dependency `rate_limit(scope, max_requests, window_seconds)` dùng bộ đếm nguyên tử `INCR` + `EXPIRE` trên Redis (có fallback bộ nhớ trong cho môi trường test không bật Redis)
+  - [x] Gắn vào `POST /auth/login` (10 lần/phút theo IP thực của client từ `X-Forwarded-For` / `request.client.host`, đồng thời bật `--proxy-headers --forwarded-allow-ips="*"` cho `uvicorn` trong `docker-compose.prod.yml` để không nhận nhầm IP nội bộ của container `caddy`), `POST /packs/generate-draft` (8 lần/phút theo `user_id`) và các lệnh chạy AI của bài giảng: `/outline`, `/slides`, `/quick-create`, `/rewrite`, `/images`, `/narration`, `/narration/preview`, `/videos` (tổng 10 lần/phút theo `user_id`), cùng `POST /curricula` khi có dùng AI
+  - [x] Trả mã `429 Too Many Requests` kèm header `Retry-After` và thông báo tiếng Việt rõ ràng khi vượt ngưỡng
+  - [x] Review PR: Với các route đã đăng nhập, bắt buộc tính giới hạn theo `user_id` thay vì IP để nhiều giáo viên cùng mạng Wi-Fi trường học không khóa nhầm nhau; với `/auth/login`, kiểm tra 2 IP `X-Forwarded-For` khác nhau có bộ đếm tách biệt
 
 ---
 
