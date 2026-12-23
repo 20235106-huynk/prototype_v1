@@ -44,8 +44,10 @@ export function CurriculumPicker({
 
   const chooseCurriculum = (id: string) => {
     setPickedId(id);
-    if (itemId) unlink();
+    // Đổi sang chương trình khác thì giữ liên kết cũ tới khi chọn bài mới, để còn biết ô nào do
+    // bài cũ điền.
     if (id) openCurriculum(id);
+    else unlink();
   };
 
   const chooseLesson = (id: string) => {
@@ -119,6 +121,11 @@ export function CurriculumPicker({
           </Select>
         </div>
       </div>
+      {chosen && chosen.item.curriculum_id !== curriculumId && (
+        <p className="text-sm text-fg-muted">
+          Vẫn đang dùng bài “{chosen.item.lesson_title}” cho tới khi bạn chọn bài khác.
+        </p>
+      )}
       {error && <Alert variant="warning" title="Chưa tải được chương trình">{error}</Alert>}
       {missing && (
         <Alert variant="warning" title="Không còn thấy bài đã chọn trong chương trình">
