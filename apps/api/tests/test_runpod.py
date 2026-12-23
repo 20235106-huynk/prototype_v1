@@ -23,7 +23,7 @@ class FakeRunpod:
         self.polled = asyncio.Event()
 
     async def __call__(self, request: httpx.Request) -> httpx.Response:
-        action = request.url.path.split("/")[2]
+        action = request.url.path.split("/")[3]
         self.calls.append(action)
         if action == "run":
             return httpx.Response(200, json={"id": "job-1", "status": "IN_QUEUE"})
