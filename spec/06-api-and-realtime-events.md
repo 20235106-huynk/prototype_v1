@@ -42,7 +42,7 @@
 | `POST` | `/curricula` | Đã đăng nhập | Tạo từ file (`.xlsx`, `.docx`, `.pdf`, `.txt`, `.md` kèm khoảng trang), chữ dán vào, hoặc bảng rỗng để nhập tay. Có file hoặc chữ thì AI tách bảng chạy nền (`202`, tách theo chặng nếu bảng dài; miễn phí trong hạn mức ngày, vượt ngưỡng thu 1 credit) |
 | `GET` | `/curricula/{id}` | Chủ sở hữu / bản công khai | Trạng thái và danh sách bài kèm số tiết, trang nguồn, yêu cầu cần đạt |
 | `PUT` | `/curricula/{id}` | Chủ sở hữu / Admin | Lưu bảng đã sửa; đặt `status = ready` khi giáo viên duyệt. Chỉ Admin đặt được `is_public` |
-| `DELETE` | `/curricula/{id}` | Chủ sở hữu / Admin | Xóa chương trình; bài giảng đã tạo không bị ảnh hưởng |
+| `DELETE` | `/curricula/{id}` | Chủ sở hữu / Admin | Xóa chương trình; bài giảng đã tạo không bị ảnh hưởng. Đang tách bảng mà còn trong hàng đợi thì hoàn phí và trả lại lượt, đã bắt đầu tách thì không |
 
 - `POST`: bảng rỗng trả `201` (`draft`), có nguồn trả `202` (`extracting`). Chỉ gửi file hoặc chữ, không cả hai; nguồn không đọc được trả `422` trước khi thu phí. PDF dài hơn giới hạn phải kèm khoảng trang.
 - `PUT`: bài gửi kèm `id` được sửa tại chỗ (giữ liên kết với bài giảng), không có `id` thì tạo mới, `item_index` đánh lại theo vị trí. Đang `extracting` trả `409`; `ready` cần ít nhất một bài có tên.
