@@ -1,6 +1,6 @@
 import json
 from functools import lru_cache
-from typing import Literal
+from typing import ClassVar, Literal
 
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -86,7 +86,8 @@ class Settings(BaseSettings):
     EMBEDDING_BASE_URL: str = ""
     EMBEDDING_API_KEY: str = ""
     EMBEDDING_MODEL: str = "BAAI/bge-m3"
-    EMBEDDING_DIM: int = 1024
+    # Không đọc từ môi trường: số chiều phải khớp cột vector trong DB, muốn đổi thì viết migration.
+    EMBEDDING_DIM: ClassVar[int] = 1024
     ENABLE_SEMANTIC_SECTION_SUMMARY: bool = True
     ENABLE_GROUNDING_VERIFIER: bool = True
 

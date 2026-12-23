@@ -110,11 +110,12 @@ class Lecture(TimestampMixin, Base):
     curriculum_item_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("curriculum_items.id", ondelete="SET NULL"),
+        index=True,
         nullable=True,
     )
     # Bài gốc, nếu bài này được nhân bản.
     source_lecture_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("lectures.id", ondelete="SET NULL"), nullable=True
+        UUID(as_uuid=True), ForeignKey("lectures.id", ondelete="SET NULL"), index=True, nullable=True
     )
 
     # Thông tin tiết dạy.
@@ -159,14 +160,16 @@ class LectureJob(TimestampMixin, Base):
     """Một lần chạy AI của một bài giảng, có tiến độ, chi phí và lỗi của riêng nó."""
 
     __tablename__ = "lecture_jobs"
-    # Mỗi bài chỉ có một lần chạy đang hoạt động, để bấm đúp không bị trừ tiền hai lần.
     __table_args__ = (
+        # Mỗi bài chỉ có một lần chạy đang hoạt động, để bấm đúp không bị trừ tiền hai lần.
         Index(
             "uq_lecture_jobs_active_run",
             "lecture_id",
             unique=True,
             postgresql_where=text("status NOT IN ('completed', 'failed', 'cancelled')"),
         ),
+        # Để đếm lượt miễn phí trong ngày.
+        Index("ix_lecture_jobs_user_kind_created", "user_id", "kind", "created_at"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(

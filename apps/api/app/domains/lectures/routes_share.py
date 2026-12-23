@@ -37,5 +37,5 @@ async def get_shared_video(token: str, db: AsyncSession = Depends(get_db)) -> Sh
     """Công khai. Chỉ trả tên bài, chapters và URL video có hạn; link đã tắt trả 404."""
     # TODO(PR-FLOW-08): Trả video thành công mới nhất kèm video_chapters. Không trả chữ slide, ghi
     # chú, thông tin giáo viên.
-    # TODO(PR-CORE-03): Giới hạn tần suất theo IP.
+    # TODO(PR-FLOW-08): Giới hạn tần suất theo IP bằng rate_limit(..., by_ip=True).
     not_implemented("PR-FLOW-08", "xem video được chia sẻ")

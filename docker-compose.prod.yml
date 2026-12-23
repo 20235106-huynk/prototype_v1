@@ -71,12 +71,12 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-    # TODO(PR-CORE-03): Thêm --proxy-headers --forwarded-allow-ips="*" vào lệnh uvicorn bên dưới,
-    # để giới hạn tần suất thấy IP thật của người dùng chứ không phải IP của Caddy.
+    # --forwarded-allow-ips: giới hạn tần suất cần IP thật của người dùng, không phải IP của Caddy.
+    # Tin mọi nguồn được vì api không mở cổng ra ngoài và Caddy ghi đè X-Forwarded-For client gửi.
     command: >
       sh -c "uv run alembic upgrade head &&
              uv run python -m app.cli seed-admin &&
-             uv run uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 2"
+             uv run uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 2 --proxy-headers --forwarded-allow-ips='*'"
 
   # TODO(PR-OPS-02): Đặt mem_limit cho worker (~1200m).
   worker:

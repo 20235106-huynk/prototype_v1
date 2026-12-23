@@ -448,7 +448,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 
 ---
 
-### `[PR-TEST-05]` Bộ test Quyền riêng tư & Luồng AI tạo Gói môn học tùy chỉnh (`CustomSubjectPack`)
+### `[PR-TEST-05]` Bộ test Quyền riêng tư & Luồng AI tạo Gói môn học tùy chỉnh (`CustomSubjectPack`) ✅
 - **Labels**: `backend`, `testing`, `P1`, `Size-S` (1.5h · ~150 dòng)
 - **Blocked by**: `PR-TEST-02`
 - **Nhánh Git**: `test/pr-test-05-subject-packs`
@@ -457,15 +457,15 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 - **File chạm tới**:
   - `apps/api/tests/test_subject_packs.py` *(mới)*
 - **Checklist triển khai & Review PR**:
-  - [ ] Test `POST /api/v1/packs/generate-draft` (chế độ Mock) sinh đủ bản nháp `SubjectPackDraft` hợp lệ mà không trừ credit (`COST_PACK_ASSISTANT=0`)
-  - [ ] Test cô lập quyền riêng tư: User A lưu gói `is_public=False` → User B gọi `GET /packs` không thấy, gọi `PUT` hoặc `DELETE` vào `slug` của A bị từ chối, truyền `slug` của A vào `resolve_subject_pack` tự fallback về `general`
-  - [ ] Test chia sẻ công khai: Admin bật `is_public=True` → mọi user đều thấy trong `GET /packs`
-  - [ ] Test bảo vệ gói hệ thống: gọi `DELETE /api/v1/packs/general` hoặc một trong 7 gói mặc định bị từ chối `400`/`404`
-  - [ ] Review PR: Đảm bảo kiểm tra đủ cả 3 quyền: chủ sở hữu, người dùng khác và Admin
+  - [x] Test `POST /api/v1/packs/generate-draft` (chế độ Mock) sinh đủ bản nháp `SubjectPackDraft` hợp lệ mà không trừ credit (`COST_PACK_ASSISTANT=0`)
+  - [x] Test cô lập quyền riêng tư: User A lưu gói `is_public=False` → User B gọi `GET /packs` không thấy, gọi `PUT` hoặc `DELETE` vào `slug` của A bị từ chối, truyền `slug` của A vào `resolve_subject_pack` tự fallback về `general`
+  - [x] Test chia sẻ công khai: Admin bật `is_public=True` → mọi user đều thấy trong `GET /packs`
+  - [x] Test bảo vệ gói hệ thống: gọi `DELETE /api/v1/packs/general` hoặc một trong 7 gói mặc định bị từ chối `400`/`404`
+  - [x] Review PR: Đảm bảo kiểm tra đủ cả 3 quyền: chủ sở hữu, người dùng khác và Admin
 
 ---
 
-### `[PR-CORE-01]` Migration thêm chỉ mục vector `HNSW` cho bảng `material_sections`
+### `[PR-CORE-01]` Migration thêm chỉ mục vector `HNSW` cho bảng `material_sections` ✅
 - **Labels**: `backend`, `P1`, `Size-S` (1h · ~70 dòng)
 - **Blocked by**: `PR-CORE-02`
 - **Nhánh Git**: `feat/pr-core-01-material-hnsw-index`
@@ -475,10 +475,12 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/api/app/domains/materials/models.py`
   - `apps/api/alembic/versions/0007_add_material_sections_hnsw.py` *(mới)*
 - **Checklist triển khai & Review PR**:
-  - [ ] Khai báo `Index("ix_material_sections_embedding_hnsw", "embedding", postgresql_using="hnsw", postgresql_with={"m": 16, "ef_construction": 64}, postgresql_ops={"embedding": "vector_cosine_ops"})` trong `MaterialSection`
-  - [ ] Tạo file migration Alembic nối tiếp bản mới nhất trong `alembic/versions/`, viết đủ cả `upgrade()` và `downgrade()`
-  - [ ] Test chạy `uv run alembic upgrade head`, `downgrade -1` và `upgrade head` lại thông suốt trên image `pgvector/pgvector:pg16`
-  - [ ] Review PR: Kiểm tra `down_revision` khớp chính xác với revision cuối cùng hiện tại trong thư mục `versions/`
+  - [x] Khai báo `Index("ix_material_sections_embedding_hnsw", "embedding", postgresql_using="hnsw", postgresql_with={"m": 16, "ef_construction": 64}, postgresql_ops={"embedding": "vector_cosine_ops"})` trong `MaterialSection`
+  - [x] Tạo file migration Alembic nối tiếp bản mới nhất trong `alembic/versions/`, viết đủ cả `upgrade()` và `downgrade()`
+  - [x] Test chạy `uv run alembic upgrade head`, `downgrade -1` và `upgrade head` lại thông suốt trên image `pgvector/pgvector:pg16`
+  - [x] Review PR: Kiểm tra `down_revision` khớp chính xác với revision cuối cùng hiện tại trong thư mục `versions/`
+  - [x] Tìm vector trong một tài liệu vẫn lọc `material_id` trước (CTE `MATERIALIZED` trong `indexer.py`), vì đi theo HNSW rồi mới lọc thì có thể trả thiếu mục. Truy vấn hiện nay lọc theo tài liệu trước nên chưa dùng chỉ mục HNSW
+  - [x] Gộp vào `0007`: chỉ mục cho `lectures.curriculum_item_id`, `lectures.source_lecture_id`, `credit_transactions.lecture_job_id`, `lecture_jobs(user_id, kind, created_at)`; bộ đếm lượt tách bảng ở `users` và `curricula.extraction_started_at`
 
 ---
 
@@ -501,7 +503,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 
 ---
 
-### `[PR-CORE-03]` Giới hạn tần suất gọi API (`RateLimiter` bằng Redis) chống spam & brute-force
+### `[PR-CORE-03]` Giới hạn tần suất gọi API (`RateLimiter` bằng Redis) chống spam & brute-force ✅
 - **Labels**: `backend`, `P1`, `Size-M` (1.5h · ~130 dòng)
 - **Blocked by**: `PR-TEST-02`
 - **Nhánh Git**: `feat/pr-core-03-redis-rate-limiter`
@@ -515,10 +517,10 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `docker-compose.prod.yml`
   - `apps/api/tests/test_rate_limit.py` *(mới)*
 - **Checklist triển khai & Review PR**:
-  - [ ] Viết dependency `rate_limit(scope, max_requests, window_seconds)` dùng bộ đếm nguyên tử `INCR` + `EXPIRE` trên Redis (có fallback bộ nhớ trong cho môi trường test không bật Redis)
-  - [ ] Gắn vào `POST /auth/login` (10 lần/phút theo IP thực của client từ `X-Forwarded-For` / `request.client.host`, đồng thời bật `--proxy-headers --forwarded-allow-ips="*"` cho `uvicorn` trong `docker-compose.prod.yml` để không nhận nhầm IP nội bộ của container `caddy`), `POST /packs/generate-draft` (8 lần/phút theo `user_id`) và các lệnh chạy AI của bài giảng: `/outline`, `/slides`, `/quick-create`, `/rewrite`, `/images`, `/narration`, `/narration/preview`, `/videos` (tổng 10 lần/phút theo `user_id`), cùng `POST /curricula` khi có dùng AI
-  - [ ] Trả mã `429 Too Many Requests` kèm header `Retry-After` và thông báo tiếng Việt rõ ràng khi vượt ngưỡng
-  - [ ] Review PR: Với các route đã đăng nhập, bắt buộc tính giới hạn theo `user_id` thay vì IP để nhiều giáo viên cùng mạng Wi-Fi trường học không khóa nhầm nhau; với `/auth/login`, kiểm tra 2 IP `X-Forwarded-For` khác nhau có bộ đếm tách biệt
+  - [x] Viết dependency `rate_limit(scope, max_requests, window_seconds)` dùng bộ đếm nguyên tử `INCR` + `EXPIRE` trên Redis (có fallback bộ nhớ trong cho môi trường test không bật Redis)
+  - [x] Gắn vào `POST /auth/login` (10 lần/phút theo IP thực của client từ `X-Forwarded-For` / `request.client.host`, đồng thời bật `--proxy-headers --forwarded-allow-ips="*"` cho `uvicorn` trong `docker-compose.prod.yml` để không nhận nhầm IP nội bộ của container `caddy`), `POST /packs/generate-draft` (8 lần/phút theo `user_id`) và các lệnh chạy AI của bài giảng: `/outline`, `/slides`, `/quick-create`, `/rewrite`, `/images`, `/narration`, `/narration/preview`, `/videos` (tổng 10 lần/phút theo `user_id`), cùng `POST /curricula` khi có dùng AI
+  - [x] Trả mã `429 Too Many Requests` kèm header `Retry-After` và thông báo tiếng Việt rõ ràng khi vượt ngưỡng
+  - [x] Review PR: Với các route đã đăng nhập, bắt buộc tính giới hạn theo `user_id` thay vì IP để nhiều giáo viên cùng mạng Wi-Fi trường học không khóa nhầm nhau; với `/auth/login`, kiểm tra 2 IP `X-Forwarded-For` khác nhau có bộ đếm tách biệt
 
 ---
 
@@ -923,6 +925,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - [ ] Thêm công tắc chuyển chế độ ở đầu mục Học liệu: **`Tải file mới`** | **`Chọn tài liệu đã có`** (gọi `GET /api/v1/materials`)
   - [ ] Hiển thị danh sách học liệu cũ gồm tên file, số trang, kích thước, nhãn `OCR` (nếu có) và trạng thái sẵn sàng
   - [ ] Chọn học liệu cũ vẫn chọn lại khoảng trang; trang đã đọc thì dùng ngay, không đọc lại
+  - [ ] Học liệu tải lên trước khi có `pages_read` (danh sách này rỗng dù học liệu đã có mục): không đọc lại qua `POST /materials/{id}/pages` vì sẽ sinh mục trùng; cần điền `pages_read` cho dữ liệu cũ hoặc chặn ở máy chủ
   - [ ] Khi chọn học liệu cũ, bỏ qua bước gọi `POST /materials/upload` mà truyền thẳng `material_id` vào `POST /api/v1/lectures` để tạo bài nháp
   - [ ] Review PR: Kiểm tra giao diện trên cả nền Sáng và nền Tối, đảm bảo dùng các class token ngữ nghĩa (`bg-surface`, `text-fg`, `border-border`)
 
@@ -1046,9 +1049,9 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `packages/design-system/src/types/api.ts` & `tokens/slide-themes.ts`
 - **Checklist triển khai & Review PR**:
   - [ ] Nhập lớp, tên bài, thời lượng, yêu cầu cần đạt và chọn trong 7 gói môn học; hỗ trợ chọn nhiều ảnh chụp trang sách gộp thành một học liệu; tự lưu bài nháp `draft` sớm lên máy chủ để đóng trang lúc chờ OCR vẫn còn nguyên; ở `PrepareStep` vẫn cho đổi học liệu và khoảng trang
-  - [ ] `PageRangePicker`: chọn trang đầu và trang cuối, hiện ảnh hai trang đó để xác nhận, báo ngay khi quá 30 trang
-  - [ ] Hiện phần tài liệu còn thiếu so với tiêu chuẩn môn, vẫn cho đi tiếp
-  - [ ] Lấy chi phí từ `/estimate`, xóa `estimateLectureCredits`; nút **Tạo nhanh** hiện hộp xác nhận chi phí **trước** khi chạy (hủy thì không chạy/chuyển trang); bấm **Tiếp tục đến dàn ý** tự bắt đầu đề xuất dàn ý ngay (kèm nút phụ *Tự viết dàn ý*)
+  - [x] `PageRangePicker`: chọn trang đầu và trang cuối, hiện ảnh hai trang đó để xác nhận, báo ngay khi quá 30 trang
+  - [x] Hiện phần tài liệu còn thiếu so với tiêu chuẩn môn, vẫn cho đi tiếp
+  - [x] Lấy chi phí từ `/estimate`, xóa `estimateLectureCredits`; nút **Tạo nhanh** hiện hộp xác nhận chi phí **trước** khi chạy (hủy thì không chạy/chuyển trang); bấm **Tiếp tục đến dàn ý** tự bắt đầu đề xuất dàn ý ngay (kèm nút phụ *Tự viết dàn ý*)
   - [ ] Review PR: Tải lại trang giữa chừng thì bài nháp vẫn còn
 
 ---

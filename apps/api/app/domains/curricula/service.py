@@ -7,7 +7,7 @@ from pathlib import Path
 from uuid import UUID
 
 from fastapi import HTTPException, status
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -183,8 +183,18 @@ async def create_curriculum(
 
 async def _add_and_charge(db: AsyncSession, curriculum: Curriculum) -> None:
     # Khóa dòng user trước khi đếm, để hai yêu cầu cùng lúc không cùng dùng lượt miễn phí cuối.
-    await db.execute(select(User.id).where(User.id == curriculum.user_id).with_for_update())
-    cost = cost_within_quota(await free_extractions_left(db, user_id=curriculum.user_id))
+    user = await db.scalar(
+        select(User)
+        .where(User.id == curriculum.user_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    cost = cost_within_quota(await free_extractions_left(db, user_id=user.id))
+    # Tính lượt ngay khi tạo, để gửi nhiều file cùng lúc không vượt được hạn mức.
+    today = datetime.now(UTC).date()
+    if user.extraction_quota_date != today:
+        user.extraction_quota_date, user.daily_extraction_count = today, 0
+    user.daily_extraction_count += 1
     db.add(curriculum)
     await db.flush()
     if cost > 0:
@@ -201,8 +211,22 @@ async def _add_and_charge(db: AsyncSession, curriculum: Curriculum) -> None:
 # --- Hoàn tiền ---
 
 
-async def _refund_charge(db: AsyncSession, curriculum: Curriculum, reason: str) -> None:
-    """Hoàn đúng số đã thu cho lần tách này, nhiều nhất một lần. Không commit."""
+async def _refund_extraction(db: AsyncSession, curriculum: Curriculum, reason: str) -> None:
+    """Trả lại lượt trong ngày và hoàn đúng số credit đã thu. Không commit.
+
+    Chỉ gọi một lần cho mỗi bảng, khi đang khóa dòng curriculum còn ở extracting.
+    """
+    await db.execute(
+        update(User)
+        .where(
+            User.id == curriculum.user_id,
+            # Sang ngày mới thì bộ đếm đã là của ngày khác.
+            User.extraction_quota_date == curriculum.created_at.astimezone(UTC).date(),
+            User.daily_extraction_count > 0,
+        )
+        .values(daily_extraction_count=User.daily_extraction_count - 1)
+        .execution_options(synchronize_session=False)
+    )
     charge = await db.scalar(
         select(CreditTransaction).where(
             CreditTransaction.idempotency_key == f"curriculum_charge:{curriculum.id}"
@@ -236,7 +260,7 @@ async def fail_extraction(
         return False
     curriculum.status = CurriculumStatus.FAILED
     curriculum.error_message = reason
-    await _refund_charge(db, curriculum, reason)
+    await _refund_extraction(db, curriculum, reason)
     await db.commit()
     return True
 
@@ -296,11 +320,16 @@ async def update_curriculum(
 
 
 async def delete_curriculum(db: AsyncSession, user: User, curriculum_id: UUID) -> None:
-    """Xóa chương trình; bài giảng đã tạo không bị ảnh hưởng."""
+    """Xóa chương trình; bài giảng đã tạo không bị ảnh hưởng.
+
+    Bảng còn trong hàng đợi thì hoàn đủ, worker đã bắt đầu tách thì không hoàn (như cancel_run).
+    """
     curriculum = await _lock_editable(db, user, curriculum_id)
-    if curriculum.status == CurriculumStatus.EXTRACTING:
-        # Xóa rồi thì worker và reaper không còn gì để hoàn.
-        await _refund_charge(db, curriculum, "Xóa chương trình khi đang tách bảng.")
+    if (
+        curriculum.status == CurriculumStatus.EXTRACTING
+        and curriculum.extraction_started_at is None
+    ):
+        await _refund_extraction(db, curriculum, "Xóa chương trình khi còn chờ tách bảng.")
     # TODO(PR-PIPE-09): Xóa file gốc trong kho.
     await db.delete(curriculum)
     await db.commit()

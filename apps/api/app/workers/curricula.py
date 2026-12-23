@@ -29,7 +29,7 @@ async def _start(curriculum_id: UUID) -> str | None:
         if curriculum is None or curriculum.status != CurriculumStatus.EXTRACTING:
             return None
         # Job có thể đã chờ lâu trong hàng đợi; reaper tính từ lúc này.
-        curriculum.updated_at = datetime.now(UTC)
+        curriculum.updated_at = curriculum.extraction_started_at = datetime.now(UTC)
         await db.commit()
         return curriculum.storage_key
 
