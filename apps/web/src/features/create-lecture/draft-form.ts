@@ -13,7 +13,7 @@ export interface DraftForm {
 /** Form đang hiện trên màn hình: luôn có khoảng trang để điền. */
 export type VisibleForm = DraftForm & { pages: PageSelection };
 
-/** Tên máy chủ đặt khi bài chưa có tên; ô "Tên bài" để trống lại cho giáo viên. */
+/** Tên đặt cho bài chưa có tên lẫn tài liệu. */
 const UNTITLED = "Bài giảng chưa đặt tên";
 
 /** Giáo viên đã điền gì đáng giữ lại chưa. */
@@ -28,6 +28,11 @@ function hasPageProblem({ material, pages }: DraftForm): boolean {
   return pages === null || pageRangeProblem(pages, material.page_count) !== null;
 }
 
+/** Tên bài khi giáo viên bỏ trống ô "Tên bài": lấy theo tên file. */
+function automaticTitle(material: Material | null): string {
+  return material?.filename.replace(/\.[^.]+$/, "").trim().slice(0, 200) || UNTITLED;
+}
+
 /** null: số phút đang gõ dở (máy chủ chỉ nhận 5 đến 240) nên chưa lưu. */
 export function draftPayload(form: DraftForm): CreateLecturePayload | null {
   const { values, material, pages } = form;
@@ -35,8 +40,8 @@ export function draftPayload(form: DraftForm): CreateLecturePayload | null {
   if (!Number.isInteger(minutes) || minutes < 5 || minutes > 240) return null;
 
   const payload: CreateLecturePayload = lessonToPayload(values);
-  // Bỏ trống tên thì lấy theo tên file, kể cả khi bài nháp được tạo trước lúc có file.
-  payload.title ??= material?.filename.replace(/\.[^.]+$/, "").slice(0, 200) || UNTITLED;
+  // Luôn gửi, kể cả khi bài nháp được tạo trước lúc có file.
+  payload.title ??= automaticTitle(material);
   if (!material) return payload;
 
   payload.material_id = material.id;
@@ -56,7 +61,8 @@ export function isFormSaved(form: DraftForm, sent: string): boolean {
 /** Đúng những gì máy chủ đang giữ. */
 export function formFromLecture(lecture: Lecture, material: Material | null): DraftForm {
   const values = lessonFromLecture(lecture);
-  const untitled = lecture.title === UNTITLED && !lecture.material_id;
+  // Tên tự đặt thì để trống ô lại, để đổi file là tên đổi theo.
+  const untitled = lecture.title === automaticTitle(material);
   const { source_page_start: pageStart, source_page_end: pageEnd } = lecture;
   return {
     values: untitled ? { ...values, title: "" } : values,
