@@ -1,12 +1,18 @@
 import json
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any
 
+import anyio
 import redis.asyncio as aioredis
 from arq import create_pool
 from arq.connections import ArqRedis, RedisSettings
+from redis.asyncio.client import PubSub
 
 from app.core.config import settings
+
+PING_SEC = 15.0
+SUBSCRIBE_TIMEOUT_SEC = 5.0
 
 _redis_client: aioredis.Redis | None = None
 _arq_pool: ArqRedis | None = None
@@ -46,24 +52,37 @@ async def publish_lecture_event(lecture_id: str, event_type: str, data: dict[str
     await client.publish(lecture_channel(lecture_id), payload)
 
 
-async def subscribe_lecture_events(lecture_id: str) -> AsyncGenerator[dict[str, Any], None]:
-    """Phát sự kiện của một bài cho tới khi lần chạy kết thúc."""
-    client = get_redis()
-    pubsub = client.pubsub()
-    channel = lecture_channel(lecture_id)
-    await pubsub.subscribe(channel)
+@asynccontextmanager
+async def lecture_subscription(
+    lecture_id: str,
+) -> AsyncIterator[AsyncIterator[dict[str, Any] | None]]:
+    """Đăng ký kênh của một bài rồi mới trả iterator sự kiện.
+
+    Nhờ vậy bên gọi đọc DB sau khi đăng ký và không lọt sự kiện nào ở giữa.
+    """
+    pubsub = get_redis().pubsub()
     try:
-        async for message in pubsub.listen():
-            if message["type"] != "message":
-                continue
-            raw = message["data"]
-            try:
-                parsed = json.loads(raw)
-                yield parsed
-                if parsed.get("event") in {"completed", "failed", "cancelled"}:
-                    break
-            except json.JSONDecodeError:
-                continue
+        await pubsub.subscribe(lecture_channel(lecture_id))
+        # Chờ Redis xác nhận, vì subscribe() mới chỉ gửi lệnh đi.
+        await pubsub.get_message(timeout=SUBSCRIBE_TIMEOUT_SEC)
+        yield _listen(pubsub)
     finally:
-        await pubsub.unsubscribe(channel)
-        await pubsub.aclose()
+        # Trình duyệt ngắt thì task bị hủy; che việc hủy để vẫn đóng được kết nối.
+        with anyio.CancelScope(shield=True):
+            await pubsub.aclose()
+
+
+async def _listen(pubsub: PubSub) -> AsyncIterator[dict[str, Any] | None]:
+    """Phát sự kiện tới khi lần chạy kết thúc; im lặng PING_SEC giây thì phát None."""
+    while True:
+        message = await pubsub.get_message(ignore_subscribe_messages=True, timeout=PING_SEC)
+        if message is None:
+            yield None
+            continue
+        try:
+            event = json.loads(message["data"])
+        except json.JSONDecodeError:
+            continue
+        yield event
+        if event.get("event") in {"completed", "failed", "cancelled"}:
+            return

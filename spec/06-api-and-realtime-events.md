@@ -143,6 +143,7 @@ Kho không có lệnh tạo hình riêng. Hình mới luôn được tạo qua `
       "title": "Quan hệ giữa lực và gia tốc",
       "activity": "knowledge",
       "learning_goal": "Giải thích được vì sao lực gây ra gia tốc",
+      "objectives": [],
       "minutes": 15,
       "slide_count": 5,
       "source_section_ids": ["sec_02", "sec_03"]
@@ -150,6 +151,12 @@ Kho không có lệnh tạo hình riêng. Hình mới luôn được tạo qua `
   ]
 }
 ```
+
+Quy tắc lưu bài (`PATCH` và `PUT .../outline`):
+- Gửi kèm `content_version`; bản cũ nhận `409 version_conflict`, đang chạy `outline` hoặc `slides` nhận `409 content_locked`. Lưu thành công thì `content_version` tăng 1.
+- `PATCH` chỉ đổi trường được gửi; `null` chỉ hợp lệ cho `material_id`, `curriculum_item_id`, `source_page_start`, `source_page_end`. Đổi `material_id` mà không gửi khoảng trang thì khoảng trang cũ bị xóa.
+- Khoảng trang phải đủ hai đầu, nằm trong tài liệu có chia trang và không dài quá `OCR_MAX_PAGES` (sai thì `422`). Trang chưa đọc vẫn lưu được.
+- `PUT .../outline`: tổng `slide_count` từ 3 đến 30; mã `sec_XX` phải có trong phần tài liệu của bài.
 
 **Dựng video** — `POST /api/v1/lectures/{lecture_id}/videos`
 
@@ -169,7 +176,7 @@ Khi lưu slide, client chỉ gửi nội dung. Máy chủ **không nhận** `ima
 
 ## 3. Các sự kiện trả về qua luồng SSE (`GET /api/v1/lectures/{lecture_id}/stream`)
 
-Ngay khi trình duyệt mở kết nối `EventSource`, máy chủ gửi bản chụp trạng thái hiện tại (`snapshot`), sau đó đẩy tiếp các sự kiện của lần chạy đang hoạt động cho tới khi gặp `completed`, `failed` hoặc `cancelled`. Bài không có lần chạy nào thì luồng đóng ngay sau `snapshot`. Nguồn sự thật là cơ sở dữ liệu; SSE chỉ để cập nhật nhanh.
+Ngay khi trình duyệt mở kết nối `EventSource`, máy chủ gửi bản chụp trạng thái hiện tại (`snapshot`), sau đó đẩy tiếp các sự kiện của lần chạy đang hoạt động cho tới khi gặp `completed`, `failed` hoặc `cancelled`. Bài không có lần chạy nào thì luồng đóng ngay sau `snapshot`. Nguồn sự thật là cơ sở dữ liệu; SSE chỉ để cập nhật nhanh. Im lặng 15 giây thì máy chủ gửi dòng comment `: ping` để giữ kết nối.
 
 | Tên sự kiện | Dữ liệu JSON (`data`) | Ý nghĩa |
 | :--- | :--- | :--- |
