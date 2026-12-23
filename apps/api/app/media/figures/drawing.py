@@ -99,9 +99,18 @@ class _Labels:
         self.used: set[tuple[str, str]] = set()
         self.items: list[dict[str, Any]] = []
 
-    def add(self, math_code: str, spots: list[Point], *, required: bool = True) -> bool:
-        width = _text_width(math_code)
-        height = 0.75 if r"\frac" in math_code else _LABEL_HEIGHT
+    def add(
+        self,
+        math_code: str,
+        spots: list[Point],
+        *,
+        required: bool = True,
+        size: tuple[float, float] | None = None,
+    ) -> bool:
+        width, height = size or (
+            _text_width(math_code),
+            0.75 if r"\frac" in math_code else _LABEL_HEIGHT,
+        )
 
         def cost(spot: Point) -> int:
             box = _Box(*spot, width, height)

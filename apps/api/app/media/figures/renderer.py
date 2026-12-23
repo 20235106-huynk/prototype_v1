@@ -41,6 +41,9 @@ _FAILED = "Không vẽ được hình này, hãy kiểm tra lại thông số."
 _BUILDERS = {
     "function_graph": ("app.media.figures.drawing", "graph_context"),
     "variation_table": ("app.media.figures.drawing", "table_context"),
+    "geometry_2d": ("app.media.figures.geometry_drawing", "plane_context"),
+    "solid_geometry": ("app.media.figures.geometry_drawing", "solid_context"),
+    "data_chart": ("app.media.figures.geometry_drawing", "chart_context"),
 }
 
 logger = logging.getLogger(__name__)

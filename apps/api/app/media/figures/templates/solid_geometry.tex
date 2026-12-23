@@ -1,0 +1,20 @@
+<# Nét khuất (đứt) do geometry.py quyết định theo góc nhìn của từng khối. #>
+<% extends "_base.tex" %>
+<% block body %>
+\begin{tikzpicture}[line cap=round, line join=round,
+  seen/.style={line width=1.1pt}, unseen/.style={line width=0.7pt, dash pattern=on 4pt off 3pt}]
+<% for e in edges %>
+\draw[<< "unseen" if e.hidden else "seen" >>] (<< e.a[0] >>,<< e.a[1] >>) -- (<< e.b[0] >>,<< e.b[1] >>);
+<% endfor %>
+<% for a in arcs %>
+\draw[<< "unseen" if a.hidden else "seen" >>] (<< a["from"][0] >>,<< a["from"][1] >>)
+  arc[start angle=<< a.start >>, end angle=<< a.end >>, x radius=<< a.rx >>, y radius=<< a.ry >>];
+<% endfor %>
+<% for x, y in dots %>
+\fill (<< x >>,<< y >>) circle[radius=1.8pt];
+<% endfor %>
+<% for label in labels %>
+\node[inner sep=0pt] at (<< label.x >>,<< label.y >>) {<< label.text >>};
+<% endfor %>
+\end{tikzpicture}
+<% endblock %>

@@ -187,9 +187,9 @@ Hình khoa học sai một góc hay một nhãn là dạy sai, mà model sinh �
 | :--- | :--- | :--- | :--- | :--- |
 | `function_graph` | Đồ thị hàm số | Biểu thức, khoảng x | Dãy điểm, cực trị, tiệm cận, chỗ đặt nhãn | TikZ |
 | `variation_table` | Bảng biến thiên | Biểu thức | Nghiệm đạo hàm, dấu, giới hạn, chiều biến thiên | `tkz-tab` |
-| `geometry_2d` | Hình học phẳng | Tọa độ và tên điểm, đường cần dựng | Chân đường cao, tâm và bán kính đường tròn | `tkz-euclide` |
+| `geometry_2d` | Hình học phẳng | Tọa độ và tên điểm, đường cần dựng | Chân đường cao, tâm và bán kính đường tròn | TikZ |
 | `solid_geometry` | Hình chóp, lăng trụ, nón, trụ, cầu | Loại khối, tên đỉnh | Vị trí đỉnh, nét khuất theo mẫu từng khối | TikZ |
-| `data_chart` | Biểu đồ cột, đường, quạt | Nhãn, dãy số, tên trục | Thang chia trục, tỷ lệ phần trăm | PGFPlots, TikZ |
+| `data_chart` | Biểu đồ cột, đường, quạt | Nhãn, dãy số, tên trục | Thang chia trục, tỷ lệ phần trăm | TikZ |
 | `force_diagram` | Lực trên mặt ngang, mặt nghiêng, dây treo | Kiểu tình huống, góc, khối lượng, ma sát | Hướng và độ dài các lực, trượt hay đứng yên | TikZ |
 | `lens_ray` | Tia sáng qua thấu kính mỏng | Loại thấu kính, tiêu cự, vị trí và chiều cao vật | Vị trí, chiều và độ lớn của ảnh | TikZ |
 | `circuit` | Mạch nối tiếp, song song | Linh kiện, trị số, cách nối | Bố trí dây | CircuiTikZ |

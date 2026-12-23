@@ -3,6 +3,7 @@
 Kiểu TypeScript tương ứng: packages/design-system/src/types/figure.ts.
 """
 
+import math
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -25,6 +26,7 @@ FigureKind = Literal[
 Label = Annotated[str, Field(max_length=60)]
 PointName = Annotated[str, Field(min_length=1, max_length=4)]
 Expression = Annotated[str, Field(min_length=1, max_length=200)]  # ví dụ "x^3 - 3*x + 1"
+Coordinate = Annotated[float, Field(ge=-10_000, le=10_000)]
 
 
 class FigureModel(BaseModel):
@@ -61,12 +63,11 @@ class FunctionGraph(ExpressionFigure):
 class VariationTable(ExpressionFigure):
     kind: Literal["variation_table"]
 
-# TODO(PR-PIPE-12): Số nhãn phải bằng số giá trị; biểu đồ quạt không nhận số âm.
 
 class Point(FigureModel):
     name: PointName
-    x: float
-    y: float
+    x: Coordinate
+    y: Coordinate
 
 
 class Construction(FigureModel):
@@ -76,11 +77,77 @@ class Construction(FigureModel):
     vertex: PointName | None = None
 
 
-# TODO(PR-PIPE-12): Từ chối ba điểm thẳng hàng, tên điểm trùng, đỉnh không có trong points.
+def _cross(o: Point, a: Point, b: Point) -> float:
+    return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x)
+
+
+def _collinear(a: Point, b: Point, c: Point) -> bool:
+    """Sin của góc nhỏ nhất gần 0: hình dẹt tới mức không vẽ nổi."""
+    sides = sorted(math.dist((p.x, p.y), (q.x, q.y)) for p, q in ((a, b), (b, c), (c, a)))
+    return sides[0] == 0 or abs(_cross(a, b, c)) / (sides[1] * sides[2]) < 0.01
+
+
+def _crosses(a: Point, b: Point, c: Point, d: Point) -> bool:
+    return _cross(a, b, c) * _cross(a, b, d) < 0 and _cross(c, d, a) * _cross(c, d, b) < 0
+
+
 class Geometry2D(FigureModel):
     kind: Literal["geometry_2d"]
     points: list[Point] = Field(min_length=3, max_length=4)  # theo thứ tự các đỉnh của đa giác
     constructions: list[Construction] = Field(default_factory=list, max_length=6)
+
+    @model_validator(mode="after")
+    def _check_shape(self) -> "Geometry2D":
+        names = [p.name for p in self.points]
+        if len(set(names)) != len(names):
+            raise ValueError("points: tên các điểm không được trùng nhau.")
+        p = self.points
+        triples = [(i, j, k) for i in range(len(p)) for j in range(i) for k in range(j)]
+        if any(_collinear(p[i], p[j], p[k]) for i, j, k in triples):
+            raise ValueError("points: có ba điểm thẳng hàng hoặc hai điểm trùng nhau.")
+        if len(p) == 4 and (_crosses(p[0], p[1], p[2], p[3]) or _crosses(p[1], p[2], p[3], p[0])):
+            raise ValueError("points: phải xếp theo thứ tự đỉnh, các cạnh không được cắt nhau.")
+        for item in self.constructions:
+            self._check_construction(item)
+        return self
+
+    def _check_construction(self, item: Construction) -> None:
+        triangle = len(self.points) == 3
+        if item.type in ("altitude", "median"):
+            if not triangle:
+                raise ValueError("constructions: đường cao và trung tuyến chỉ vẽ cho tam giác.")
+            if item.vertex not in [p.name for p in self.points]:
+                raise ValueError("constructions: vertex phải là tên một đỉnh trong points.")
+        elif not triangle and not self._quadrilateral_has(item.type):
+            raise ValueError(f"constructions: tứ giác này không có {item.type}.")
+
+    def _quadrilateral_has(self, circle: str) -> bool:
+# TODO(PR-PIPE-13): Từ chối chất không có trong data/molecules.json.
+        p = self.points
+        sides = [math.dist((a.x, a.y), (b.x, b.y)) for a, b in zip(p, p[1:] + p[:1], strict=True)]
+        if circle == "incircle":
+            turns = [_cross(p[i - 2], p[i - 1], p[i]) > 0 for i in range(4)]
+            convex = len(set(turns)) == 1
+# TODO(PR-PIPE-13): Từ chối ký hiệu không có trong data/elements.json.
+            return convex and math.isclose(sides[0] + sides[2], sides[1] + sides[3], rel_tol=1e-3)
+        # Ptôlêmê: tứ giác nội tiếp khi và chỉ khi tích hai đường chéo bằng tổng tích cạnh đối.
+        diagonals = math.dist((p[0].x, p[0].y), (p[2].x, p[2].y)) * math.dist(
+            (p[1].x, p[1].y), (p[3].x, p[3].y)
+        )
+        return math.isclose(
+            diagonals, sides[0] * sides[2] + sides[1] * sides[3], rel_tol=1e-3
+        )
+
+
+SOLID_VERTEX_NAMES: dict[str, list[str]] = {
+    "triangular_pyramid": ["S", "A", "B", "C"],
+    "square_pyramid": ["S", "A", "B", "C", "D"],
+    "triangular_prism": ["A", "B", "C", "A'", "B'", "C'"],
+    "box": ["A", "B", "C", "D", "A'", "B'", "C'", "D'"],
+    "cone": ["S", "O"],
+    "cylinder": ["O", "O'"],
+    "sphere": ["O"],
+}
 
 
 class SolidGeometry(FigureModel):
@@ -96,6 +163,13 @@ class SolidGeometry(FigureModel):
     ]
     vertex_names: list[PointName] = Field(default_factory=list, max_length=8)
 
+    @model_validator(mode="after")
+    def _check_names(self) -> "SolidGeometry":
+        names, expected = self.vertex_names, len(SOLID_VERTEX_NAMES[self.solid])
+        if names and (len(names) != expected or len(set(names)) != expected):
+            raise ValueError(f"vertex_names: khối này cần đúng {expected} tên khác nhau.")
+        return self
+
 
 class DataChart(FigureModel):
     kind: Literal["data_chart"]
@@ -104,6 +178,16 @@ class DataChart(FigureModel):
     values: list[float] = Field(min_length=1, max_length=12)
     x_label: Label = ""
     y_label: Label = ""
+
+    @model_validator(mode="after")
+    def _check_values(self) -> "DataChart":
+        if len(self.labels) != len(self.values):
+            raise ValueError("values: số giá trị phải bằng số nhãn.")
+        if any(abs(v) > 1e12 for v in self.values):
+            raise ValueError("values: giá trị quá lớn.")
+        if self.chart_type == "pie" and (min(self.values) < 0 or sum(self.values) <= 0):
+            raise ValueError("values: biểu đồ quạt cần các số không âm và tổng lớn hơn 0.")
+        return self
 
 
 # --- Vật lí -------------------------------------------------------------------------------------
@@ -120,13 +204,11 @@ class ForceDiagram(FigureModel):
     angle_degrees: float = Field(default=0, ge=0, lt=90)
     mass_kg: float = Field(gt=0)
     friction: Friction | None = None  # None là không có ma sát
-# TODO(PR-PIPE-13): Từ chối chất không có trong data/molecules.json.
 
 
 class LensRay(FigureModel):
     """Ba độ dài dùng cùng một đơn vị. Tiêu cự luôn dương, loại thấu kính quyết định dấu."""
 
-# TODO(PR-PIPE-13): Từ chối ký hiệu không có trong data/elements.json.
     kind: Literal["lens_ray"]
     lens: Literal["converging", "diverging"]
     focal_length: float = Field(gt=0)
