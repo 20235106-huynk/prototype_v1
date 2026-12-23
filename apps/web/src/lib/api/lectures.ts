@@ -20,8 +20,8 @@ export function listLectures(token: string) {
   return apiFetch<LectureSummary[]>("/lectures", {}, token);
 }
 
-export function getLecture(token: string, id: string) {
-  return apiFetch<Lecture>(`/lectures/${id}`, {}, token);
+export function getLecture(token: string, id: string, signal?: AbortSignal) {
+  return apiFetch<Lecture>(`/lectures/${id}`, { signal }, token);
 }
 
 export function updateLecture(token: string, id: string, payload: UpdateLecturePayload) {

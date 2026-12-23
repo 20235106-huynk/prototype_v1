@@ -901,12 +901,13 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 - **Giải thích bối cảnh & Lý do**:
   *(Làm trên API hiện tại; khi chuyển sang luồng mới, `PR-FE-11` đổi sang ID bài giảng.)* Trong lúc chờ tạo video, nếu mạng chập chờn 1–2 giây làm ngắt `EventSource`, giao diện hiện tại dừng nhận tiến độ khiến giáo viên tưởng job bị treo.
 - **File chạm tới**:
-  - `apps/web/src/app/page.tsx`
+  - `apps/web/src/lib/api/events.ts`
+  - `apps/web/src/features/lecture-workspace/use-lecture.ts`
   - `apps/web/src/features/job-progress/JobProgressPanel.tsx`
 - **Checklist triển khai & Review PR**:
-  - [ ] Khi `EventSource.onerror` xảy ra, đóng kết nối cũ và gọi `GET /api/v1/lectures/{jobId}` kiểm tra trạng thái thực tế của job
-  - [ ] Nếu job vẫn đang xử lý, hiển thị dòng trạng thái nhẹ *"Mạng chập chờn, đang kết nối lại..."* và tự mở lại `EventSource` theo nhịp `2s → 4s → 8s` (tối đa 4 lần)
-  - [ ] Đảm bảo dọn sạch cả `EventSource` lẫn `clearTimeout` trong hàm cleanup khi đổi bài giảng hoặc đóng component
+  - [x] Khi `EventSource.onerror` xảy ra, đóng kết nối cũ và gọi `GET /api/v1/lectures/{lecture_id}` kiểm tra trạng thái thật của lần chạy; gặp `401` thì báo đăng nhập lại (tự làm mới token chờ `PR-FE-01`), `403` hoặc `404` thì báo không mở được bài và thôi thử
+  - [x] Nếu lần chạy vẫn đang làm, hiển thị *"Mạng chập chờn, đang kết nối lại..."* và tự mở lại `EventSource` theo nhịp `2s → 4s → 8s → 8s` (tối đa 4 lần); hết lượt thì báo rõ và có nút *Thử lại*; có mạng trở lại (sự kiện `online`) thì nối ngay
+  - [x] Đảm bảo dọn sạch cả `EventSource` lẫn `clearTimeout` trong hàm cleanup khi đổi bài giảng hoặc đóng component
   - [ ] Review PR: Bật chế độ *Offline* trong Chrome DevTools 3 giây lúc job đang chạy rồi bật *Online* lại → thanh tiến độ và dàn ý tiếp tục chạy đến `100%`
 
 ---
@@ -1563,6 +1564,12 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 - **Nhánh Git**: `perf/pr-ai-05-runpod-prewarm-ping`
 - **Giải thích bối cảnh & Lý do**:
   Giữa lúc người dùng upload xong tài liệu và lúc họ chọn xong cấu hình yêu cầu dàn ý thường cách nhau 10–25 giây. Bắn ngầm một tín hiệu kiểm tra sức khỏe không chặn (`fire-and-forget`) sang endpoint Runpod ngay lúc upload giúp FlashBoot khởi động trước card GPU, xóa gần hết cảm giác chờ Cold Start.
+- **Chưa làm phần đánh thức (kiểm tra ngày 2026-12-23), chờ quyết định**:
+  - `GET /health` chỉ trả số liệu job và worker ([operation reference](https://docs.runpod.io/serverless/endpoints/operation-reference)). Runpod bật worker khi có request cần xử lý ([overview](https://docs.runpod.io/serverless/overview)), nên ping như mô tả ở trên nhiều khả năng không đánh thức được gì.
+  - Sau khi tải tài liệu chỉ LLM là có ích (dàn ý không dùng hình hay giọng đọc), và lúc tải lên LLM đã được gọi để tóm tắt từng mục dài từ 120 ký tự (`ENABLE_SEMANTIC_SECTION_SUMMARY=true` là mặc định).
+  - Worker tự tắt sau idle timeout, mặc định 5 giây nếu tạo endpoint trên console, 10 giây nếu tạo qua REST v2 ([endpoint settings](https://docs.runpod.io/serverless/endpoints/endpoint-configurations#idle-timeout)), không đủ cho 10–25 giây người dùng cần để bấm tiếp. Muốn LLM còn nóng thì tăng idle timeout của endpoint LLM, không cần code. Đổi lại, mỗi lần worker chờ đều [tính tiền](https://docs.runpod.io/serverless/pricing).
+  - Đánh thức bằng job thật thì mỗi lần tải lên tốn thêm (thời gian khởi động + chạy + idle timeout) × giá GPU mỗi giây.
+  - Phần đã làm cùng nhánh: job Runpod bị bỏ dở được hủy, lỗi tạm thời khi hỏi trạng thái được thử lại, và mỗi job gửi kèm `policy.executionTimeout`, `policy.ttl` để Runpod tự dừng nó (`core/runpod.py`).
 - **File chạm tới**:
   - `apps/api/app/core/runpod.py`
   - `apps/api/app/domains/materials/router.py`

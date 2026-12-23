@@ -14,6 +14,7 @@ from sqlalchemy.orm import selectinload
 from app.core.redis import get_arq_pool
 from app.core.storage import get_storage
 from app.domains.auth.models import User, UserRole
+from app.domains.credits.daily_quota import add_use
 from app.domains.credits.models import CreditTransaction, CreditTransactionType
 from app.domains.credits.service import CreditService
 from app.domains.curricula import extraction
@@ -208,10 +209,9 @@ async def _add_and_charge(
             "cost_changed", f"Phí vừa đổi thành {cost} credit. Bạn xem lại rồi bấm lần nữa nhé."
         )
     # Tính lượt ngay khi tạo, để gửi nhiều file cùng lúc không vượt được hạn mức.
-    today = datetime.now(UTC).date()
-    if user.extraction_quota_date != today:
-        user.extraction_quota_date, user.daily_extraction_count = today, 0
-    user.daily_extraction_count += 1
+    user.daily_extraction_count, user.extraction_quota_date = add_use(
+        user.daily_extraction_count, user.extraction_quota_date
+    )
     db.add(curriculum)
     await db.flush()
     if cost > 0:
