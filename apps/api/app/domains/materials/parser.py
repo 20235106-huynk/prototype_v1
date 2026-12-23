@@ -1,11 +1,12 @@
 import asyncio
 import io
 import logging
+import math
 import re
 import threading
 import unicodedata
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from itertools import islice
@@ -25,14 +26,19 @@ from app.core.config import settings
 from app.domains.materials import images as material_images
 from app.domains.materials.images import (
     ExtractedImage,
+    ImageTooLargeError,
     RawImage,
+    UnsupportedImageError,
     docx_images,
+    jpx_pixels,
     load_upright,
+    open_photo,
     pptx_images,
     select_images,
     text_length,
 )
 from app.domains.materials.ocr import OCRService
+from app.domains.materials.office_zip import UnzippedTooLargeError, check_unzipped_size
 
 logger = logging.getLogger(__name__)
 
@@ -64,6 +70,8 @@ COLUMN_MIDDLE_SLACK = 30
 # Hai cột phải chạy cạnh nhau một đoạn đủ cao và chứa phần lớn chữ của trang.
 COLUMN_MIN_SHARED_HEIGHT = 0.25
 COLUMN_MIN_TEXT_SHARE = 0.5
+# Vẽ một trang PDF phải giải mã mọi hình trên trang. Trang A3 quét 600 dpi khoảng 70 triệu điểm.
+MAX_PAGE_IMAGE_PIXELS = 100_000_000
 _OLE_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
 _CONTROL_CHARS = re.compile(r"[\x00-\x08\x0e-\x1f\x7f-\x9f]")
 _CUT_POINTS = tuple(re.compile(p) for p in (r"\n[ \t]*\n", r"\n", r"[.!?…;]\s", r"\s"))
@@ -121,18 +129,36 @@ def _to_jpeg(image: Image.Image) -> bytes:
     return buffer.getvalue()
 
 
+@contextmanager
+def _reading_photo(name: str) -> Iterator[None]:
+    try:
+        yield
+    except ImageTooLargeError as exc:
+        jpeg_limit = material_images.MAX_JPEG_PHOTO_PIXELS // 1_000_000
+        limit = material_images.MAX_PIXELS // 1_000_000
+        raise _unreadable(
+            f"{name} quá lớn, tối đa {jpeg_limit} triệu điểm ảnh với ảnh JPG, "
+            f"{limit} triệu với định dạng khác. "
+            "Vui lòng chụp ở độ phân giải thấp hơn hoặc thu nhỏ ảnh."
+        ) from exc
+    except UnsupportedImageError as exc:
+        raise _unreadable(
+            f"{name} có định dạng chưa hỗ trợ (HEIC hoặc AVIF). "
+            "Vui lòng chuyển sang JPG hoặc PNG rồi tải lên."
+        ) from exc
+    except Exception as exc:
+        raise _unreadable(
+            f"{name} bị hỏng, không mở được. Vui lòng chụp hoặc chọn lại."
+        ) from exc
+
+
 def images_to_pdf(images: list[bytes]) -> tuple[bytes, list[bytes]]:
     """Ghép ảnh thành một PDF (mỗi ảnh một trang); trả kèm ảnh JPEG đã chuẩn hóa để OCR."""
     jpegs: list[bytes] = []
     sizes: list[tuple[int, int]] = []
     for number, content in enumerate(images, start=1):
-        try:
+        with _reading_photo(f"Ảnh thứ {number}"):
             image = load_upright(content)
-        except Exception as exc:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail=f"Ảnh thứ {number} bị hỏng, không mở được. Vui lòng chụp hoặc chọn lại.",
-            ) from exc
         jpegs.append(_to_jpeg(image))
         sizes.append(image.size)
 
@@ -149,13 +175,15 @@ def images_to_pdf(images: list[bytes]) -> tuple[bytes, list[bytes]]:
 def render_preview(*, filename: str, content: bytes, page: int) -> bytes:
     """Ảnh JPEG nhỏ của một trang PDF hoặc của ảnh đơn. Trang phải nằm trong file."""
     if Path(filename).suffix.lower() in IMAGE_EXTENSIONS:
-        image = load_upright(content)
+        with _reading_photo("Ảnh"):
+            image = load_upright(content)
         image.thumbnail((PREVIEW_WIDTH, PREVIEW_WIDTH * 3))
         return _to_jpeg(image)
     with _FITZ_LOCK, fitz.open(stream=content, filetype="pdf") as doc:
         pdf_page = doc.load_page(page - 1)
-        zoom = PREVIEW_WIDTH / pdf_page.rect.width
-        return pdf_page.get_pixmap(matrix=fitz.Matrix(zoom, zoom)).tobytes("jpeg")
+        width, height = pdf_page.rect.width, pdf_page.rect.height
+        zoom = min(PREVIEW_WIDTH / width, PREVIEW_WIDTH * 3 / height)
+        return _draw_page(pdf_page, zoom, _page_image_limit(doc)).tobytes("jpeg")
 
 
 def _unreadable(detail: str) -> HTTPException:
@@ -183,6 +211,13 @@ def _check_office(content: bytes, kind: str) -> None:
             f"File {kind} đang đặt mật khẩu hoặc là định dạng Office cũ. "
             f"Vui lòng bỏ mật khẩu và lưu lại thành .{kind.lower()}."
         )
+    try:
+        check_unzipped_size(content)
+    except UnzippedTooLargeError as exc:
+        raise _unreadable(
+            f"File {kind} quá lớn sau khi giải nén, không đọc được. "
+            "Vui lòng bớt nội dung hoặc tách thành nhiều file."
+        ) from exc
 
 
 def _pdf_page_count(content: bytes) -> int:
@@ -195,8 +230,8 @@ def _pdf_page_count(content: bytes) -> int:
 
 
 def _read_docx(content: bytes) -> tuple[str, list[ExtractedImage]]:
-    _check_office(content, "DOCX")
     with _reading("DOCX"):
+        _check_office(content, "DOCX")
         doc = Document(io.BytesIO(content))
         text, raws = DocumentProcessor._extract_docx(doc), docx_images(doc)
     return text, select_images(raws)
@@ -205,8 +240,8 @@ def _read_docx(content: bytes) -> tuple[str, list[ExtractedImage]]:
 def _read_pptx(
     content: bytes, page_range: tuple[int, int] | None
 ) -> tuple[list[str], list[ExtractedImage]]:
-    _check_office(content, "PPTX")
     with _reading("PPTX"):
+        _check_office(content, "PPTX")
         prs = Presentation(io.BytesIO(content))
         slides, raws = DocumentProcessor._extract_pptx(prs), pptx_images(prs)
     if not slides:
@@ -284,6 +319,74 @@ def _drawn_images(page: fitz.Page) -> list[tuple]:
     ]
 
 
+def _pdf_value(doc: fitz.Document, xref: int, key: str) -> str:
+    """Giá trị của một khóa. PDF được phép ghi giá trị ở đối tượng khác ("12 0 R")."""
+    _, value = doc.xref_get_key(xref, key)
+    for _ in range(5):  # tham chiếu có thể trỏ vòng tròn
+        reference = re.fullmatch(r"(\d+) \d+ R", value)
+        if not reference:
+            break
+        value = doc.xref_object(int(reference[1])).strip()
+    return value
+
+
+def _may_be_jpx(filters: str) -> bool:
+    return "JPX" in filters or " R" in filters  # " R": tên bộ lọc nằm ở đối tượng khác
+
+
+def _stream_pixels(doc: fitz.Document, xref: int) -> float:
+    """Số điểm ảnh khi giải mã một hình hoặc mặt nạ. xref 0 nghĩa là hình không có mặt nạ.
+
+    Không biết chắc kích thước thì coi như quá lớn.
+    """
+    if not xref:
+        return 0
+    filters = _pdf_value(doc, xref, "Filter")
+    # MuPDF giải mã JPEG 2000 theo kích thước trong luồng ảnh, bỏ qua Width và Height.
+    if re.fullmatch(r"\[?\s*/JPXDecode\s*\]?", filters):
+        return jpx_pixels(doc.xref_stream(xref))
+    if _may_be_jpx(filters):
+        return math.inf
+    sides = [_pdf_value(doc, xref, key) for key in ("Width", "Height")]
+    if not all(side.isdecimal() for side in sides):
+        return math.inf
+    return math.prod(int(side) for side in sides)
+
+
+def _largest_image(page: fitz.Page, xrefs: Iterable[int]) -> float:
+    """Số điểm ảnh lớn nhất trong các hình hiện trên trang và các hình, mặt nạ `xrefs`."""
+    # get_image_info đọc kích thước thật mà không giải mã; get_images chỉ chép số khai trong PDF.
+    pixels = [info["width"] * info["height"] for info in page.get_image_info()]
+    pixels += [_stream_pixels(page.parent, xref) for xref in xrefs]
+    return max(pixels, default=0)
+
+
+def _page_image_limit(doc: fitz.Document) -> int:
+    """Mức điểm ảnh của một hình khi vẽ trang. Phải duyệt cả tài liệu nên chỉ gọi một lần."""
+    # Tìm trong mọi đối tượng vì get_images không thấy hình trong hoa văn nền và chú thích.
+    xrefs = range(1, doc.xref_length())
+    if any(_may_be_jpx(_pdf_value(doc, xref, "Filter")) for xref in xrefs):
+        # JPEG 2000 tốn khoảng 15 byte RAM mỗi điểm ảnh, gấp mấy lần các kiểu nén khác.
+        return min(material_images.MAX_PIXELS, MAX_PAGE_IMAGE_PIXELS)
+    return MAX_PAGE_IMAGE_PIXELS
+
+
+def _draw_page(page: fitz.Page, zoom: float, image_limit: int) -> fitz.Pixmap:
+    """Vẽ trang thành ảnh. Trang khổ quá lớn thì vẽ nhỏ lại cho vừa MAX_PIXELS.
+
+    `image_limit` lấy từ _page_image_limit.
+    """
+    masks = [item[1] for item in page.get_images(full=True)]
+    if _largest_image(page, masks) > image_limit:
+        raise _unreadable(
+            f"Trang {page.number + 1} có hình quá lớn, không đọc được. "
+            "Vui lòng quét lại ở độ phân giải thấp hơn (300 dpi là đủ)."
+        )
+    largest = math.sqrt(material_images.MAX_PIXELS / (page.rect.width * page.rect.height))
+    zoom = min(zoom, largest)
+    return page.get_pixmap(matrix=fitz.Matrix(zoom, zoom))
+
+
 def _image_png(doc: fitz.Document, xref: int, smask: int) -> tuple[bytes, bytes | None] | None:
     try:
         pix = fitz.Pixmap(doc, xref)
@@ -310,8 +413,10 @@ def _pdf_raw_images(content: bytes, first: int, last: int) -> list[RawImage]:
         for number in range(first, last + 1):
             page = doc.load_page(number - 1)
             items = _drawn_images(page)
-            # get_image_rects giải nén mọi ảnh của trang, nên chặn ảnh quá lớn trước đó.
-            if any(item[2] * item[3] > material_images.MAX_PIXELS for item in items):
+            # get_image_rects giải nén mọi ảnh của trang, nên chặn ảnh quá lớn trước đó. Nó giải
+            # nén cả ảnh có độ đục 0 mà get_image_info bỏ qua, nên phải xét thêm item[0].
+            xrefs = [xref for item in items for xref in item[:2]]
+            if not items or _largest_image(page, xrefs) > material_images.MAX_PIXELS:
                 continue
             placed = [(rect, item) for item in items for rect in page.get_image_rects(item[0])]
             visible = page.rect * page.derotation_matrix
@@ -355,6 +460,7 @@ def _scan_pdf(content: bytes, first: int, last: int) -> list[tuple[int, str, byt
     Trang scan luôn được OCR. Trang vỡ font hoặc hai cột chỉ dùng phần còn lại của OCR_MAX_PAGES.
     """
     with _reading("PDF"), _FITZ_LOCK, fitz.open(stream=content, filetype="pdf") as doc:
+        image_limit = _page_image_limit(doc)
         texts = {
             number: (doc.load_page(number - 1).get_text("text") or "").strip()
             for number in range(first, last + 1)
@@ -370,7 +476,7 @@ def _scan_pdf(content: bytes, first: int, last: int) -> list[tuple[int, str, byt
         for number, text in texts.items():
             image = None
             if number in chosen:
-                image = doc.load_page(number - 1).get_pixmap(dpi=150).tobytes("png")
+                image = _draw_page(doc.load_page(number - 1), 150 / 72, image_limit).tobytes("png")
             pages.append((number, text, image))
     return pages
 
@@ -402,6 +508,8 @@ class DocumentProcessor:
             return self._unpaged_result(content.decode("utf-8", errors="replace"))
 
         if ext in IMAGE_EXTENSIONS:
+            with _reading_photo("Ảnh"):
+                open_photo(content)
             mime = content_type if content_type.startswith("image/") else f"image/{ext.lstrip('.')}"
             ocr_md = await self.ocr.extract_markdown_from_image(
                 image_bytes=content,

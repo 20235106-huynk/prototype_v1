@@ -8,8 +8,10 @@ import uuid
 from collections.abc import AsyncGenerator
 from datetime import UTC, datetime, timedelta
 
+import fitz
 import httpx
 import pytest
+from fastapi import HTTPException
 from openpyxl import Workbook
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -23,12 +25,13 @@ from app.domains.curricula import extraction, service
 from app.domains.curricula.models import Curriculum, CurriculumStatus
 from app.domains.lectures.models import Lecture
 from app.domains.lectures.pricing import free_extractions_left
+from app.domains.materials import parser
 from app.main import app
 from app.workers import curricula as worker
 from app.workers import reaper
 from app.workers.settings import WorkerSettings
 from tests.conftest import auth_headers
-from tests.sample_files import make_docx, make_pdf
+from tests.sample_files import make_docx, make_image, make_pdf
 
 Sessions = async_sessionmaker[AsyncSession]
 URL = "/api/v1/curricula"
@@ -429,6 +432,40 @@ async def test_over_quota_costs_one_credit_and_failure_refunds_it_once(
     assert saved.status_code == 200 and saved.json()["error_message"]
     monkeypatch.setattr(settings, "DAILY_FREE_CURRICULUM_EXTRACTIONS", 3)
     assert await left() == 2
+
+
+async def test_file_problem_found_in_the_worker_is_explained(
+    api, headers, queue: FakeQueue, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(parser, "MAX_PAGE_IMAGE_PIXELS", 10_000)
+    doc = fitz.open()
+    page = doc.new_page()
+    page.insert_image(page.rect, stream=make_image((400, 300)))
+    response = await _create(api, headers, file=("a.pdf", doc.tobytes()))
+    assert response.status_code == 202, response.text
+
+    with pytest.raises(HTTPException):
+        await _run_job(queue)
+
+    detail = await _get(api, headers, response.json()["id"])
+    assert detail["status"] == "failed"
+    assert "Trang 1 có hình quá lớn" in detail["error_message"]
+
+
+@pytest.mark.parametrize("error", [RuntimeError("secret"), HTTPException(400, "secret")])
+async def test_other_errors_in_the_worker_stay_generic(
+    api, headers, queue: FakeQueue, monkeypatch: pytest.MonkeyPatch, error: Exception
+):
+    async def fail(*args) -> str:
+        raise error
+
+    response = await _create(api, headers, pasted_text=TABLE)
+    monkeypatch.setattr(extraction, "read_source", fail)
+    with pytest.raises(type(error)):
+        await _run_job(queue)
+
+    detail = await _get(api, headers, response.json()["id"])
+    assert detail["error_message"] == "Hệ thống gặp lỗi khi tách bảng."
 
 
 async def test_files_still_being_extracted_use_up_the_quota(

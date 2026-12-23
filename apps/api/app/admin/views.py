@@ -213,13 +213,20 @@ class CurriculumAdmin(ModelView, model=Curriculum):
     column_default_sort = [(Curriculum.created_at, True)]
 
 
+def create_admin_auth() -> AdminAuth:
+    return AdminAuth(
+        secret_key=settings.ADMIN_SESSION_SECRET_KEY,
+        # Máy local chạy http nên trình duyệt sẽ bỏ cookie chỉ dành cho https.
+        https_only=not settings.is_local,
+    )
+
+
 # TODO(PR-LIB-02): Thêm VisualElementAdmin: ảnh nhỏ, usage_count, lọc theo subject_pack và status.
 def setup_admin(app: Any) -> Admin:
-    auth_backend = AdminAuth(secret_key=settings.SECRET_KEY)
     admin = Admin(
         app=app,
         engine=engine,
-        authentication_backend=auth_backend,
+        authentication_backend=create_admin_auth(),
         title=f"{settings.APP_NAME} Admin",
     )
     admin.add_view(UserAdmin)

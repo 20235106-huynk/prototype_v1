@@ -1,8 +1,8 @@
 import json
 from functools import lru_cache
-from typing import ClassVar, Literal
+from typing import ClassVar, Literal, Self
 
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -13,15 +13,20 @@ class Settings(BaseSettings):
         env_file="../../.env",
         env_file_encoding="utf-8",
         extra="ignore",
+        # Lỗi cấu hình được in ra log, không được kèm giá trị của khóa và mật khẩu.
+        hide_input_in_errors=True,
     )
 
     APP_NAME: str = "AI Lecture Studio"
+    # "development" và "test" được dùng khóa mặc định; giá trị khác phải đặt khóa thật.
     APP_ENV: str = "development"
     DEBUG: bool = True
     API_V1_PREFIX: str = "/api/v1"
     CORS_ORIGINS: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
 
     SECRET_KEY: str = "change-me-to-a-long-random-secret-key-in-production"
+    # Ký cookie đăng nhập của trang /admin, tách khỏi khóa ký JWT.
+    ADMIN_SESSION_SECRET_KEY: str = "change-me-to-another-long-random-key-for-admin-sessions"
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
     REFRESH_TOKEN_EXPIRE_DAYS: int = 14
@@ -53,8 +58,8 @@ class Settings(BaseSettings):
     LLM_BASE_URL: str = "http://localhost:8001/v1"
     LLM_API_KEY: str = ""
     LLM_MODEL: str = "Qwen/Qwen4-35B-A3B"
-    # TODO(PR-PIPE-04): Thêm LLM_STRUCTURED_OUTPUT_MODE: "json_object" (mặc định) hoặc
-    # "json_schema".
+    # "json_schema" buộc AI trả đúng cấu trúc, chỉ dùng khi máy chủ LLM hỗ trợ (vLLM có XGrammar).
+    LLM_STRUCTURED_OUTPUT_MODE: Literal["json_object", "json_schema"] = "json_object"
     LLM_MOCK_MODE: bool = True
 
     # Slide illustration generator (FLUX.1-schnell)
@@ -79,6 +84,7 @@ class Settings(BaseSettings):
     OCR_MODEL: str = ""
     OCR_MOCK_MODE: bool = True
     OCR_MIN_CHARS_PER_PAGE: int = 50
+    # Đổi thì sửa cả MAX_PAGES ở apps/web/src/features/create-lecture/page-range.ts.
     OCR_MAX_PAGES: int = 30
 
     # Document section indexing & optional pgvector embeddings
@@ -137,6 +143,38 @@ class Settings(BaseSettings):
     DAILY_FREE_NARRATION_RUNS: int = 10
     DAILY_FREE_NARRATION_PREVIEWS: int = 30
     COST_PACK_ASSISTANT: int = 0
+
+    # HS256 cần khóa ít nhất 32 byte (RFC 7518 mục 3.2). Mật khẩu 15 ký tự theo NIST SP 800-63B-4
+    # cho nơi chỉ đăng nhập bằng mật khẩu.
+    _SECRET_MIN_LENGTHS: ClassVar[dict[str, int]] = {
+        "SECRET_KEY": 32,
+        "ADMIN_SESSION_SECRET_KEY": 32,
+        "REMOTION_API_TOKEN": 32,
+        "FIRST_ADMIN_PASSWORD": 15,
+    }
+
+    @property
+    def is_local(self) -> bool:
+        return self.APP_ENV in {"development", "test"}
+
+    @model_validator(mode="after")
+    def require_real_secrets(self) -> Self:
+        if self.is_local:
+            return self
+        weak = [
+            f"{name} (ít nhất {length} ký tự)"
+            for name, length in self._SECRET_MIN_LENGTHS.items()
+            if getattr(self, name) == type(self).model_fields[name].default
+            or len(getattr(self, name).strip()) < length
+        ]
+        if weak:
+            raise ValueError(
+                f"Các biến sau còn để mặc định hoặc quá ngắn: {', '.join(weak)}. "
+                "Tạo giá trị mới bằng lệnh: openssl rand -hex 32"
+            )
+        if self.ADMIN_SESSION_SECRET_KEY == self.SECRET_KEY:
+            raise ValueError("ADMIN_SESSION_SECRET_KEY phải khác SECRET_KEY.")
+        return self
 
     @property
     def effective_llm_api_key(self) -> str:

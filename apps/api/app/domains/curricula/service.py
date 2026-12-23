@@ -14,6 +14,7 @@ from sqlalchemy.orm import selectinload
 from app.core.redis import get_arq_pool
 from app.core.storage import get_storage
 from app.domains.auth.models import User, UserRole
+from app.domains.credits.daily_quota import add_use
 from app.domains.credits.models import CreditTransaction, CreditTransactionType
 from app.domains.credits.service import CreditService
 from app.domains.curricula import extraction
@@ -191,10 +192,9 @@ async def _add_and_charge(db: AsyncSession, curriculum: Curriculum) -> None:
     )
     cost = cost_within_quota(await free_extractions_left(db, user_id=user.id))
     # Tính lượt ngay khi tạo, để gửi nhiều file cùng lúc không vượt được hạn mức.
-    today = datetime.now(UTC).date()
-    if user.extraction_quota_date != today:
-        user.extraction_quota_date, user.daily_extraction_count = today, 0
-    user.daily_extraction_count += 1
+    user.daily_extraction_count, user.extraction_quota_date = add_use(
+        user.daily_extraction_count, user.extraction_quota_date
+    )
     db.add(curriculum)
     await db.flush()
     if cost > 0:
@@ -322,7 +322,9 @@ async def update_curriculum(
 async def delete_curriculum(db: AsyncSession, user: User, curriculum_id: UUID) -> None:
     """Xóa chương trình; bài giảng đã tạo không bị ảnh hưởng.
 
-    Bảng còn trong hàng đợi thì hoàn đủ, worker đã bắt đầu tách thì không hoàn (như cancel_run).
+    Bảng còn trong hàng đợi thì hoàn credit và trả lại lượt miễn phí. Worker đã bắt đầu tách thì
+    không hoàn credit (như cancel_run) và cũng mất lượt; còn dừng dàn ý hay lời đọc bằng cancel_run
+    thì lúc nào cũng được trả lại lượt.
     """
     curriculum = await _lock_editable(db, user, curriculum_id)
     if (

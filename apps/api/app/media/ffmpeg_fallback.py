@@ -6,7 +6,8 @@ from pathlib import Path
 class FFmpegVideoAssembler:
     """Fallback video builder when the Remotion service is disabled or unreachable."""
 
-    async def assemble(self, segments: list[tuple[bytes, bytes, str]]) -> bytes:
+    async def assemble(self, segments: list[tuple[bytes, bytes, str, float]]) -> bytes:
+        """Mỗi đoạn gồm ảnh PNG, âm thanh, đuôi file âm thanh và số giây hiện slide."""
         if not segments:
             raise ValueError("Cannot assemble video without slide segments.")
 
@@ -14,7 +15,7 @@ class FFmpegVideoAssembler:
             tmp = Path(tmpdir)
             segment_paths: list[Path] = []
 
-            for idx, (png_bytes, audio_bytes, audio_ext) in enumerate(segments, start=1):
+            for idx, (png_bytes, audio_bytes, audio_ext, duration) in enumerate(segments, start=1):
                 img_path = tmp / f"slide_{idx:03d}.png"
                 aud_path = tmp / f"audio_{idx:03d}.{audio_ext}"
                 seg_path = tmp / f"seg_{idx:03d}.mp4"
@@ -43,7 +44,11 @@ class FFmpegVideoAssembler:
                         "128k",
                         "-pix_fmt",
                         "yuv420p",
-                        "-shortest",
+                        # Đệm lặng cho đủ thời lượng, để mốc chapters khớp như bản Remotion.
+                        "-af",
+                        "apad",
+                        "-t",
+                        str(duration),
                         str(seg_path),
                     ]
                 )

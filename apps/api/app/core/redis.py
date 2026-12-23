@@ -59,6 +59,7 @@ async def lecture_subscription(
     """Đăng ký kênh của một bài rồi mới trả iterator sự kiện.
 
     Nhờ vậy bên gọi đọc DB sau khi đăng ký và không lọt sự kiện nào ở giữa.
+    Kênh có sự kiện của mọi lần chạy trong bài, nên bên gọi tự lọc theo `job_id` và tự dừng.
     """
     pubsub = get_redis().pubsub()
     try:
@@ -73,16 +74,13 @@ async def lecture_subscription(
 
 
 async def _listen(pubsub: PubSub) -> AsyncIterator[dict[str, Any] | None]:
-    """Phát sự kiện tới khi lần chạy kết thúc; im lặng PING_SEC giây thì phát None."""
+    """Phát sự kiện của kênh; im lặng PING_SEC giây thì phát None."""
     while True:
         message = await pubsub.get_message(ignore_subscribe_messages=True, timeout=PING_SEC)
         if message is None:
             yield None
             continue
         try:
-            event = json.loads(message["data"])
+            yield json.loads(message["data"])
         except json.JSONDecodeError:
             continue
-        yield event
-        if event.get("event") in {"completed", "failed", "cancelled"}:
-            return

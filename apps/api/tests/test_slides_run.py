@@ -397,7 +397,7 @@ async def test_review_error_marks_needs_review_without_redraft(
 
     deck = await _write(db_session, normal_user, include_images=False)
 
-    assert len(calls) == 2  # một lượt soạn, một lượt đối chiếu
+    assert len(calls) == 3  # một lượt soạn, một lượt đối chiếu và một lượt xin sửa JSON
     first = deck.slides[0]
     assert (first.grounding_status, first.grounding_issues) == (
         "needs_review",

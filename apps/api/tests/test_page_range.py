@@ -156,6 +156,29 @@ async def test_read_pages_are_not_read_again(
     assert ocr_pages["calls"] == []
 
 
+async def test_old_material_without_pages_read_is_not_read_again(
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    user_headers: dict[str, str],
+    ocr_pages: dict,
+):
+    """Tải lên trước khi có pages_read: có mục nhưng không ghi trang nào đã đọc."""
+    uploaded = await _upload_pdf(client, user_headers, make_pdf([""] * 3))
+    material = await db_session.get_one(LearningMaterial, uuid.UUID(uploaded["id"]))
+    material.pages_read = []
+    await db_session.commit()
+    before = [(s.id, s.section_code) for s in await _sections(db_session, uploaded["id"])]
+    ocr_pages["calls"].clear()
+
+    response = await _read(client, user_headers, uploaded["id"], 1, 2)
+
+    assert response.status_code == 200
+    assert (response.json()["pages_read"], response.json()["section_count"]) == ([], 3)
+    assert ocr_pages["calls"] == []
+    after = [(s.id, s.section_code) for s in await _sections(db_session, uploaded["id"])]
+    assert after == before
+
+
 async def test_document_map_and_context_follow_page_order_and_range(
     client: httpx.AsyncClient, db_session: AsyncSession, user_headers: dict[str, str]
 ):

@@ -204,7 +204,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 
 ---
 
-### `[PR-FLOW-06]` Lần chạy viết lời đọc và nghe thử một slide
+### `[PR-FLOW-06]` Lần chạy viết lời đọc và nghe thử một slide ✅
 - **Labels**: `backend`, `P1`, `Size-M` (2h · ~180 dòng)
 - **Blocked by**: `PR-FLOW-05`, `PR-PIPE-05`
 - **Nhánh Git**: `feat/pr-flow-06-narration-run`
@@ -216,18 +216,18 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/api/app/media/slide_spec.py`
   - `apps/api/tests/test_narration_run.py` *(mới)*
 - **Checklist triển khai & Review PR**:
-  - [ ] Lần chạy `narration` viết `narration_script` từ phần chữ nhìn thấy và thông số `figure` của từng slide; không sửa trường nào khác
-  - [ ] Prompt yêu cầu viết công thức, đơn vị, mũi tên và ký hiệu thành lời theo ngữ cảnh của môn (`→` là "suy ra", "tạo thành" hay "tiến tới"), không để lại LaTeX
-  - [ ] Lời đọc giáo viên tự sửa còn LaTeX hoặc mũi tên thì báo "lời đọc còn ký hiệu"; giáo viên có thể nhờ AI viết lại thành lời rồi xem lại, không tự thay
-  - [ ] Lưu `narration_source_hash` trên từng slide, tính từ phần chữ nhìn thấy + thông số `figure` (cùng dấu hiệu đổi/gỡ hình ở bố cục `visual_focus`, `image_split`), không gồm ghi chú, màu, số thứ tự
-  - [ ] Mặc định chỉ viết cho slide chưa có hoặc đã cũ; lời đọc giáo viên tự sửa chỉ bị thay khi được yêu cầu rõ trong `overwrite_slide_ids`; có thao tác xác nhận "Vẫn khớp" để cập nhật dấu vết
-  - [ ] `POST /lectures/{id}/narration/preview` đọc thử một slide, lưu theo `audio_hash` để dùng lại khi dựng; nghe lại đoạn đã có không tính lượt; áp dụng hạn mức miễn phí ngày theo tài khoản (`DAILY_FREE_NARRATION_RUNS`, `DAILY_FREE_NARRATION_PREVIEWS`), vượt ngưỡng thu `1 credit` (lỗi tự hoàn)
-  - [ ] Viết test: sửa chữ hoặc sửa thông số `figure` ở slide 3 thì slide 3 báo cần xem lại; đổi thứ tự hoặc sửa ghi chú thì không slide nào báo; lời đọc sửa tay không bị mất
+  - [x] Lần chạy `narration` viết `narration_script` từ phần chữ nhìn thấy và thông số `figure` của từng slide; không sửa trường nào khác
+  - [x] Prompt yêu cầu viết công thức, đơn vị, mũi tên và ký hiệu thành lời theo ngữ cảnh của môn (`→` là "suy ra", "tạo thành" hay "tiến tới"), không để lại LaTeX
+  - [x] Lời đọc giáo viên tự sửa còn LaTeX hoặc mũi tên thì báo "lời đọc còn ký hiệu"; giáo viên có thể nhờ AI viết lại thành lời rồi xem lại, không tự thay
+  - [x] Lưu `narration_source_hash` trên từng slide, tính từ phần chữ nhìn thấy + thông số `figure` (cùng dấu hiệu đổi/gỡ hình ở bố cục `visual_focus`, `image_split`), không gồm ghi chú, màu, số thứ tự
+  - [x] Mặc định chỉ viết cho slide chưa có hoặc đã cũ; lời đọc giáo viên tự sửa chỉ bị thay khi được yêu cầu rõ trong `overwrite_slide_ids`; có thao tác xác nhận "Vẫn khớp" để cập nhật dấu vết
+  - [x] `POST /lectures/{id}/narration/preview` đọc thử một slide, lưu theo `audio_hash` để dùng lại khi dựng; nghe lại đoạn đã có không tính lượt; áp dụng hạn mức miễn phí ngày theo tài khoản (`DAILY_FREE_NARRATION_RUNS`, `DAILY_FREE_NARRATION_PREVIEWS`), vượt ngưỡng thu `1 credit` (lỗi tự hoàn)
+  - [x] Viết test: sửa chữ hoặc sửa thông số `figure` ở slide 3 thì slide 3 báo cần xem lại; đổi thứ tự hoặc sửa ghi chú thì không slide nào báo; lời đọc sửa tay không bị mất
   - [ ] Review PR: Lời đọc không chứa ký hiệu LaTeX hoặc Markdown
 
 ---
 
-### `[PR-FLOW-07]` Lần chạy dựng video từ bản chụp slide và phí xuất lại
+### `[PR-FLOW-07]` Lần chạy dựng video từ bản chụp slide và phí xuất lại ✅
 - **Labels**: `backend`, `P1`, `Size-L` (2.5h · ~250 dòng)
 - **Blocked by**: `PR-FLOW-06`
 - **Nhánh Git**: `feat/pr-flow-07-video-run`
@@ -239,14 +239,14 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/api/app/domains/credits/service.py`
   - `apps/api/tests/test_video_run.py` *(mới)*
 - **Checklist triển khai & Review PR**:
-  - [ ] `POST /lectures/{id}/videos` chụp slide vào `deck_snapshot`, từ chối `409` kèm danh sách `slide_id` nếu lời đọc thiếu hoặc đã cũ
-  - [ ] Lưu file theo ID lần chạy để video cũ còn nguyên cho tới khi video mới xong; tính và lưu `video_chapters` (tiêu đề phần/slide và mốc giây bắt đầu) vào `lecture_jobs`
-  - [ ] Tính `input_hash` và trả `video_outdated`; sửa `speaker_notes` không làm video bị coi là cũ
-  - [ ] Viết hàm `plan_video_update` theo bảng ở mục "Cập nhật video khi slide đã đổi": trả slide phải viết lại/xem lại lời đọc, slide phải đọc lại giọng và phí; `/estimate` dùng chung hàm này
-  - [ ] Tính phí theo số slide có `audio_hash` khác video thành công gần nhất (không phụ thuộc cache nghe thử), 2 credit cố định + 1 credit mỗi slide, tối đa 15, các mức đặt trong cấu hình (mục 5 của [11-user-flow.md](11-user-flow.md))
-  - [ ] Bỏ `rerender_lecture_job`
-  - [ ] Viết test: sửa slide trong lúc dựng không ảnh hưởng video; dựng lỗi thì video cũ vẫn phát được và tiền được hoàn
-  - [ ] Review PR: Số tiền ở `/estimate` luôn bằng số tiền thực trừ
+  - [x] `POST /lectures/{id}/videos` chụp slide vào `deck_snapshot`, từ chối `409` kèm danh sách `slide_id` nếu lời đọc thiếu hoặc đã cũ
+  - [x] Lưu file theo ID lần chạy để video cũ còn nguyên cho tới khi video mới xong; tính và lưu `video_chapters` (tiêu đề phần/slide và mốc giây bắt đầu) vào `lecture_jobs`
+  - [x] Tính `input_hash` và trả `video_outdated`; sửa `speaker_notes` không làm video bị coi là cũ
+  - [x] Viết hàm `plan_video_update` theo bảng ở mục "Cập nhật video khi slide đã đổi": trả slide phải viết lại/xem lại lời đọc, slide phải đọc lại giọng và phí; `/estimate` dùng chung hàm này
+  - [x] Tính phí theo số slide có `audio_hash` khác video thành công gần nhất (không phụ thuộc cache nghe thử), 2 credit cố định + 1 credit mỗi slide, tối đa 15, các mức đặt trong cấu hình (mục 5 của [11-user-flow.md](11-user-flow.md))
+  - [x] Bỏ `rerender_lecture_job`
+  - [x] Viết test: sửa slide trong lúc dựng không ảnh hưởng video; dựng lỗi thì video cũ vẫn phát được và tiền được hoàn
+  - [x] Review PR: Số tiền ở `/estimate` luôn bằng số tiền thực trừ
 
 ---
 
@@ -323,7 +323,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 - **Checklist triển khai & Review PR**:
   - [x] `POST /lectures/{id}/runs/{job_id}/cancel` khóa dòng lần chạy rồi đặt `cancelled`; gọi lại lần hai không đổi gì
   - [x] Worker kiểm tra trạng thái trước mỗi chặng và trong giao dịch ghi kết quả cuối, nên lần chạy đã dừng không bao giờ ghi đè nội dung
-  - [ ] Còn trong hàng đợi (`queued`), hoặc là lần chạy `video` chưa phát sinh đọc giọng mới và vẫn đang xếp hàng chờ ở `renderer`, thì hoàn đủ; đã bắt đầu xử lý thì không hoàn (mục 5 của [11-user-flow.md](11-user-flow.md)); gửi tín hiệu hủy sang `renderer` nếu đang dựng video để giải phóng CPU ngay
+  - [x] Còn trong hàng đợi (`queued`), hoặc là lần chạy `video` chưa phát sinh đọc giọng mới và vẫn đang xếp hàng chờ ở `renderer`, thì hoàn đủ; đã bắt đầu xử lý thì không hoàn (mục 5 của [11-user-flow.md](11-user-flow.md)); gửi tín hiệu hủy sang `renderer` nếu đang dựng video để giải phóng CPU ngay
   - [x] Viết test: dừng đúng lúc worker sắp ghi kết quả thì chỉ một bên thắng, tiền và nội dung khớp nhau
   - [x] Review PR: Dừng xong thì chạy lại được ngay, không vướng `409`
 
@@ -448,7 +448,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 
 ---
 
-### `[PR-TEST-05]` Bộ test Quyền riêng tư & Luồng AI tạo Gói môn học tùy chỉnh (`CustomSubjectPack`)
+### `[PR-TEST-05]` Bộ test Quyền riêng tư & Luồng AI tạo Gói môn học tùy chỉnh (`CustomSubjectPack`) ✅
 - **Labels**: `backend`, `testing`, `P1`, `Size-S` (1.5h · ~150 dòng)
 - **Blocked by**: `PR-TEST-02`
 - **Nhánh Git**: `test/pr-test-05-subject-packs`
@@ -457,11 +457,11 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 - **File chạm tới**:
   - `apps/api/tests/test_subject_packs.py` *(mới)*
 - **Checklist triển khai & Review PR**:
-  - [ ] Test `POST /api/v1/packs/generate-draft` (chế độ Mock) sinh đủ bản nháp `SubjectPackDraft` hợp lệ mà không trừ credit (`COST_PACK_ASSISTANT=0`)
-  - [ ] Test cô lập quyền riêng tư: User A lưu gói `is_public=False` → User B gọi `GET /packs` không thấy, gọi `PUT` hoặc `DELETE` vào `slug` của A bị từ chối, truyền `slug` của A vào `resolve_subject_pack` tự fallback về `general`
-  - [ ] Test chia sẻ công khai: Admin bật `is_public=True` → mọi user đều thấy trong `GET /packs`
-  - [ ] Test bảo vệ gói hệ thống: gọi `DELETE /api/v1/packs/general` hoặc một trong 7 gói mặc định bị từ chối `400`/`404`
-  - [ ] Review PR: Đảm bảo kiểm tra đủ cả 3 quyền: chủ sở hữu, người dùng khác và Admin
+  - [x] Test `POST /api/v1/packs/generate-draft` (chế độ Mock) sinh đủ bản nháp `SubjectPackDraft` hợp lệ mà không trừ credit (`COST_PACK_ASSISTANT=0`)
+  - [x] Test cô lập quyền riêng tư: User A lưu gói `is_public=False` → User B gọi `GET /packs` không thấy, gọi `PUT` hoặc `DELETE` vào `slug` của A bị từ chối, truyền `slug` của A vào `resolve_subject_pack` tự fallback về `general`
+  - [x] Test chia sẻ công khai: Admin bật `is_public=True` → mọi user đều thấy trong `GET /packs`
+  - [x] Test bảo vệ gói hệ thống: gọi `DELETE /api/v1/packs/general` hoặc một trong 7 gói mặc định bị từ chối `400`/`404`
+  - [x] Review PR: Đảm bảo kiểm tra đủ cả 3 quyền: chủ sở hữu, người dùng khác và Admin
 
 ---
 
@@ -582,7 +582,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 
 ## Track 2: Nâng Cấp Pipeline Tài Liệu, Xuất File & Quản Lý Media (14 Thẻ)
 
-### `[PR-PIPE-01]` Bộ định tuyến độ phức tạp trang PDF (`Page Complexity Router`) cho PDF 2 cột & Công thức ✅
+### `[PR-PIPE-01]` Bộ định tuyến độ phức tạp trang PDF (`Page Complexity Router`) cho PDF 2 cột & Công thức
 - **Labels**: `backend`, `P1`, `Size-M` (2h · ~140 dòng)
 - **Blocked by**: `PR-TEST-04`
 - **Nhánh Git**: `feat/pr-pipe-01-pdf-complexity-router`
@@ -592,10 +592,12 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/api/app/domains/materials/parser.py`
   - `apps/api/tests/test_materials.py`
 - **Checklist triển khai & Review PR**:
-  - [x] Viết hàm `_needs_vision_ocr(page: fitz.Page, text: str) -> bool` phát hiện 3 trường hợp: (1) ít hơn `OCR_MIN_CHARS_PER_PAGE` ký tự, (2) xuất hiện ký tự vỡ font `\ufffd` / mật độ ký tự lạ cao, (3) bố cục 2 cột chữ song song qua tọa độ `x0, x1` của `page.get_text("blocks")`
+  - [x] Viết hàm `_needs_vision_ocr(page: fitz.Page, text: str) -> bool` phát hiện 3 trường hợp: (1) ít hơn `OCR_MIN_CHARS_PER_PAGE` ký tự, (2) xuất hiện ký tự vỡ font `\ufffd` / mật độ ký tự lạ cao, (3) hai cột bị trộn dòng: xét từng dòng của `page.get_text("dict")` theo thứ tự đọc. Chỉ gửi trang hai cột khi dòng bị trộn, trang đọc đúng thứ tự thì giữ lớp chữ
   - [x] Khi phát hiện trang phức tạp (và tổng số trang quét chưa vượt trần `settings.OCR_MAX_PAGES`), kết xuất trang đó ra PNG 150 DPI gửi qua `OCRService` để lấy Markdown + LaTeX chuẩn
-  - [x] Bổ sung unit test cho cả 3 trường hợp: PDF 1 cột sạch (không gọi OCR), PDF 2 cột song song (gọi OCR) và PDF chứa `\ufffd` (gọi OCR)
+  - [x] Bổ sung unit test cho cả 3 trường hợp: PDF 1 cột sạch (không gọi OCR), PDF 2 cột bị trộn dòng (gọi OCR) và PDF chứa `\ufffd` (gọi OCR)
   - [x] Review PR: Giữ nguyên chặn trần `OCR_MAX_PAGES` để bảo vệ chi phí GPU khi người dùng upload sách dài hàng trăm trang
+  - [ ] Thử ngưỡng nhận diện (đầu `materials/parser.py`) trên sách thật, bài báo hai cột thật
+- **Giới hạn đã biết**: vị trí hình gốc trong trang tính theo lớp chữ, còn mục của trang gửi OCR lấy từ kết quả OCR, nên hình ở trang đó có thể gắn vào mục khác của cùng trang.
 
 ---
 
@@ -647,7 +649,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 
 ---
 
-### `[PR-PIPE-04]` Hỗ trợ `json_schema` Strict Output (XGrammar) & Tự sửa lỗi JSON 1 lần trong `LectureComposer`
+### `[PR-PIPE-04]` Hỗ trợ `json_schema` Strict Output (XGrammar) & Tự sửa lỗi JSON 1 lần trong `LectureComposer` ✅
 - **Labels**: `backend`, `P1`, `Size-S` (1.5h · ~110 dòng)
 - **Blocked by**: `PR-PIPE-03`
 - **Nhánh Git**: `feat/pr-pipe-04-strict-json-and-retry`
@@ -658,11 +660,11 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/api/app/domains/lectures/composer.py`
   - `apps/api/tests/test_composer_json_retry.py` *(mới)*
 - **Checklist triển khai & Review PR**:
-  - [ ] Thêm cấu hình `LLM_STRUCTURED_OUTPUT_MODE` (`"json_object"` mặc định, hoặc `"json_schema"` khi chạy với vLLM bật XGrammar)
-  - [ ] Gom logic gọi LLM có cấu trúc vào hàm `_call_structured_llm`: tự lọc sạch thẻ `<think>...</think>` và khung ```` ```json ```` trước khi đưa vào Pydantic validate
-  - [ ] Nếu lần đầu gặp `ValidationError` hoặc `JSONDecodeError`, tự động gửi lại 1 yêu cầu sửa ngắn kèm nội dung lỗi của Pydantic ở `temperature=0.0`
-  - [ ] Viết unit test: lượt 1 trả JSON thiếu trường bắt buộc + thẻ `<think>`, lượt 2 trả JSON hợp lệ → hàm trả về model thành công
-  - [ ] Review PR: Giới hạn đúng 1 lần retry sửa lỗi JSON để không bị lặp tốn token nếu model cấu hình sai hoàn toàn
+  - [x] Thêm cấu hình `LLM_STRUCTURED_OUTPUT_MODE` (`"json_object"` mặc định, hoặc `"json_schema"` khi chạy với vLLM bật XGrammar)
+  - [x] Gom logic gọi LLM có cấu trúc vào hàm `_call_structured_llm`: tự lọc sạch thẻ `<think>...</think>` và khung ```` ```json ```` trước khi đưa vào Pydantic validate. Dùng cho dàn ý, soạn slide và đối chiếu; đọc lại cả bài, sửa thông số hình và viết lời đọc giữ cách xử lý lỗi riêng
+  - [x] Nếu lần đầu gặp `ValidationError` hoặc `JSONDecodeError`, tự động gửi lại 1 yêu cầu sửa ngắn kèm nội dung lỗi của Pydantic ở `temperature=0.0`
+  - [x] Viết unit test: lượt 1 trả JSON thiếu trường bắt buộc + thẻ `<think>`, lượt 2 trả JSON hợp lệ → hàm trả về model thành công
+  - [x] Review PR: Giới hạn đúng 1 lần retry sửa lỗi JSON để không bị lặp tốn token nếu model cấu hình sai hoàn toàn
 
 ---
 
@@ -901,12 +903,13 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 - **Giải thích bối cảnh & Lý do**:
   *(Làm trên API hiện tại; khi chuyển sang luồng mới, `PR-FE-11` đổi sang ID bài giảng.)* Trong lúc chờ tạo video, nếu mạng chập chờn 1–2 giây làm ngắt `EventSource`, giao diện hiện tại dừng nhận tiến độ khiến giáo viên tưởng job bị treo.
 - **File chạm tới**:
-  - `apps/web/src/app/page.tsx`
+  - `apps/web/src/lib/api/events.ts`
+  - `apps/web/src/features/lecture-workspace/use-lecture.ts`
   - `apps/web/src/features/job-progress/JobProgressPanel.tsx`
 - **Checklist triển khai & Review PR**:
-  - [ ] Khi `EventSource.onerror` xảy ra, đóng kết nối cũ và gọi `GET /api/v1/lectures/{jobId}` kiểm tra trạng thái thực tế của job
-  - [ ] Nếu job vẫn đang xử lý, hiển thị dòng trạng thái nhẹ *"Mạng chập chờn, đang kết nối lại..."* và tự mở lại `EventSource` theo nhịp `2s → 4s → 8s` (tối đa 4 lần)
-  - [ ] Đảm bảo dọn sạch cả `EventSource` lẫn `clearTimeout` trong hàm cleanup khi đổi bài giảng hoặc đóng component
+  - [x] Khi `EventSource.onerror` xảy ra, đóng kết nối cũ và gọi `GET /api/v1/lectures/{lecture_id}` kiểm tra trạng thái thật của lần chạy; gặp `401` thì báo đăng nhập lại (tự làm mới token chờ `PR-FE-01`), `403` hoặc `404` thì báo không mở được bài và thôi thử
+  - [x] Nếu lần chạy vẫn đang làm, hiển thị *"Mạng chập chờn, đang kết nối lại..."* và tự mở lại `EventSource` theo nhịp `2s → 4s → 8s → 8s` (tối đa 4 lần); hết lượt thì báo rõ và có nút *Thử lại*; có mạng trở lại (sự kiện `online`) thì nối ngay
+  - [x] Đảm bảo dọn sạch cả `EventSource` lẫn `clearTimeout` trong hàm cleanup khi đổi bài giảng hoặc đóng component
   - [ ] Review PR: Bật chế độ *Offline* trong Chrome DevTools 3 giây lúc job đang chạy rồi bật *Online* lại → thanh tiến độ và dàn ý tiếp tục chạy đến `100%`
 
 ---
@@ -922,11 +925,12 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/web/src/features/create-lecture/CreateLectureForm.tsx`
   - `apps/web/src/app/page.tsx`
 - **Checklist triển khai & Review PR**:
-  - [ ] Thêm công tắc chuyển chế độ ở đầu mục Học liệu: **`Tải file mới`** | **`Chọn tài liệu đã có`** (gọi `GET /api/v1/materials`)
-  - [ ] Hiển thị danh sách học liệu cũ gồm tên file, số trang, kích thước, nhãn `OCR` (nếu có) và trạng thái sẵn sàng
-  - [ ] Chọn học liệu cũ vẫn chọn lại khoảng trang; trang đã đọc thì dùng ngay, không đọc lại
-  - [ ] Khi chọn học liệu cũ, bỏ qua bước gọi `POST /materials/upload` mà truyền thẳng `material_id` vào `POST /api/v1/lectures` để tạo bài nháp
-  - [ ] Review PR: Kiểm tra giao diện trên cả nền Sáng và nền Tối, đảm bảo dùng các class token ngữ nghĩa (`bg-surface`, `text-fg`, `border-border`)
+  - [x] Thêm công tắc chuyển chế độ ở đầu mục Học liệu: **`Tải file mới`** | **`Chọn tài liệu đã có`** (gọi `GET /api/v1/materials`)
+  - [x] Hiển thị danh sách học liệu cũ gồm tên file, số trang, kích thước, nhãn `OCR` (nếu có) và trạng thái sẵn sàng (chưa có `indexing_status` nên suy từ `section_count`; `PR-PIPE-02` thay bằng trạng thái thật)
+  - [x] Chọn học liệu cũ vẫn chọn lại khoảng trang; trang đã đọc thì dùng ngay, không đọc lại
+  - [x] Học liệu tải lên trước khi có `pages_read` (danh sách này rỗng dù học liệu đã có mục) được coi là đã đọc cả file: `POST /materials/{id}/pages` trả nguyên học liệu, không đọc lại nên không sinh mục trùng; `hasUnreadPages` ở web hiểu giống vậy
+  - [x] Khi chọn học liệu cũ, bỏ qua bước gọi `POST /materials/upload` mà truyền thẳng `material_id` vào `POST /api/v1/lectures` để tạo bài nháp
+  - [ ] Review PR: Kiểm tra giao diện trên cả nền Sáng và nền Tối, đảm bảo dùng các class token ngữ nghĩa (`bg-surface`, `text-fg`, `border-border`) (mới kiểm bằng cách đọc code, chưa xem bằng mắt)
 
 ---
 
@@ -1048,9 +1052,9 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `packages/design-system/src/types/api.ts` & `tokens/slide-themes.ts`
 - **Checklist triển khai & Review PR**:
   - [ ] Nhập lớp, tên bài, thời lượng, yêu cầu cần đạt và chọn trong 7 gói môn học; hỗ trợ chọn nhiều ảnh chụp trang sách gộp thành một học liệu; tự lưu bài nháp `draft` sớm lên máy chủ để đóng trang lúc chờ OCR vẫn còn nguyên; ở `PrepareStep` vẫn cho đổi học liệu và khoảng trang
-  - [ ] `PageRangePicker`: chọn trang đầu và trang cuối, hiện ảnh hai trang đó để xác nhận, báo ngay khi quá 30 trang
-  - [ ] Hiện phần tài liệu còn thiếu so với tiêu chuẩn môn, vẫn cho đi tiếp
-  - [ ] Lấy chi phí từ `/estimate`, xóa `estimateLectureCredits`; nút **Tạo nhanh** hiện hộp xác nhận chi phí **trước** khi chạy (hủy thì không chạy/chuyển trang); bấm **Tiếp tục đến dàn ý** tự bắt đầu đề xuất dàn ý ngay (kèm nút phụ *Tự viết dàn ý*)
+  - [x] `PageRangePicker`: chọn trang đầu và trang cuối, hiện ảnh hai trang đó để xác nhận, báo ngay khi quá 30 trang
+  - [x] Hiện phần tài liệu còn thiếu so với tiêu chuẩn môn, vẫn cho đi tiếp
+  - [x] Lấy chi phí từ `/estimate`, xóa `estimateLectureCredits`; nút **Tạo nhanh** hiện hộp xác nhận chi phí **trước** khi chạy (hủy thì không chạy/chuyển trang); bấm **Tiếp tục đến dàn ý** tự bắt đầu đề xuất dàn ý ngay (kèm nút phụ *Tự viết dàn ý*)
   - [ ] Review PR: Tải lại trang giữa chừng thì bài nháp vẫn còn
 
 ---
@@ -1163,6 +1167,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - [ ] Nạp bằng file (`.xlsx`, `.docx`, `.pdf`, `.txt`, `.md`), dán chữ hoặc nhập tay; bảng sửa được chủ đề, tên bài, số tiết, trang nguồn và yêu cầu cần đạt
   - [ ] Ô AI không tìm thấy hiện trống và được đánh dấu; phải bấm **Dùng chương trình này** thì mới chọn được khi tạo bài
   - [ ] Bước Chuẩn bị có ô chọn chương trình và bài, chọn xong điền sẵn cả lớp, tên bài, thời lượng (từ số tiết), yêu cầu cần đạt và khoảng trang gợi ý; vẫn cho nhập tay hoàn toàn
+  - [ ] Hết lượt tách bảng miễn phí trong ngày thì hỏi xác nhận `1 credit` trước khi gửi file hoặc chữ dán (spec/11, mục 6). Hiện chưa có API lấy số lượt còn lại khi chưa có bài: `daily_free_remaining` chỉ có trong `GET /lectures/{id}/estimate`, nên cần thêm API trước
   - [ ] Review PR: Tách bảng lỗi thì vẫn nhập tay được trên cùng màn hình
 
 ---
@@ -1366,10 +1371,11 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/api/app/media/image_gen.py`
   - `apps/api/tests/test_transparent_placeholder.py` *(mới)*
 - **Checklist triển khai & Review PR**:
-  - [ ] Trong `infra/runpod/image_worker/handler.py`, nạp sẵn bộ tách nền nhẹ (`rembg` / `BiRefNet-lite`) một lần lúc khởi động worker; khi input có `transparent_bg: true`, xóa phông và trả về PNG `RGBA`
-  - [ ] Mở rộng `ImageGenService.generate_image(..., transparent_bg: bool = False)` truyền cờ này sang Runpod worker
-  - [ ] Cập nhật `ImageGenService._draw_placeholder`: khi `transparent_bg=True`, vẽ sticker hình học mẫu trên nền `RGBA` trong suốt (`(0, 0, 0, 0)`) để lập trình viên test giao diện Sáng/Tối ở máy local không cần GPU!
-  - [ ] Review PR: Viết unit test kiểm tra ảnh trả về từ Mock Mode khi `transparent_bg=True` có `Image.open(...).mode == "RGBA"` và góc ảnh có `alpha == 0`
+  - [ ] Trong `infra/runpod/image_worker/handler.py`, nạp sẵn bộ tách nền nhẹ (`rembg` / `BiRefNet-lite`) một lần lúc khởi động worker; khi input có `transparent_bg: true`, xóa phông và trả về PNG `RGBA` (đã dùng `BiRefNet-lite` và chạy thử bằng CPU khi build image; **chưa chạy trên GPU thật**)
+    - Khi thử trên GPU thật: xem viền sticker trên nền tối. Nếu còn quầng màu nền cũ thì cân nhắc bước `refine_foreground` như [`handler.py` của tác giả BiRefNet](https://huggingface.co/ZhengPeng7/BiRefNet/blob/main/handler.py).
+  - [x] Mở rộng `ImageGenService.generate_image(..., transparent_bg: bool = False)` truyền cờ này sang Runpod worker
+  - [x] Cập nhật `ImageGenService._draw_placeholder`: khi `transparent_bg=True`, vẽ sticker hình học mẫu trên nền `RGBA` trong suốt (`(0, 0, 0, 0)`) để lập trình viên test giao diện Sáng/Tối ở máy local không cần GPU!
+  - [x] Review PR: Viết unit test kiểm tra ảnh trả về từ Mock Mode khi `transparent_bg=True` có `Image.open(...).mode == "RGBA"` và góc ảnh có `alpha == 0`
 
 ---
 
@@ -1420,6 +1426,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 - **Checklist triển khai & Review PR**:
   - [ ] Lần chạy `slides` chỉ gọi `find_matching_element(...)` cho slide chưa có hình từ tài liệu, lưu `slide.visual_element_id`; không thấy thì để khung chờ
   - [ ] Lần chạy `image` tạo hình mới theo yêu cầu của giáo viên và lưu vào kho
+  - [ ] Giữ nền trong suốt khi vẽ slide ra PNG: `media/slide_renderer.py` (dòng 465) đang `.convert("RGB")` làm mất nền trong suốt; cần dán ảnh kèm mask alpha
   - [ ] Ghi nhận vào `agent_trace` và dòng tiến độ SSE số hình lấy từ kho và số khung chờ (ví dụ: *"Đã dùng 2 hình có sẵn, 1 chỗ chờ thêm hình"*)
   - [ ] Review PR: Kiểm tra khi chạy song song `MAX_MEDIA_CONCURRENCY = 3` không bị lỗi xung đột session SQLAlchemy (mỗi lượt ghi kho mở session ngắn độc lập hoặc ghi tuần tự sau khi nhận ảnh)
 
@@ -1559,6 +1566,12 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 - **Nhánh Git**: `perf/pr-ai-05-runpod-prewarm-ping`
 - **Giải thích bối cảnh & Lý do**:
   Giữa lúc người dùng upload xong tài liệu và lúc họ chọn xong cấu hình yêu cầu dàn ý thường cách nhau 10–25 giây. Bắn ngầm một tín hiệu kiểm tra sức khỏe không chặn (`fire-and-forget`) sang endpoint Runpod ngay lúc upload giúp FlashBoot khởi động trước card GPU, xóa gần hết cảm giác chờ Cold Start.
+- **Chưa làm phần đánh thức (kiểm tra ngày 2026-12-23), chờ quyết định**:
+  - `GET /health` chỉ trả số liệu job và worker ([operation reference](https://docs.runpod.io/serverless/endpoints/operation-reference)). Runpod bật worker khi có request cần xử lý ([overview](https://docs.runpod.io/serverless/overview)), nên ping như mô tả ở trên nhiều khả năng không đánh thức được gì.
+  - Sau khi tải tài liệu chỉ LLM là có ích (dàn ý không dùng hình hay giọng đọc), và lúc tải lên LLM đã được gọi để tóm tắt từng mục dài từ 120 ký tự (`ENABLE_SEMANTIC_SECTION_SUMMARY=true` là mặc định).
+  - Worker tự tắt sau idle timeout, mặc định 5 giây nếu tạo endpoint trên console, 10 giây nếu tạo qua REST v2 ([endpoint settings](https://docs.runpod.io/serverless/endpoints/endpoint-configurations#idle-timeout)), không đủ cho 10–25 giây người dùng cần để bấm tiếp. Muốn LLM còn nóng thì tăng idle timeout của endpoint LLM, không cần code. Đổi lại, mỗi lần worker chờ đều [tính tiền](https://docs.runpod.io/serverless/pricing).
+  - Đánh thức bằng job thật thì mỗi lần tải lên tốn thêm (thời gian khởi động + chạy + idle timeout) × giá GPU mỗi giây.
+  - Phần đã làm cùng nhánh: job Runpod bị bỏ dở được hủy, lỗi tạm thời khi hỏi trạng thái được thử lại, và mỗi job gửi kèm `policy.executionTimeout`, `policy.ttl` để Runpod tự dừng nó (`core/runpod.py`).
 - **File chạm tới**:
   - `apps/api/app/core/runpod.py`
   - `apps/api/app/domains/materials/router.py`
