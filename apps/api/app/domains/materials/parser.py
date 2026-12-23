@@ -9,7 +9,6 @@ from collections import Counter
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
-from itertools import islice
 from pathlib import Path
 from typing import Any
 
@@ -54,24 +53,22 @@ OCR_CONCURRENCY = 3
 # Tiêu đề do máy tự đặt, không phải tiêu đề thật của tài liệu.
 _AUTO_HEADING = re.compile(r"(?:Page|Slide|Trang|Section)\s+\d+(?:\s*\(.*\))?", re.IGNORECASE)
 SCAN_COVERAGE = 0.8
+# Vẽ một trang PDF phải giải mã mọi hình trên trang. Trang A3 quét 600 dpi khoảng 70 triệu điểm.
+MAX_PAGE_IMAGE_PIXELS = 100_000_000
 
 # Các ngưỡng dưới đây quyết định trang nào đã có chữ vẫn gửi OCR. Đều là phỏng đoán, mới thử
 # trên PDF tạo trong test. Gọi OCR tốn tiền GPU nên chọn mức khó bị gọi nhầm.
 # Vỡ font: ký tự lạ đủ nhiều cả về số lượng lẫn tỉ lệ.
 GARBLED_MIN_CHARS = 5
 GARBLED_MIN_RATIO = 0.05
-# Hai cột: mỗi cột đủ số dòng, dòng đủ dài (loại ô bảng, danh sách ngắn, nhãn trên hình).
-COLUMN_MIN_LINES = 10
+# Dòng ngắn hơn mức này (ô bảng, danh sách, nhãn trên hình) không dùng để xét hai cột.
 COLUMN_MIN_CHARS_PER_LINE = 25
-# Khe giữa hai cột, tính bằng điểm PDF. Bài báo IEEE để khoảng 12 điểm.
-COLUMN_MIN_GUTTER = 8
-# Khối chữ vượt quá giữa trang ngần này điểm về cả hai phía là khối vắt ngang, không thuộc cột nào.
+# Khe giữa hai cột được lệch khỏi giữa trang ngần này điểm PDF (lề trong, lề ngoài khác nhau).
 COLUMN_MIDDLE_SLACK = 30
-# Hai cột phải chạy cạnh nhau một đoạn đủ cao và chứa phần lớn chữ của trang.
-COLUMN_MIN_SHARED_HEIGHT = 0.25
-COLUMN_MIN_TEXT_SHARE = 0.5
-# Vẽ một trang PDF phải giải mã mọi hình trên trang. Trang A3 quét 600 dpi khoảng 70 triệu điểm.
-MAX_PAGE_IMAGE_PIXELS = 100_000_000
+# Ngần này câu bị dòng của cột bên kia chen ngang thì coi là hai cột bị trộn.
+MIXED_MIN_SENTENCES = 8
+# Kết quả OCR ngắn hơn ngần này lần chữ gốc thì coi là đọc sót.
+OCR_MIN_LENGTH_RATIO = 0.5
 _OLE_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
 _CONTROL_CHARS = re.compile(r"[\x00-\x08\x0e-\x1f\x7f-\x9f]")
 _CUT_POINTS = tuple(re.compile(p) for p in (r"\n[ \t]*\n", r"\n", r"[.!?…;]\s", r"\s"))
@@ -263,48 +260,54 @@ def _has_garbled_text(text: str) -> bool:
     return garbled >= GARBLED_MIN_CHARS and garbled >= GARBLED_MIN_RATIO * len(chars)
 
 
-def _columns_side_by_side(page: fitz.Page, blocks: list[tuple], total_chars: int) -> bool:
-    """`blocks` lấy từ `page.get_text("blocks")`."""
+def _column_of(line: dict[str, Any], page: fitz.Page) -> str | None:
+    """Cột chứa dòng chữ; None nếu dòng nằm dọc hoặc vắt ngang giữa trang."""
+    # Tọa độ PyMuPDF trả về là của trang chưa xoay.
+    rect = fitz.Rect(line["bbox"]) * page.rotation_matrix
     middle = page.rect.width / 2
-    left: list[tuple[fitz.Rect, str]] = []
-    right: list[tuple[fitz.Rect, str]] = []
-    for block in blocks:
-        rect, text = fitz.Rect(block[:4]) * page.rotation_matrix, block[4].strip()
-        lines = text.count("\n") + 1
-        spans_middle = (
-            rect.x0 < middle - COLUMN_MIDDLE_SLACK and rect.x1 > middle + COLUMN_MIDDLE_SLACK
-        )
-        if spans_middle or len(text) < COLUMN_MIN_CHARS_PER_LINE * lines:
+    if rect.height > rect.width:
+        return None
+    if rect.x1 <= middle + COLUMN_MIDDLE_SLACK:
+        return "left"
+    if rect.x0 >= middle - COLUMN_MIDDLE_SLACK:
+        return "right"
+    return None
+
+
+def _has_mixed_columns(page: fitz.Page) -> bool:
+    """Lớp chữ có xen kẽ dòng của hai cột không, xét theo đúng thứ tự PyMuPDF đọc ra.
+
+    Dấu hiệu: một câu đang dở ở cột này, đọc sang dòng của cột kia, rồi mới quay lại đọc tiếp.
+    Hai cột đọc lần lượt, đáp án A/B cùng hàng hay bảng đọc từng ô không cắt ngang câu nào.
+    """
+    blocks = page.get_text("dict", flags=fitz.TEXTFLAGS_TEXT)["blocks"]
+    last_text: dict[str, str] = {}  # dòng gần nhất của mỗi cột
+    previous_column = None
+    cut_sentences = 0
+    for line in (line for block in blocks for line in block.get("lines", [])):
+        text = "".join(span["text"] for span in line["spans"]).strip()
+        column = _column_of(line, page)
+        if column is None or len(text) < COLUMN_MIN_CHARS_PER_LINE:
             continue
-        (left if rect.x0 + rect.x1 < 2 * middle else right).append((rect, text))
-
-    columns = (left, right)
-    if any(sum(t.count("\n") + 1 for _, t in column) < COLUMN_MIN_LINES for column in columns):
-        return False
-    gutter = min(rect.x0 for rect, _ in right) - max(rect.x1 for rect, _ in left)
-    top = max(min(rect.y0 for rect, _ in column) for column in columns)
-    bottom = min(max(rect.y1 for rect, _ in column) for column in columns)
-    return (
-        gutter >= COLUMN_MIN_GUTTER
-        and bottom - top >= COLUMN_MIN_SHARED_HEIGHT * page.rect.height
-        and sum(len(t) for _, t in left + right) >= COLUMN_MIN_TEXT_SHARE * total_chars
-    )
-
-
-def _has_two_columns(page: fitz.Page) -> bool:
-    blocks = [block for block in page.get_text("blocks") if block[6] == 0]
-    total_chars = sum(len(block[4].strip()) for block in blocks)
-    if not _columns_side_by_side(page, blocks, total_chars):
-        return False
-    # Bảng có ô dài trông giống hai cột. Tìm bảng khá chậm nên chỉ làm với trang đã nghi ngờ.
-    tables = [fitz.Rect(table.bbox) for table in page.find_tables().tables]
-    outside = [b for b in blocks if not any(table.intersects(b[:4]) for table in tables)]
-    return _columns_side_by_side(page, outside, total_chars)
+        returns_to_column = column != previous_column and column in last_text
+        if returns_to_column and text[0].islower() and last_text[column][-1] not in ".!?:;":
+            cut_sentences += 1
+        last_text[column] = text
+        previous_column = column
+    return cut_sentences >= MIXED_MIN_SENTENCES
 
 
 def _needs_vision_ocr(page: fitz.Page, text: str) -> bool:
-    """Trang scan, trang vỡ font hoặc trang hai cột thì không nên dùng lớp chữ."""
-    return _too_little_text(text) or _has_garbled_text(text) or _has_two_columns(page)
+    """Trang scan, vỡ font hoặc bị trộn dòng của hai cột thì không nên dùng lớp chữ."""
+    return _too_little_text(text) or _has_garbled_text(text) or _has_mixed_columns(page)
+
+
+def _ocr_lost_text(text: str, markdown: str) -> bool:
+    """OCR trả rỗng hoặc đọc sót nhiều. Trang vỡ font thì độ dài lớp chữ không đáng tin."""
+    if not markdown.strip():
+        return True
+    shortest = OCR_MIN_LENGTH_RATIO * text_length(text)
+    return not _has_garbled_text(text) and text_length(markdown) < shortest
 
 
 def _drawn_images(page: fitz.Page) -> list[tuple]:
@@ -454,29 +457,36 @@ def _cut_pdf(content: bytes, first: int, last: int) -> bytes:
         return part.tobytes()
 
 
+def _draw_for_ocr(page: fitz.Page, image_limit: int) -> bytes:
+    return _draw_page(page, 150 / 72, image_limit).tobytes("png")
+
+
 def _scan_pdf(content: bytes, first: int, last: int) -> list[tuple[int, str, bytes | None]]:
     """Mỗi trang: (số trang, lớp chữ, ảnh PNG nếu phải OCR).
 
-    Trang scan luôn được OCR. Trang vỡ font hoặc hai cột chỉ dùng phần còn lại của OCR_MAX_PAGES.
+    Trang scan luôn được OCR. Trang đã đủ chữ chỉ dùng phần còn lại của OCR_MAX_PAGES.
     """
+    pages: list[tuple[int, str, bytes | None]] = []
     with _reading("PDF"), _FITZ_LOCK, fitz.open(stream=content, filetype="pdf") as doc:
         image_limit = _page_image_limit(doc)
         texts = {
             number: (doc.load_page(number - 1).get_text("text") or "").strip()
             for number in range(first, last + 1)
         }
-        scans = {number for number, text in texts.items() if _too_little_text(text)}
-        complex_pages = (
-            number
-            for number, text in texts.items()
-            if number not in scans and _needs_vision_ocr(doc.load_page(number - 1), text)
-        )
-        chosen = scans | set(islice(complex_pages, max(0, settings.OCR_MAX_PAGES - len(scans))))
-        pages: list[tuple[int, str, bytes | None]] = []
+        optional_left = settings.OCR_MAX_PAGES - sum(map(_too_little_text, texts.values()))
+        if settings.OCR_MOCK_MODE:
+            optional_left = 0  # OCR giả sẽ thay mất chữ thật
         for number, text in texts.items():
+            page = doc.load_page(number - 1)
             image = None
-            if number in chosen:
-                image = _draw_page(doc.load_page(number - 1), 150 / 72, image_limit).tobytes("png")
+            if _too_little_text(text):
+                image = _draw_for_ocr(page, image_limit)
+            elif optional_left > 0 and _needs_vision_ocr(page, text):
+                try:
+                    image = _draw_for_ocr(page, image_limit)
+                    optional_left -= 1
+                except Exception:
+                    logger.warning("Không vẽ được trang %s, giữ lớp chữ", number, exc_info=True)
             pages.append((number, text, image))
     return pages
 
@@ -591,33 +601,48 @@ class DocumentProcessor:
     async def _parse_pdf_hybrid(
         self, content: bytes, *, first: int, last: int, total: int
     ) -> ProcessedMaterial:
-        """Đọc lớp chữ trên CPU, chỉ gọi OCR cho trang scan, vỡ font hoặc hai cột."""
-        pages: list[tuple[int, str]] = []
+        """Đọc lớp chữ trên CPU, chỉ gọi OCR cho trang scan, vỡ font hoặc bị trộn hai cột."""
+        scanned = await asyncio.to_thread(_scan_pdf, content, first, last)
+        markdowns = {number: f"## Page {number}\n\n{text}" for number, text, _ in scanned}
         ocr_used = False
+
+        async def read(number: int, image: bytes) -> str:
+            return await self.ocr.extract_markdown_from_image(
+                image_bytes=image, mime_type="image/png", page_label=f"Page {number}"
+            )
+
+        # Trang scan đọc trước: lỗi thì cả lần đọc lỗi, khỏi tốn tiền cho trang đã đủ chữ.
+        optional: list[tuple[int, str, bytes]] = []
+        for number, text, image in scanned:
+            if image is None:
+                continue
+            if _too_little_text(text):
+                markdowns[number] = await read(number, image)
+                ocr_used = True
+            else:
+                optional.append((number, text, image))
+
+        limit = asyncio.Semaphore(OCR_CONCURRENCY)
         ocr_failed = False
-        for number, text, image in await asyncio.to_thread(_scan_pdf, content, first, last):
-            # Trang đã đủ chữ thì OCR chỉ để đọc tốt hơn: lỗi thì giữ chữ đã đọc.
-            has_text = not _too_little_text(text)
-            markdown = ""
-            # OCR đã lỗi thì không thử thêm cho trang đã đủ chữ, tránh chờ hết hạn từng trang.
-            if image is not None and not (has_text and ocr_failed):
+
+        async def improve(number: int, text: str, image: bytes) -> None:
+            """Trang đã đủ chữ: OCR lỗi hoặc đọc sót thì giữ lớp chữ."""
+            nonlocal ocr_failed, ocr_used
+            async with limit:
+                if ocr_failed:  # tránh chờ hết hạn từng trang
+                    return
                 try:
-                    markdown = await self.ocr.extract_markdown_from_image(
-                        image_bytes=image,
-                        mime_type="image/png",
-                        page_label=f"Page {number}",
-                    )
+                    markdown = await read(number, image)
                 except Exception:
-                    if not has_text:
-                        raise
-                    logger.warning("OCR lỗi ở trang %s, giữ lớp chữ của PDF", number, exc_info=True)
+                    logger.warning("OCR lỗi ở trang %s, giữ lớp chữ", number, exc_info=True)
                     ocr_failed = True
-                else:
-                    ocr_used = ocr_used or not has_text or bool(markdown.strip())
-            if has_text and not markdown.strip():
-                markdown = f"## Page {number}\n\n{text}"
-            pages.append((number, markdown))
-        return self._paged_result(pages, page_count=total, ocr_used=ocr_used)
+                    return
+            if not _ocr_lost_text(text, markdown):
+                markdowns[number] = markdown
+                ocr_used = True
+
+        await asyncio.gather(*(improve(*page) for page in optional))
+        return self._paged_result(list(markdowns.items()), page_count=total, ocr_used=ocr_used)
 
     def _unpaged_result(self, raw_text: str) -> ProcessedMaterial:
         cleaned = self._clean_text(raw_text)
