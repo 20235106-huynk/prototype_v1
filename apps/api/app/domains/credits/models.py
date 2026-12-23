@@ -32,7 +32,6 @@ class CreditTransaction(Base):
         UUID(as_uuid=True), ForeignKey("lecture_jobs.id", ondelete="SET NULL"), nullable=True
     )
     # Khóa chống ghi trùng, ví dụ "job_fail_refund:{job_id}" để một lần chạy chỉ hoàn một lần.
-    # TODO(PR-CORE-02): credits/service.py nhận và kiểm tra khóa này.
     idempotency_key: Mapped[str | None] = mapped_column(String(120), nullable=True)
     amount: Mapped[int] = mapped_column(Integer, nullable=False)
     balance_after: Mapped[int] = mapped_column(Integer, nullable=False)
