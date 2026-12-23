@@ -44,6 +44,10 @@
 | `PUT` | `/curricula/{id}` | Chủ sở hữu / Admin | Lưu bảng đã sửa; đặt `status = ready` khi giáo viên duyệt. Chỉ Admin đặt được `is_public` |
 | `DELETE` | `/curricula/{id}` | Chủ sở hữu / Admin | Xóa chương trình; bài giảng đã tạo không bị ảnh hưởng |
 
+- `POST`: bảng rỗng trả `201` (`draft`), có nguồn trả `202` (`extracting`). Chỉ gửi file hoặc chữ, không cả hai; nguồn không đọc được trả `422` trước khi thu phí. PDF dài hơn giới hạn phải kèm khoảng trang.
+- `PUT`: bài gửi kèm `id` được sửa tại chỗ (giữ liên kết với bài giảng), không có `id` thì tạo mới, `item_index` đánh lại theo vị trí. Đang `extracting` trả `409`; `ready` cần ít nhất một bài có tên.
+- `DELETE` khi đang `extracting` thì hoàn phí của lần tách.
+
 ### 1.5. Tài liệu đầu vào (`/api/v1/materials`)
 | Method | Đường dẫn | Quyền | Chức năng |
 | :--- | :--- | :---: | :--- |

@@ -9,6 +9,8 @@ from arq.constants import default_queue_name, in_progress_key_prefix
 from sqlalchemy import select
 
 from app.core.database import AsyncSessionLocal
+from app.domains.curricula import service as curricula
+from app.domains.curricula.models import Curriculum, CurriculumStatus
 from app.domains.lectures.models import LectureJob
 from app.domains.lectures.runs import FINISHED_STATUSES, queue_job_id, refund_failed_run
 
@@ -31,7 +33,7 @@ async def _is_waiting_in_queue(redis: ArqRedis, queue_id: str) -> bool:
 
 
 async def reap_stale_jobs(ctx: dict[str, Any]) -> int:
-    """Đặt failed và hoàn tiền cho lần chạy treo. Trả về số lần chạy đã thu hồi."""
+    """Đặt failed và hoàn tiền cho việc bị treo. Trả về số việc đã thu hồi."""
     stale_before = datetime.now(UTC) - STALE_AFTER
     async with AsyncSessionLocal() as db:
         query = select(LectureJob.id).where(
@@ -56,4 +58,32 @@ async def reap_stale_jobs(ctx: dict[str, Any]) -> int:
         except Exception:
             # Một lần chạy lỗi không được chặn các lần còn lại; lượt quét sau sẽ thử lại.
             logger.exception("Could not reap run %s", job_id)
+    return reaped + await reap_stale_curricula(ctx)
+
+
+async def reap_stale_curricula(ctx: dict[str, Any]) -> int:
+    """Như trên, cho bảng chương trình kẹt ở extracting."""
+    stale_before = datetime.now(UTC) - STALE_AFTER
+    async with AsyncSessionLocal() as db:
+        query = select(Curriculum.id).where(
+            Curriculum.status == CurriculumStatus.EXTRACTING, Curriculum.updated_at < stale_before
+        )
+        stale_ids = (await db.scalars(query)).all()
+
+    reaped = 0
+    for curriculum_id in stale_ids:
+        try:
+            if await _is_waiting_in_queue(ctx["redis"], curricula.queue_job_id(curriculum_id)):
+                continue
+            async with AsyncSessionLocal() as db:
+                if await curricula.fail_extraction(
+                    db,
+                    curriculum_id=curriculum_id,
+                    reason="Máy chủ dừng đột ngột khi đang xử lý.",
+                    stale_before=stale_before,
+                ):
+                    reaped += 1
+                    logger.warning("Reaped stale curriculum %s", curriculum_id)
+        except Exception:
+            logger.exception("Could not reap curriculum %s", curriculum_id)
     return reaped

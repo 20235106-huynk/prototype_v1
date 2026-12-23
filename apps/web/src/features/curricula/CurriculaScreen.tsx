@@ -43,7 +43,7 @@ export function CurriculaScreen() {
         subject_name: curriculum.subject_name,
         grade_level: curriculum.grade_level,
         lesson_structure: curriculum.lesson_structure,
-        items: curriculum.items.map(({ id, curriculum_id, ...item }) => item),
+        items: curriculum.items.map(({ curriculum_id, ...item }) => item),
         status: "ready",
         is_public: curriculum.is_public,
       });

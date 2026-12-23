@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.domains.auth.models import User
+from app.domains.curricula.models import Curriculum, CurriculumStatus
 from app.domains.lectures.models import Lecture, LectureJob, LectureJobStatus, RunKind
 from app.domains.lectures.schemas import DailyFreeQuota, LectureEstimate
 from app.media.slide_spec import SlideDeckSpec
@@ -24,10 +25,31 @@ def _daily_free_limit(kind: RunKind) -> int:
     raise ValueError(f"Lần chạy {kind.value} không có hạn mức miễn phí.")
 
 
+def _start_of_day() -> datetime:
+    return datetime.combine(datetime.now(UTC).date(), time.min, tzinfo=UTC)
+
+
+async def free_extractions_left(db: AsyncSession, *, user_id: UUID) -> int:
+    """Số lượt AI tách bảng chương trình còn miễn phí hôm nay."""
+    used = await db.scalar(
+        select(func.count())
+        .select_from(Curriculum)
+        .where(
+            Curriculum.user_id == user_id,
+            Curriculum.storage_key.is_not(None),
+            # PUT giữ error_message, nên lần tách lỗi không bao giờ bị tính.
+            Curriculum.error_message.is_(None),
+            # Tính cả bản đang tách, để gửi nhiều file cùng lúc không vượt được hạn mức.
+            Curriculum.status != CurriculumStatus.FAILED,
+            Curriculum.created_at >= _start_of_day(),
+        )
+    )
+    return max(0, settings.DAILY_FREE_CURRICULUM_EXTRACTIONS - (used or 0))
+
+
 async def free_runs_left(db: AsyncSession, *, user_id: UUID, kind: RunKind) -> int:
     """Số lần chạy miễn phí còn lại hôm nay. Lần chạy tính vào ngày nó được tạo."""
     limit = _daily_free_limit(kind)
-    start_of_day = datetime.combine(datetime.now(UTC).date(), time.min, tzinfo=UTC)
     used = await db.scalar(
         select(func.count())
         .select_from(LectureJob)
@@ -35,7 +57,7 @@ async def free_runs_left(db: AsyncSession, *, user_id: UUID, kind: RunKind) -> i
             LectureJob.user_id == user_id,
             LectureJob.kind == kind,
             LectureJob.status == LectureJobStatus.COMPLETED,
-            LectureJob.created_at >= start_of_day,
+            LectureJob.created_at >= _start_of_day(),
         )
     )
     return max(0, limit - (used or 0))
@@ -79,8 +101,7 @@ async def estimate_costs(db: AsyncSession, lecture: Lecture) -> LectureEstimate:
         narration_cost=cost_within_quota(narration_left),
         preview_cost=cost_within_quota(previews_left),
         daily_free_remaining=DailyFreeQuota(
-            # TODO(PR-FLOW-12): Trừ số lần tách chương trình đã thành công hôm nay.
-            curriculum_extractions=settings.DAILY_FREE_CURRICULUM_EXTRACTIONS,
+            curriculum_extractions=await free_extractions_left(db, user_id=lecture.user_id),
             outline_runs=outline_left,
             narration_runs=narration_left,
             narration_previews=previews_left,
