@@ -77,6 +77,9 @@ class UserAdmin(ModelView, model=User):
         User.lectures,
         User.lecture_jobs,
         User.credit_transactions,
+        # Đổi số dư phải qua CreditService.adjust_credits để có dòng trong sổ cái
+        # (POST /api/v1/admin/users/{id}/credits).
+        User.credit_balance,
         User.created_at,
         User.updated_at,
     ]
@@ -99,6 +102,7 @@ class CreditTransactionAdmin(ModelView, model=CreditTransaction):
     name = "Credit Transaction"
     name_plural = "Credit Ledger"
     icon = "fa-solid fa-coins"
+    can_create = False
     can_delete = False
     can_edit = False
     column_list = [
@@ -171,6 +175,8 @@ class LectureJobAdmin(ModelView, model=LectureJob):
         LectureJob.created_at,
     ]
     column_default_sort = [(LectureJob.created_at, True)]
+    # Tiền hoàn lấy từ credit_cost, nên sửa nó là đổi được số credit hoàn lại.
+    form_excluded_columns = [LectureJob.credit_cost]
 
 
 class CustomSubjectPackAdmin(ModelView, model=CustomSubjectPack):

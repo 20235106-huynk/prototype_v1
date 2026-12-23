@@ -11,7 +11,6 @@ from app.domains.lectures.access import get_owned_lecture
 from app.domains.lectures.editing import invalid, lock_for_edit
 from app.domains.lectures.lecture_view import to_lecture_detail
 from app.domains.lectures.models import Lecture, LectureStatus, RunKind
-from app.domains.lectures.pricing import cost_within_quota, free_runs_left
 from app.domains.lectures.runs import start_run
 from app.domains.lectures.schemas import (
     LectureDetail,
@@ -33,10 +32,7 @@ async def create_outline(
     db: AsyncSession = Depends(get_db),
 ) -> RunAccepted:
     """AI đề xuất dàn ý (0 credit trong hạn mức ngày, vượt ngưỡng thu COST_OVER_QUOTA_RUN)."""
-    free_left = await free_runs_left(db, user_id=lecture.user_id, kind=RunKind.OUTLINE)
-    job = await start_run(
-        db, lecture_id=lecture.id, kind=RunKind.OUTLINE, cost=cost_within_quota(free_left)
-    )
+    job = await start_run(db, lecture_id=lecture.id, kind=RunKind.OUTLINE, cost=None)
     return RunAccepted(job=LectureRun.model_validate(job))
 
 
