@@ -89,6 +89,7 @@ class Model:
 
         monkeypatch.setattr(settings, "LLM_MOCK_MODE", False)
         monkeypatch.setattr(settings, "AGENT_MAX_REVISION_LOOPS", 1)
+        monkeypatch.setattr(settings, "AGENT_DECK_POLISH_LOOPS", 0)
         monkeypatch.setattr(AsyncCompletions, "create", create)
 
 

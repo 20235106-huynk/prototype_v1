@@ -119,7 +119,8 @@ class SlideDeckSpec(BaseModel):
     learning_objectives: list[str] = Field(default_factory=list)
     # TODO(PR-DS-02): Thêm background_motif (mặc định "none"), LectureComposer gán theo gói môn.
     theme: ThemeTokens = Field(default_factory=ThemeTokens)
-    slides: list[SlideSpec] = Field(min_length=1, max_length=30)
+    # Không giới hạn ở đây: hạ MAX_DECK_SLIDES không được làm bài đã lưu mở không nổi.
+    slides: list[SlideSpec] = Field(min_length=1)
     # Hash dàn ý đã dùng để soạn, để khôi phục bộ trước thì slides_source_hash cũng về đúng.
     outline_hash: SkipJsonSchema[str | None] = None
 

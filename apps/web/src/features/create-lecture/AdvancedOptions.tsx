@@ -70,15 +70,17 @@ export function AdvancedOptions({
           </Select>
         </div>
         <div>
-          {/* TODO(PR-FE-10): Điền sẵn số slide máy chủ gợi ý theo số phút. */}
           <FieldLabel htmlFor="slide-count">Số slide</FieldLabel>
           <Input
             id="slide-count"
             type="number"
-            min={5}
-            max={20}
-            value={slide.target_slide_count}
-            onChange={(e) => setSlide({ target_slide_count: Number(e.target.value) })}
+            min={1}
+            max={60}
+            placeholder="Tự động theo nội dung"
+            value={slide.target_slide_count ?? ""}
+            onChange={(e) =>
+              setSlide({ target_slide_count: e.target.value ? Number(e.target.value) : null })
+            }
           />
         </div>
         <CheckboxField

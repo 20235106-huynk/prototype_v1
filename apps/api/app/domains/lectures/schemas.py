@@ -10,6 +10,7 @@ from uuid import UUID
 from fastapi import UploadFile
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.core.config import settings
 from app.domains.lectures.models import LectureJobStatus, LectureStatus, RunKind
 from app.domains.lectures.standards_check import SubjectStandards
 from app.media.figures import Figure
@@ -25,7 +26,9 @@ from app.media.slide_spec import (
 
 class SlideCustomization(BaseModel):
     theme_name: SlideThemeName | None = None
-    target_slide_count: int = Field(default=13, ge=3, le=30)
+    # Để trống: AI soạn dần tới khi đủ nội dung. Có số: giáo viên muốn đúng chừng đó slide.
+    # Trần MAX_DECK_SLIDES kiểm tra ở API, để hạ trần không làm bài cũ mở không nổi.
+    target_slide_count: int | None = Field(default=None, ge=1)
     detail_level: Literal["concise", "balanced", "detailed"] = "balanced"
     show_citations: bool = True
 
@@ -145,7 +148,8 @@ class OutlineSection(BaseModel):
     learning_goal: str = ""
     objectives: list[str] = Field(default_factory=list)  # yêu cầu cần đạt phần này phụ trách
     minutes: int = Field(ge=0)
-    slide_count: int = Field(ge=1, le=20)
+    # Để trống: soạn tới khi đủ ý. Có số: giáo viên đã đặt trước.
+    slide_count: int | None = Field(default=None, ge=1)
     source_section_ids: list[str] = Field(default_factory=list)
 
 
@@ -190,7 +194,7 @@ class SaveDeckRequest(BaseModel):
     content_version: int
     deck_title: str = Field(min_length=1, max_length=200)
     theme_name: SlideThemeName | None = None  # để trống là giữ màu hiện tại
-    slides: list[SlideInput] = Field(min_length=1, max_length=30)
+    slides: list[SlideInput] = Field(min_length=1, max_length=settings.MAX_DECK_SLIDES)
 
 
 class ImageRequestItem(BaseModel):
@@ -201,7 +205,7 @@ class ImageRequestItem(BaseModel):
 class CreateImagesRequest(BaseModel):
     """Tạo hình AI cho các khung chờ đã chọn."""
 
-    slides: list[ImageRequestItem] = Field(min_length=1, max_length=30)
+    slides: list[ImageRequestItem] = Field(min_length=1, max_length=settings.MAX_DECK_SLIDES)
 
     @field_validator("slides")
     @classmethod

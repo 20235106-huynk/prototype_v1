@@ -17,7 +17,8 @@ Tài liệu này tổng hợp các giải pháp thực chiến (kết hợp đ�
      - Nếu trang chỉ có 1 cột chữ sạch và không chứa ký tự toán học lỗi (`\ufffd`, mật độ ký hiệu rời rạc cao) → lấy text trực tiếp trên CPU.
      - Nếu phát hiện **2 cột song song** (các block chữ có tọa độ `x0` chia làm 2 dải trái/phải rõ rệt) hoặc **mật độ chữ thấp / lỗi font công thức** → mới cắt trang đó gửi sang **Docling CPU** (cho bảng biểu) hoặc **Qwen4 Vision OCR** (cho công thức toán).
 2. **Chạy song song bước Soạn & Kiểm tra chéo giữa các chương** tại [composer.py](../apps/api/app/domains/lectures/composer.py):
-   - Sau khi Bước 1 (`_plan_curriculum`) chốt xong dàn ý các chương và mã mục `sec_XX`, các chương hoàn toàn độc lập về mặt nguồn dữ liệu. Thay vòng `for chapter in blueprint.chapters:` tuần tự bằng `asyncio.gather` có giới hạn `asyncio.Semaphore(AGENT_CHAPTER_BATCH_SIZE)` (và đánh lại `slide_number` ở bước gộp cuối) sẽ **giảm ~45% tổng thời gian chờ LLM** cho tài liệu dài.
+   - Sau khi Bước 1 (`_plan_curriculum`) chốt xong dàn ý các chương và mã mục `sec_XX`, các chương hoàn toàn độc lập về mặt nguồn dữ liệu. Thay vòng `for chapter in blueprint.chapters:` tuần tự bằng `asyncio.gather` có giới hạn `asyncio.Semaphore(AGENT_CHAPTER_BATCH_SIZE)` (và đánh lại `slide_number` ở bước gộp cuối) để giảm thời gian chờ LLM. Mức giảm chưa đo với model thật (`PR-AI-06`).
+   - Trong một phần, slide được viết nối tiếp qua nhiều lượt gọi. Tài liệu nguồn đứng đầu prompt và giống nhau giữa các lượt để máy chủ LLM dùng lại phần đã đọc (prefix cache).
 
 ---
 

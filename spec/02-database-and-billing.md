@@ -185,7 +185,7 @@ erDiagram
         enum status "draft | outline_ready | slides_ready"
         jsonb outline_json
         string outline_source_hash "nullable, để biết dàn ý đã cũ"
-        jsonb deck_json "tối đa 30 slide; mỗi slide giữ previous_slide riêng"
+        jsonb deck_json "mỗi slide giữ previous_slide riêng"
         string slides_source_hash "nullable, để biết bộ slide đã cũ"
         jsonb deck_previous_json "nullable, khôi phục cả bộ slide"
         jsonb render_options

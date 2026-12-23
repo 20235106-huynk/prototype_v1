@@ -104,21 +104,31 @@ def image_list_prompt(images: list[SourceImage]) -> str:
 
 
 async def attach_images(
-    slides: list[SlideSpec], refs: list[str | None], images: list[SourceImage]
+    slides: list[SlideSpec],
+    refs: list[str | None],
+    images: list[SourceImage],
+    used_keys: set[str],
 ) -> None:
-    """Gắn hình AI đã chọn. `refs` xếp theo `slides`; id lạ hoặc đã dùng thì bỏ qua."""
+    """Gắn hình AI đã chọn. `refs` xếp theo `slides`; id lạ hoặc đã dùng thì bỏ qua.
+
+    Các phần soạn song song dùng chung `used_keys`, nên phải giữ chỗ trước khi chờ chép file.
+    """
     available = {image.ref: image for image in images}
     for slide, ref in zip(slides, refs, strict=True):
         ref = (ref or "").strip(" []")
         if slide.layout in LAYOUTS_WITHOUT_IMAGE or ref not in available:
             continue
         image = available.pop(ref)
+        if image.target_key in used_keys:
+            continue
+        used_keys.add(image.target_key)
         try:
             # Chép sang chỗ của bài để xóa học liệu không làm bài mất hình.
             await get_storage().copy_key(image.source_key, image.target_key)
         except Exception:
             # Thiếu một hình không đáng bỏ cả lần soạn: slide vẫn còn khung chờ.
             logger.warning("Could not copy image %s", image.source_key, exc_info=True)
+            used_keys.discard(image.target_key)
             continue
         slide.image_key = image.target_key
         slide.image_source = "material"

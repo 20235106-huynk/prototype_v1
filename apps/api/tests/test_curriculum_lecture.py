@@ -11,13 +11,13 @@ from app.domains.auth.models import User
 from app.domains.curricula.models import Curriculum, CurriculumItem, CurriculumStatus
 from app.domains.lectures.composer import LectureComposer
 from app.domains.lectures.models import Lecture
-from app.domains.lectures.outline_rules import lesson_structure_of, suggest_slide_count
+from app.domains.lectures.outline_rules import lesson_structure_of
 from app.domains.lectures.packs import BUILTIN_SUBJECT_PACKS
 from app.domains.lectures.standards_check import LessonActivity
 from tests.test_outline_flow import LECTURES, _create, _material, _patch
 
 GENERAL = lesson_structure_of(BUILTIN_SUBJECT_PACKS["general"])
-# Chỉ luyện tập: 5 phút một slide, khác hẳn gợi ý của gói general.
+# Chỉ luyện tập, khác hẳn khung của gói general.
 FRAME = [{"activity": "practice", "label": "Luyện", "time_share": 1.0}]
 PRACTICE = [LessonActivity.model_validate(a) for a in FRAME]
 
@@ -79,7 +79,7 @@ async def test_create_copies_only_fields_not_sent(
     assert filled["duration_minutes"] == 90
     assert filled["curriculum_item_id"] == item
     assert _pages(filled) == (84, 88)
-    assert _count(filled) == suggest_slide_count(90, PRACTICE) != suggest_slide_count(90, GENERAL)
+    assert _count(filled) is None
 
     kept = await _create(
         client,
@@ -300,21 +300,3 @@ async def test_lost_curriculum_falls_back_to_pack_and_does_not_block_editing(
     response = await _patch(client, user_headers, lecture, **body)
     assert response.status_code == 200, response.text
     assert response.json()["title"] == "Bài 0"
-
-
-async def test_suggested_slides_follow_curriculum_frame(
-    client: httpx.AsyncClient, db_session: AsyncSession, normal_user: User, user_headers: dict
-):
-    curriculum = await _curriculum(db_session, normal_user, {"periods": None}, structure=FRAME)
-    item = str(curriculum.items[0].id)
-    lecture = await _create(client, user_headers)
-    assert _count(lecture) == suggest_slide_count(45, GENERAL)
-
-    linked = (await _patch(client, user_headers, lecture, curriculum_item_id=item)).json()
-    assert _count(linked) == suggest_slide_count(45, PRACTICE) != _count(lecture)
-
-    longer = (await _patch(client, user_headers, linked, duration_minutes=70)).json()
-    assert _count(longer) == suggest_slide_count(70, PRACTICE) != suggest_slide_count(70, GENERAL)
-
-    unlinked = (await _patch(client, user_headers, longer, curriculum_item_id=None)).json()
-    assert _count(unlinked) == suggest_slide_count(70, GENERAL)

@@ -29,11 +29,10 @@ from app.domains.lectures.models import (
     RunKind,
 )
 from app.domains.lectures.outline_rules import (
-    lesson_structure_of,
     sanitize_outline,
-    suggest_slide_count,
+    slide_rooms,
 )
-from app.domains.lectures.packs import BUILTIN_SUBJECT_PACKS
+from app.domains.lectures.schemas import OutlineSection
 from app.domains.lectures.source import slides_source_hash
 from app.domains.materials.models import LearningMaterial, MaterialSection
 from app.media.slide_spec import SlideDeckSpec
@@ -149,7 +148,7 @@ async def test_create_draft_without_material(
     assert lecture["title"] == "Bài giảng chưa đặt tên"
     assert lecture["status"] == "draft"
     assert lecture["content_version"] == 1
-    assert lecture["render_options"]["slide"]["target_slide_count"] == 13
+    assert lecture["render_options"]["slide"]["target_slide_count"] is None
     assert (lecture["outline"], lecture["outline_outdated"]) == (None, False)
     assert normal_user.credit_balance == 30
 
@@ -264,39 +263,46 @@ async def test_patch_changes_only_sent_fields(
     assert removed["material_id"] is None
 
 
-async def test_suggested_slide_count_follows_lesson_until_teacher_changes_it(
+async def test_slide_count_is_open_until_teacher_sets_it(
     client: httpx.AsyncClient, user_headers: dict
 ):
-    general = lesson_structure_of(BUILTIN_SUBJECT_PACKS["general"])
-    assert [suggest_slide_count(m, general) for m in (5, 45, 90, 240)] == [5, 13, 20, 20]
+    async def patch(lecture: dict, **fields: Any) -> dict:
+        return (await _patch(client, user_headers, lecture, **fields)).json()
 
-    def count(body: dict) -> int:
+    def count(body: dict) -> int | None:
         return body["render_options"]["slide"]["target_slide_count"]
 
-    lecture = await _create(client, user_headers)
-    # Web gửi lại cả render_options kèm số đang lưu: vẫn đi theo gợi ý.
-    longer = (
-        await _patch(
-            client,
-            user_headers,
-            lecture,
-            duration_minutes=70,
-            render_options=lecture["render_options"],
-        )
-    ).json()
-    assert count(longer) == suggest_slide_count(70, general) != 13
+    lecture = await patch(await _create(client, user_headers), duration_minutes=70)
+    assert count(lecture) is None
 
-    chosen = (
-        await _patch(
-            client, user_headers, longer, render_options={"slide": {"target_slide_count": 9}}
+    chosen = await patch(lecture, render_options={"slide": {"target_slide_count": 9}})
+    kept = await patch(chosen, duration_minutes=45)
+    themed = await patch(kept, render_options={"slide": {"theme_name": None}})
+    assert [count(x) for x in (chosen, kept, themed)] == [9, 9, 9]
+
+    too_many = {"slide": {"target_slide_count": settings.MAX_DECK_SLIDES + 1}}
+    assert (
+        await _patch(client, user_headers, themed, render_options=too_many)
+    ).status_code == 422
+    created = await client.post(LECTURES, headers=user_headers, json={"render_options": too_many})
+    assert created.status_code == 422 and "tối đa" in created.json()["detail"]
+
+    # Gửi null là trả về tự động.
+    assert count(await patch(themed, render_options={"slide": {"target_slide_count": None}})) is None
+
+
+def test_slide_rooms_share_the_safety_limit(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(settings, "MAX_DECK_SLIDES", 30)
+
+    def rooms(*sections: tuple[int, int | None]) -> list[int]:
+        return slide_rooms(
+            [OutlineSection(title="A", minutes=m, slide_count=c) for m, c in sections]
         )
-    ).json()
-    kept = (await _patch(client, user_headers, chosen, duration_minutes=45)).json()
-    assert count(kept) == 9
-    themed = (
-        await _patch(client, user_headers, kept, render_options={"slide": {"theme_name": None}})
-    ).json()
-    assert count(themed) == 9
+
+    assert rooms((10, None), (20, None)) == [10, 20]
+    assert rooms((10, 6), (0, None), (20, None)) == [6, 1, 23]
+    assert rooms((5, 2), (5, 3)) == [2, 3]
+    assert rooms((5, 30), (5, None)) == [30, 1]
 
 
 async def test_lecture_title_fits_deck_title(
@@ -363,8 +369,8 @@ async def test_save_outline_and_outdated_flags(
 @pytest.mark.parametrize(
     ("sections", "message"),
     [
-        ([_section(slide_count=2)], "từ 3 đến 30"),
-        ([_section(slide_count=20), _section(slide_count=11)], "từ 3 đến 30"),
+        ([_section(slide_count=40), _section(slide_count=21)], "tối đa 60 slide"),
+        ([_section(slide_count=60), _section(slide_count=None)], "ít nhất 61"),
         ([_section(source_section_ids=["sec_99"])], "sec_99"),
         ([_section(source_section_ids=["sec_03"])], "sec_03"),  # ngoài khoảng trang
     ],
@@ -452,39 +458,37 @@ def _chapter(**fields: Any) -> ChapterBlueprint:
 
 
 def test_sanitize_outline_does_not_trust_the_model():
-    sections = sanitize_outline(
-        [
-            _chapter(
-                chapter_title="x" * 300,
-                activity="chơi",
-                minutes=10,
-                slide_count=40,
-                objectives=["Nêu được A", "Tự bịa"],
-                source_section_ids=["[sec_01]", "sec_09", "sec_01"],
-            ),
-            _chapter(activity="practice", minutes=10, slide_count=0),
-            _chapter(minutes=20, slide_count=40),
-        ],
-        valid_codes={"sec_01"},
-        objectives=["Nêu được A"],
-        duration_minutes=45,
-    )
+    chapters = [
+        _chapter(
+            chapter_title="x" * 300,
+            activity="chơi",
+            minutes=10,
+            slide_count=40,
+            objectives=["Nêu được A", "Tự bịa"],
+            source_section_ids=["[sec_01]", "sec_09", "sec_01"],
+        ),
+        _chapter(activity="practice", minutes=10, slide_count=0),
+        _chapter(minutes=20, slide_count=40),
+    ]
+    rules = {"valid_codes": {"sec_01"}, "objectives": ["Nêu được A"], "duration_minutes": 45}
+    sections = sanitize_outline(chapters, **rules)
 
     first = sections[0]
     assert (len(first.title), first.activity) == (200, "knowledge")
     assert (first.objectives, first.source_section_ids) == (["Nêu được A"], ["sec_01"])
     assert sum(s.minutes for s in sections) == 45
-    assert sum(s.slide_count for s in sections) == 30
-    assert [s.slide_count for s in sections] == [15, 1, 14]
+    # Giáo viên không đặt số slide thì bỏ số AI tự ghi.
+    assert [s.slide_count for s in sections] == [None] * 3
 
-    [only] = sanitize_outline(
-        [_chapter(slide_count=1)], valid_codes=set(), objectives=[], duration_minutes=45
-    )
-    assert (only.minutes, only.slide_count) == (45, 3)
+    pinned = sanitize_outline(chapters, **rules, target_slide_count=30)
+    assert sum(s.slide_count or 0 for s in pinned) == 30
+    fewer = sanitize_outline(chapters, **rules, target_slide_count=1)
+    assert [s.slide_count for s in fewer] == [1, 1, 1]
 
 
+@pytest.mark.parametrize("target", [None, 11])
 async def test_mock_outline_uses_lesson_structure_and_real_sections(
-    db_session: AsyncSession, normal_user: User
+    db_session: AsyncSession, normal_user: User, target: int | None
 ):
     material = await _material(db_session, normal_user, pages=9, read=(5, 6, 7))
     lecture = Lecture(
@@ -497,7 +501,7 @@ async def test_mock_outline_uses_lesson_structure_and_real_sections(
         language="vi",
         source_page_start=6,
         source_page_end=7,
-        render_options={"slide": {"target_slide_count": 11}},
+        render_options={"slide": {"target_slide_count": target}},
     )
 
     async def ignore(event: str, data: dict) -> None:
@@ -509,7 +513,8 @@ async def test_mock_outline_uses_lesson_structure_and_real_sections(
 
     assert [s.activity for s in sections] == ["opening", "knowledge", "practice", "application"]
     assert sum(s.minutes for s in sections) == 45
-    assert sum(s.slide_count for s in sections) == 11
+    assert sum(s.slide_count or 0 for s in sections) == (target or 0)
+    assert all((s.slide_count is None) == (target is None) for s in sections)
     assert {c for s in sections for c in s.source_section_ids} == {"sec_06", "sec_07"}
     assert [o for s in sections for o in s.objectives] == ["Nêu được A"]
     assert trace

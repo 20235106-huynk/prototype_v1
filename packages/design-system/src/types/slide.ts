@@ -123,7 +123,8 @@ export type AnimationStyle = "smooth" | "minimal" | "none";
 
 export interface SlideCustomization {
   theme_name: SlideThemeName | null;
-  target_slide_count: number;
+  /** null: số slide tùy nội dung bài. Có số: giáo viên muốn đúng chừng đó slide. */
+  target_slide_count: number | null;
   detail_level: DetailLevel;
   show_citations: boolean;
 }
@@ -202,7 +203,7 @@ export interface SubjectPackInfo {
 export const DEFAULT_RENDER_OPTIONS: RenderOptions = {
   slide: {
     theme_name: null,
-    target_slide_count: 13,
+    target_slide_count: null,
     detail_level: "balanced",
     show_citations: true,
   },
