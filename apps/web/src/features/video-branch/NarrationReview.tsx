@@ -20,6 +20,8 @@ export interface NarrationReviewProps {
   /** Slide đã đổi nhưng lời đọc vẫn đúng. */
   onConfirm: (slideId: string) => void;
   rewriteDisabled: boolean;
+  /** Khóa khi đang chờ máy chủ, để bấm đúp không gửi hai yêu cầu. */
+  previewDisabled: boolean;
 }
 
 export function NarrationReview({
@@ -33,6 +35,7 @@ export function NarrationReview({
   onRewrite,
   onConfirm,
   rewriteDisabled,
+  previewDisabled,
 }: NarrationReviewProps) {
   return (
     <div className="space-y-4">
@@ -60,7 +63,7 @@ export function NarrationReview({
               type="button"
               variant="secondary"
               size="sm"
-              disabled={!slide.narration_script.trim()}
+              disabled={previewDisabled || !slide.narration_script.trim()}
               onClick={() => onPreview(slide.slide_id)}
             >
               Nghe thử{previewCost > 0 && ` (${previewCost} credit)`}

@@ -289,4 +289,4 @@ Hạn mức tính theo ngày UTC. Lỗi hệ thống không làm giáo viên m�
 
 - **Đề xuất dàn ý, viết lời đọc**: đếm trong `lecture_jobs`, gồm lần thành công và lần đang chạy (để chạy nhiều bài cùng lúc không vượt được hạn mức). Lần lỗi hoặc bị **Dừng** được trả lại lượt, kể cả khi dừng lúc AI đã bắt đầu và credit không được hoàn.
 - **Tách chương trình**: đếm ở bảng `users` ngay khi gửi. Tách lỗi, hoặc xóa chương trình khi còn trong hàng đợi, thì được trả lại lượt. Xóa khi worker đã bắt đầu hoặc đã tách xong thì vẫn mất lượt.
-- **Nghe thử**: đếm ở bảng `users`, chỉ sau khi đọc mới thành công. Nghe lại đoạn đã có không tính lượt.
+- **Nghe thử**: đếm ở bảng `users`, chỉ sau khi đọc mới thành công. Nghe lại đoạn đã có không tính lượt; hai yêu cầu cùng lúc cho cùng một đoạn mới chỉ tính một lượt.
