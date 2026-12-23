@@ -2,6 +2,7 @@ from abc import ABC, abstractmethod
 from pathlib import Path
 
 import aioboto3
+from botocore.config import Config
 from botocore.exceptions import ClientError
 
 from app.core.config import settings
@@ -31,6 +32,10 @@ class StorageProvider(ABC):
     @abstractmethod
     def get_public_url(self, key: str) -> str:
         ...
+
+    async def get_internal_url(self, key: str) -> str:
+        """URL để dịch vụ khác của hệ thống (renderer) tải file, không dùng cho trình duyệt."""
+        return self.get_public_url(key)
 
 
 class S3StorageProvider(StorageProvider):
@@ -88,6 +93,16 @@ class S3StorageProvider(StorageProvider):
                     raise FileNotFoundError(source_key) from error
                 raise
         return clean_key
+
+    async def get_internal_url(self, key: str) -> str:
+        # Trong Docker, S3_PUBLIC_URL là localhost nên renderer không mở được: ký theo địa chỉ nội bộ.
+        config = Config(signature_version="s3v4")
+        async with self._session.client(**self._client_kwargs(), config=config) as client:
+            return await client.generate_presigned_url(
+                "get_object",
+                Params={"Bucket": settings.S3_BUCKET_NAME, "Key": key.lstrip("/")},
+                ExpiresIn=7200,
+            )
 
     # TODO(PR-PIPE-09): Xóa theo lô (S3 delete_objects), trên cả hai bucket.
     def get_public_url(self, key: str) -> str:

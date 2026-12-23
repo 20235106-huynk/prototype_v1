@@ -5,21 +5,37 @@ import logging
 from typing import Any
 from uuid import UUID
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.core.config import settings
-from app.core.storage import StorageProvider
-from app.domains.lectures.schemas import RenderOptions
+from app.core.database import AsyncSessionLocal
+from app.core.storage import StorageProvider, get_storage
+from app.domains.lectures.models import Lecture, LectureJob, LectureJobStatus
+from app.domains.lectures.narration import voice_slide
+from app.domains.lectures.schemas import RenderOptions, VideoCustomization
 from app.media import (
     FFmpegVideoAssembler,
     RemotionClient,
     SlideDeckSpec,
     SlideRenderer,
     SlideSpec,
-    TTSService,
 )
 from app.media.tts import wav_duration_sec
-from app.workers.common import MAX_MEDIA_CONCURRENCY, lecture_run
+from app.workers.common import (
+    MAX_MEDIA_CONCURRENCY,
+    finish_run,
+    lecture_run,
+    parse_render_options,
+    run_all,
+    update_progress,
+)
 
 logger = logging.getLogger(__name__)
+
+# Khoảng lặng sau lời đọc của mỗi slide.
+PAUSE_SEC = 0.6
+# URL có hạn chỉ dùng lúc dựng, không lưu.
+_TEMPORARY_URLS = {"slides": {"__all__": {"image_url", "audio_url"}}}
 
 
 async def load_slide_images(
@@ -52,70 +68,99 @@ def render_slide_pngs(
     ]
 
 
-# TODO(PR-PIPE-05): Tính audio_hash (lời đọc, giọng, tốc độ); hash khớp thì dùng lại âm thanh.
-# TODO(PR-CORE-04): Bỏ qua slide đã có âm thanh đúng audio_hash, lưu checkpoint vào deck_snapshot.
-async def synthesize_all_slides(
-    *,
-    lecture_id: UUID,
-    deck: SlideDeckSpec,
-    voice: str,
-    language: str,
-    speech_rate: float,
-    tts: TTSService,
-    storage: StorageProvider,
+async def voice_all_slides(
+    lecture_id: UUID, deck: SlideDeckSpec, options: VideoCustomization, *, language: str
 ) -> list[tuple[bytes, str]]:
-    """Đọc giọng cho mọi slide. Ghi audio_key, thời lượng vào slide; trả (âm thanh, đuôi file)."""
+    """Đọc giọng cho mọi slide, dùng lại đoạn đã có. Trả (âm thanh, đuôi file) từng slide."""
     sem = asyncio.Semaphore(MAX_MEDIA_CONCURRENCY)
 
-    async def synthesize_one(slide: SlideSpec) -> tuple[bytes, str]:
+    async def voice_one(slide: SlideSpec) -> tuple[bytes, str]:
         async with sem:
-            audio_bytes, ext = await tts.synthesize(
-                text=slide.narration_script,
-                voice=voice,
+            data, ext, _ = await voice_slide(
+                lecture_id,
+                slide,
+                voice=options.voice,
                 language=language,
-                speech_rate=speech_rate,
-                fallback_duration_sec=slide.estimated_duration_sec,
+                speech_rate=options.speech_rate,
             )
-            key = f"lectures/{lecture_id}/audio/{slide.slide_id}.{ext}"
-            mime = "audio/mpeg" if ext == "mp3" else "audio/wav"
-            await storage.upload_bytes(key, audio_bytes, content_type=mime)
-            # TODO(PR-AI-04): Lưu thêm captions (mốc thời gian từng cụm từ) do TTS trả về.
-            slide.audio_key = key
-            duration = wav_duration_sec(audio_bytes, ext, slide.estimated_duration_sec)
-            slide.estimated_duration_sec = round(duration + 0.6, 2)
-            return audio_bytes, ext
+        # TODO(PR-AI-04): Lưu thêm captions (mốc thời gian từng cụm từ) do TTS trả về.
+        duration = wav_duration_sec(data, ext, slide.estimated_duration_sec)
+        # Tối thiểu 2 giây, như renderer, để mốc chapters khớp với video.
+        slide.estimated_duration_sec = max(2.0, round(duration + PAUSE_SEC, 2))
+        return data, ext
 
-    return await asyncio.gather(*(synthesize_one(slide) for slide in deck.slides))
+    return await run_all(voice_one(slide) for slide in deck.slides)
 
 
 async def render_mp4(
-    deck: SlideDeckSpec,
-    segments: list[tuple[bytes, bytes, str]],
-    options: RenderOptions,
+    deck: SlideDeckSpec, audio: list[tuple[bytes, str]], options: RenderOptions
 ) -> bytes:
-    """Xuất MP4 bằng Remotion; Remotion lỗi hoặc bị tắt thì ghép bằng FFmpeg.
-
-    deck cần có sẵn image_url, audio_url (fill_media_urls). segments: (PNG, âm thanh, đuôi file).
-    """
+    """Xuất MP4 bằng Remotion; Remotion lỗi hoặc bị tắt thì ghép ảnh tĩnh bằng FFmpeg."""
+    storage = get_storage()
     if settings.RENDERER_ENGINE == "remotion":
         try:
+            for slide in deck.slides:
+                slide.audio_url = await storage.get_internal_url(slide.audio_key)
+                if slide.image_key:
+                    slide.image_url = await storage.get_internal_url(slide.image_key)
             return await RemotionClient().render_video(
                 deck, render_options=options.model_dump(mode="json")
             )
         except Exception as error:
-            logger.warning("Remotion service failed (%s); falling back to FFmpeg.", error)
+            logger.warning("Remotion service failed (%r); falling back to FFmpeg.", error)
+    images = await load_slide_images(deck.slides, storage)
+    pngs = await asyncio.to_thread(
+        render_slide_pngs, deck, images, show_citations=options.slide.show_citations
+    )
+    segments = [(png, data, ext) for png, (data, ext) in zip(pngs, audio, strict=True)]
     return await FFmpegVideoAssembler().assemble(segments)
+
+
+def video_chapters(deck: SlideDeckSpec) -> list[dict[str, Any]]:
+    """Mốc giây bắt đầu của từng slide trong video."""
+    chapters, start = [], 0.0
+    for slide in deck.slides:
+        chapters.append({"title": slide.title, "start_sec": round(start, 2)})
+        start += slide.estimated_duration_sec
+    return chapters
 
 
 @lecture_run
 async def run_video(ctx: dict[str, Any], job_id: str) -> str:
-    """Dựng video từ job.deck_snapshot.
+    """Dựng video từ job.deck_snapshot, không đọc deck_json: giáo viên vẫn được sửa lúc dựng."""
+    async with AsyncSessionLocal() as db:
+        job = await db.get_one(LectureJob, UUID(job_id))
+        lecture = await db.get_one(Lecture, job.lecture_id)
+        lecture_id, language = lecture.id, lecture.language
+        deck = SlideDeckSpec.model_validate(job.deck_snapshot)
+        options = parse_render_options(lecture.render_options)
+        options.video = VideoCustomization.model_validate(job.run_input["video"])
+        await update_progress(
+            db, job, LectureJobStatus.SYNTHESIZING_AUDIO, 10, "Đang đọc giọng..."
+        )
+    audio = await voice_all_slides(lecture_id, deck, options.video, language=language)
 
-    1. Đọc bản chụp slide (không đọc deck_json, vì giáo viên vẫn được sửa trong lúc dựng).
-    2. load_slide_images, render_slide_pngs.
-    3. synthesize_all_slides.
-    4. fill_media_urls (media/slide_urls.py), rồi render_mp4.
-    5. Lưu MP4 theo ID lần chạy và ghi job.video_key, để video cũ còn nguyên.
-    """
-    # TODO(PR-FLOW-07): Tính input_hash từ phần nhìn thấy, lời đọc, giọng và tùy chọn video.
-    raise NotImplementedError("PR-FLOW-07")
+    async with AsyncSessionLocal() as db:
+        await update_progress(
+            db, job, LectureJobStatus.ASSEMBLING_VIDEO, 40, "Đang dựng video, có thể mất vài phút..."
+        )
+    video = await render_mp4(deck, audio, options)
+    # Lưu theo ID lần chạy, để video cũ còn nguyên cho tới khi video mới xong.
+    key = await get_storage().upload_bytes(
+        f"lectures/{lecture_id}/videos/{job_id}.mp4", video, content_type="video/mp4"
+    )
+
+    async def save(_: AsyncSession, job: LectureJob, lecture: Lecture) -> None:
+        # TODO(PR-FLOW-07): Tính input_hash để biết video đã cũ.
+        job.video_key = key
+        job.video_chapters = video_chapters(deck)
+        job.voice = options.video.voice
+        job.render_options = options.model_dump(mode="json")
+        # Giữ audio_hash từng slide để lần sau biết slide nào phải đọc lại.
+        job.deck_snapshot = deck.model_dump(mode="json", exclude=_TEMPORARY_URLS)
+        # Lần sau mở lại, web chọn sẵn giọng và tùy chọn vừa dùng.
+        lecture.render_options = parse_render_options(lecture.render_options).model_copy(
+            update={"video": options.video}
+        ).model_dump(mode="json")
+
+    return "completed" if await finish_run(UUID(job_id), save) else "skipped"

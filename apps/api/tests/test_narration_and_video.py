@@ -1,0 +1,356 @@
+"""Lời đọc, nghe thử và dựng video (PR-PIPE-05, PR-FLOW-06, PR-FLOW-07)."""
+
+import json
+from types import SimpleNamespace
+from typing import Any
+
+import httpx
+import pytest
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.core.config import settings
+from app.core.storage import get_storage
+from app.domains.auth.models import User
+from app.domains.credits.models import CreditTransaction
+from app.domains.lectures import runs
+from app.domains.lectures.composer import UNREADABLE_MARKS, LectureComposer
+from app.domains.lectures.models import (
+    Lecture,
+    LectureJob,
+    LectureJobStatus,
+    LectureStatus,
+    RunKind,
+)
+from app.domains.lectures.narration import slides_to_narrate
+from app.domains.lectures.source import narration_source_hash
+from app.media import RemotionClient, SlideDeckSpec, TTSService
+from app.workers import common
+from app.workers.runs import narration as narration_worker
+from app.workers.runs import video as video_worker
+
+Sessions = async_sessionmaker[AsyncSession]
+LECTURES = "/api/v1/lectures"
+VIDEO = {"voice": "vi-male-1", "speech_rate": 1.1}
+
+
+@pytest.fixture(autouse=True)
+def queue(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Thay cho Redis: tên các việc được đưa vào hàng đợi."""
+    jobs: list[str] = []
+
+    class Pool:
+        async def enqueue_job(self, name: str, *_args: Any, **_options: Any) -> None:
+            jobs.append(name)
+
+    async def get_pool() -> Pool:
+        return Pool()
+
+    async def publish(*_args: Any) -> None:
+        pass
+
+    monkeypatch.setattr(runs, "get_arq_pool", get_pool)
+    monkeypatch.setattr(common, "publish_lecture_event", publish)
+    return jobs
+
+
+@pytest.fixture
+def sessions(monkeypatch: pytest.MonkeyPatch, real_sessions: Sessions) -> Sessions:
+    for module in (common, narration_worker, video_worker):
+        monkeypatch.setattr(module, "AsyncSessionLocal", real_sessions)
+    return real_sessions
+
+
+@pytest.fixture
+def spoken(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Các đoạn đã gọi TTS."""
+    texts: list[str] = []
+    original = TTSService.synthesize
+
+    async def synthesize(self: TTSService, *, text: str, **options: Any) -> tuple[bytes, str]:
+        texts.append(text)
+        return await original(self, text=text, **options)
+
+    monkeypatch.setattr(TTSService, "synthesize", synthesize)
+    return texts
+
+
+@pytest.fixture
+def rendered(monkeypatch: pytest.MonkeyPatch) -> list[SlideDeckSpec]:
+    """Thay cho renderer: các bộ slide đã nhận để dựng."""
+    decks: list[SlideDeckSpec] = []
+
+    async def render(self: RemotionClient, deck: SlideDeckSpec, render_options: dict) -> bytes:
+        decks.append(deck.model_copy(deep=True))
+        return b"mp4 %d" % len(decks)
+
+    monkeypatch.setattr(RemotionClient, "render_video", render)
+    return decks
+
+
+def _deck(*scripts: str) -> dict:
+    slides = [
+        {"slide_id": f"s{i}", "slide_number": i, "title": f"Ý {i}", "narration_script": script}
+        for i, script in enumerate(scripts, start=1)
+    ]
+    deck = SlideDeckSpec.model_validate({"deck_title": "Quang hợp", "slides": slides})
+    for slide in deck.slides:
+        if slide.narration_script:
+            slide.narration_source_hash = narration_source_hash(slide)
+    return deck.model_dump(mode="json")
+
+
+async def _lecture(db: AsyncSession, user: User, deck: dict) -> Lecture:
+    lecture = Lecture(
+        user_id=user.id, title="Quang hợp", deck_json=deck, status=LectureStatus.SLIDES_READY
+    )
+    db.add(lecture)
+    await db.commit()
+    return lecture
+
+
+async def _start(
+    sessions: Sessions, lecture: Lecture, kind: RunKind, run_input: dict, cost: int = 0
+) -> LectureJob:
+    async with sessions() as db:
+        return await runs.start_run(
+            db, lecture_id=lecture.id, kind=kind, cost=cost, run_input=run_input
+        )
+
+
+async def _get[T](sessions: Sessions, item: T) -> T:
+    async with sessions() as db:
+        return await db.get_one(type(item), item.id)
+
+
+# --- Lời đọc ---
+
+
+def test_teacher_words_are_replaced_only_on_request():
+    deck = SlideDeckSpec.model_validate(_deck("Một", "Hai", "", "Bốn"))
+    for slide in deck.slides[:2]:
+        slide.title = "Đã đổi"
+    deck.slides[0].narration_edited = True
+
+    assert [s.slide_id for s in slides_to_narrate(deck, set())] == ["s2", "s3"]
+    assert [s.slide_id for s in slides_to_narrate(deck, {"s1"})] == ["s1", "s2", "s3"]
+
+
+async def test_narration_run_fills_only_missing_slides(sessions: Sessions, committed_user: User):
+    async with sessions() as db:
+        lecture = await _lecture(db, committed_user, _deck("Lời cũ", "", ""))
+    job = await _start(sessions, lecture, RunKind.NARRATION, {})
+
+    assert await narration_worker.run_narration({}, str(job.id)) == "completed"
+
+    saved = SlideDeckSpec.model_validate((await _get(sessions, lecture)).deck_json)
+    assert [s.narration_script for s in saved.slides] == ["Lời cũ", "Ý 2.", "Ý 3."]
+    assert all(s.narration_source_hash == narration_source_hash(s) for s in saved.slides)
+
+
+async def test_one_failed_slide_keeps_the_others(
+    sessions: Sessions, committed_user: User, monkeypatch: pytest.MonkeyPatch
+):
+    async def write(self: LectureComposer, *, slide: Any, **_options: Any) -> str:
+        if slide.slide_id == "s2":
+            raise ValueError("bad answer")
+        return "Lời mới"
+
+    monkeypatch.setattr(LectureComposer, "write_narration", write)
+    async with sessions() as db:
+        lecture = await _lecture(db, committed_user, _deck("", "", ""))
+    job = await _start(sessions, lecture, RunKind.NARRATION, {})
+
+    assert await narration_worker.run_narration({}, str(job.id)) == "completed"
+
+    deck = (await _get(sessions, lecture)).deck_json
+    assert [s["narration_script"] for s in deck["slides"]] == ["Lời mới", "", "Lời mới"]
+    assert "1/3" in (await _get(sessions, job)).error_message
+
+
+async def test_narration_with_symbols_is_written_again(monkeypatch: pytest.MonkeyPatch):
+    answers = [r"Ta có \(x^2\) → y", "Ta có x bình phương, suy ra y."]
+
+    async def create(**_options: Any) -> Any:
+        content = json.dumps({"narration": answers.pop(0)})
+        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=content))])
+
+    monkeypatch.setattr(settings, "LLM_MOCK_MODE", False)
+    composer = LectureComposer()
+    composer._client = SimpleNamespace(
+        chat=SimpleNamespace(completions=SimpleNamespace(create=create))
+    )
+    deck = SlideDeckSpec.model_validate(_deck("", ""))
+    lecture = Lecture(title="Hàm số", language="vi")
+
+    script = await composer.write_narration(lecture=lecture, deck=deck, slide=deck.slides[0])
+
+    assert script == "Ta có x bình phương, suy ra y."
+
+
+@pytest.mark.parametrize("text", [r"\frac{1}{2}", "$x$", "A → B", "**đậm**", "- ý một", "## Mục"])
+def test_unreadable_marks(text: str):
+    assert UNREADABLE_MARKS.search(text)
+
+
+def test_readable_text_has_no_marks():
+    assert not UNREADABLE_MARKS.search("Nhiệt độ là -5 độ, tăng 10% mỗi giờ.\nTa có 3 - 2 = 1.")
+
+
+async def test_narration_endpoint(
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    normal_user: User,
+    user_headers: dict,
+    queue: list[str],
+):
+    lecture = await _lecture(db_session, normal_user, _deck("Một", "Hai"))
+    url = f"{LECTURES}/{lecture.id}/narration"
+
+    nothing = await client.post(url, headers=user_headers, json={})
+    assert (nothing.status_code, nothing.json()["detail"]["code"]) == (409, "not_ready")
+
+    body = {"overwrite_slide_ids": ["s1"]}
+    accepted = await client.post(url, headers=user_headers, json=body)
+    assert accepted.status_code == 202, accepted.text
+    assert accepted.json()["job"]["credit_cost"] == 0
+    assert queue == ["run_narration"]
+
+
+# --- Nghe thử ---
+
+
+async def test_replaying_a_preview_is_free(
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    normal_user: User,
+    user_headers: dict,
+    spoken: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+):
+    monkeypatch.setattr(settings, "DAILY_FREE_NARRATION_PREVIEWS", 1)
+    lecture = await _lecture(db_session, normal_user, _deck("Một", "Hai", ""))
+
+    async def listen(slide_id: str) -> httpx.Response:
+        return await client.post(
+            f"{LECTURES}/{lecture.id}/narration/preview",
+            headers=user_headers,
+            json={"slide_id": slide_id},
+        )
+
+    first, again = await listen("s1"), await listen("s1")
+    assert first.status_code == 200, first.text
+    assert first.json() == again.json()
+    assert (spoken, normal_user.daily_preview_count, normal_user.credit_balance) == (["Một"], 1, 30)
+
+    assert (await listen("s2")).status_code == 200
+    assert (spoken, normal_user.credit_balance) == (["Một", "Hai"], 29)
+
+    normal_user.credit_balance = 0
+    await db_session.commit()
+    assert (await listen("s2")).status_code == 402
+    empty = await listen("s3")
+    assert empty.json()["detail"]["code"] == "narration_not_ready"
+
+
+# --- Video ---
+
+
+async def test_video_needs_fresh_narration(
+    client: httpx.AsyncClient, db_session: AsyncSession, normal_user: User, user_headers: dict
+):
+    deck = _deck("Một", "", "Ba")
+    deck["slides"][2]["title"] = "Đã đổi"
+    lecture = await _lecture(db_session, normal_user, deck)
+
+    response = await client.post(f"{LECTURES}/{lecture.id}/videos", headers=user_headers, json={})
+
+    assert response.status_code == 409
+    detail = response.json()["detail"]
+    assert (detail["code"], detail["slide_ids"]) == ("narration_not_ready", ["s2", "s3"])
+    await db_session.refresh(normal_user)
+    assert normal_user.credit_balance == 30
+
+
+async def test_video_is_built_from_the_snapshot(
+    sessions: Sessions, committed_user: User, spoken: list[str], rendered: list[SlideDeckSpec]
+):
+    async with sessions() as db:
+        lecture = await _lecture(db, committed_user, _deck("Một", "Hai"))
+    first = await _start(sessions, lecture, RunKind.VIDEO, {"video": VIDEO})
+    # Giáo viên sửa lời slide 2 trong lúc video đang dựng.
+    async with sessions() as db:
+        edited = await db.get_one(Lecture, lecture.id)
+        edited.deck_json = _deck("Một", "Hai mới")
+        await db.commit()
+
+    assert await video_worker.run_video({}, str(first.id)) == "completed"
+
+    assert sorted(spoken) == ["Hai", "Một"]
+    assert all(slide.audio_url for slide in rendered[0].slides)
+    job = await _get(sessions, first)
+    assert await get_storage().download_bytes(job.video_key) == b"mp4 1"
+    durations = [slide.estimated_duration_sec for slide in rendered[0].slides]
+    assert job.video_chapters == [
+        {"title": "Ý 1", "start_sec": 0.0},
+        {"title": "Ý 2", "start_sec": durations[0]},
+    ]
+    saved = await _get(sessions, lecture)
+    assert saved.deck_json["slides"][1]["narration_script"] == "Hai mới"
+    assert saved.render_options["video"]["voice"] == "vi-male-1"
+
+    # Dựng lại: chỉ slide đã đổi lời phải đọc lại, video cũ còn nguyên.
+    second = await _start(sessions, lecture, RunKind.VIDEO, {"video": VIDEO})
+    assert await video_worker.run_video({}, str(second.id)) == "completed"
+    assert sorted(spoken) == ["Hai", "Hai mới", "Một"]
+    assert await get_storage().download_bytes(job.video_key) == b"mp4 1"
+
+
+async def test_failed_video_is_refunded(
+    sessions: Sessions, committed_user: User, monkeypatch: pytest.MonkeyPatch
+):
+    async def broken(self: TTSService, **_options: Any) -> tuple[bytes, str]:
+        raise RuntimeError("TTS is down")
+
+    monkeypatch.setattr(TTSService, "synthesize", broken)
+    async with sessions() as db:
+        lecture = await _lecture(db, committed_user, _deck("Một", "Hai"))
+    job = await _start(sessions, lecture, RunKind.VIDEO, {"video": VIDEO}, cost=15)
+
+    with pytest.raises(RuntimeError, match="TTS is down"):
+        await video_worker.run_video({}, str(job.id))
+
+    assert (await _get(sessions, job)).status == LectureJobStatus.FAILED
+    async with sessions() as db:
+        amounts = await db.scalars(
+            select(CreditTransaction.amount)
+            .where(CreditTransaction.user_id == committed_user.id)
+            .order_by(CreditTransaction.created_at)
+        )
+        assert amounts.all() == [-15, 15]
+
+
+async def test_download_video(
+    client: httpx.AsyncClient, db_session: AsyncSession, normal_user: User, user_headers: dict
+):
+    lecture = await _lecture(db_session, normal_user, _deck("Một"))
+    empty = await _lecture(db_session, normal_user, _deck("Một"))
+    key = await get_storage().upload_bytes(f"lectures/{lecture.id}/videos/a.mp4", b"mp4")
+    job = LectureJob(
+        lecture_id=lecture.id,
+        user_id=normal_user.id,
+        kind=RunKind.VIDEO,
+        status=LectureJobStatus.COMPLETED,
+        video_key=key,
+    )
+    db_session.add(job)
+    await db_session.commit()
+    db_session.expunge_all()  # để API tự nạp lại bài kèm jobs, như một request thật
+
+    missing = await client.get(f"{LECTURES}/{empty.id}/video.mp4", headers=user_headers)
+    assert missing.status_code == 404
+    response = await client.get(
+        f"{LECTURES}/{lecture.id}/video.mp4", headers=user_headers
+    )
+    assert (response.status_code, response.content) == (200, b"mp4")
+    assert response.headers["content-type"] == "video/mp4"

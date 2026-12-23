@@ -34,9 +34,8 @@ export function watchLecture(token: string, id: string, handlers: LectureEventHa
       handlers.onFinished();
     });
   }
-  // TODO(PR-FE-02): Đóng kết nối, hỏi lại trạng thái bài; còn chạy thì nối lại sau 2s, 4s, 8s
-  //   (tối đa 4 lần) và nhớ hủy hẹn giờ nối lại khi đổi bài hoặc rời trang.
-  source.onerror = () => source.close();
+  // Mất mạng thì EventSource tự nối lại, và máy chủ gửi "snapshot" mới nhất đầu tiên.
+  // TODO(PR-FE-02): Token hết hạn (401) thì trình duyệt không nối lại nữa: làm mới token rồi mở lại.
 
   return () => source.close();
 }

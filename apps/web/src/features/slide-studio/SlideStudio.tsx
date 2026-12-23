@@ -13,6 +13,7 @@ import {
   type SlideSpec,
   type SlideThemeName,
 } from "@lecture/design-system";
+import { renderFormulaHtml } from "@/lib/formula";
 import { Button, Card, CardContent, Select } from "@/ui";
 import { GroundingPanel } from "./GroundingPanel";
 import { SlideFields } from "./SlideFields";
@@ -151,14 +152,13 @@ export function SlideStudio({
         <fieldset disabled={currentLocked} className="grid gap-6 lg:grid-cols-12">
           <div className="space-y-3 lg:col-span-7">
             <p className="text-xs text-fg-muted">{SLIDE_LAYOUT_META[slide.layout]?.label}</p>
-            {/* TODO(PR-FE-04): Truyền renderFormulaHtml dùng KaTeX (displayMode, throwOnError:
-                false). */}
             <ResponsiveSlideViewport
               slide={slide}
               deck={deck}
               totalSlides={slides.length}
               showCitations={showCitations}
               showImagePlaceholder
+              renderFormulaHtml={renderFormulaHtml}
               className="border border-border shadow-elevated"
             />
             <SlideImageBox

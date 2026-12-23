@@ -1,5 +1,6 @@
 import React from "react";
 import { Composition, registerRoot } from "remotion";
+import "katex/dist/katex.min.css";
 import {
   DEFAULT_RENDER_OPTIONS,
   SLIDE_THEME_PRESETS,

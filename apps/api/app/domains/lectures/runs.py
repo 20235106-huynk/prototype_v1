@@ -25,7 +25,8 @@ from app.domains.lectures.models import (
 )
 from app.domains.lectures.pricing import cost_within_quota, free_runs_left
 from app.domains.lectures.schemas import ConflictDetail
-from app.domains.lectures.source import lesson_sections
+from app.domains.lectures.source import lesson_sections, narration_source_hash
+from app.media.slide_spec import SlideDeckSpec
 
 logger = logging.getLogger(__name__)
 
@@ -41,11 +42,15 @@ def queue_job_id(job_id: UUID) -> str:
 
 
 def conflict(
-    code: Literal["run_active", "content_locked", "version_conflict", "not_ready"], message: str
+    code: Literal[
+        "run_active", "content_locked", "version_conflict", "not_ready", "narration_not_ready"
+    ],
+    message: str,
+    slide_ids: list[str] | None = None,
 ) -> HTTPException:
     return HTTPException(
         status_code=status.HTTP_409_CONFLICT,
-        detail=ConflictDetail(code=code, message=message).model_dump(),
+        detail=ConflictDetail(code=code, message=message, slide_ids=slide_ids).model_dump(),
     )
 
 
@@ -70,8 +75,24 @@ async def _missing_step(
         return await _missing_pages(db, lecture)
     if kind == RunKind.SLIDES:
         return None if lecture.outline_json else "Bài giảng chưa có dàn ý."
-    # TODO(PR-FLOW-07): Dựng video còn cần mọi slide có lời đọc và không lời đọc nào cũ.
     return None if lecture.status == LectureStatus.SLIDES_READY else "Bài giảng chưa có slide."
+
+
+def _snapshot_deck(job: LectureJob, lecture: Lecture) -> None:
+    """Chụp slide vào lần chạy, để sửa slide trong lúc dựng không ảnh hưởng video."""
+    deck = SlideDeckSpec.model_validate(lecture.deck_json)
+    unready = [
+        slide.slide_id
+        for slide in deck.slides
+        if not slide.narration_script or slide.narration_source_hash != narration_source_hash(slide)
+    ]
+    if unready:
+        raise conflict(
+            "narration_not_ready",
+            f"Còn {len(unready)} slide thiếu lời đọc hoặc lời đọc đã cũ.",
+            unready,
+        )
+    job.deck_snapshot = lecture.deck_json
 
 
 async def start_run(
@@ -163,6 +184,8 @@ async def _create_paid_run(
         target_slide_ids=target_slide_ids,
         run_input=run_input,
     )
+    if kind == RunKind.VIDEO:
+        _snapshot_deck(job, lecture)
     db.add(job)
     await db.flush()
     if cost > 0:

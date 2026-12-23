@@ -86,14 +86,12 @@ class SlideSpec(BaseModel):
     figure: SkipJsonSchema[Figure | None] = None
     image_url: str | None = None
     audio_key: str | None = None
-    # TODO(PR-PIPE-05): Dùng audio_hash để biết âm thanh cũ còn dùng lại được không.
     audio_hash: str | None = None
     audio_url: str | None = None
     speaker_notes: str = ""
     # Lời đọc cho video. Để trống cho tới lần chạy "narration".
     narration_script: str = ""
-    # TODO(PR-FLOW-06): Tính narration_source_hash từ chữ nhìn thấy trên slide lúc viết lời đọc
-    # (không tính ghi chú, hình, màu, số thứ tự).
+    # Dấu vết của slide lúc viết lời đọc (narration_source_hash trong lectures/source.py).
     narration_source_hash: str | None = None
     narration_edited: bool = False  # giáo viên đã sửa tay, AI không được tự ghi đè
     # TODO(PR-AI-04): Thêm captions (danh sách {text, start, end}, không bắt buộc) cho phụ đề.

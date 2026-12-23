@@ -5,6 +5,9 @@ import httpx
 from app.core.config import settings
 from app.media.slide_spec import SlideDeckSpec
 
+# Video dài dựng lâu; vẫn chừa thời gian ghép bằng FFmpeg trước hạn RUN_TIMEOUT_SEC của lần chạy.
+RENDER_TIMEOUT_SEC = 1300.0
+
 
 class RemotionClient:
     async def render_video(
@@ -21,7 +24,7 @@ class RemotionClient:
         if render_options:
             payload["options"] = render_options
 
-        async with httpx.AsyncClient(timeout=600.0) as client:
+        async with httpx.AsyncClient(timeout=RENDER_TIMEOUT_SEC) as client:
             resp = await client.post(url, json=payload, headers=headers)
             resp.raise_for_status()
             return resp.content
