@@ -158,6 +158,7 @@ export function SlideStudio({
               deck={deck}
               totalSlides={slides.length}
               showCitations={showCitations}
+              showImagePlaceholder
               className="border border-border shadow-elevated"
             />
             <SlideImageBox
