@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import get_db
+from app.core.rate_limit import limit_ai_run
 from app.core.storage import get_storage
 from app.domains.lectures.access import get_owned_lecture, get_viewable_lecture
 from app.domains.lectures.deck_editing import deck_of, find_slide
@@ -27,7 +28,10 @@ router = APIRouter(prefix="/lectures", tags=["Lectures: video"])
 
 
 @router.post(
-    "/{lecture_id}/narration", response_model=RunAccepted, status_code=status.HTTP_202_ACCEPTED
+    "/{lecture_id}/narration",
+    response_model=RunAccepted,
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(limit_ai_run)],
 )
 async def create_narration(
     body: NarrationRequest,
@@ -48,7 +52,11 @@ async def create_narration(
     return RunAccepted(job=LectureRun.model_validate(job))
 
 
-@router.post("/{lecture_id}/narration/preview", response_model=NarrationPreviewResponse)
+@router.post(
+    "/{lecture_id}/narration/preview",
+    response_model=NarrationPreviewResponse,
+    dependencies=[Depends(limit_ai_run)],
+)
 async def preview_narration(
     body: NarrationPreviewRequest,
     lecture: Lecture = Depends(get_owned_lecture),
@@ -63,7 +71,10 @@ async def preview_narration(
 
 
 @router.post(
-    "/{lecture_id}/videos", response_model=RunAccepted, status_code=status.HTTP_202_ACCEPTED
+    "/{lecture_id}/videos",
+    response_model=RunAccepted,
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(limit_ai_run)],
 )
 async def create_video(
     body: CreateVideoRequest,
