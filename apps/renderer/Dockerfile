@@ -13,11 +13,11 @@ ENV REMOTION_CHROME_EXECUTABLE=/usr/bin/chromium
 
 WORKDIR /workspace
 
-COPY pnpm-workspace.yaml package.json tsconfig.base.json ./
+COPY pnpm-workspace.yaml pnpm-lock.yaml package.json tsconfig.base.json ./
 COPY packages/design-system/package.json ./packages/design-system/package.json
 COPY apps/renderer/package.json ./apps/renderer/package.json
 
-RUN pnpm install --filter @lecture/renderer...
+RUN pnpm install --frozen-lockfile --filter @lecture/renderer...
 
 COPY packages/design-system ./packages/design-system
 COPY apps/renderer ./apps/renderer
