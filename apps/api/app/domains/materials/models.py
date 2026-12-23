@@ -56,6 +56,8 @@ class LearningMaterial(Base):
 class MaterialSection(Base):
     __tablename__ = "material_sections"
     __table_args__ = (
+        # Hiện chưa truy vấn nào dùng chỉ mục này: fetch_grounded_context (indexer.py) lọc theo tài
+        # liệu trước rồi so vector chính xác. Chỉ có ích khi tìm trên cả kho tài liệu.
         Index(
             "ix_material_sections_embedding_hnsw",
             "embedding",
