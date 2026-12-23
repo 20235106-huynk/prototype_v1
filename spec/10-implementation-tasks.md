@@ -448,7 +448,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 
 ---
 
-### `[PR-TEST-05]` Bộ test Quyền riêng tư & Luồng AI tạo Gói môn học tùy chỉnh (`CustomSubjectPack`)
+### `[PR-TEST-05]` Bộ test Quyền riêng tư & Luồng AI tạo Gói môn học tùy chỉnh (`CustomSubjectPack`) ✅
 - **Labels**: `backend`, `testing`, `P1`, `Size-S` (1.5h · ~150 dòng)
 - **Blocked by**: `PR-TEST-02`
 - **Nhánh Git**: `test/pr-test-05-subject-packs`
@@ -457,11 +457,11 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 - **File chạm tới**:
   - `apps/api/tests/test_subject_packs.py` *(mới)*
 - **Checklist triển khai & Review PR**:
-  - [ ] Test `POST /api/v1/packs/generate-draft` (chế độ Mock) sinh đủ bản nháp `SubjectPackDraft` hợp lệ mà không trừ credit (`COST_PACK_ASSISTANT=0`)
-  - [ ] Test cô lập quyền riêng tư: User A lưu gói `is_public=False` → User B gọi `GET /packs` không thấy, gọi `PUT` hoặc `DELETE` vào `slug` của A bị từ chối, truyền `slug` của A vào `resolve_subject_pack` tự fallback về `general`
-  - [ ] Test chia sẻ công khai: Admin bật `is_public=True` → mọi user đều thấy trong `GET /packs`
-  - [ ] Test bảo vệ gói hệ thống: gọi `DELETE /api/v1/packs/general` hoặc một trong 7 gói mặc định bị từ chối `400`/`404`
-  - [ ] Review PR: Đảm bảo kiểm tra đủ cả 3 quyền: chủ sở hữu, người dùng khác và Admin
+  - [x] Test `POST /api/v1/packs/generate-draft` (chế độ Mock) sinh đủ bản nháp `SubjectPackDraft` hợp lệ mà không trừ credit (`COST_PACK_ASSISTANT=0`)
+  - [x] Test cô lập quyền riêng tư: User A lưu gói `is_public=False` → User B gọi `GET /packs` không thấy, gọi `PUT` hoặc `DELETE` vào `slug` của A bị từ chối, truyền `slug` của A vào `resolve_subject_pack` tự fallback về `general`
+  - [x] Test chia sẻ công khai: Admin bật `is_public=True` → mọi user đều thấy trong `GET /packs`
+  - [x] Test bảo vệ gói hệ thống: gọi `DELETE /api/v1/packs/general` hoặc một trong 7 gói mặc định bị từ chối `400`/`404`
+  - [x] Review PR: Đảm bảo kiểm tra đủ cả 3 quyền: chủ sở hữu, người dùng khác và Admin
 
 ---
 
