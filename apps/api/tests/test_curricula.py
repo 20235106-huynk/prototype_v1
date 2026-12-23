@@ -1,6 +1,7 @@
 """Nạp chương trình dạy của người dùng (PR-FLOW-12)."""
 
 import asyncio
+import contextlib
 import io
 import json
 import uuid
@@ -245,9 +246,7 @@ async def test_pdf_reads_the_chosen_pages_in_the_worker(
     response = await _create(api, headers, file=pdf, page_start="2", page_end="3")
     assert response.status_code == 202, response.text
     await _run_job(queue)
-    titles = [
-        i["lesson_title"] for i in (await _get(api, headers, response.json()["id"]))["items"]
-    ]
+    titles = [i["lesson_title"] for i in (await _get(api, headers, response.json()["id"]))["items"]]
     assert [t.split()[2] for t in titles] == ["2", "3"]
 
 
@@ -608,9 +607,9 @@ async def test_saving_by_id_keeps_lecture_links(api, headers, real_sessions, com
     detail = (await _create(api, headers)).json()
     url = f"{URL}/{detail['id']}"
     rows = [{"item_index": 0, "lesson_title": name} for name in ("Một", "Hai")]
-    first, second = (
-        await api.put(url, headers=headers, json=_body(detail, items=rows))
-    ).json()["items"]
+    first, second = (await api.put(url, headers=headers, json=_body(detail, items=rows))).json()[
+        "items"
+    ]
     lectures = [
         Lecture(user_id=committed_user.id, title="Đã soạn", curriculum_item_id=uuid.UUID(i["id"]))
         for i in (first, second)
@@ -720,6 +719,63 @@ async def test_deleting_a_table_being_extracted_does_not_refund(
 
     assert await _run_job(queue) == "skipped"
     assert await _amounts(real_sessions, committed_user) == [-1]
+
+
+def _meet_after(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    """Giữ yêu cầu lại sau khi chạy service.<name> để yêu cầu kia kịp tới cùng chỗ.
+
+    Có khóa dòng thì yêu cầu kia đang đứng chờ khóa, nên hết một giây là đi tiếp.
+    """
+    real = getattr(service, name)
+    barrier = asyncio.Barrier(2)
+
+    async def run_then_wait(*args, **kwargs):
+        result = await real(*args, **kwargs)
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(barrier.wait(), 1)
+        return result
+
+    monkeypatch.setattr(service, name, run_then_wait)
+
+
+async def test_two_uploads_at_once_share_the_last_free_run(
+    api, headers, queue: FakeQueue, real_sessions, committed_user, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(settings, "DAILY_FREE_CURRICULUM_EXTRACTIONS", 1)
+    _meet_after(monkeypatch, "free_extractions_left")
+
+    responses = await asyncio.gather(
+        _create(api, headers, pasted_text=TABLE), _create(api, headers, pasted_text=TABLE)
+    )
+
+    assert [r.status_code for r in responses] == [202, 202]
+    assert await _amounts(real_sessions, committed_user) == [-1]
+
+
+async def test_deleting_while_the_run_fails_refunds_only_once(
+    api, headers, queue: FakeQueue, real_sessions, committed_user, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(settings, "DAILY_FREE_CURRICULUM_EXTRACTIONS", 0)
+    created = (await _create(api, headers, pasted_text=TABLE)).json()
+    # Bảng thứ hai giữ bộ đếm ở 2, để trả lượt hai lần thì thấy được.
+    await _create(api, headers, pasted_text=TABLE)
+    _meet_after(monkeypatch, "_refund_extraction")
+
+    async def fail() -> None:
+        async with real_sessions() as session:
+            await service.fail_extraction(
+                session, curriculum_id=uuid.UUID(created["id"]), reason="Treo"
+            )
+
+    response, _ = await asyncio.gather(
+        api.delete(f"{URL}/{created['id']}", headers=headers), fail()
+    )
+
+    assert response.status_code == 204
+    assert await _amounts(real_sessions, committed_user) == [-1, -1, 1]
+    async with real_sessions() as session:
+        user = await session.get(User, committed_user.id)
+    assert user.daily_extraction_count == 1
 
 
 async def test_yesterdays_runs_do_not_count_today(

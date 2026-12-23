@@ -479,7 +479,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - [x] Tạo file migration Alembic nối tiếp bản mới nhất trong `alembic/versions/`, viết đủ cả `upgrade()` và `downgrade()`
   - [x] Test chạy `uv run alembic upgrade head`, `downgrade -1` và `upgrade head` lại thông suốt trên image `pgvector/pgvector:pg16`
   - [x] Review PR: Kiểm tra `down_revision` khớp chính xác với revision cuối cùng hiện tại trong thư mục `versions/`
-  - [x] Tìm vector trong một tài liệu vẫn lọc `material_id` trước (CTE `MATERIALIZED` trong `indexer.py`), vì đi theo HNSW rồi mới lọc thì có thể trả thiếu mục
+  - [x] Tìm vector trong một tài liệu vẫn lọc `material_id` trước (CTE `MATERIALIZED` trong `indexer.py`), vì đi theo HNSW rồi mới lọc thì có thể trả thiếu mục. Truy vấn hiện nay lọc theo tài liệu trước nên chưa dùng chỉ mục HNSW
   - [x] Gộp vào `0007`: chỉ mục cho `lectures.curriculum_item_id`, `lectures.source_lecture_id`, `credit_transactions.lecture_job_id`, `lecture_jobs(user_id, kind, created_at)`; bộ đếm lượt tách bảng ở `users` và `curricula.extraction_started_at`
 
 ---

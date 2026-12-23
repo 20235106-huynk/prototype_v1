@@ -227,7 +227,7 @@ Nghe thử không tạo dòng trong `lecture_jobs` để không khóa bài giả
 
 Lấy một tiết 45 phút với 13 slide làm ví dụ. Bỏ ra 10 credit là có bài để dạy. Tạo thêm 3 hình AI thì thành 16. Làm cả video thì thành 31. Sau này sửa chữ ở 2 slide rồi cập nhật video sẽ tốn 2 + 2 = 4 credit.
 
-Giáo viên thấy tổng dự kiến ngay từ bước 1, và thấy số tiền chính xác trên nút trước khi bị trừ (kể cả khi chạm ngưỡng chuyển sang 1 credit cho lượt vượt hạn mức ngày). Lần chạy lỗi do hệ thống thì được hoàn đúng số tiền đã thu, tối đa một lần. Nếu giáo viên tự bấm **Dừng**: lần chạy còn nằm trong hàng đợi (`queued`), hoặc lần chạy `video` chưa phát sinh đọc giọng mới và vẫn đang xếp hàng chờ tới lượt ở dịch vụ `renderer`, sẽ được hoàn đủ; đã bắt đầu xử lý thì không hoàn. Số credit thực nhận lại được hiện rõ ngay trên nút **Dừng** trước khi họ xác nhận.
+Giáo viên thấy tổng dự kiến ngay từ bước 1, và thấy số tiền chính xác trên nút trước khi bị trừ (kể cả khi chạm ngưỡng chuyển sang 1 credit cho lượt vượt hạn mức ngày). Lần chạy lỗi do hệ thống thì được hoàn đúng số tiền đã thu, tối đa một lần. Nếu giáo viên tự bấm **Dừng**: lần chạy còn nằm trong hàng đợi (`queued`), hoặc lần chạy `video` chưa phát sinh đọc giọng mới và vẫn đang xếp hàng chờ tới lượt ở dịch vụ `renderer`, sẽ được hoàn đủ; đã bắt đầu xử lý thì không hoàn. Số credit thực nhận lại được hiện rõ ngay trên nút **Dừng** trước khi họ xác nhận. Xóa chương trình đang tách cũng theo cách này: còn trong hàng đợi thì được hoàn credit và trả lại lượt miễn phí, worker đã bắt đầu tách thì không.
 
 ---
 
@@ -280,7 +280,7 @@ Mấy con số dưới đây là mức cấu hình ban đầu để triển khai
 | Câu hỏi | Cấu hình ban đầu |
 | :--- | :--- |
 | Có miễn phí vài lần cập nhật video đầu không? | Không, vì phí theo phần thay đổi đã thấp (`2 + 1/slide`, trần `15`) |
-| Hạn mức miễn phí mỗi ngày cho một tài khoản (chỉ đếm lần thành công) | Tách bảng chương trình: **5** · Đề xuất dàn ý: **15** · Viết lời đọc: **10** · Nghe thử mới: **30** |
+| Hạn mức miễn phí mỗi ngày cho một tài khoản (lần đang chạy cũng tính; lần lỗi hoặc bị **Dừng** được trả lại lượt. Nghe thử chỉ tính khi đọc mới thành công. Tách bảng: xóa chương trình khi worker đã bắt đầu thì vẫn mất lượt) | Tách bảng chương trình: **5** · Đề xuất dàn ý: **15** · Viết lời đọc: **10** · Nghe thử mới: **30** |
 | Khi vượt hạn mức miễn phí trong ngày | Vẫn cho chạy tiếp với **1 credit/lần** (có hỏi xác nhận trước; nghe lại đoạn đã có không tính lượt) |
 | Phí nhờ AI soạn lại một slide | **1 credit** |
 | Trần số slide của một bài | Số slide theo nội dung; trần an toàn `MAX_DECK_SLIDES` = **60**. Phí soạn vẫn 10 credit, xem lại sau khi đo chi phí thật ở `PR-AI-06` |
