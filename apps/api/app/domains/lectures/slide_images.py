@@ -73,14 +73,14 @@ async def save_slide_image(lecture_id: UUID, slide_id: str, data: bytes, extensi
     return await get_storage().upload_bytes(key, data, content_type=content_type)
 
 
-def _find_slide(deck: SlideDeckSpec | None, slide_id: str) -> SlideSpec:
+def find_slide(deck: SlideDeckSpec | None, slide_id: str) -> SlideSpec:
     slide = next((s for s in deck.slides if s.slide_id == slide_id), None) if deck else None
     if slide is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy slide.")
     return slide
 
 
-def _deck_of(lecture: Lecture) -> SlideDeckSpec | None:
+def deck_of(lecture: Lecture) -> SlideDeckSpec | None:
     return SlideDeckSpec.model_validate(lecture.deck_json) if lecture.deck_json else None
 
 
@@ -88,12 +88,12 @@ async def request_images(
     db: AsyncSession, lecture: Lecture, items: list[ImageRequestItem]
 ) -> LectureJob:
     """Mở lần chạy tạo hình AI, thu COST_IMAGE_PER_SLIDE cho mỗi slide."""
-    deck = _deck_of(lecture)
+    deck = deck_of(lecture)
     if deck is None:
         raise conflict("not_ready", "Bài giảng chưa có slide.")
     prompts: dict[str, str] = {}
     for item in items:
-        slide = _find_slide(deck, item.slide_id)
+        slide = find_slide(deck, item.slide_id)
         edited = (item.image_prompt or "").strip()
         prompts[slide.slide_id] = edited or slide.image_prompt or slide.image_hint or slide.title
     return await start_run(
@@ -130,7 +130,7 @@ async def attach_image(
     db: AsyncSession, lecture: Lecture, slide_id: str, form: AttachImageForm
 ) -> Lecture:
     """Gắn hình của giáo viên hoặc hình trong tài liệu vào slide."""
-    _find_slide(_deck_of(lecture), slide_id)
+    find_slide(deck_of(lecture), slide_id)
     if form.file is not None:
         source, source_key = "teacher", None
         data, extension = await _read_upload(form.file)
@@ -169,8 +169,8 @@ async def _edit_slide(
 ) -> Lecture:
     lecture = await lock_for_edit(db, lecture_id, content_version=None)
     ensure_slides_unlocked(lecture, {slide_id})
-    deck = _deck_of(lecture)
-    apply(_find_slide(deck, slide_id))
+    deck = deck_of(lecture)
+    apply(find_slide(deck, slide_id))
     lecture.deck_json = deck.model_dump(mode="json")
     lecture.content_version += 1
     await db.commit()

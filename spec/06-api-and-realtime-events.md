@@ -73,8 +73,8 @@ Thiết kế theo [11-user-flow.md](11-user-flow.md), làm ở các thẻ `PR-FL
 | `PUT` | `/lectures/{lecture_id}/outline` | 0 | Lưu dàn ý giáo viên tự viết hoặc đã sửa; chuyển `draft` sang `outline_ready`; nếu đã có slide thì bật `slides_outdated` |
 | `POST` | `/lectures/{lecture_id}/slides` | 10 | Duyệt dàn ý và soạn slide. Không tạo hình AI; cất bộ cũ vào `deck_previous_json` |
 | `POST` | `/lectures/{lecture_id}/quick-create` | 10 | Tạo nhanh: thu luôn 10 credit ngay từ đầu trên một lần chạy `slides` (tự đề xuất dàn ý rồi soạn slide liền mạch; lỗi chặng nào cũng hoàn đủ 10 credit) |
-| `PATCH` | `/lectures/{lecture_id}/deck` | 0 | Lưu slide đã sửa (`200`, tối đa 30 slide). Chỉ khóa đúng các `slide_id` đang chạy `slide_rewrite`/`image` |
-| `POST` | `/lectures/{lecture_id}/deck/restore` | 0 | Đổi chỗ cả bộ slide hiện tại với `deck_previous_json` (trước lần chạy `slides` gần nhất) |
+| `PATCH` | `/lectures/{lecture_id}/deck` | 0 | Lưu slide đã sửa (`200`, tối đa 30 slide). Chỉ khóa đúng các `slide_id` đang chạy `slide_rewrite`/`image`. Lần chạy `narration` thì khóa riêng `narration_script` |
+| `POST` | `/lectures/{lecture_id}/deck/restore` | 0 | Đổi chỗ cả bộ slide hiện tại với `deck_previous_json` (trước lần chạy `slides` gần nhất). `409` khi đang chạy `slide_rewrite`, `image` hoặc `narration` |
 | `POST` | `/lectures/{lecture_id}/slides/{slide_id}/rewrite` | 1 | AI soạn lại một slide; chỉ cất bản cũ của slide đó vào `previous_slide` trên chính slide đó |
 | `POST` | `/lectures/{lecture_id}/slides/{slide_id}/restore` | 0 | Đổi chỗ nội dung của riêng một slide với `previous_slide` của nó (không ảnh hưởng các slide khác) |
 | `POST` | `/lectures/{lecture_id}/images` | 2 mỗi hình | Tạo hình AI cho danh sách `slide_id`, kèm gợi ý đã sửa; lưu hình vào kho chung của môn (`PR-PIPE-08`) |

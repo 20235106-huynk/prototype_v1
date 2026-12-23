@@ -14,7 +14,12 @@ from app.domains.lectures.schemas import (
     LectureSummary,
     LectureVideo,
 )
-from app.domains.lectures.source import lesson_sections, outline_source_hash, slides_source_hash
+from app.domains.lectures.source import (
+    lesson_sections,
+    narration_source_hash,
+    outline_source_hash,
+    slides_source_hash,
+)
 from app.domains.lectures.standards_check import find_missing_inputs, find_missing_outputs
 from app.media.slide_spec import SlideDeckSpec
 from app.media.slide_urls import fill_media_urls
@@ -83,7 +88,6 @@ async def to_lecture_detail(
             missing_outputs = find_missing_outputs(pack.standards, deck)
 
     # TODO(PR-FLOW-07): Tính video_outdated (so input_hash với nội dung hiện tại).
-    # TODO(PR-FLOW-06): Tính stale_narration_slide_ids (so narration_source_hash).
     return LectureDetail(
         **to_lecture_summary(lecture).model_dump(),
         include_images=lecture.include_images,
@@ -106,6 +110,12 @@ async def to_lecture_detail(
         latest_video=latest_video,
         missing_narration_slide_ids=[
             slide.slide_id for slide in (deck.slides if deck else []) if not slide.narration_script
+        ],
+        stale_narration_slide_ids=[
+            slide.slide_id
+            for slide in (deck.slides if deck else [])
+            if slide.narration_script
+            and slide.narration_source_hash != narration_source_hash(slide)
         ],
         narration_previews_left=free_previews_left(owner),
         share_token=lecture.share_token,

@@ -7,8 +7,6 @@ from PIL import Image, ImageDraw, ImageFont
 
 from app.media.slide_spec import SlideDeckSpec, SlideSpec, ThemeTokens, resolve_theme
 
-# TODO(PR-FLOW-05): Bật autoescape khi dựng HTML, để nội dung như vector<int> hiện đúng
-# và chữ do người dùng nhập không chạy được thành mã.
 # TODO(PR-DS-09): Thêm khối HTML hiển thị s.elements trong mẫu này.
 HTML_DECK_TEMPLATE = Template(
     """<!DOCTYPE html>
@@ -32,7 +30,7 @@ HTML_DECK_TEMPLATE = Template(
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      font-family: {{ theme.font_family }};
+      font-family: {{ theme.font_family | safe }};
       background: #020617;
       color: var(--text);
       display: flex;
@@ -135,7 +133,7 @@ HTML_DECK_TEMPLATE = Template(
     }
     .code-card pre {
       padding: 16px;
-      font-family: {{ theme.mono_font_family }};
+      font-family: {{ theme.mono_font_family | safe }};
       font-size: 0.95rem;
       line-height: 1.48;
       white-space: pre-wrap;
@@ -195,8 +193,8 @@ HTML_DECK_TEMPLATE = Template(
     {% for s in deck.slides %}
     <section
       class="slide layout-{{ s.layout }} {% if loop.first %}active{% endif %}"
-      data-notes="{{ (s.speaker_notes or s.narration_script) | e }}"
-      data-script="{{ s.narration_script | e }}"
+      data-notes="{{ (s.speaker_notes or s.narration_script) }}"
+      data-script="{{ s.narration_script }}"
       data-audio="{{ s.audio_url or '' }}"
     >
       <div class="slide-header">
@@ -216,7 +214,7 @@ HTML_DECK_TEMPLATE = Template(
         {% else %}
           <div class="col">
             {% if s.formula_latex %}
-              <div class="formula-box" data-latex="{{ s.formula_latex | e }}">
+              <div class="formula-box" data-latex="{{ s.formula_latex }}">
                 <code>{{ s.formula_latex }}</code>
               </div>
             {% endif %}
@@ -299,7 +297,9 @@ HTML_DECK_TEMPLATE = Template(
   </script>
 </body>
 </html>
-"""
+""",
+    # Chữ trên slide do giáo viên và AI viết: phải hiện thành chữ, không chạy thành mã.
+    autoescape=True,
 )
 
 
@@ -341,7 +341,6 @@ class SlideRenderer:
     WIDTH = 1280
     HEIGHT = 720
 
-    # TODO(PR-FLOW-05): HTML chỉ dựng khi có người cần xem, không dựng lại mỗi lần lưu slide.
     def render_html_deck(self, deck: SlideDeckSpec, *, show_citations: bool = True) -> bytes:
         resolved_theme = resolve_theme(deck.theme.name, fallback=deck.theme)
         html = HTML_DECK_TEMPLATE.render(

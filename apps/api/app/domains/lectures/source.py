@@ -10,6 +10,7 @@ from app.domains.lectures.models import Lecture
 from app.domains.lectures.schemas import OutlineSection, RenderOptions
 from app.domains.materials.indexer import MaterialIndexer
 from app.domains.materials.models import MaterialSection
+from app.media.slide_spec import SlideSpec, visible_text
 
 
 async def lesson_sections(db: AsyncSession, lecture: Lecture) -> list[MaterialSection]:
@@ -51,3 +52,14 @@ def outline_source_hash(lecture: Lecture) -> str:
 def slides_source_hash(outline_json: list[dict[str, Any]]) -> str:
     # Chuẩn hóa để trường để trống và trường vắng mặt cho cùng một hash.
     return _digest([OutlineSection.model_validate(s).model_dump() for s in outline_json])
+
+
+def narration_source_hash(slide: SlideSpec) -> str:
+    """Dấu vết của những gì lời đọc nói tới; khác đi thì lời đọc cần xem lại (spec/11, 4.2)."""
+    value: dict[str, Any] = {"text": visible_text(slide)}
+    if slide.figure:
+        value["figure"] = slide.figure.model_dump(mode="json")
+    # Hai bố cục này lấy hình làm chính nên đổi hình cũng làm lời đọc cũ đi.
+    if slide.layout in ("visual_focus", "image_split") and slide.image_key:
+        value["image_key"] = slide.image_key
+    return _digest(value)
