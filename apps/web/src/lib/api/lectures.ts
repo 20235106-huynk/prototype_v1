@@ -8,6 +8,7 @@ import type {
   RunAccepted,
   SaveOutlinePayload,
   UpdateLecturePayload,
+  VideoCustomization,
 } from "@lecture/design-system";
 import { apiFetch, json } from "./client";
 
@@ -27,8 +28,16 @@ export function updateLecture(token: string, id: string, payload: UpdateLectureP
   return apiFetch<Lecture>(`/lectures/${id}`, json("PATCH", payload), token);
 }
 
-export function getEstimate(token: string, id: string) {
-  return apiFetch<LectureEstimate>(`/lectures/${id}/estimate`, {}, token);
+/** Phí cập nhật video tùy vào giọng và tốc độ; không gửi thì tính theo lựa chọn đang lưu. */
+export function getEstimate(
+  token: string,
+  id: string,
+  video?: Pick<VideoCustomization, "voice" | "speech_rate">
+) {
+  const query = video
+    ? `?${new URLSearchParams({ voice: video.voice, speech_rate: String(video.speech_rate) })}`
+    : "";
+  return apiFetch<LectureEstimate>(`/lectures/${id}/estimate${query}`, {}, token);
 }
 
 export function proposeOutline(token: string, id: string) {

@@ -204,7 +204,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 
 ---
 
-### `[PR-FLOW-06]` Lần chạy viết lời đọc và nghe thử một slide
+### `[PR-FLOW-06]` Lần chạy viết lời đọc và nghe thử một slide ✅
 - **Labels**: `backend`, `P1`, `Size-M` (2h · ~180 dòng)
 - **Blocked by**: `PR-FLOW-05`, `PR-PIPE-05`
 - **Nhánh Git**: `feat/pr-flow-06-narration-run`
@@ -216,18 +216,18 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/api/app/media/slide_spec.py`
   - `apps/api/tests/test_narration_run.py` *(mới)*
 - **Checklist triển khai & Review PR**:
-  - [ ] Lần chạy `narration` viết `narration_script` từ phần chữ nhìn thấy và thông số `figure` của từng slide; không sửa trường nào khác
-  - [ ] Prompt yêu cầu viết công thức, đơn vị, mũi tên và ký hiệu thành lời theo ngữ cảnh của môn (`→` là "suy ra", "tạo thành" hay "tiến tới"), không để lại LaTeX
-  - [ ] Lời đọc giáo viên tự sửa còn LaTeX hoặc mũi tên thì báo "lời đọc còn ký hiệu"; giáo viên có thể nhờ AI viết lại thành lời rồi xem lại, không tự thay
-  - [ ] Lưu `narration_source_hash` trên từng slide, tính từ phần chữ nhìn thấy + thông số `figure` (cùng dấu hiệu đổi/gỡ hình ở bố cục `visual_focus`, `image_split`), không gồm ghi chú, màu, số thứ tự
-  - [ ] Mặc định chỉ viết cho slide chưa có hoặc đã cũ; lời đọc giáo viên tự sửa chỉ bị thay khi được yêu cầu rõ trong `overwrite_slide_ids`; có thao tác xác nhận "Vẫn khớp" để cập nhật dấu vết
-  - [ ] `POST /lectures/{id}/narration/preview` đọc thử một slide, lưu theo `audio_hash` để dùng lại khi dựng; nghe lại đoạn đã có không tính lượt; áp dụng hạn mức miễn phí ngày theo tài khoản (`DAILY_FREE_NARRATION_RUNS`, `DAILY_FREE_NARRATION_PREVIEWS`), vượt ngưỡng thu `1 credit` (lỗi tự hoàn)
-  - [ ] Viết test: sửa chữ hoặc sửa thông số `figure` ở slide 3 thì slide 3 báo cần xem lại; đổi thứ tự hoặc sửa ghi chú thì không slide nào báo; lời đọc sửa tay không bị mất
+  - [x] Lần chạy `narration` viết `narration_script` từ phần chữ nhìn thấy và thông số `figure` của từng slide; không sửa trường nào khác
+  - [x] Prompt yêu cầu viết công thức, đơn vị, mũi tên và ký hiệu thành lời theo ngữ cảnh của môn (`→` là "suy ra", "tạo thành" hay "tiến tới"), không để lại LaTeX
+  - [x] Lời đọc giáo viên tự sửa còn LaTeX hoặc mũi tên thì báo "lời đọc còn ký hiệu"; giáo viên có thể nhờ AI viết lại thành lời rồi xem lại, không tự thay
+  - [x] Lưu `narration_source_hash` trên từng slide, tính từ phần chữ nhìn thấy + thông số `figure` (cùng dấu hiệu đổi/gỡ hình ở bố cục `visual_focus`, `image_split`), không gồm ghi chú, màu, số thứ tự
+  - [x] Mặc định chỉ viết cho slide chưa có hoặc đã cũ; lời đọc giáo viên tự sửa chỉ bị thay khi được yêu cầu rõ trong `overwrite_slide_ids`; có thao tác xác nhận "Vẫn khớp" để cập nhật dấu vết
+  - [x] `POST /lectures/{id}/narration/preview` đọc thử một slide, lưu theo `audio_hash` để dùng lại khi dựng; nghe lại đoạn đã có không tính lượt; áp dụng hạn mức miễn phí ngày theo tài khoản (`DAILY_FREE_NARRATION_RUNS`, `DAILY_FREE_NARRATION_PREVIEWS`), vượt ngưỡng thu `1 credit` (lỗi tự hoàn)
+  - [x] Viết test: sửa chữ hoặc sửa thông số `figure` ở slide 3 thì slide 3 báo cần xem lại; đổi thứ tự hoặc sửa ghi chú thì không slide nào báo; lời đọc sửa tay không bị mất
   - [ ] Review PR: Lời đọc không chứa ký hiệu LaTeX hoặc Markdown
 
 ---
 
-### `[PR-FLOW-07]` Lần chạy dựng video từ bản chụp slide và phí xuất lại
+### `[PR-FLOW-07]` Lần chạy dựng video từ bản chụp slide và phí xuất lại ✅
 - **Labels**: `backend`, `P1`, `Size-L` (2.5h · ~250 dòng)
 - **Blocked by**: `PR-FLOW-06`
 - **Nhánh Git**: `feat/pr-flow-07-video-run`
@@ -239,14 +239,14 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/api/app/domains/credits/service.py`
   - `apps/api/tests/test_video_run.py` *(mới)*
 - **Checklist triển khai & Review PR**:
-  - [ ] `POST /lectures/{id}/videos` chụp slide vào `deck_snapshot`, từ chối `409` kèm danh sách `slide_id` nếu lời đọc thiếu hoặc đã cũ
-  - [ ] Lưu file theo ID lần chạy để video cũ còn nguyên cho tới khi video mới xong; tính và lưu `video_chapters` (tiêu đề phần/slide và mốc giây bắt đầu) vào `lecture_jobs`
-  - [ ] Tính `input_hash` và trả `video_outdated`; sửa `speaker_notes` không làm video bị coi là cũ
-  - [ ] Viết hàm `plan_video_update` theo bảng ở mục "Cập nhật video khi slide đã đổi": trả slide phải viết lại/xem lại lời đọc, slide phải đọc lại giọng và phí; `/estimate` dùng chung hàm này
-  - [ ] Tính phí theo số slide có `audio_hash` khác video thành công gần nhất (không phụ thuộc cache nghe thử), 2 credit cố định + 1 credit mỗi slide, tối đa 15, các mức đặt trong cấu hình (mục 5 của [11-user-flow.md](11-user-flow.md))
-  - [ ] Bỏ `rerender_lecture_job`
-  - [ ] Viết test: sửa slide trong lúc dựng không ảnh hưởng video; dựng lỗi thì video cũ vẫn phát được và tiền được hoàn
-  - [ ] Review PR: Số tiền ở `/estimate` luôn bằng số tiền thực trừ
+  - [x] `POST /lectures/{id}/videos` chụp slide vào `deck_snapshot`, từ chối `409` kèm danh sách `slide_id` nếu lời đọc thiếu hoặc đã cũ
+  - [x] Lưu file theo ID lần chạy để video cũ còn nguyên cho tới khi video mới xong; tính và lưu `video_chapters` (tiêu đề phần/slide và mốc giây bắt đầu) vào `lecture_jobs`
+  - [x] Tính `input_hash` và trả `video_outdated`; sửa `speaker_notes` không làm video bị coi là cũ
+  - [x] Viết hàm `plan_video_update` theo bảng ở mục "Cập nhật video khi slide đã đổi": trả slide phải viết lại/xem lại lời đọc, slide phải đọc lại giọng và phí; `/estimate` dùng chung hàm này
+  - [x] Tính phí theo số slide có `audio_hash` khác video thành công gần nhất (không phụ thuộc cache nghe thử), 2 credit cố định + 1 credit mỗi slide, tối đa 15, các mức đặt trong cấu hình (mục 5 của [11-user-flow.md](11-user-flow.md))
+  - [x] Bỏ `rerender_lecture_job`
+  - [x] Viết test: sửa slide trong lúc dựng không ảnh hưởng video; dựng lỗi thì video cũ vẫn phát được và tiền được hoàn
+  - [x] Review PR: Số tiền ở `/estimate` luôn bằng số tiền thực trừ
 
 ---
 
@@ -323,7 +323,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 - **Checklist triển khai & Review PR**:
   - [x] `POST /lectures/{id}/runs/{job_id}/cancel` khóa dòng lần chạy rồi đặt `cancelled`; gọi lại lần hai không đổi gì
   - [x] Worker kiểm tra trạng thái trước mỗi chặng và trong giao dịch ghi kết quả cuối, nên lần chạy đã dừng không bao giờ ghi đè nội dung
-  - [ ] Còn trong hàng đợi (`queued`), hoặc là lần chạy `video` chưa phát sinh đọc giọng mới và vẫn đang xếp hàng chờ ở `renderer`, thì hoàn đủ; đã bắt đầu xử lý thì không hoàn (mục 5 của [11-user-flow.md](11-user-flow.md)); gửi tín hiệu hủy sang `renderer` nếu đang dựng video để giải phóng CPU ngay
+  - [x] Còn trong hàng đợi (`queued`), hoặc là lần chạy `video` chưa phát sinh đọc giọng mới và vẫn đang xếp hàng chờ ở `renderer`, thì hoàn đủ; đã bắt đầu xử lý thì không hoàn (mục 5 của [11-user-flow.md](11-user-flow.md)); gửi tín hiệu hủy sang `renderer` nếu đang dựng video để giải phóng CPU ngay
   - [x] Viết test: dừng đúng lúc worker sắp ghi kết quả thì chỉ một bên thắng, tiền và nội dung khớp nhau
   - [x] Review PR: Dừng xong thì chạy lại được ngay, không vướng `409`
 

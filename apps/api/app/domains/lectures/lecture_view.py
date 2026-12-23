@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.storage import get_storage
 from app.domains.auth.models import User
+from app.domains.lectures.composer import UNREADABLE_MARKS
 from app.domains.lectures.models import Lecture, LectureJob, LectureJobStatus, RunKind
 from app.domains.lectures.narration import is_stale
 from app.domains.lectures.packs import resolve_subject_pack
@@ -14,11 +15,13 @@ from app.domains.lectures.schemas import (
     LectureRun,
     LectureSummary,
     LectureVideo,
+    RenderOptions,
 )
 from app.domains.lectures.source import (
     lesson_sections,
     outline_source_hash,
     slides_source_hash,
+    video_input_hash,
 )
 from app.domains.lectures.standards_check import find_missing_inputs, find_missing_outputs
 from app.media.slide_spec import SlideDeckSpec
@@ -87,7 +90,7 @@ async def to_lecture_detail(
         if deck:
             missing_outputs = find_missing_outputs(pack.standards, deck)
 
-    # TODO(PR-FLOW-07): Tính video_outdated (so input_hash với nội dung hiện tại).
+    options = RenderOptions.model_validate(lecture.render_options or {})
     return LectureDetail(
         **to_lecture_summary(lecture).model_dump(),
         include_images=lecture.include_images,
@@ -108,11 +111,19 @@ async def to_lecture_detail(
         content_version=lecture.content_version,
         render_options=lecture.render_options,
         latest_video=latest_video,
+        video_outdated=video_run is not None
+        and deck is not None
+        and video_run.input_hash != video_input_hash(deck, options, lecture.language),
         missing_narration_slide_ids=[
             slide.slide_id for slide in (deck.slides if deck else []) if not slide.narration_script
         ],
         stale_narration_slide_ids=[
             slide.slide_id for slide in (deck.slides if deck else []) if is_stale(slide)
+        ],
+        symbol_narration_slide_ids=[
+            slide.slide_id
+            for slide in (deck.slides if deck else [])
+            if UNREADABLE_MARKS.search(slide.narration_script)
         ],
         narration_previews_left=free_previews_left(owner),
         share_token=lecture.share_token,

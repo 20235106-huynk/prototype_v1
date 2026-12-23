@@ -1,10 +1,11 @@
+import { randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import express from "express";
+import express, { type Request } from "express";
 import { bundle } from "@remotion/bundler";
-import { renderMedia, selectComposition } from "@remotion/renderer";
+import { makeCancelSignal, renderMedia, selectComposition } from "@remotion/renderer";
 import {
   DEFAULT_RENDER_OPTIONS,
   type RenderOptions,
@@ -24,12 +25,27 @@ const MAX_CONCURRENT_RENDERS = Math.max(
 let activeRenders = 0;
 const waitQueue: Array<() => void> = [];
 
-async function acquireRenderSlot(): Promise<void> {
-  if (activeRenders < MAX_CONCURRENT_RENDERS) {
-    activeRenders += 1;
-    return;
+/** Video đang chờ hoặc đang dựng, theo render_id (ID lần chạy bên API). */
+interface Render {
+  waiting: boolean;
+  controller: AbortController;
+}
+const renders = new Map<string, Render>();
+
+/** Chờ tới lượt. Bị hủy khi còn chờ thì rời hàng và ném lỗi. */
+async function acquireRenderSlot(signal: AbortSignal): Promise<void> {
+  signal.throwIfAborted();
+  if (activeRenders >= MAX_CONCURRENT_RENDERS) {
+    await new Promise<void>((resolve, reject) => {
+      waitQueue.push(resolve);
+      signal.addEventListener("abort", () => {
+        const index = waitQueue.indexOf(resolve);
+        if (index === -1) return;
+        waitQueue.splice(index, 1);
+        reject(signal.reason);
+      });
+    });
   }
-  await new Promise<void>((resolve) => waitQueue.push(resolve));
   activeRenders += 1;
 }
 
@@ -54,6 +70,10 @@ function getBundleLocation(): Promise<string> {
   return bundleLocationPromise;
 }
 
+function isAuthorized(req: Request): boolean {
+  return !API_TOKEN || req.headers.authorization === `Bearer ${API_TOKEN}`;
+}
+
 app.get("/health", (_req, res) => {
   res.json({
     status: "ok",
@@ -64,8 +84,24 @@ app.get("/health", (_req, res) => {
   });
 });
 
+/** Giáo viên bấm Dừng. was_waiting: video còn xếp hàng, chưa tốn CPU, nên API hoàn tiền. */
+app.delete("/renders/:id", (req, res) => {
+  if (!isAuthorized(req)) {
+    res.status(401).json({ error: "Unauthorized" });
+    return;
+  }
+  const render = renders.get(req.params.id);
+  if (!render) {
+    res.status(404).json({ error: "Render not found" });
+    return;
+  }
+  const wasWaiting = render.waiting;
+  render.controller.abort();
+  res.json({ was_waiting: wasWaiting });
+});
+
 app.post("/render-video", async (req, res) => {
-  if (API_TOKEN && req.headers.authorization !== `Bearer ${API_TOKEN}`) {
+  if (!isAuthorized(req)) {
     res.status(401).json({ error: "Unauthorized" });
     return;
   }
@@ -83,11 +119,31 @@ app.post("/render-video", async (req, res) => {
     video: { ...DEFAULT_RENDER_OPTIONS.video, ...(rawOptions?.video || {}) },
   };
 
-  await acquireRenderSlot();
-  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "remotion-lecture-"));
-  const outPath = path.join(tmpDir, "lecture.mp4");
+  const renderId = String(req.body?.render_id ?? randomUUID());
+  const controller = new AbortController();
+  const { signal } = controller;
+  const { cancelSignal, cancel } = makeCancelSignal();
+  signal.addEventListener("abort", cancel);
+  // Worker ngắt kết nối (bị dừng, quá giờ) thì không ai nhận video nữa.
+  res.on("close", () => {
+    if (!res.writableFinished) controller.abort();
+  });
+
+  const render: Render = { waiting: true, controller };
+  renders.set(renderId, render);
+  try {
+    await acquireRenderSlot(signal);
+  } catch {
+    if (renders.get(renderId) === render) renders.delete(renderId);
+    if (!res.destroyed) res.status(409).json({ error: "Render cancelled" });
+    return;
+  }
+  render.waiting = false;
+  let tmpDir: string | undefined;
 
   try {
+    tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "remotion-lecture-"));
+    const outPath = path.join(tmpDir, "lecture.mp4");
     const serveUrl = await getBundleLocation();
     const inputProps = { deck, options };
     const composition = await selectComposition({
@@ -95,6 +151,7 @@ app.post("/render-video", async (req, res) => {
       id: "LectureVideo",
       inputProps,
     });
+    signal.throwIfAborted();
 
     // TODO(PR-OPS-01): Đặt concurrency: 2, mediaCacheSizeInBytes 256 MB, gl "swiftshader" và args
     //   --disable-dev-shm-usage, --no-zygote để Chromium không hết RAM.
@@ -104,6 +161,7 @@ app.post("/render-video", async (req, res) => {
       codec: "h264",
       outputLocation: outPath,
       inputProps,
+      cancelSignal,
       chromiumOptions: {
         disableWebSecurity: true,
       },
@@ -121,13 +179,16 @@ app.post("/render-video", async (req, res) => {
       stream.pipe(res);
     });
   } catch (err) {
-    console.error("Remotion render error:", err);
-    if (!res.headersSent) {
+    if (signal.aborted) console.log(`Render ${renderId} cancelled`);
+    else console.error("Remotion render error:", err);
+    if (!res.headersSent && !res.destroyed) {
       res.status(500).json({ error: err instanceof Error ? err.message : "Render failed" });
     }
   } finally {
+    // Lần chạy được ARQ chạy lại dùng cùng ID, nên chỉ xóa đúng lượt này.
+    if (renders.get(renderId) === render) renders.delete(renderId);
     releaseRenderSlot();
-    await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
+    if (tmpDir) await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
   }
 });
 

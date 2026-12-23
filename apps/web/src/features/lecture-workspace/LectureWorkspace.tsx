@@ -65,6 +65,7 @@ export function LectureWorkspace({ lectureId }: { lectureId: string }) {
           message={state.message}
           planText={state.planText}
           agentEvents={state.agentEvents}
+          cancelling={cancel.busy}
           onCancel={() => stop(activeRun.id)}
         />
       )}
