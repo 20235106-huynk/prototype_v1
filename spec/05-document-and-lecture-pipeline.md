@@ -37,7 +37,8 @@ flowchart TD
 - **Mẹo tiết kiệm GPU cho OCR**: Thay vì phải nuôi thêm một máy chủ GPU thứ 4 chuyên chạy OCR, mặc định `OCR_PROVIDER="vlm_openai"` gửi thẳng ảnh trang sách sang chính model `Qwen/Qwen4-35B-A3B-FP8` (vốn đọc được cả ảnh, chữ tiếng Việt lẫn công thức toán LaTeX). Khi nào lượng sách scan lên tới hàng nghìn trang mỗi ngày, bạn chỉ cần đổi biến môi trường sang `runpod_queue` để trỏ về worker MinerU/PaddleOCR riêng.
 
 - **Giới hạn cần báo cho giáo viên**: mỗi bài đọc tối đa `OCR_MAX_PAGES` trang (mặc định 30) **trong khoảng trang giáo viên chọn** (với bộ nhiều ảnh chụp trang sách, tối đa 30 ảnh được gộp thành một học liệu nhiều trang theo đúng thứ tự chọn). PDF dài hơn giới hạn thì lúc tải lên chỉ đếm trang, chờ giáo viên chọn khoảng. Bộ ảnh chụp được lưu thành một PDF ghép. Mục của PDF và ảnh được tách theo từng trang (riêng đường sidecar, mỗi mục mang cả khoảng đã gửi). Khoảng đọc thêm sau được nối vào cùng học liệu, mã `sec_XX` đã có không đổi; khi đọc khoảng trang mới nối tiếp hoặc giao nhau với khoảng cũ, bộ tách mục lấy tiêu đề mục cuối cùng của trang liền trước làm ngữ cảnh để đầu khoảng mới không bị mất tiêu đề cha, và mục lục luôn sắp theo số trang.
-- **Hình trong tài liệu**: hiện chỉ chữ được lấy ra, hình bị bỏ. Thẻ `PR-PIPE-10` lưu hình gốc vào bảng `material_images` để ưu tiên đưa lên slide.
+- **Hình trong tài liệu** (`PR-PIPE-10`): hình gốc trong PDF, DOCX, PPTX được lưu vào bảng `material_images` (PNG, cạnh dài tối đa 2000px, tối đa 60 hình mỗi tài liệu). Bỏ hình quá nhỏ hoặc quá dài, hình một màu, logo lặp từ 3 trang và trang scan; ảnh chụp trang sách không tách hình. Việc đưa hình lên slide lúc soạn bài chưa nối.
+- **File hỏng hoặc đặt mật khẩu** trả `422` kèm lý do; mục chữ dài hơn 3.000 ký tự luôn được chia nhỏ.
 
 ---
 

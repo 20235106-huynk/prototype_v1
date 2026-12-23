@@ -94,8 +94,6 @@ class MaterialImage(Base):
     """Hình gốc lấy ra từ tài liệu, ưu tiên đưa lên slide trước hình AI."""
 
     __tablename__ = "material_images"
-    # TODO(PR-PIPE-10): parser.py lấy hình từ PDF, DOCX, PPTX rồi ghi vào bảng này.
-    # Bỏ logo, hình lặp và hình quá nhỏ.
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
