@@ -582,7 +582,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 
 ## Track 2: Nâng Cấp Pipeline Tài Liệu, Xuất File & Quản Lý Media (14 Thẻ)
 
-### `[PR-PIPE-01]` Bộ định tuyến độ phức tạp trang PDF (`Page Complexity Router`) cho PDF 2 cột & Công thức
+### `[PR-PIPE-01]` Bộ định tuyến độ phức tạp trang PDF (`Page Complexity Router`) cho PDF 2 cột & Công thức ✅
 - **Labels**: `backend`, `P1`, `Size-M` (2h · ~140 dòng)
 - **Blocked by**: `PR-TEST-04`
 - **Nhánh Git**: `feat/pr-pipe-01-pdf-complexity-router`
@@ -592,10 +592,10 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/api/app/domains/materials/parser.py`
   - `apps/api/tests/test_materials.py`
 - **Checklist triển khai & Review PR**:
-  - [ ] Viết hàm `_needs_vision_ocr(page: fitz.Page, text: str) -> bool` phát hiện 3 trường hợp: (1) ít hơn `OCR_MIN_CHARS_PER_PAGE` ký tự, (2) xuất hiện ký tự vỡ font `\ufffd` / mật độ ký tự lạ cao, (3) bố cục 2 cột chữ song song qua tọa độ `x0, x1` của `page.get_text("blocks")`
-  - [ ] Khi phát hiện trang phức tạp (và tổng số trang quét chưa vượt trần `settings.OCR_MAX_PAGES`), kết xuất trang đó ra PNG 150 DPI gửi qua `OCRService` để lấy Markdown + LaTeX chuẩn
-  - [ ] Bổ sung unit test cho cả 3 trường hợp: PDF 1 cột sạch (không gọi OCR), PDF 2 cột song song (gọi OCR) và PDF chứa `\ufffd` (gọi OCR)
-  - [ ] Review PR: Giữ nguyên chặn trần `OCR_MAX_PAGES` để bảo vệ chi phí GPU khi người dùng upload sách dài hàng trăm trang
+  - [x] Viết hàm `_needs_vision_ocr(page: fitz.Page, text: str) -> bool` phát hiện 3 trường hợp: (1) ít hơn `OCR_MIN_CHARS_PER_PAGE` ký tự, (2) xuất hiện ký tự vỡ font `\ufffd` / mật độ ký tự lạ cao, (3) bố cục 2 cột chữ song song qua tọa độ `x0, x1` của `page.get_text("blocks")`
+  - [x] Khi phát hiện trang phức tạp (và tổng số trang quét chưa vượt trần `settings.OCR_MAX_PAGES`), kết xuất trang đó ra PNG 150 DPI gửi qua `OCRService` để lấy Markdown + LaTeX chuẩn
+  - [x] Bổ sung unit test cho cả 3 trường hợp: PDF 1 cột sạch (không gọi OCR), PDF 2 cột song song (gọi OCR) và PDF chứa `\ufffd` (gọi OCR)
+  - [x] Review PR: Giữ nguyên chặn trần `OCR_MAX_PAGES` để bảo vệ chi phí GPU khi người dùng upload sách dài hàng trăm trang
 
 ---
 
