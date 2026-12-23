@@ -1046,9 +1046,9 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `packages/design-system/src/types/api.ts` & `tokens/slide-themes.ts`
 - **Checklist triển khai & Review PR**:
   - [ ] Nhập lớp, tên bài, thời lượng, yêu cầu cần đạt và chọn trong 7 gói môn học; hỗ trợ chọn nhiều ảnh chụp trang sách gộp thành một học liệu; tự lưu bài nháp `draft` sớm lên máy chủ để đóng trang lúc chờ OCR vẫn còn nguyên; ở `PrepareStep` vẫn cho đổi học liệu và khoảng trang
-  - [ ] `PageRangePicker`: chọn trang đầu và trang cuối, hiện ảnh hai trang đó để xác nhận, báo ngay khi quá 30 trang
-  - [ ] Hiện phần tài liệu còn thiếu so với tiêu chuẩn môn, vẫn cho đi tiếp
-  - [ ] Lấy chi phí từ `/estimate`, xóa `estimateLectureCredits`; nút **Tạo nhanh** hiện hộp xác nhận chi phí **trước** khi chạy (hủy thì không chạy/chuyển trang); bấm **Tiếp tục đến dàn ý** tự bắt đầu đề xuất dàn ý ngay (kèm nút phụ *Tự viết dàn ý*)
+  - [x] `PageRangePicker`: chọn trang đầu và trang cuối, hiện ảnh hai trang đó để xác nhận, báo ngay khi quá 30 trang
+  - [x] Hiện phần tài liệu còn thiếu so với tiêu chuẩn môn, vẫn cho đi tiếp
+  - [x] Lấy chi phí từ `/estimate`, xóa `estimateLectureCredits`; nút **Tạo nhanh** hiện hộp xác nhận chi phí **trước** khi chạy (hủy thì không chạy/chuyển trang); bấm **Tiếp tục đến dàn ý** tự bắt đầu đề xuất dàn ý ngay (kèm nút phụ *Tự viết dàn ý*)
   - [ ] Review PR: Tải lại trang giữa chừng thì bài nháp vẫn còn
 
 ---

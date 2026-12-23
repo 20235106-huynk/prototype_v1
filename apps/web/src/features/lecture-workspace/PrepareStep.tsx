@@ -8,9 +8,17 @@ import {
   lessonFromLecture,
   lessonToPayload,
 } from "@/features/create-lecture/lesson-values";
+import { MaterialInput } from "@/features/create-lecture/MaterialInput";
+import { MissingInputs } from "@/features/create-lecture/MissingInputs";
+import {
+  defaultPages,
+  pageRangeProblem,
+  type PageSelection,
+} from "@/features/create-lecture/page-range";
 import { PageRangePicker } from "@/features/create-lecture/PageRangePicker";
+import { readChosenPages } from "@/features/create-lecture/read-chosen-pages";
 import { usePacks } from "@/features/subject-packs/use-packs";
-import { listMaterials, updateLecture } from "@/lib/api";
+import { listMaterials, updateLecture, uploadMaterial } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useAction } from "@/lib/use-action";
 import { Alert, Button, Card, CardContent } from "@/ui";
@@ -22,7 +30,7 @@ export function PrepareStep({ state, lecture }: { state: LectureState; lecture: 
   const { packs } = usePacks();
   const [values, setValues] = useState(() => lessonFromLecture(lecture));
   const [material, setMaterial] = useState<Material | null>(null);
-  const [pages, setPages] = useState({
+  const [pages, setPages] = useState<PageSelection>({
     pageStart: lecture.source_page_start ?? 1,
     pageEnd: lecture.source_page_end ?? 1,
   });
@@ -43,7 +51,7 @@ export function PrepareStep({ state, lecture }: { state: LectureState; lecture: 
         if (found) {
           setPages({
             pageStart: lecture.source_page_start ?? 1,
-            pageEnd: lecture.source_page_end ?? Math.min(found.page_count, 30),
+            pageEnd: lecture.source_page_end ?? defaultPages(found.page_count).pageEnd,
           });
         }
       })
@@ -55,13 +63,28 @@ export function PrepareStep({ state, lecture }: { state: LectureState; lecture: 
     };
   }, [lecture.material_id, lecture.source_page_end, lecture.source_page_start, token]);
 
+  const paged = material !== null && material.page_count > 1;
+  const rangeProblem = paged ? pageRangeProblem(pages, material.page_count) : null;
+
+  const upload = (files: File[]) =>
+    run(async () => {
+      const uploaded = await uploadMaterial(token, files);
+      setMaterial(uploaded);
+      setPages(defaultPages(uploaded.page_count));
+    });
+
   const save = () =>
     run(async () => {
+      if (material && paged) setMaterial(await readChosenPages(token, material, pages));
+      // Đổi sang tài liệu không chia trang thì máy chủ tự xóa khoảng trang cũ.
+      const range = paged
+        ? { source_page_start: pages.pageStart, source_page_end: pages.pageEnd }
+        : {};
       state.setLecture(
         await updateLecture(token, lecture.id, {
           ...lessonToPayload(values),
-          source_page_start: material && material.page_count > 1 ? pages.pageStart : lecture.source_page_start,
-          source_page_end: material && material.page_count > 1 ? pages.pageEnd : lecture.source_page_end,
+          ...range,
+          material_id: material?.id,
           content_version: lecture.content_version,
         })
       );
@@ -71,11 +94,7 @@ export function PrepareStep({ state, lecture }: { state: LectureState; lecture: 
     <Card>
       <CardContent className="space-y-4">
         {error && <Alert variant="danger">{error}</Alert>}
-        {lecture.missing_inputs.length > 0 && (
-          <Alert variant="warning" title="Tài liệu còn thiếu">
-            {lecture.missing_inputs.join(", ")}. Bạn vẫn soạn tiếp được.
-          </Alert>
-        )}
+        <MissingInputs items={lecture.missing_inputs} />
         {state.estimate && (
           <p className="text-sm text-fg-secondary">
             Chi phí dự kiến: soạn slide {state.estimate.slides_cost} credit, làm thêm video{" "}
@@ -83,16 +102,10 @@ export function PrepareStep({ state, lecture }: { state: LectureState; lecture: 
           </p>
         )}
         <fieldset disabled={locked} className="space-y-4">
-          {material && material.page_count > 1 && (
-            <PageRangePicker
-              pageCount={material.page_count}
-              pageStart={pages.pageStart}
-              pageEnd={pages.pageEnd}
-              onChange={(pageStart, pageEnd) => setPages({ pageStart, pageEnd })}
-            />
-          )}
+          <MaterialInput label="Đổi tài liệu" material={material} onFilesChange={upload} />
+          {paged && <PageRangePicker material={material} pages={pages} onChange={setPages} />}
           <LessonFields values={values} packs={packs} onChange={setValues} />
-          <Button type="button" loading={busy} onClick={save}>
+          <Button type="button" loading={busy} disabled={rangeProblem !== null} onClick={save}>
             Lưu thông tin
           </Button>
         </fieldset>
