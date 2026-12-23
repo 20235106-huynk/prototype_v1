@@ -1368,10 +1368,11 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/api/app/media/image_gen.py`
   - `apps/api/tests/test_transparent_placeholder.py` *(mới)*
 - **Checklist triển khai & Review PR**:
-  - [ ] Trong `infra/runpod/image_worker/handler.py`, nạp sẵn bộ tách nền nhẹ (`rembg` / `BiRefNet-lite`) một lần lúc khởi động worker; khi input có `transparent_bg: true`, xóa phông và trả về PNG `RGBA`
-  - [ ] Mở rộng `ImageGenService.generate_image(..., transparent_bg: bool = False)` truyền cờ này sang Runpod worker
-  - [ ] Cập nhật `ImageGenService._draw_placeholder`: khi `transparent_bg=True`, vẽ sticker hình học mẫu trên nền `RGBA` trong suốt (`(0, 0, 0, 0)`) để lập trình viên test giao diện Sáng/Tối ở máy local không cần GPU!
-  - [ ] Review PR: Viết unit test kiểm tra ảnh trả về từ Mock Mode khi `transparent_bg=True` có `Image.open(...).mode == "RGBA"` và góc ảnh có `alpha == 0`
+  - [ ] Trong `infra/runpod/image_worker/handler.py`, nạp sẵn bộ tách nền nhẹ (`rembg` / `BiRefNet-lite`) một lần lúc khởi động worker; khi input có `transparent_bg: true`, xóa phông và trả về PNG `RGBA` (đã dùng `BiRefNet-lite` và chạy thử bằng CPU khi build image; **chưa chạy trên GPU thật**)
+    - Khi thử trên GPU thật: xem viền sticker trên nền tối. Nếu còn quầng màu nền cũ thì cân nhắc bước `refine_foreground` như [`handler.py` của tác giả BiRefNet](https://huggingface.co/ZhengPeng7/BiRefNet/blob/main/handler.py).
+  - [x] Mở rộng `ImageGenService.generate_image(..., transparent_bg: bool = False)` truyền cờ này sang Runpod worker
+  - [x] Cập nhật `ImageGenService._draw_placeholder`: khi `transparent_bg=True`, vẽ sticker hình học mẫu trên nền `RGBA` trong suốt (`(0, 0, 0, 0)`) để lập trình viên test giao diện Sáng/Tối ở máy local không cần GPU!
+  - [x] Review PR: Viết unit test kiểm tra ảnh trả về từ Mock Mode khi `transparent_bg=True` có `Image.open(...).mode == "RGBA"` và góc ảnh có `alpha == 0`
 
 ---
 
@@ -1422,6 +1423,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 - **Checklist triển khai & Review PR**:
   - [ ] Lần chạy `slides` chỉ gọi `find_matching_element(...)` cho slide chưa có hình từ tài liệu, lưu `slide.visual_element_id`; không thấy thì để khung chờ
   - [ ] Lần chạy `image` tạo hình mới theo yêu cầu của giáo viên và lưu vào kho
+  - [ ] Giữ nền trong suốt khi vẽ slide ra PNG: `media/slide_renderer.py` (dòng 465) đang `.convert("RGB")` làm mất nền trong suốt; cần dán ảnh kèm mask alpha
   - [ ] Ghi nhận vào `agent_trace` và dòng tiến độ SSE số hình lấy từ kho và số khung chờ (ví dụ: *"Đã dùng 2 hình có sẵn, 1 chỗ chờ thêm hình"*)
   - [ ] Review PR: Kiểm tra khi chạy song song `MAX_MEDIA_CONCURRENCY = 3` không bị lỗi xung đột session SQLAlchemy (mỗi lượt ghi kho mở session ngắn độc lập hoặc ghi tuần tự sau khi nhận ảnh)
 
