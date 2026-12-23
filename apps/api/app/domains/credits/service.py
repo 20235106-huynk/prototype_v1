@@ -13,8 +13,6 @@ class CreditService:
     # (COST_VIDEO_UPDATE_BASE + COST_VIDEO_UPDATE_PER_SLIDE mỗi slide, tối đa COST_VIDEO_EXPORT).
     # /estimate dùng chung hàm này.
     @staticmethod
-    # TODO(PR-CORE-02): Nhận thêm idempotency_key; sau khi khóa dòng user mà khóa đã có thì trả giao
-    # dịch cũ.
     async def adjust_credits(
         db: AsyncSession,
         *,
@@ -24,7 +22,9 @@ class CreditService:
         description: str,
         lecture_job_id: UUID | None = None,
         created_by_id: UUID | None = None,
+        idempotency_key: str | None = None,
     ) -> CreditTransaction:
+        """Add or deduct credits. A repeated idempotency_key returns the first transaction."""
         if amount == 0:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -43,6 +43,18 @@ class CreditService:
         user = result.scalar_one_or_none()
         if not user:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
+
+        # Checked only after taking the lock, so a concurrent call with the same key has
+        # already committed. A key used by another user still fails on the unique index.
+        if idempotency_key is not None:
+            existing = await db.scalar(
+                select(CreditTransaction).where(
+                    CreditTransaction.idempotency_key == idempotency_key,
+                    CreditTransaction.user_id == user_id,
+                )
+            )
+            if existing is not None:
+                return existing
 
         new_balance = user.credit_balance + amount
         if new_balance < 0:
@@ -63,6 +75,7 @@ class CreditService:
             tx_type=tx_type,
             description=description,
             created_by_id=created_by_id,
+            idempotency_key=idempotency_key,
         )
         db.add(tx)
         await db.flush()
@@ -88,7 +101,6 @@ class CreditService:
         )
 
     @staticmethod
-    # TODO(PR-CORE-02): Nhận idempotency_key, mặc định job_fail_refund:{lecture_job_id}.
     async def refund_for_job(
         db: AsyncSession,
         *,
@@ -96,7 +108,9 @@ class CreditService:
         lecture_job_id: UUID,
         amount: int,
         reason: str,
+        idempotency_key: str | None = None,
     ) -> CreditTransaction:
+        """Refund a run once. Partial refunds on the same run need their own key."""
         return await CreditService.adjust_credits(
             db,
             user_id=user_id,
@@ -104,4 +118,5 @@ class CreditService:
             tx_type=CreditTransactionType.JOB_REFUND,
             description=f"Refund: {reason}",
             lecture_job_id=lecture_job_id,
+            idempotency_key=idempotency_key or f"job_fail_refund:{lecture_job_id}",
         )
