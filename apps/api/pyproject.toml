@@ -29,7 +29,6 @@ dependencies = [
     "typer>=0.15.0",
 ]
 
-# TODO(PR-TEST-01): Thêm [tool.pytest.ini_options] với asyncio_mode = "auto", testpaths = ["tests"].
 [dependency-groups]
 dev = [
     "pytest>=8.3.0",
@@ -40,3 +39,8 @@ dev = [
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
