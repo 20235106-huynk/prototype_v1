@@ -9,15 +9,29 @@ function formatSize(bytes: number): string {
   return `${value.toLocaleString("vi-VN", { maximumFractionDigits: 1 })} ${unit}`;
 }
 
+export function pageCountLabel(material: Material): string {
+  return UNPAGED.test(material.filename) ? "Không chia trang" : `${material.page_count} trang`;
+}
+
+function readingStatus(material: Material): string {
+  // TODO(PR-PIPE-02): Lấy trạng thái từ indexing_status. Hiện chỉ suy được từ số mục và pages_read.
+  // pages_read rỗng mà đã có mục là tài liệu cũ, đã đọc cả file (xem hasUnreadPages).
+  const pagesRead = material.pages_read.reduce(
+    (total, range) => total + range.page_end - range.page_start + 1,
+    0
+  );
+  if (pagesRead > 0 && pagesRead < material.page_count) {
+    return `Đã đọc ${pagesRead}/${material.page_count} trang`;
+  }
+  return material.section_count > 0 ? "Sẵn sàng" : "Chọn trang để đọc";
+}
+
 export function describeMaterial(material: Material): string {
-  // TODO(PR-PIPE-02): Lấy trạng thái từ indexing_status. Hiện chỉ suy được: chưa có mục nào là
-  // PDF dài đang chờ chọn trang để đọc.
-  const status = material.section_count > 0 ? "Sẵn sàng" : "Chọn trang để đọc";
   return [
-    UNPAGED.test(material.filename) ? "Không chia trang" : `${material.page_count} trang`,
+    pageCountLabel(material),
     formatSize(material.file_size),
     material.ocr_used && "OCR",
-    status,
+    readingStatus(material),
     `tải ngày ${new Date(material.created_at).toLocaleDateString("vi-VN")}`,
   ]
     .filter(Boolean)

@@ -18,6 +18,7 @@ export function CreateLectureForm({
   pages,
   onPagesChange,
   onFilesChange,
+  onCancelUpload,
   onChooseMaterial,
   uploading,
   submitting,
@@ -32,6 +33,7 @@ export function CreateLectureForm({
   pages: PageSelection;
   onPagesChange: (pages: PageSelection) => void;
   onFilesChange: (files: File[]) => void;
+  onCancelUpload: () => void;
   onChooseMaterial: (material: Material) => void;
   /** Đang tải file: chưa đi tiếp được nhưng vẫn gõ được thông tin. */
   uploading: boolean;
@@ -60,6 +62,7 @@ export function CreateLectureForm({
           material={material}
           uploading={uploading}
           onFilesChange={onFilesChange}
+          onCancelUpload={onCancelUpload}
           onChoose={onChooseMaterial}
         />
 

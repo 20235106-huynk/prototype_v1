@@ -19,6 +19,7 @@ import { loadDraft } from "./load-draft";
 import { defaultPages, type PageSelection } from "./page-range";
 import { isVersionConflict, useDraft } from "./use-draft";
 import { useMaterialUpload } from "./use-material-upload";
+import { useRememberedPages } from "./use-remembered-pages";
 
 const AUTOSAVE_DELAY_MS = 1500;
 
@@ -37,10 +38,10 @@ export function useNewLesson() {
   const submission = useAction();
   const { saved, missingInputs, conflict, save, overwrite, markSaved, recheckMissingInputs } =
     useDraft();
-  /** Đổi sang tài liệu khác thì khoảng trang về mặc định của tài liệu đó. */
+  const pagesFor = useRememberedPages(material, pages);
   const switchMaterial = (next: Material) => {
     setMaterial(next);
-    setPages(defaultPages(next.page_count));
+    setPages(pagesFor(next));
   };
   const uploader = useMaterialUpload(switchMaterial);
   const { upload, uploading, error: uploadError } = uploader;
@@ -141,6 +142,7 @@ export function useNewLesson() {
     setMaterial,
     setPages,
     upload,
+    cancelUpload: uploader.cancel,
     chooseMaterial,
     uploading,
     uploadError,

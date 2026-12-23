@@ -927,7 +927,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - [x] Chọn học liệu cũ vẫn chọn lại khoảng trang; trang đã đọc thì dùng ngay, không đọc lại
   - [x] Học liệu tải lên trước khi có `pages_read` (danh sách này rỗng dù học liệu đã có mục) được coi là đã đọc cả file: `POST /materials/{id}/pages` trả nguyên học liệu, không đọc lại nên không sinh mục trùng; `hasUnreadPages` ở web hiểu giống vậy
   - [x] Khi chọn học liệu cũ, bỏ qua bước gọi `POST /materials/upload` mà truyền thẳng `material_id` vào `POST /api/v1/lectures` để tạo bài nháp
-  - [x] Review PR: Kiểm tra giao diện trên cả nền Sáng và nền Tối, đảm bảo dùng các class token ngữ nghĩa (`bg-surface`, `text-fg`, `border-border`) (mới kiểm bằng cách đọc code, chưa xem bằng mắt)
+  - [ ] Review PR: Kiểm tra giao diện trên cả nền Sáng và nền Tối, đảm bảo dùng các class token ngữ nghĩa (`bg-surface`, `text-fg`, `border-border`) (mới kiểm bằng cách đọc code, chưa xem bằng mắt)
 
 ---
 

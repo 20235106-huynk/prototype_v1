@@ -1,8 +1,10 @@
 "use client";
 
 /** Nguồn tài liệu của bài: tải file mới, hoặc dùng lại tài liệu đã tải lên. */
-import React, { useId, useState } from "react";
+import React, { useId, useRef, useState } from "react";
 import type { Material } from "@lecture/design-system";
+import { Button } from "@/ui";
+import { pageCountLabel } from "./describe-material";
 import { MaterialInput } from "./MaterialInput";
 import { MaterialPicker } from "./MaterialPicker";
 
@@ -18,16 +20,28 @@ export function MaterialSource({
   material,
   uploading,
   onFilesChange,
+  onCancelUpload,
   onChoose,
 }: {
   label: string;
   material: Material | null;
   uploading: boolean;
   onFilesChange: (files: File[]) => void;
+  onCancelUpload: () => void;
   onChoose: (material: Material) => void;
 }) {
   const [mode, setMode] = useState<Mode>("upload");
   const name = useId();
+  const status = useRef<HTMLParagraphElement>(null);
+  /** Đổi key để ô chọn file trống lại, chọn lại đúng file vừa hủy vẫn được. */
+  const [cancelCount, setCancelCount] = useState(0);
+
+  const cancelUpload = () => {
+    onCancelUpload();
+    setCancelCount((count) => count + 1);
+    // Nút "Hủy tải" sắp biến mất, chuyển focus để người dùng bàn phím không bị mất chỗ.
+    status.current?.focus();
+  };
 
   return (
     <div className="space-y-3">
@@ -57,15 +71,20 @@ export function MaterialSource({
       </fieldset>
 
       {mode === "upload" ? (
-        <MaterialInput onFilesChange={onFilesChange} />
+        <MaterialInput key={cancelCount} onFilesChange={onFilesChange} />
       ) : (
-        <MaterialPicker selectedId={material?.id} onChoose={onChoose} />
+        <MaterialPicker selected={material} onChoose={onChoose} />
       )}
 
-      <p role="status" className="text-sm text-fg-secondary">
+      <p ref={status} tabIndex={-1} role="status" className="text-sm text-fg-secondary">
         {uploading && "Đang tải file lên và đọc chữ... "}
-        {material && `Đang dùng: ${material.filename} (${material.page_count} trang).`}
+        {material && `Đang dùng: ${material.filename} (${pageCountLabel(material).toLowerCase()}).`}
       </p>
+      {uploading && (
+        <Button type="button" size="sm" variant="secondary" onClick={cancelUpload}>
+          Hủy tải
+        </Button>
+      )}
     </div>
   );
 }

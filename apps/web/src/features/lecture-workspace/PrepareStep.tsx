@@ -20,6 +20,7 @@ import {
 import { PageRangePicker } from "@/features/create-lecture/PageRangePicker";
 import { readChosenPages } from "@/features/create-lecture/read-chosen-pages";
 import { useMaterialUpload } from "@/features/create-lecture/use-material-upload";
+import { useRememberedPages } from "@/features/create-lecture/use-remembered-pages";
 import { usePacks } from "@/features/subject-packs/use-packs";
 import { errorMessage, updateLecture } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -82,10 +83,18 @@ export function PrepareStep({ state, lecture }: { state: LectureState; lecture: 
   const paged = material !== null && material.page_count > 1;
   const rangeProblem = paged ? pageRangeProblem(pages, material.page_count) : null;
 
+  const { material_id: savedId, source_page_start: start, source_page_end: end } = lecture;
+  const pagesFor = useRememberedPages(
+    material,
+    pages,
+    savedId && start && end
+      ? { materialId: savedId, pages: { pageStart: start, pageEnd: end } }
+      : undefined
+  );
   const switchMaterial = (next: Material) => {
     sourceChosen.current = true;
     setMaterial(next);
-    setPages(defaultPages(next.page_count));
+    setPages(pagesFor(next));
   };
   const uploader = useMaterialUpload(switchMaterial);
   const { upload, uploading, error: uploadError } = uploader;
@@ -170,6 +179,7 @@ export function PrepareStep({ state, lecture }: { state: LectureState; lecture: 
             material={material}
             uploading={uploading}
             onFilesChange={upload}
+            onCancelUpload={uploader.cancel}
             onChoose={chooseMaterial}
           />
           {paged && <PageRangePicker material={material} pages={pages} onChange={setPages} />}
