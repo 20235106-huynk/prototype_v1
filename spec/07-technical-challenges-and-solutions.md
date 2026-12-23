@@ -130,7 +130,7 @@ Khác với lỗi Python thông thường (vào được khối `except` để h
 2. **Tạo Cron quét Job mồ côi (`reap_stale_jobs`)** ngay trong `WorkerSettings` ([workers/settings.py](../apps/api/app/workers/settings.py)):
    - Dùng `arq.cron(reap_stale_jobs, minute={0, 5, 10, ...})` chạy mỗi 5 phút: tìm các dòng trong `lecture_jobs` chưa kết thúc (`status NOT IN ('completed', 'failed', 'cancelled')`) nhưng `updated_at < now() - 25 minutes` → tự chuyển lần chạy sang `failed` và hoàn `credit_cost` của chính lần chạy đó. Bài giảng (`lectures`) giữ nguyên nội dung.
    - Worker làm mới `updated_at` mỗi 15 giây trong suốt lần chạy, nên `updated_at` cũ nghĩa là worker đã chết. Cùng nhịp đó, worker thấy lần chạy đã bị dừng thì hủy luôn phần đang chờ. Không dựa vào khóa `arq:in-progress:run:<id>` để biết worker còn sống, vì khóa này vẫn còn sau `SIGKILL`.
-   - Lần chạy còn trong hàng đợi mà chưa có khóa `arq:in-progress` là đang chờ tới lượt, không thu hồi.
+   - Lần chạy còn `queued`, nằm trong hàng đợi và chưa có khóa `arq:in-progress` là đang chờ tới lượt, không thu hồi dù chờ lâu. Lần chạy đã bắt đầu mà im lặng quá 25 phút thì luôn thu hồi: khóa của worker đã chết hết hạn sau khoảng 31 phút, từ đó chỉ nhìn Redis thì nó cũng giống đang chờ. Bảng `curricula` phân biệt bằng `extraction_started_at`.
    - Worker chết khi lần chạy đã gần hết `job_timeout` thì ARQ có thể chạy lại trước khi bị thu hồi; lần chạy lại dùng tiếp khoản đã thu.
 3. **Chống hoàn tiền 2 lần (Idempotent Refund)** tại bảng `credit_transactions`:
    - Cột `idempotency_key` có Unique Index (`PR-CORE-02`):
