@@ -5,7 +5,9 @@ Kiểu TypeScript tương ứng: packages/design-system/src/types/figure.ts.
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from app.media.figures.expression import parse_tree
 
 FigureKind = Literal[
     "function_graph",
@@ -34,18 +36,32 @@ class FigureModel(BaseModel):
 # --- Toán ---------------------------------------------------------------------------------------
 
 
-# TODO(PR-PIPE-11): Từ chối x_min >= x_max và biểu thức ngoài danh sách phép toán cho phép.
-class FunctionGraph(FigureModel):
+class ExpressionFigure(FigureModel):
+    expression: Expression
+
+    @field_validator("expression")
+    @classmethod
+    def _allowed_expression(cls, text: str) -> str:
+        parse_tree(text)
+        return text
+
+
+class FunctionGraph(ExpressionFigure):
     kind: Literal["function_graph"]
-    expression: Expression
-    x_min: float = -5
-    x_max: float = 5
+    x_min: float = Field(default=-5, ge=-1000, le=1000)
+    x_max: float = Field(default=5, ge=-1000, le=1000)
+
+    @model_validator(mode="after")
+    def _check_range(self) -> "FunctionGraph":
+        if self.x_max - self.x_min < 0.01:
+            raise ValueError("x_max phải lớn hơn x_min ít nhất 0,01.")
+        return self
 
 
-class VariationTable(FigureModel):
+class VariationTable(ExpressionFigure):
     kind: Literal["variation_table"]
-    expression: Expression
 
+# TODO(PR-PIPE-12): Số nhãn phải bằng số giá trị; biểu đồ quạt không nhận số âm.
 
 class Point(FigureModel):
     name: PointName
@@ -81,7 +97,6 @@ class SolidGeometry(FigureModel):
     vertex_names: list[PointName] = Field(default_factory=list, max_length=8)
 
 
-# TODO(PR-PIPE-12): Số nhãn phải bằng số giá trị; biểu đồ quạt không nhận số âm.
 class DataChart(FigureModel):
     kind: Literal["data_chart"]
     chart_type: Literal["bar", "line", "pie"]
@@ -105,11 +120,13 @@ class ForceDiagram(FigureModel):
     angle_degrees: float = Field(default=0, ge=0, lt=90)
     mass_kg: float = Field(gt=0)
     friction: Friction | None = None  # None là không có ma sát
+# TODO(PR-PIPE-13): Từ chối chất không có trong data/molecules.json.
 
 
 class LensRay(FigureModel):
     """Ba độ dài dùng cùng một đơn vị. Tiêu cự luôn dương, loại thấu kính quyết định dấu."""
 
+# TODO(PR-PIPE-13): Từ chối ký hiệu không có trong data/elements.json.
     kind: Literal["lens_ray"]
     lens: Literal["converging", "diverging"]
     focal_length: float = Field(gt=0)
@@ -140,13 +157,11 @@ class Circuit(FigureModel):
 # --- Hóa học ------------------------------------------------------------------------------------
 
 
-# TODO(PR-PIPE-13): Từ chối chất không có trong data/molecules.json.
 class Molecule(FigureModel):
     kind: Literal["molecule"]
     name: str = Field(min_length=1, max_length=60)
 
 
-# TODO(PR-PIPE-13): Từ chối ký hiệu không có trong data/elements.json.
 class PeriodicTable(FigureModel):
     kind: Literal["periodic_table"]
     highlighted: list[Annotated[str, Field(min_length=1, max_length=2)]] = Field(

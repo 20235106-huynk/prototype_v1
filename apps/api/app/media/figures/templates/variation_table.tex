@@ -1,0 +1,18 @@
+<# `line`, `values`, `through` là mã tkz-tab do drawing.py ghép. #>
+<% extends "_base.tex" %>
+<% block preamble %>
+\usepackage{tkz-tab}
+<% endblock %>
+<% block body %>
+\begin{tikzpicture}
+\tkzTabSetup[crosslines, doubledistance=1.5pt, arrowstyle=Stealth, arrowlinewidth=0.6pt]
+\tkzTabInit[lgt=1.6, espcl=<< spacing >>, deltacl=0.8]
+  {$x$/<< x_height >>, $y'$/1, $y$/<< y_height >>}
+  {<< columns >>}
+\tkzTabLine{<< line >>}
+\tkzTabVar{<< values >>}
+<% for code in through %>
+<< code >>
+<% endfor %>
+\end{tikzpicture}
+<% endblock %>

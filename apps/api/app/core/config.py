@@ -112,6 +112,10 @@ class Settings(BaseSettings):
     PARSER_BACKEND: Literal["hybrid_pymupdf", "docling_http", "mineru_http"] = "hybrid_pymupdf"
     PARSER_SERVICE_URL: str = ""
 
+    # Vẽ hình khoa học: chương trình Tectonic và bộ nhớ đệm gói LaTeX đã nạp sẵn.
+    TECTONIC_BIN: str = "tectonic"
+    TECTONIC_CACHE_DIR: str = "/opt/tectonic-cache"
+
     # Credit pricing & daily free quotas per account (UTC day, successful runs only)
     DEFAULT_USER_CREDITS: int = 100
     COST_SLIDE_GENERATION: int = 10

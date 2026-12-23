@@ -1,0 +1,37 @@
+<# Mọi tọa độ đã đổi sang cm ở drawing.py, nên TeX không gặp số quá lớn. #>
+<% extends "_base.tex" %>
+<% block body %>
+\begin{tikzpicture}[line cap=round, line join=round]
+<% for a, b in asymptotes %>
+\draw[figasymptote, dashed, line width=0.7pt] (<< a[0] >>,<< a[1] >>) -- (<< b[0] >>,<< b[1] >>);
+<% endfor %>
+<% for a, b in guides %>
+\draw[figguide, dashed, line width=0.5pt] (<< a[0] >>,<< a[1] >>) -- (<< b[0] >>,<< b[1] >>);
+<% endfor %>
+<% for a, b in axes %>
+\draw[-{Stealth[length=2.6mm]}, line width=0.7pt] (<< a[0] >>,<< a[1] >>) -- (<< b[0] >>,<< b[1] >>);
+<% endfor %>
+<% for a, b in gaps %>
+\draw[white, line width=2pt] (<< a[0] >>,<< a[1] >>) -- (<< b[0] >>,<< b[1] >>);
+<% endfor %>
+<% for a, b in ticks %>
+\draw[line width=0.6pt] (<< a[0] >>,<< a[1] >>) -- (<< b[0] >>,<< b[1] >>);
+<% endfor %>
+<% for curve in curves %>
+\draw[figcurve, line width=1.3pt]
+<% for x, y in curve %>
+  <% if not loop.first %>--<% endif %> (<< x >>,<< y >>)
+<% endfor %>
+;
+<% endfor %>
+<% for x, y in dots %>
+\fill (<< x >>,<< y >>) circle[radius=2pt];
+<% endfor %>
+<% for x, y in holes %>
+\draw[figcurve, fill=white, line width=0.8pt] (<< x >>,<< y >>) circle[radius=2pt];
+<% endfor %>
+<% for label in labels %>
+\node[inner sep=0pt] at (<< label.x >>,<< label.y >>) {<< label.text >>};
+<% endfor %>
+\end{tikzpicture}
+<% endblock %>
