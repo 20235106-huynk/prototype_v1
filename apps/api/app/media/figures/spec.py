@@ -3,8 +3,11 @@
 Kiểu TypeScript tương ứng: packages/design-system/src/types/figure.ts.
 """
 
+import json
 import math
-from typing import Annotated, Literal
+from functools import cache
+from pathlib import Path
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -27,6 +30,21 @@ Label = Annotated[str, Field(max_length=60)]
 PointName = Annotated[str, Field(min_length=1, max_length=4)]
 Expression = Annotated[str, Field(min_length=1, max_length=200)]  # ví dụ "x^3 - 3*x + 1"
 Coordinate = Annotated[float, Field(ge=-10_000, le=10_000)]
+
+_DATA_DIR = Path(__file__).parent / "data"
+
+
+@cache
+def load_molecules() -> dict[str, dict[str, Any]]:
+    """Tra theo mọi tên gọi (chữ thường): {name, formula, chemfig, aliases}."""
+    entries = json.loads((_DATA_DIR / "molecules.json").read_text(encoding="utf-8"))
+    return {key.casefold(): m for m in entries for key in (m["name"], *m["aliases"])}
+
+
+@cache
+def load_elements() -> dict[str, Any]:
+    """{categories: {mã: tên}, groups: {số: tên}, elements: [118 nguyên tố theo Z]}."""
+    return json.loads((_DATA_DIR / "elements.json").read_text(encoding="utf-8"))
 
 
 class FigureModel(BaseModel):
@@ -122,13 +140,11 @@ class Geometry2D(FigureModel):
             raise ValueError(f"constructions: tứ giác này không có {item.type}.")
 
     def _quadrilateral_has(self, circle: str) -> bool:
-# TODO(PR-PIPE-13): Từ chối chất không có trong data/molecules.json.
         p = self.points
         sides = [math.dist((a.x, a.y), (b.x, b.y)) for a, b in zip(p, p[1:] + p[:1], strict=True)]
         if circle == "incircle":
             turns = [_cross(p[i - 2], p[i - 1], p[i]) > 0 for i in range(4)]
             convex = len(set(turns)) == 1
-# TODO(PR-PIPE-13): Từ chối ký hiệu không có trong data/elements.json.
             return convex and math.isclose(sides[0] + sides[2], sides[1] + sides[3], rel_tol=1e-3)
         # Ptôlêmê: tứ giác nội tiếp khi và chỉ khi tích hai đường chéo bằng tổng tích cạnh đối.
         diagonals = math.dist((p[0].x, p[0].y), (p[2].x, p[2].y)) * math.dist(
@@ -202,8 +218,20 @@ class ForceDiagram(FigureModel):
     kind: Literal["force_diagram"]
     scene: Literal["flat_surface", "inclined_plane", "hanging_rope"]
     angle_degrees: float = Field(default=0, ge=0, lt=90)
-    mass_kg: float = Field(gt=0)
+    mass_kg: float = Field(gt=0, le=1e6)
     friction: Friction | None = None  # None là không có ma sát
+
+    @model_validator(mode="after")
+    def _check_scene(self) -> "ForceDiagram":
+        if self.scene == "inclined_plane" and self.angle_degrees == 0:
+            raise ValueError("angle_degrees: mặt nghiêng cần góc lớn hơn 0.")
+        if self.scene != "inclined_plane" and self.angle_degrees != 0:
+            raise ValueError("angle_degrees: chỉ mặt nghiêng mới có góc.")
+        if self.scene == "hanging_rope" and self.friction:
+            raise ValueError("friction: vật treo trên dây không có ma sát.")
+        if self.friction and self.friction.kinetic > self.friction.static:
+            raise ValueError("friction: hệ số ma sát trượt không lớn hơn hệ số ma sát nghỉ.")
+        return self
 
 
 class LensRay(FigureModel):
@@ -211,9 +239,24 @@ class LensRay(FigureModel):
 
     kind: Literal["lens_ray"]
     lens: Literal["converging", "diverging"]
-    focal_length: float = Field(gt=0)
-    object_distance: float = Field(gt=0)
-    object_height: float = Field(gt=0)
+    focal_length: float = Field(gt=0, le=10_000)
+    object_distance: float = Field(gt=0, le=10_000)
+    object_height: float = Field(gt=0, le=10_000)
+
+    @property
+    def at_focus(self) -> bool:
+        return self.lens == "converging" and math.isclose(self.object_distance, self.focal_length)
+
+    @model_validator(mode="after")
+    def _check_drawable(self) -> "LensRay":
+        f, d = self.focal_length, self.object_distance
+        if not f / 10 <= d <= f * 10:
+            raise ValueError("object_distance: chỉ vẽ được từ 0,1 đến 10 lần tiêu cự.")
+        if self.lens == "converging" and not self.at_focus and abs(d - f) < f / 20:
+            raise ValueError("object_distance: vật quá sát tiêu điểm, ảnh quá xa để vẽ.")
+        if not f / 20 <= self.object_height <= f * 3:
+            raise ValueError("object_height: chiều cao vật phải từ 0,05 đến 3 lần tiêu cự.")
+        return self
 
 
 class CircuitComponent(FigureModel):
@@ -235,6 +278,19 @@ class Circuit(FigureModel):
     kind: Literal["circuit"]
     loop: list[CircuitComponent | ParallelGroup] = Field(min_length=2, max_length=8)
 
+    @model_validator(mode="after")
+    def _check_circuit(self) -> "Circuit":
+        groups = [e for e in self.loop if isinstance(e, ParallelGroup)]
+        series = [e for e in self.loop if isinstance(e, CircuitComponent)]
+        branches = [b for g in groups for b in g.branches]
+        if not any(c.type == "source" for c in [*series, *(c for b in branches for c in b)]):
+            raise ValueError("loop: mạch cần ít nhất một nguồn điện.")
+        if any(c.type == "voltmeter" for c in series):
+            raise ValueError("loop: vôn kế phải mắc song song, không mắc trên mạch chính.")
+        if any(all(c.type in ("ammeter", "switch") for c in b) for b in branches):
+            raise ValueError("loop: nhánh chỉ có ampe kế hoặc công tắc sẽ nối tắt mạch.")
+        return self
+
 
 # --- Hóa học ------------------------------------------------------------------------------------
 
@@ -243,12 +299,27 @@ class Molecule(FigureModel):
     kind: Literal["molecule"]
     name: str = Field(min_length=1, max_length=60)
 
+    @field_validator("name")
+    @classmethod
+    def _known_molecule(cls, name: str) -> str:
+        if name.strip().casefold() not in load_molecules():
+            raise ValueError(f"Chưa có công thức cấu tạo của «{name}» trong danh sách.")
+        return name.strip()
+
 
 class PeriodicTable(FigureModel):
     kind: Literal["periodic_table"]
     highlighted: list[Annotated[str, Field(min_length=1, max_length=2)]] = Field(
         default_factory=list, max_length=20
     )
+
+    @field_validator("highlighted")
+    @classmethod
+    def _known_symbols(cls, symbols: list[str]) -> list[str]:
+        known = {e["symbol"] for e in load_elements()["elements"]}
+        if unknown := [s for s in symbols if s not in known]:
+            raise ValueError(f"Không có nguyên tố mang ký hiệu: {', '.join(unknown)}.")
+        return symbols
 
 
 Figure = Annotated[
