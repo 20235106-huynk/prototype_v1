@@ -22,6 +22,15 @@ def _png(mode: str) -> bytes:
     return buffer.getvalue()
 
 
+def _sticker_png(alpha: int = 255, background_alpha: int = 0) -> bytes:
+    """Chấm vuông 16x16 trên ảnh 1024x1024, tức sticker rất nhỏ."""
+    image = Image.new("RGBA", (1024, 1024), (0, 0, 0, background_alpha))
+    image.paste((255, 0, 0, alpha), (500, 500, 516, 516))
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
 def _fake_runpod(monkeypatch: pytest.MonkeyPatch, image: bytes) -> list[dict]:
     """Bật đường Runpod, trả về `image` và ghi lại payload đã gửi."""
     payloads: list[dict] = []
@@ -60,7 +69,7 @@ async def test_mock_image_keeps_background_by_default() -> None:
 async def test_runpod_gets_flag_only_when_asked(
     monkeypatch: pytest.MonkeyPatch, transparent_bg: bool
 ) -> None:
-    payloads = _fake_runpod(monkeypatch, _png("RGBA"))
+    payloads = _fake_runpod(monkeypatch, _sticker_png())
 
     await ImageGenService().generate_image(prompt="quả tim", transparent_bg=transparent_bg)
 
@@ -78,3 +87,29 @@ async def test_old_worker_returning_opaque_image_is_an_error(
         await service.generate_image(prompt="quả tim", transparent_bg=True)
     # Không xin tách nền thì ảnh RGB vẫn hợp lệ như trước.
     assert await service.generate_image(prompt="quả tim") == _png("RGB")
+
+
+async def test_small_sticker_is_accepted(monkeypatch: pytest.MonkeyPatch) -> None:
+    _fake_runpod(monkeypatch, _sticker_png())
+
+    data = await ImageGenService().generate_image(prompt="quả tim", transparent_bg=True)
+
+    assert data == _sticker_png()
+
+
+@pytest.mark.parametrize(
+    ("image", "error"),
+    [
+        # Alpha gần 0 ở mọi điểm: giáo viên sẽ nhận một hình trống.
+        (_sticker_png(alpha=3, background_alpha=1), "fully transparent"),
+        # Alpha gần 255 ở mọi điểm: chưa tách được gì.
+        (_sticker_png(alpha=255, background_alpha=250), "fully opaque"),
+    ],
+)
+async def test_useless_cutout_is_an_error(
+    monkeypatch: pytest.MonkeyPatch, image: bytes, error: str
+) -> None:
+    _fake_runpod(monkeypatch, image)
+
+    with pytest.raises(ValueError, match=error):
+        await ImageGenService().generate_image(prompt="quả tim", transparent_bg=True)

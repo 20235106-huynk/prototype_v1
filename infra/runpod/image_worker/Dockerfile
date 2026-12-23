@@ -10,11 +10,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 
 # torch và torchvision đã có sẵn trong base image, không cài lại.
-# timm, kornia, einops là thư viện mà mã BiRefNet-lite cần.
+# timm, kornia, einops là thư viện mà mã BiRefNet-lite cần. Mã đó đã ghim nên transformers
+# cũng ghim đúng bản đã chạy thử, tránh bản mới làm hỏng.
 RUN pip3 install --no-cache-dir \
     "runpod~=1.7.6" \
     "diffusers>=0.31.0" \
-    "transformers>=4.46.0" \
+    "transformers==5.27.1" \
     "accelerate>=1.0.0" \
     "sentencepiece" \
     "protobuf" \

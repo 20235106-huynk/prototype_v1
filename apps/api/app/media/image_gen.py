@@ -17,7 +17,7 @@ class ImageGenService:
         size: str = "1024x768",
         transparent_bg: bool = False,
     ) -> bytes:
-        """Trả bytes ảnh. transparent_bg=True mà nhận về ảnh không có kênh alpha thì ValueError."""
+        """Trả bytes ảnh. transparent_bg=True mà ảnh nhận về không tách được nền thì ValueError."""
         if settings.IMAGE_GEN_MOCK_MODE:
             if transparent_bg:
                 return self._draw_sticker_placeholder()
@@ -92,6 +92,12 @@ class ImageGenService:
                 raise ValueError(
                     "Image has no alpha channel: the image service did not remove the background."
                 )
+            lowest, highest = image.convert("RGBA").getchannel("A").getextrema()
+        # Lấy mốc nửa trong suốt (128) và không xét diện tích, nên sticker nhỏ vẫn hợp lệ.
+        if highest < 128:
+            raise ValueError("Image is fully transparent: there is nothing to show.")
+        if lowest >= 128:
+            raise ValueError("Image is fully opaque: the background was not removed.")
 
     @staticmethod
     def _parse_size(size: str) -> tuple[int, int]:
