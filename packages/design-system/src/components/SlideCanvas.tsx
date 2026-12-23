@@ -10,8 +10,6 @@ export interface SlideMotionState {
   getItemOpacity?: (index: number) => number;
 }
 
-// TODO(PR-PIPE-08): Nhận chế độ hiển thị: soạn thì vẽ khung chờ hình, trình chiếu và video thì ẩn
-// (riêng bố cục visual_focus không có hình sẽ fallback sang dàn thẻ cân đối).
 // TODO(PR-DS-03): Cho prop deck nhận thêm background_motif.
 export interface SlideCanvasProps {
   slide: SlideSpec;
@@ -25,6 +23,8 @@ export interface SlideCanvasProps {
   /** Logical canvas height (default 1080). Use 720 for 720p renders. */
   height?: number;
   showCitations?: boolean;
+  /** Chỉ màn soạn bật: trình chiếu và video không được lộ khung trống cho học sinh. */
+  showImagePlaceholder?: boolean;
   subtitleText?: string | null;
   motion?: SlideMotionState;
   renderImage?: (
@@ -42,6 +42,7 @@ export function SlideCanvas({
   width = 1920,
   height = 1080,
   showCitations = true,
+  showImagePlaceholder = false,
   subtitleText = null,
   motion,
   renderImage,
@@ -67,9 +68,49 @@ export function SlideCanvas({
   const isTitleSlide = slide.layout === "title";
   const isVisualFocus = slide.layout === "visual_focus";
 
-  // TODO(PR-PIPE-08): Slide thiếu hình ở chế độ soạn thì vẽ khung xám kèm gợi ý, không trả null.
+  // Bố cục chữ thường chỉ chờ hình khi bài soạn có gợi ý hình.
+  const awaitsImage =
+    showImagePlaceholder &&
+    !slide.image_url &&
+    (isVisualFocus ||
+      slide.layout === "image_split" ||
+      Boolean(slide.image_hint || slide.image_prompt));
+  const hasImageSlot = Boolean(slide.image_url) || awaitsImage;
+  // Không có hình thì thẻ là nội dung chính nên hiện đủ mọi ý, không cắt còn 3.
+  const cards = hasImageSlot ? slide.bullets.slice(0, 3) : slide.bullets;
+  const cardColumns = cards.length === 4 ? 2 : Math.min(3, cards.length);
+
   const imageElement = (maxH: number) => {
-    if (!slide.image_url) return null;
+    if (!slide.image_url) {
+      return (
+        <div
+          style={{
+            width: "100%",
+            maxWidth: px(900),
+            height: "100%",
+            maxHeight: px(maxH),
+            boxSizing: "border-box",
+            display: "flex",
+            flexDirection: "column",
+            justifyContent: "center",
+            alignItems: "center",
+            gap: px(14),
+            padding: px(28),
+            borderRadius: px(20),
+            border: `${Math.max(2, px(3))}px dashed ${theme.muted_text_color}`,
+            backgroundColor: "rgba(148,163,184,0.18)",
+            color: theme.muted_text_color,
+            textAlign: "center",
+            overflow: "hidden",
+          }}
+        >
+          <span style={{ fontSize: px(28), fontWeight: 700 }}>Chưa có hình</span>
+          {slide.image_hint && (
+            <span style={{ fontSize: px(23), lineHeight: 1.4 }}>{slide.image_hint}</span>
+          )}
+        </div>
+      );
+    }
     const imgStyle: React.CSSProperties = {
       maxWidth: "100%",
       maxHeight: px(maxH),
@@ -232,21 +273,31 @@ export function SlideCanvas({
             </>
           ) : isVisualFocus ? (
             <>
-              {slide.image_url && (
-                <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center" }}>
+              {hasImageSlot && (
+                <div
+                  style={{
+                    flex: 1,
+                    width: "100%",
+                    minHeight: 0,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
                   {imageElement(460)}
                 </div>
               )}
-              {slide.bullets.length > 0 && (
+              {cards.length > 0 && (
                 <div
                   style={{
                     width: "100%",
+                    ...(hasImageSlot ? {} : { alignSelf: "stretch", alignContent: "center" }),
                     display: "grid",
-                    gridTemplateColumns: `repeat(${Math.min(3, slide.bullets.length)}, 1fr)`,
+                    gridTemplateColumns: `repeat(${cardColumns}, 1fr)`,
                     gap: px(20),
                   }}
                 >
-                  {slide.bullets.slice(0, 3).map((b, i) => (
+                  {cards.map((b, i) => (
                     <div
                       key={i}
                       style={{
@@ -256,10 +307,21 @@ export function SlideCanvas({
                         borderRadius: px(14),
                         fontSize: px(22),
                         border: `1px solid ${theme.border_color || "rgba(148,163,184,0.2)"}`,
+                        ...(hasImageSlot
+                          ? {}
+                          : {
+                              minHeight: px(200),
+                              display: "flex",
+                              alignItems: "center",
+                              gap: px(14),
+                              padding: `${px(28)}px ${px(32)}px`,
+                              fontSize: px(29),
+                              lineHeight: 1.45,
+                            }),
                       }}
                     >
                       <span style={{ color: theme.primary_color, fontWeight: 700 }}>▸ </span>
-                      {b}
+                      {hasImageSlot ? b : <span>{b}</span>}
                     </div>
                   ))}
                 </div>
@@ -380,10 +442,12 @@ export function SlideCanvas({
                 )}
               </div>
 
-              {slide.image_url && (
+              {hasImageSlot && (
                 <div
                   style={{
                     flex: 0.88,
+                    alignSelf: "stretch",
+                    minWidth: 0,
                     display: "flex",
                     justifyContent: "center",
                     alignItems: "center",

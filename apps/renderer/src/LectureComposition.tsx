@@ -122,7 +122,6 @@ function SlideScene({
     }
   }, []);
 
-  // TODO(PR-PIPE-08): Truyền chế độ video cho SlideCanvas để ẩn khung chờ hình và dàn lại chữ.
   const renderImage = React.useCallback(
     (src: string, alt: string, style: React.CSSProperties) => (
       <Img src={src} alt={alt} style={style} />
