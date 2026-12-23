@@ -218,7 +218,8 @@ def test_invisible_picture_is_checked_before_decoding(monkeypatch: pytest.Monkey
     page = doc.new_page()
     xref = page.insert_image(fitz.Rect(50, 200, 350, 425), stream=make_image((400, 300)))
     # Độ đục 0: get_image_info không thấy hình này nhưng get_image_rects vẫn giải mã nó.
-    doc.xref_set_key(page.xref, "Resources/ExtGState", "<</G <</ca 0/CA 0>>>>")
+    resources = int(doc.xref_get_key(page.xref, "Resources")[1].split()[0])
+    doc.xref_set_key(resources, "ExtGState", "<</G <</ca 0/CA 0>>>>")
     contents = page.get_contents()[0]
     doc.update_stream(contents, b"/G gs " + doc.xref_stream(contents))
     data = doc.tobytes()
