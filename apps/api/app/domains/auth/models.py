@@ -32,6 +32,8 @@ class User(TimestampMixin, Base):
     credit_balance: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     daily_preview_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     preview_quota_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    daily_extraction_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    extraction_quota_date: Mapped[date | None] = mapped_column(Date, nullable=True)
 
     materials = relationship("LearningMaterial", back_populates="user", cascade="all, delete-orphan")
     lectures = relationship("Lecture", back_populates="user", cascade="all, delete-orphan")

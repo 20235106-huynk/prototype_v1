@@ -1,7 +1,8 @@
 import enum
 import uuid
+from datetime import datetime
 
-from sqlalchemy import Boolean, Enum, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, Integer, String, Text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -39,6 +40,10 @@ class Curriculum(TimestampMixin, Base):
         ),
         nullable=False,
         default=CurriculumStatus.DRAFT,
+    )
+    # Lúc worker nhận việc tách bảng. Trống là còn trong hàng đợi, xóa lúc này thì được hoàn phí.
+    extraction_started_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
     )
     # Khung tiết dạy (danh sách LessonActivity), nếu chương trình có quy định.
     lesson_structure: Mapped[list[dict] | None] = mapped_column(JSONB, nullable=True)

@@ -679,6 +679,69 @@ async def test_extracting_table_cannot_be_saved_and_delete_refunds(
         )
 
 
+async def test_deleting_a_finished_table_keeps_the_free_run_used(
+    api, headers, queue: FakeQueue, real_sessions, committed_user, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(settings, "DAILY_FREE_CURRICULUM_EXTRACTIONS", 1)
+    created = (await _create(api, headers, pasted_text=TABLE)).json()
+    assert await _run_job(queue) == "completed"
+
+    assert (await api.delete(f"{URL}/{created['id']}", headers=headers)).status_code == 204
+    await _create(api, headers, pasted_text=TABLE)
+
+    assert await _amounts(real_sessions, committed_user) == [-1]
+
+
+async def test_deleting_a_waiting_table_gives_the_free_run_back(
+    api, headers, queue: FakeQueue, real_sessions, committed_user, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(settings, "DAILY_FREE_CURRICULUM_EXTRACTIONS", 1)
+    created = (await _create(api, headers, pasted_text=TABLE)).json()
+
+    assert (await api.delete(f"{URL}/{created['id']}", headers=headers)).status_code == 204
+    await _create(api, headers, pasted_text=TABLE)
+
+    assert await _amounts(real_sessions, committed_user) == []
+
+
+async def test_deleting_a_table_being_extracted_does_not_refund(
+    api, headers, queue: FakeQueue, real_sessions, committed_user, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(settings, "DAILY_FREE_CURRICULUM_EXTRACTIONS", 0)
+    created = (await _create(api, headers, pasted_text=TABLE)).json()
+    real_extract = extraction.extract_items
+
+    async def delete_midway(source_text: str):
+        response = await api.delete(f"{URL}/{created['id']}", headers=headers)
+        assert response.status_code == 204
+        return await real_extract(source_text)
+
+    monkeypatch.setattr(extraction, "extract_items", delete_midway)
+
+    assert await _run_job(queue) == "skipped"
+    assert await _amounts(real_sessions, committed_user) == [-1]
+
+
+async def test_yesterdays_runs_do_not_count_today(
+    api, headers, queue: FakeQueue, real_sessions, committed_user, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(settings, "DAILY_FREE_CURRICULUM_EXTRACTIONS", 1)
+    yesterday = datetime.now(UTC) - timedelta(days=1)
+    old = (await _create(api, headers, pasted_text=TABLE)).json()
+    async with real_sessions() as session:
+        (await session.get(Curriculum, uuid.UUID(old["id"]))).created_at = yesterday
+        (await session.get(User, committed_user.id)).extraction_quota_date = yesterday.date()
+        await session.commit()
+
+    await _create(api, headers, pasted_text=TABLE)
+    # Bản hôm qua lỗi hôm nay thì không trả thêm lượt cho hôm nay.
+    async with real_sessions() as session:
+        await service.fail_extraction(session, curriculum_id=uuid.UUID(old["id"]), reason="Treo")
+        assert await free_extractions_left(session, user_id=committed_user.id) == 0
+
+    assert await _amounts(real_sessions, committed_user) == []
+
+
 async def test_source_file_is_stored(api, headers, queue: FakeQueue, real_sessions):
     response = await _create(api, headers, pasted_text="Bài một")
 

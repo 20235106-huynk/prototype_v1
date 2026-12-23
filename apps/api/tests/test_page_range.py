@@ -9,7 +9,7 @@ import fitz
 import httpx
 import pytest
 from PIL import Image
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import settings
@@ -211,6 +211,55 @@ async def test_vector_search_stays_inside_range(
         page_end=3,
     )
     assert sorted(c.split(":")[0] for c in citations) == ["sec_02 (Page 2)", "sec_03 (Page 3)"]
+
+
+async def test_vector_search_is_not_crowded_out_by_other_materials(
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    normal_user: User,
+    user_headers: dict[str, str],
+):
+    """Tài liệu khác có rất nhiều mục giống câu hỏi hơn, nhưng vẫn phải tìm đủ trong tài liệu này."""
+
+    def vector(x: float, y: float) -> list[float]:
+        return [x, y] + [0.0] * (settings.EMBEDDING_DIM - 2)
+
+    material = await _upload_pdf(client, user_headers, _text_pdf(5))
+    for section in await _sections(db_session, material["id"]):
+        section.embedding = vector(0.0, 1.0)
+    other_sections = [
+        MaterialSection(section_code=f"sec_{i}", section_index=i, embedding=vector(1.0, i / 1000))
+        for i in range(200)
+    ]
+    db_session.add(
+        LearningMaterial(
+            user_id=normal_user.id,
+            filename="khac.pdf",
+            content_type="application/pdf",
+            file_size=1,
+            storage_key="khac.pdf",
+            sections=other_sections,
+        )
+    )
+    await db_session.commit()
+    # Ép PostgreSQL ưu tiên chỉ mục HNSW như khi kho tài liệu đã lớn.
+    for option in ("enable_seqscan", "enable_bitmapscan", "enable_sort"):
+        await db_session.execute(text(f"SET LOCAL {option} = off"))
+
+    class _Indexer(MaterialIndexer):
+        async def _embed_text(self, text: str) -> list[float]:
+            return vector(1.0, 0.0)
+
+    indexer = _Indexer()
+    indexer._embed_client = object()  # type: ignore[assignment]
+    _, citations = await indexer.fetch_grounded_context(
+        db_session,
+        material_id=uuid.UUID(material["id"]),
+        section_codes=["sec_01"],
+        semantic_query="lực",
+        extra_semantic_k=2,
+    )
+    assert len(citations) == 3
 
 
 async def test_headings_carry_over_to_following_pages(
