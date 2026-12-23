@@ -1188,7 +1188,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 
 *(Thiết kế chi tiết xem tại [04-subject-design-and-element-library.md](04-subject-design-and-element-library.md))*
 
-### `[PR-DS-01]` Khai báo kiểu TypeScript `SlideElement` (Union 19 khối chuyên môn) & `BackgroundMotif`
+### `[PR-DS-01]` Khai báo kiểu TypeScript `SlideElement` (Union 19 khối chuyên môn) & `BackgroundMotif` ✅
 - **Labels**: `design-system`, `P1`, `Size-S` (1.5h · ~175 dòng)
 - **Blocked by**: Không
 - **Nhánh Git**: `feat/pr-ds-01-ts-slide-element-types`
@@ -1199,10 +1199,10 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `packages/design-system/src/types/slide.ts`
   - `packages/design-system/src/types/index.ts`
 - **Checklist triển khai & Review PR**:
-  - [ ] Định nghĩa kiểu `BackgroundMotif = "none" | "blueprint_grid" | "terminal_dots" | "editorial_lines" | "clean_cards"`
-  - [ ] Định nghĩa đủ 19 interface thành phần ghép thành kiểu union `SlideElement` trong `types/elements.ts` kèm bảng hằng số `SLIDE_ELEMENT_META` (nhãn tiếng Việt, nhóm môn gợi ý)
-  - [ ] Thêm `elements?: SlideElement[]` và `visual_element_id?: string | null` vào `SlideSpec`; thêm `background_motif?: BackgroundMotif` vào `SlideDeckSpec` (để cả trình duyệt lẫn container độc lập `apps/renderer` đọc được trực tiếp từ JSON bài giảng); thêm `preferred_elements?: string[]`, `visual_style_prompt?: string`, `background_motif?: BackgroundMotif` vào `SubjectPackDraft` và `SubjectPackInfo`
-  - [ ] Review PR: Chạy `pnpm typecheck` trên toàn monorepo xanh tuyệt đối mà không phải sửa bất kỳ bài giảng cũ nào
+  - [x] Định nghĩa kiểu `BackgroundMotif = "none" | "blueprint_grid" | "terminal_dots" | "editorial_lines" | "clean_cards"`
+  - [x] Định nghĩa đủ 19 interface thành phần ghép thành kiểu union `SlideElement` trong `types/elements.ts` kèm bảng hằng số `SLIDE_ELEMENT_META` (nhãn tiếng Việt, nhóm môn gợi ý)
+  - [x] Thêm `elements?: SlideElement[]` và `visual_element_id?: string | null` vào `SlideSpec`; thêm `background_motif?: BackgroundMotif` vào `SlideDeckSpec` (để cả trình duyệt lẫn container độc lập `apps/renderer` đọc được trực tiếp từ JSON bài giảng); thêm `preferred_elements?: string[]`, `visual_style_prompt?: string`, `background_motif?: BackgroundMotif` vào `SubjectPackDraft` và `SubjectPackInfo`
+  - [x] Review PR: Chạy `pnpm typecheck` trên toàn monorepo xanh tuyệt đối mà không phải sửa bất kỳ bài giảng cũ nào
 
 ---
 
