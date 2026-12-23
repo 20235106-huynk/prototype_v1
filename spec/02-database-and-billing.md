@@ -251,7 +251,7 @@ Logic tính phí nằm tại [domains/credits/service.py](../apps/api/app/domain
 
 1. **Khi chuẩn bị và soạn bài**:
    - Tải học liệu (kể cả gộp nhiều ảnh chụp trang sách): **0 credit**.
-   - AI tách bảng chương trình dạy và AI đề xuất dàn ý (`outline`): **0 credit** trong hạn mức miễn phí mỗi ngày của tài khoản (`user_id`, chỉ đếm lần thành công); vượt hạn mức ngày vẫn chạy tiếp được với **1 credit/lần** (`COST_OVER_QUOTA_RUN`). Tự viết dàn ý tay luôn miễn phí không giới hạn.
+   - AI tách bảng chương trình dạy và AI đề xuất dàn ý (`outline`): **0 credit** trong hạn mức miễn phí mỗi ngày của tài khoản (`user_id`, cách đếm lượt ở cuối mục này); vượt hạn mức ngày vẫn chạy tiếp được với **1 credit/lần** (`COST_OVER_QUOTA_RUN`). Tự viết dàn ý tay luôn miễn phí không giới hạn.
    - Soạn slide (`slides` hoặc **Tạo nhanh**): **10 credits** (`COST_SLIDE_GENERATION`), thu ngay khi giáo viên duyệt dàn ý hoặc xác nhận "Tạo nhanh" (Tạo nhanh chạy liền dàn ý + slide trong cùng một lần chạy `slides` nên không bị đứt gãy số dư giữa chừng).
    - Lần chạy này **không tạo hình AI**. Chỗ thiếu hình để khung chờ, không thu tiền.
 2. **Khi sửa và dùng**:
@@ -285,4 +285,8 @@ Mức phí và hạn mức nào cũng đặt trong `core/config.py` và `.env.ex
 | `DAILY_FREE_NARRATION_RUNS` | 10 mỗi tài khoản/ngày | `PR-FLOW-06` |
 | `DAILY_FREE_NARRATION_PREVIEWS` | 30 mỗi tài khoản/ngày | `PR-FLOW-06` |
 
-Mọi hạn mức ngày (theo ngày UTC) chỉ tính hẳn lần **thành công**, nên lỗi hệ thống không làm giáo viên mất lượt miễn phí. Tách chương trình, đề xuất dàn ý và viết lời đọc còn đếm cả lần đang chạy, vì giáo viên có thể chạy nhiều bài hoặc gửi nhiều file cùng lúc; lần lỗi hoặc bị dừng được trả lại lượt. Lượt tách chương trình đếm ở bảng `users`, nên xóa chương trình đã tách xong không lấy lại được lượt.
+Hạn mức tính theo ngày UTC. Lỗi hệ thống không làm giáo viên mất lượt miễn phí. Cách đếm từng loại:
+
+- **Đề xuất dàn ý, viết lời đọc**: đếm trong `lecture_jobs`, gồm lần thành công và lần đang chạy (để chạy nhiều bài cùng lúc không vượt được hạn mức). Lần lỗi hoặc bị **Dừng** được trả lại lượt, kể cả khi dừng lúc AI đã bắt đầu và credit không được hoàn.
+- **Tách chương trình**: đếm ở bảng `users` ngay khi gửi. Tách lỗi, hoặc xóa chương trình khi còn trong hàng đợi, thì được trả lại lượt. Xóa khi worker đã bắt đầu hoặc đã tách xong thì vẫn mất lượt.
+- **Nghe thử**: đếm ở bảng `users`, chỉ sau khi đọc mới thành công. Nghe lại đoạn đã có không tính lượt.
