@@ -29,6 +29,8 @@ RENDERER_VERSION = 1
 
 TEMPLATE_DIR = Path(__file__).parent / "templates"
 RENDER_TIMEOUT_SECONDS = 30
+# Lần nạp bộ nhớ đệm đầu tiên phải tải hàng chục MB gói LaTeX.
+DOWNLOAD_TIMEOUT_SECONDS = 900
 # Giới hạn chung cho cả SymPy lẫn Tectonic, để nhiều giáo viên cùng vẽ không làm cạn máy chủ.
 MAX_CONCURRENT_RENDERS = 2
 _PNG_PIXELS = 1600
@@ -140,8 +142,9 @@ async def compile_tex(source: str, *, only_cached: bool = True) -> bytes:
             stderr=asyncio.subprocess.PIPE,
             start_new_session=True,
         )
+        limit = RENDER_TIMEOUT_SECONDS if only_cached else DOWNLOAD_TIMEOUT_SECONDS
         try:
-            _, errors = await asyncio.wait_for(process.communicate(), RENDER_TIMEOUT_SECONDS)
+            _, errors = await asyncio.wait_for(process.communicate(), limit)
         except TimeoutError as error:
             raise FigureError("Vẽ hình quá lâu, hãy dùng thông số đơn giản hơn.") from error
         finally:
