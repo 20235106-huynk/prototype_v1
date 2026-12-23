@@ -8,5 +8,10 @@
     "dev:renderer": "pnpm --filter @lecture/renderer dev",
     "build:web": "pnpm --filter @lecture/web build",
     "typecheck": "pnpm -r exec tsc --noEmit"
+  },
+  "pnpm": {
+    "overrides": {
+      "next>postcss": "^8.5.23"
+    }
   }
 }
