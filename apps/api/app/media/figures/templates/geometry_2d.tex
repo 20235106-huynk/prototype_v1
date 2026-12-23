@@ -1,0 +1,30 @@
+<# Mọi tọa độ đã đổi sang cm ở geometry_drawing.py. #>
+<% extends "_base.tex" %>
+<% block body %>
+\begin{tikzpicture}[line cap=round, line join=round]
+<% for c in circles %>
+\draw[figguide, line width=0.8pt] (<< c.center[0] >>,<< c.center[1] >>) circle[radius=<< c.radius >>];
+<% endfor %>
+<% for s in segments %>
+<% if s.style == "side" %>
+\draw[line width=1.2pt]
+<% elif s.style == "altitude" %>
+\draw[figcurve, line width=0.8pt]
+<% elif s.style == "median" %>
+\draw[figasymptote, line width=0.8pt]
+<% else %>
+\draw[line width=0.7pt, dashed]
+<% endif %>
+  (<< s.a[0] >>,<< s.a[1] >>) -- (<< s.b[0] >>,<< s.b[1] >>);
+<% endfor %>
+<% for a, b, c in corners %>
+\draw[line width=0.5pt] (<< a[0] >>,<< a[1] >>) -- (<< b[0] >>,<< b[1] >>) -- (<< c[0] >>,<< c[1] >>);
+<% endfor %>
+<% for x, y in dots %>
+\fill (<< x >>,<< y >>) circle[radius=1.8pt];
+<% endfor %>
+<% for label in labels %>
+\node[inner sep=0pt] at (<< label.x >>,<< label.y >>) {<< label.text >>};
+<% endfor %>
+\end{tikzpicture}
+<% endblock %>

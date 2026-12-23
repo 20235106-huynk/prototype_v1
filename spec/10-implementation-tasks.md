@@ -804,7 +804,7 @@ Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng m�
 - **Blocked by**: `PR-PIPE-11`
 - **Nhánh Git**: `feat/pr-pipe-12-geometry-charts`
 - **Giải thích bối cảnh & Lý do**:
-  `tkz-euclide` và PGFPlots lo phần dựng hình phẳng và biểu đồ. Hình không gian không có gói tự tính nét khuất, nên mỗi khối là một mẫu có sẵn góc nhìn.
+  Python tính trước mọi tọa độ của hình phẳng và biểu đồ, mẫu TikZ chỉ việc vẽ. Hình không gian không có gói tự tính nét khuất, nên mỗi khối là một mẫu có sẵn góc nhìn.
 - **File chạm tới**:
   - `apps/api/app/media/figures/templates/geometry_2d.tex`, `solid_geometry.tex`, `data_chart.tex` *(mới)*
   - `apps/api/app/media/figures/geometry.py` *(mới)* & `spec.py`

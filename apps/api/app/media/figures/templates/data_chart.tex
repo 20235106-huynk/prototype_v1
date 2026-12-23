@@ -1,0 +1,77 @@
+<# Python đã tính thang chia, chỗ đặt nhãn và chia dòng chữ, nên chỉ cần TikZ thuần. #>
+<% extends "_base.tex" %>
+<% block body %>
+\begin{tikzpicture}[every node/.style={scale=0.85}, line cap=round, line join=round]
+<% if pie %>
+<% for s in slices %>
+\definecolor{slice<< loop.index >>}{HTML}{<< s.color >>}
+<% if s.full %>
+\fill[slice<< loop.index >>] (0,0) circle[radius=<< radius >>];
+<% elif not s.empty %>
+\filldraw[fill=slice<< loop.index >>, draw=white, line width=1pt] (0,0) -- (<< s.start >>:<< radius >>)
+  arc[start angle=<< s.start >>, end angle=<< s.end >>, radius=<< radius >>] -- cycle;
+<% endif %>
+<% endfor %>
+\draw[figguide, line width=0.4pt] (0,0) circle[radius=<< radius >>];
+<% for label in inside %>
+\node[inner sep=1pt, text=<< "white" if label.white else "black" >>] at (<< label.x >>,<< label.y >>) {<< label.text >>};
+<% endfor %>
+<% for label in outside %>
+\draw[figguide, line width=0.4pt] (<< label.edge[0] >>,<< label.edge[1] >>) -- (<< label.x >>,<< label.y >>);
+\node[inner sep=1.5pt, anchor=<< label.anchor >>] at (<< label.x >>,<< label.y >>) {<< label.text >>};
+<% endfor %>
+\node[anchor=west, inner sep=0pt] (legend) at (<< legend_x >>,0) {%
+  \renewcommand{\arraystretch}{1.25}%
+  \begin{tabular}{@{}l@{\hspace{5pt}}p{<< legend_width >>cm}@{\hspace{5pt}}r@{}}
+<% for s in slices %>
+  \tikz\draw[fill=slice<< loop.index >>, draw=figguide, line width=0.4pt] (0,0) rectangle (0.3,0.25); &
+  \raggedright << s.legend >> & << s.percent >> \tabularnewline
+<% endfor %>
+  \end{tabular}};
+<% if title %>
+\node[align=center, anchor=south, font=\bfseries] at (current bounding box.north) {<< title >>};
+<% endif %>
+<% else %>
+<% for t in ticks %>
+\draw[figguide!30, line width=0.4pt] (0,<< t.y >>) -- (<< width >>,<< t.y >>);
+\node[anchor=east] at (0,<< t.y >>) {<< t.text >>};
+<% endfor %>
+<% if y_label %>
+\node[rotate=90, anchor=south, align=center] at ([xshift=-2pt]current bounding box.west |- 0,<< height / 2 >>) {<< y_label >>};
+<% endif %>
+<% if bar %>
+<% for x, y in points %>
+\fill[figcurve] (<< x - half_bar >>,<< zero >>) rectangle (<< x + half_bar >>,<< y >>);
+<% endfor %>
+<% endif %>
+\draw[-{Stealth[length=2.4mm]}, line width=0.7pt] (0,0) -- (0,<< height + 0.45 >>);
+\draw[line width=0.7pt] (0,<< zero >>) -- (<< width >>,<< zero >>);
+<% if not bar %>
+\draw[figcurve, line width=1.3pt]
+<% for x, y in points %>
+  <% if not loop.first %>--<% endif %> (<< x >>,<< y >>)
+<% endfor %>
+;
+<% for x, y in points %>
+\fill[figcurve] (<< x >>,<< y >>) circle[radius=2pt];
+<% endfor %>
+<% endif %>
+<% for v in values %>
+\node[rotate=90, anchor=<< v.anchor >>, inner sep=0pt] at (<< v.x >>,<< v.y >>) {<< v.text >>};
+<% endfor %>
+<% for label in labels %>
+\node[inner sep=0pt] at (<< label.x >>,<< label.y >>) {<< label.text >>};
+<% endfor %>
+<% for c in categories %>
+<% if rotated %>
+\node[rotate=50, anchor=north east, align=right, inner sep=1pt] at (<< c.x + 0.15 >>,<< category_y >>) {<< c.text >>};
+<% else %>
+\node[anchor=north, align=center, inner sep=1pt] at (<< c.x >>,<< category_y >>) {<< c.text >>};
+<% endif %>
+<% endfor %>
+<% if x_label %>
+\node[anchor=north, align=center] at (<< width / 2 >>,0 |- current bounding box.south) {<< x_label >>};
+<% endif %>
+<% endif %>
+\end{tikzpicture}
+<% endblock %>
