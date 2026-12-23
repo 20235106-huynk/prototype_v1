@@ -120,7 +120,7 @@ Chưa thêm hình cũng không sao. Khung xám chỉ dành cho người soạn, 
 
 Khi trình chiếu trên web, học sinh thấy slide toàn màn hình, còn cửa sổ của giáo viên thấy thêm ghi chú, đồng hồ và slide kế tiếp (chế độ một màn hình phản chiếu thì không bao giờ hiện ghi chú). Phòng học không có mạng thì tải file PowerPoint về. Cả hai cách đều miễn phí và luôn dùng nội dung mới nhất.
 
-Trong file PowerPoint tải về, tiêu đề, chữ, danh sách ý, hộp code và ghi chú ở phần Notes đều là văn bản sửa trực tiếp được; riêng **công thức Toán và hình khoa học vẽ từ thông số** được nhúng thành **ảnh PNG sắc nét** (kèm mã gốc công thức trong phần Notes) để hiển thị chuẩn trên mọi máy tính phòng học mà không lỗi font. Lúc tải cần nói rõ: muốn sửa công thức, sửa thông số hình khoa học, hoặc định làm video sau đó thì nên sửa trên web, vì những gì sửa trong PowerPoint sẽ không quay về web.
+Trong file PowerPoint tải về, tiêu đề, chữ, danh sách ý, hộp code và ghi chú ở phần Notes đều là văn bản sửa trực tiếp được; riêng **công thức Toán và hình khoa học vẽ từ thông số** được nhúng thành **ảnh PNG sắc nét** (kèm mã gốc công thức trong phần Notes) để hiển thị chuẩn trên mọi máy tính phòng học mà không lỗi font (công thức dùng cú pháp chưa vẽ được, như `\begin{cases}`, thì hiện nguyên mã LaTeX dạng chữ). Lúc tải cần nói rõ: muốn sửa công thức, sửa thông số hình khoa học, hoặc định làm video sau đó thì nên sửa trên web, vì những gì sửa trong PowerPoint sẽ không quay về web.
 
 ### Bước 4B — Gửi học sinh
 

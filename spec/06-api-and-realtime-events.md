@@ -82,7 +82,7 @@ Thiết kế theo [11-user-flow.md](11-user-flow.md), làm ở các thẻ `PR-FL
 | `DELETE` | `/lectures/{lecture_id}/slides/{slide_id}/image` | 0 | Gỡ hình (hoặc hình vẽ `figure`) khỏi slide về lại khung chờ hình (`PR-PIPE-08`) |
 | `PUT` | `/lectures/{lecture_id}/slides/{slide_id}/figure` | 0 | Sửa thông số hình khoa học và vẽ lại ngay, không qua lần chạy; đánh dấu lời đọc của slide đó cần xem lại. Thông số sai trả `422` kèm tên trường (`PR-PIPE-14`) |
 | `POST` | `/lectures/{lecture_id}/runs/{job_id}/cancel` | 0 | Dừng lần chạy và hủy tiến trình dựng video tương ứng nếu có (`PR-FLOW-11`) |
-| `GET` | `/lectures/{lecture_id}/export.pptx` | 0 | Tải PowerPoint 16:9 kèm ghi chú đứng lớp; công thức Toán và hình TikZ xuất PNG sắc nét (`PR-PIPE-07`) |
+| `GET` | `/lectures/{lecture_id}/export.pptx` | 0 | Tải PowerPoint 16:9 kèm ghi chú đứng lớp; công thức Toán và hình TikZ xuất PNG sắc nét (công thức vẽ bằng mathtext, cú pháp không hỗ trợ như `\begin{cases}` thì hiện mã LaTeX dạng chữ); bài chưa có slide trả `409 not_ready`, thiếu file hình thì slide đó coi như chưa có hình (`PR-PIPE-07`) |
 | `POST` | `/lectures/{lecture_id}/narration` | 0 (hoặc 1*) | AI viết lời đọc cho slide còn thiếu hoặc đã cũ (*1 credit nếu vượt hạn mức miễn phí ngày) |
 | `POST` | `/lectures/{lecture_id}/narration/preview` | 0 (hoặc 1*) | Nghe thử lời đọc của một slide (nghe lại cùng `audio_hash` luôn 0 credit; *lượt đọc mới vượt hạn mức ngày thu 1 credit) |
 | `POST` | `/lectures/{lecture_id}/videos` | 15, hoặc phí xuất lại | Dựng video từ bản chụp slide hiện tại. `409` kèm danh sách slide nếu lời đọc thiếu hoặc cũ |
