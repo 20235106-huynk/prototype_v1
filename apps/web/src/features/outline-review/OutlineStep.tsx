@@ -3,18 +3,21 @@
 /** Bước Dàn ý: nhờ AI đề xuất, sửa, lưu rồi duyệt để soạn slide. */
 import React, { useEffect, useState } from "react";
 import type { Lecture, OutlineSection } from "@lecture/design-system";
+import { CostConfirmDialog } from "@/features/create-lecture/CostConfirmDialog";
 import type { LectureState } from "@/features/lecture-workspace/use-lecture";
 import { writingWholeLecture } from "@/features/lecture-workspace/writing";
-import { createSlides, proposeOutline, saveOutline } from "@/lib/api";
+import { createSlides, getEstimate, proposeOutline, saveOutline } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useAction } from "@/lib/use-action";
 import { Alert, Button, Card, CardContent } from "@/ui";
 import { OutlineReview } from "./OutlineReview";
 
 export function OutlineStep({ state, lecture }: { state: LectureState; lecture: Lecture }) {
-  const { token, refreshUser } = useAuth();
+  const { token, user, refreshUser } = useAuth();
   const [sections, setSections] = useState<OutlineSection[]>(lecture.outline ?? []);
   const { busy, error, run } = useAction();
+  /** Số credit đang chờ giáo viên đồng ý, vì đã hết lượt đề xuất miễn phí hôm nay. */
+  const [pendingCost, setPendingCost] = useState<number | null>(null);
   const aiBusy = lecture.active_run !== null;
 
   // Chỉ chép lại khi dàn ý trên máy chủ thật sự đổi, để không mất chữ đang sửa.
@@ -24,11 +27,24 @@ export function OutlineStep({ state, lecture }: { state: LectureState; lecture: 
   const save = () =>
     saveOutline(token, lecture.id, { content_version: lecture.content_version, sections });
 
+  const startProposal = async () => {
+    await proposeOutline(token, lecture.id);
+    refreshUser();
+    await state.reload();
+  };
+
   const propose = () =>
     run(async () => {
-      await proposeOutline(token, lecture.id);
-      await state.reload();
+      // Hỏi lại máy chủ, vì lượt miễn phí có thể vừa dùng hết ở bài khác.
+      const { outline_cost } = await getEstimate(token, lecture.id);
+      if (outline_cost === 0) return startProposal();
+      setPendingCost(outline_cost);
     });
+
+  const confirmProposal = () => {
+    setPendingCost(null);
+    run(startProposal);
+  };
 
   const startManualOutline = () => {
     setSections([
@@ -106,6 +122,15 @@ export function OutlineStep({ state, lecture }: { state: LectureState; lecture: 
             </Button>
           </div>
         </fieldset>
+      )}
+      {pendingCost !== null && (
+        <CostConfirmDialog
+          title="Hết lượt đề xuất dàn ý miễn phí hôm nay"
+          cost={pendingCost}
+          balance={user?.credit_balance ?? 0}
+          onConfirm={confirmProposal}
+          onCancel={() => setPendingCost(null)}
+        />
       )}
     </div>
   );

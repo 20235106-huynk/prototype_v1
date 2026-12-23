@@ -52,7 +52,7 @@
 | Method | Đường dẫn | Quyền | Chức năng |
 | :--- | :--- | :---: | :--- |
 | `POST` | `/materials/upload` | Đã đăng nhập | Gửi `multipart/form-data` (1 file tài liệu `.pdf`, `.docx`, `.pptx`, `.md`, `.txt` hoặc **1..30 file ảnh chụp trang sách** `.png`, `.jpg`, `.jpeg`, `.webp` gộp thành một học liệu nhiều trang, tổng ≤ 25 MB) → đọc chữ, quét OCR và đánh mục lục `sec_XX` (> 3 trang cần OCR thì xử lý nền, thẻ `PR-PIPE-02`). PDF dài hơn giới hạn chỉ trả `page_count`, chờ chọn khoảng trang (`PR-FLOW-10`) |
-| `POST` | `/materials/{material_id}/pages` | Đã đăng nhập | Đọc thêm khoảng `page_start`–`page_end` (tối đa 30 trang); trang đã đọc không đọc lại (`PR-FLOW-10`) |
+| `POST` | `/materials/{material_id}/pages` | Đã đăng nhập | Đọc thêm khoảng `page_start`–`page_end` (tối đa 30 trang); trang đã đọc không đọc lại; tài liệu cũ có mục mà `pages_read` rỗng thì trả nguyên, vì đã đọc cả file (`PR-FLOW-10`) |
 | `GET` | `/materials/{material_id}/pages/{page}/preview` | Đã đăng nhập | Ảnh nhỏ của một trang để xác nhận đúng khoảng (`PR-FLOW-10`) |
 | `GET` | `/materials/{material_id}/images` | Đã đăng nhập | Hình gốc lấy từ PDF, DOCX, PPTX kèm mục `sec_XX` gần nhất, sắp theo trang; chỉ chủ tài liệu xem được (`PR-PIPE-10`) |
 | `GET` | `/materials` | Đã đăng nhập | Liệt kê các tài liệu đã tải lên của tài khoản |
@@ -68,7 +68,7 @@ Thiết kế theo [11-user-flow.md](11-user-flow.md), làm ở các thẻ `PR-FL
 | `GET` | `/lectures` | 0 | Danh sách 50 bài gần nhất, kèm lần chạy đang hoạt động hoặc lần lỗi gần nhất |
 | `GET` | `/lectures/{lecture_id}` | 0 | Thông tin bài, dàn ý, slide, lần chạy hiện tại, video mới nhất cùng các cờ `outline_outdated`, `slides_outdated`, `video_outdated` |
 | `PATCH` | `/lectures/{lecture_id}` | 0 | Sửa thông tin tiết dạy, đổi học liệu hoặc khoảng trang; nếu đã có dàn ý thì đánh dấu `outline_outdated` |
-| `GET` | `/lectures/{lecture_id}/estimate` | 0 | Chi phí thực tế lúc này (gồm cả `0` hoặc `1` theo hạn mức miễn phí ngày còn lại), phí slide/hình/video và danh sách slide bị ảnh hưởng nếu cập nhật video |
+| `GET` | `/lectures/{lecture_id}/estimate` | 0 | Chi phí thực tế lúc này (gồm cả `0` hoặc `1` theo hạn mức miễn phí ngày còn lại), phí slide/hình/video và danh sách slide bị ảnh hưởng nếu cập nhật video. Phí cập nhật tùy vào giọng: gửi `?voice=&speech_rate=` đang chọn, không gửi thì tính theo lựa chọn đang lưu |
 | `POST` | `/lectures/{lecture_id}/outline` | 0 (hoặc 1*) | AI đề xuất dàn ý (*1 credit nếu vượt hạn mức miễn phí ngày) |
 | `PUT` | `/lectures/{lecture_id}/outline` | 0 | Lưu dàn ý giáo viên tự viết hoặc đã sửa; chuyển `draft` sang `outline_ready`; nếu đã có slide thì bật `slides_outdated` |
 | `POST` | `/lectures/{lecture_id}/slides` | 10 | Duyệt dàn ý và soạn slide. Không tạo hình AI; cất bộ cũ vào `deck_previous_json` |
@@ -85,7 +85,7 @@ Thiết kế theo [11-user-flow.md](11-user-flow.md), làm ở các thẻ `PR-FL
 | `GET` | `/lectures/{lecture_id}/export.pptx` | 0 | Tải PowerPoint 16:9 kèm ghi chú đứng lớp; công thức Toán và hình TikZ xuất PNG sắc nét (công thức vẽ bằng mathtext, cú pháp không hỗ trợ như `\begin{cases}` thì hiện mã LaTeX dạng chữ); bài chưa có slide trả `409 not_ready`, thiếu file hình thì slide đó coi như chưa có hình (`PR-PIPE-07`) |
 | `POST` | `/lectures/{lecture_id}/narration` | 0 (hoặc 1*) | AI viết lời đọc cho slide còn thiếu hoặc đã cũ (*1 credit nếu vượt hạn mức miễn phí ngày) |
 | `POST` | `/lectures/{lecture_id}/narration/preview` | 0 (hoặc 1*) | Nghe thử lời đọc của một slide (nghe lại cùng `audio_hash` luôn 0 credit; *lượt đọc mới vượt hạn mức ngày thu 1 credit) |
-| `POST` | `/lectures/{lecture_id}/videos` | 15, hoặc phí xuất lại | Dựng video từ bản chụp slide hiện tại. `409` kèm danh sách slide nếu lời đọc thiếu hoặc cũ |
+| `POST` | `/lectures/{lecture_id}/videos` | 15, hoặc phí xuất lại | Dựng video từ bản chụp slide hiện tại. `409` kèm danh sách slide nếu lời đọc thiếu hoặc cũ. Gửi `expected_cost` là số credit giáo viên vừa đồng ý; phí thật khác đi thì `409 cost_changed`, không trừ tiền |
 | `GET` | `/lectures/{lecture_id}/video.mp4` | 0 | Tải video mới nhất qua URL có hạn (`PR-FLOW-08`) |
 | `PUT` / `DELETE` | `/lectures/{lecture_id}/share` | 0 | Bật hoặc tắt link chia sẻ video |
 | `POST` | `/lectures/{lecture_id}/duplicate` | 0 | Nhân bản thông tin, dàn ý, slide và file hình thành bài mới (`201`); không chép âm thanh, video, lần chạy, link chia sẻ. Mất file hình thì slide đó về khung chờ |
@@ -99,7 +99,7 @@ Thiết kế theo [11-user-flow.md](11-user-flow.md), làm ở các thẻ `PR-FL
 | `GET` | `/share/{token}` | Tên bài, mục lục mốc thời gian các phần/slide (`chapters`) và URL video có hạn (trang xem tự gọi lại để gia hạn nếu hết hạn giữa lúc đang học). Link đã tắt trả `404`. Không trả nội dung chữ của slide, ghi chú hay thông tin giáo viên |
 
 **Trạng thái trong code:** mọi đường dẫn ở mục 1.4, 1.5 và 1.6 đã khai báo đủ kiểu dữ liệu vào, ra. Các đường dẫn sau còn trả `501` kèm mã thẻ, còn lại đã chạy thật:
-- Viết lời đọc và nghe thử (`PR-FLOW-06`), dựng video (`PR-FLOW-07`), tải video và link chia sẻ (`PR-FLOW-08`).
+- Bật, tắt và mở link chia sẻ (`PR-FLOW-08`).
 - `GET /materials/{material_id}` (`PR-PIPE-02`), xóa bài giảng và xóa học liệu (`PR-PIPE-09`).
 
 ### 1.7. Kho Visual Element tái sử dụng (`/api/v1/elements`) — Lộ trình mở rộng (thẻ `PR-LIB-05` theo thiết kế tại [spec/04](04-subject-design-and-element-library.md))

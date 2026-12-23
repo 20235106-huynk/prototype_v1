@@ -6,11 +6,11 @@ import { Alert, Button } from "@/ui";
 
 export function DraftConflict({
   disabled,
-  onUseLatest,
+  onUseServerVersion,
   onKeepMine,
 }: {
   disabled: boolean;
-  onUseLatest: () => void;
+  onUseServerVersion: () => void;
   onKeepMine: () => void;
 }) {
   return (
@@ -26,7 +26,7 @@ export function DraftConflict({
           size="sm"
           variant="secondary"
           disabled={disabled}
-          onClick={onUseLatest}
+          onClick={onUseServerVersion}
         >
           Dùng bản mới
         </Button>

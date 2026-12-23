@@ -6,7 +6,7 @@ import type { Material, SubjectPackInfo } from "@lecture/design-system";
 import { Button } from "@/ui";
 import { LessonFields } from "./LessonFields";
 import type { LessonValues } from "./lesson-values";
-import { MaterialInput } from "./MaterialInput";
+import { MaterialSource } from "./MaterialSource";
 import { pageRangeProblem, type PageSelection } from "./page-range";
 import { PageRangePicker } from "./PageRangePicker";
 
@@ -18,6 +18,8 @@ export function CreateLectureForm({
   pages,
   onPagesChange,
   onFilesChange,
+  onCancelUpload,
+  onChooseMaterial,
   uploading,
   submitting,
   onSubmit,
@@ -31,6 +33,8 @@ export function CreateLectureForm({
   pages: PageSelection;
   onPagesChange: (pages: PageSelection) => void;
   onFilesChange: (files: File[]) => void;
+  onCancelUpload: () => void;
+  onChooseMaterial: (material: Material) => void;
   /** Đang tải file: chưa đi tiếp được nhưng vẫn gõ được thông tin. */
   uploading: boolean;
   /** Đang gửi: khóa cả form để nội dung không đổi giữa chừng. */
@@ -41,7 +45,8 @@ export function CreateLectureForm({
 }) {
   const busy = uploading || submitting;
   const paged = material !== null && material.page_count > 1;
-  const ready = material !== null && !(paged && pageRangeProblem(pages, material.page_count));
+  const canContinue =
+    material !== null && !(paged && pageRangeProblem(pages, material.page_count));
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -52,12 +57,13 @@ export function CreateLectureForm({
   return (
     <form onSubmit={handleSubmit}>
       <fieldset disabled={submitting} className="space-y-5">
-        {/* TODO(PR-FE-03): Thêm công tắc "Tải file mới" / "Chọn tài liệu đã có"; hiện tên, số
-            trang, dung lượng, nhãn OCR, trạng thái. */}
-        <MaterialInput
+        <MaterialSource
           label="Tài liệu để soạn bài"
           material={material}
+          uploading={uploading}
           onFilesChange={onFilesChange}
+          onCancelUpload={onCancelUpload}
+          onChoose={onChooseMaterial}
         />
 
         {paged && <PageRangePicker material={material} pages={pages} onChange={onPagesChange} />}
@@ -68,7 +74,7 @@ export function CreateLectureForm({
           <Button
             type="button"
             variant="ghost"
-            disabled={!ready || busy}
+            disabled={!canContinue || busy}
             onClick={onManualOutline}
           >
             Tự viết dàn ý
@@ -76,12 +82,12 @@ export function CreateLectureForm({
           <Button
             type="button"
             variant="secondary"
-            disabled={!ready || busy}
+            disabled={!canContinue || busy}
             onClick={onQuickCreate}
           >
             Tạo nhanh
           </Button>
-          <Button type="submit" size="lg" loading={busy} disabled={!ready}>
+          <Button type="submit" size="lg" loading={busy} disabled={!canContinue}>
             Tiếp tục đến dàn ý
           </Button>
         </div>

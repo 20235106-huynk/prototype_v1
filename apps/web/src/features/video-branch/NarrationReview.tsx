@@ -9,6 +9,8 @@ export interface NarrationReviewProps {
   slides: NarrationSlide[];
   /** Slide đã đổi nội dung sau khi viết lời đọc. */
   outdatedSlideIds: string[];
+  /** Lời đọc đã lưu còn LaTeX, mũi tên hoặc Markdown. */
+  symbolSlideIds: string[];
   previewsLeft: number;
   previewCost?: number;
   onChange: (slideId: string, narrationScript: string) => void;
@@ -23,6 +25,7 @@ export interface NarrationReviewProps {
 export function NarrationReview({
   slides,
   outdatedSlideIds,
+  symbolSlideIds,
   previewsLeft,
   previewCost = 0,
   onChange,
@@ -42,6 +45,9 @@ export function NarrationReview({
           <FieldLabel htmlFor={slide.slide_id}>{slide.title}</FieldLabel>
           {outdatedSlideIds.includes(slide.slide_id) && (
             <Badge variant="warning">Lời đọc cần xem lại</Badge>
+          )}
+          {symbolSlideIds.includes(slide.slide_id) && (
+            <Badge variant="warning">Lời đọc còn ký hiệu</Badge>
           )}
           <Textarea
             id={slide.slide_id}

@@ -10,7 +10,7 @@ from app.domains.lectures.models import Lecture
 from app.domains.lectures.schemas import OutlineSection, RenderOptions
 from app.domains.materials.indexer import MaterialIndexer
 from app.domains.materials.models import MaterialSection
-from app.media.slide_spec import SlideSpec, visible_text
+from app.media.slide_spec import SlideDeckSpec, SlideSpec, visible_text
 
 
 async def lesson_sections(db: AsyncSession, lecture: Lecture) -> list[MaterialSection]:
@@ -52,6 +52,37 @@ def outline_source_hash(lecture: Lecture) -> str:
 def slides_source_hash(outline_json: list[dict[str, Any]]) -> str:
     # Chuẩn hóa để trường để trống và trường vắng mặt cho cùng một hash.
     return _digest([OutlineSection.model_validate(s).model_dump() for s in outline_json])
+
+
+def video_input_hash(deck: SlideDeckSpec, options: RenderOptions, language: str) -> str:
+    """Dấu vết của mọi thứ thấy và nghe được trong video; khác đi thì video đã cũ.
+
+    Không gồm ghi chú đứng lớp, kết quả đối chiếu và gợi ý hình. Thêm thứ mới vào SlideCanvas thì
+    thêm cả ở đây.
+    """
+    slides = [
+        {
+            "text": [slide.title, slide.subtitle or "", slide.formula_latex or ""]
+            + [slide.code_block or "", slide.code_language or "", slide.callout or ""],
+            "lists": [slide.bullets, slide.left_column, slide.right_column],
+            "layout": slide.layout,
+            "bloom_level": slide.bloom_level,
+            "image_key": slide.image_key,  # hình vẽ từ thông số: tên file là hash thông số
+            "citations": slide.source_citations if options.slide.show_citations else [],
+            "narration": slide.narration_script,
+        }
+        for slide in deck.slides
+    ]
+    return _digest(
+        {
+            "title": deck.deck_title,
+            "framework": deck.pedagogical_framework,
+            "theme": deck.theme.model_dump(),
+            "slides": slides,
+            "video": options.video.model_dump(),
+            "language": language,
+        }
+    )
 
 
 def narration_source_hash(slide: SlideSpec) -> str:

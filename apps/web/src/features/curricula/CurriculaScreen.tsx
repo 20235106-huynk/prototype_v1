@@ -17,7 +17,7 @@ import { CurriculumImportForm, type CurriculumImport } from "./CurriculumImportF
 import { CurriculumManager } from "./CurriculumManager";
 
 export function CurriculaScreen() {
-  const { token } = useAuth();
+  const { token, refreshUser } = useAuth();
   const [curricula, setCurricula] = useState<Curriculum[]>([]);
   const [selected, setSelected] = useState<CurriculumDetail | null>(null);
   const { busy, error, run } = useAction();
@@ -33,6 +33,7 @@ export function CurriculaScreen() {
   const create = (input: CurriculumImport) =>
     run(async () => {
       setSelected(await createCurriculum(token, input));
+      refreshUser();
       await load();
     });
 
@@ -59,6 +60,7 @@ export function CurriculaScreen() {
     if (!window.confirm(`Xóa chương trình "${curriculum.name}"?${warning}`)) return;
     run(async () => {
       await deleteCurriculum(token, curriculum.id);
+      refreshUser();
       setSelected(null);
       await load();
     });

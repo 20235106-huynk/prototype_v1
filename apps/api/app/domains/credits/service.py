@@ -9,9 +9,6 @@ from app.domains.credits.models import CreditTransaction, CreditTransactionType
 
 
 class CreditService:
-    # TODO(PR-FLOW-07): Thêm plan_video_update: slide phải viết lại lời, phải đọc lại giọng và phí
-    # (COST_VIDEO_UPDATE_BASE + COST_VIDEO_UPDATE_PER_SLIDE mỗi slide, tối đa COST_VIDEO_EXPORT).
-    # /estimate dùng chung hàm này.
     @staticmethod
     async def adjust_credits(
         db: AsyncSession,

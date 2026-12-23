@@ -1,6 +1,7 @@
 /** Khoảng trang giáo viên chọn: kiểm tra và suy ra việc cần làm. Chỉ là hàm thuần. */
 import type { Material, PageRange } from "@lecture/design-system";
 
+/** Phải giống OCR_MAX_PAGES của máy chủ (apps/api/app/core/config.py, đổi được bằng .env). */
 export const MAX_PAGES = 30;
 
 export interface PageSelection {
@@ -34,6 +35,8 @@ export function pageRangeProblem(pages: PageSelection, pageCount: number): strin
 /** Còn trang nào trong khoảng chọn mà máy chủ chưa đọc chữ không. */
 export function hasUnreadPages(material: Material, pages: PageSelection): boolean {
   if (material.page_count <= 1) return false;
+  // Tài liệu tải lên trước khi có pages_read: máy chủ coi là đã đọc cả file.
+  if (material.section_count > 0 && material.pages_read.length === 0) return false;
   for (let page = pages.pageStart; page <= pages.pageEnd; page++) {
     const read = material.pages_read.some(
       (range: PageRange) => range.page_start <= page && page <= range.page_end

@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -51,10 +51,12 @@ from app.domains.lectures.schemas import (
     RenderOptions,
     UpdateLectureRequest,
 )
+from app.domains.lectures.video_update import plan_video_update, video_cost
 from app.domains.materials.models import LearningMaterial
 
 router = APIRouter(prefix="/lectures", tags=["Lectures"])
 
+# Phải giống UNTITLED ở apps/web/src/features/create-lecture/draft-form.ts.
 DEFAULT_TITLE = "Bài giảng chưa đặt tên"
 # Chỉ các trường này được gửi null để xóa giá trị.
 NULLABLE_FIELDS = {"material_id", "curriculum_item_id", "source_page_start", "source_page_end"}
@@ -237,11 +239,20 @@ def _updated_options(lecture: Lecture, sent: RenderOptions | None) -> RenderOpti
 
 @router.get("/{lecture_id}/estimate", response_model=LectureEstimate)
 async def estimate_lecture(
+    voice: str | None = Query(default=None, max_length=64),
+    speech_rate: float | None = Query(default=None, ge=0.75, le=1.35),
     lecture: Lecture = Depends(get_viewable_lecture),
     db: AsyncSession = Depends(get_db),
 ) -> LectureEstimate:
-    """Chi phí dự kiến. Web hỏi ở đây, không tự tính."""
-    return await estimate_costs(db, lecture)
+    """Chi phí dự kiến. Web hỏi ở đây, không tự tính.
+
+    Phí cập nhật video tùy vào giọng và tốc độ; không gửi thì tính theo lựa chọn đang lưu.
+    """
+    video = RenderOptions.model_validate(lecture.render_options or {}).video
+    video.voice = voice or video.voice
+    video.speech_rate = speech_rate or video.speech_rate
+    plan = await plan_video_update(db, lecture, video)
+    return await estimate_costs(db, lecture, video_cost=video_cost(plan), video_update=plan)
 
 
 @router.delete("/{lecture_id}", status_code=status.HTTP_204_NO_CONTENT)

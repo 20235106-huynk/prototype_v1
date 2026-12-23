@@ -323,6 +323,10 @@ async def read_material_pages(
     """Đọc thêm một khoảng trang; trang đã đọc không đọc lại."""
     material = await _get_owned(db, material_id, current_user.id)
     _check_range(material, body)
+    if material.sections_json and not material.pages_read:
+        # Tài liệu tải lên trước khi có pages_read: đã đọc cả file, đọc nữa là sinh mục trùng.
+        # Quy tắc này cũng nằm ở _missing_pages (lectures/runs.py) và page-range.ts của web.
+        return _to_response(material)
     requested = set(range(body.page_start, body.page_end + 1))
     missing = requested - pages_in(material.pages_read or [])
     if not missing:
