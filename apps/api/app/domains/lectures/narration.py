@@ -4,7 +4,6 @@ import hashlib
 import json
 import logging
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from uuid import UUID
 
 from botocore.exceptions import ClientError
@@ -15,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.storage import StorageProvider, get_storage
 from app.domains.auth.models import User
+from app.domains.credits.daily_quota import add_use
 from app.domains.credits.models import CreditTransactionType
 from app.domains.credits.service import CreditService
 from app.domains.lectures.models import Lecture
@@ -160,8 +160,7 @@ async def _count_preview(db: AsyncSession, user_id: UUID) -> None:
             tx_type=CreditTransactionType.JOB_CHARGE,
             description="Nghe thử lời đọc",
         )
-    today = datetime.now(UTC).date()
-    if user.preview_quota_date != today:
-        user.preview_quota_date, user.daily_preview_count = today, 0
-    user.daily_preview_count += 1
+    user.daily_preview_count, user.preview_quota_date = add_use(
+        user.daily_preview_count, user.preview_quota_date
+    )
     await db.commit()
