@@ -19,6 +19,7 @@ import { loadDraft } from "./load-draft";
 import { defaultPages, type PageSelection } from "./page-range";
 import { isVersionConflict, useDraft } from "./use-draft";
 import { useMaterialUpload } from "./use-material-upload";
+import { useRememberedPages } from "./use-remembered-pages";
 
 const AUTOSAVE_DELAY_MS = 1500;
 
@@ -37,10 +38,18 @@ export function useNewLesson() {
   const submission = useAction();
   const { saved, missingInputs, conflict, save, overwrite, markSaved, recheckMissingInputs } =
     useDraft();
-  const { upload, uploading, error: uploadError } = useMaterialUpload((uploaded) => {
-    setMaterial(uploaded);
-    setPages(defaultPages(uploaded.page_count));
-  });
+  const pagesFor = useRememberedPages(material, pages);
+  const switchMaterial = (next: Material) => {
+    setMaterial(next);
+    setPages(pagesFor(next));
+  };
+  const uploader = useMaterialUpload(switchMaterial);
+  const { upload, uploading, error: uploadError } = uploader;
+
+  const chooseMaterial = (next: Material) => {
+    uploader.cancel();
+    switchMaterial(next);
+  };
 
   const form: VisibleForm = { values, material, pages };
   const showForm = (next: VisibleForm) => {
@@ -133,6 +142,8 @@ export function useNewLesson() {
     setMaterial,
     setPages,
     upload,
+    cancelUpload: uploader.cancel,
+    chooseMaterial,
     uploading,
     uploadError,
     submission,
