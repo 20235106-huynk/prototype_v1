@@ -168,8 +168,6 @@ class LectureJob(TimestampMixin, Base):
             postgresql_where=text("status NOT IN ('completed', 'failed', 'cancelled')"),
         ),
     )
-    # TODO(PR-FLOW-01): Viết test_lecture_models.py: database từ chối hai lần chạy đang hoạt động
-    # trên cùng một bài; lần chạy lỗi không đổi trạng thái bài.
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
