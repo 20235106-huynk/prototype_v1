@@ -38,11 +38,13 @@ def _write(page: fitz.Page, rect: fitz.Rect, text: str, align: str = "left") -> 
 def _write_broken(page: fitz.Page, text: str, codepoint: int) -> None:
     """Chữ có bảng mã font hỏng: mọi dấu # trong text đọc ra thành ký tự `codepoint`."""
     assert page.insert_textbox(FULL, text, fontname="helv", fontsize=10) >= 0
+    # MuPDF bỏ qua ánh xạ thẳng tới U+FFFD; nửa cặp surrogate lẻ thì nó đọc ra U+FFFD.
+    target = 0xD800 if codepoint == REPLACEMENT else codepoint
     cmap = (
         "/CIDInit /ProcSet findresource begin 12 dict begin begincmap "
         "1 begincodespacerange <00> <FF> endcodespacerange "
         "2 beginbfrange <20> <22> <0020> <24> <7E> <0024> endbfrange "
-        f"1 beginbfchar <23> <{codepoint:04X}> endbfchar "
+        f"1 beginbfchar <23> <{target:04X}> endbfchar "
         "endcmap end end"
     )
     doc = page.parent
@@ -108,8 +110,9 @@ def private_use_glyphs(page: fitz.Page) -> None:
 
 
 def missing_glyphs(page: fitz.Page) -> None:
-    """Helvetica không có chữ Việt có dấu, nên các chữ đó đọc ra thành ký tự NUL."""
-    assert page.insert_textbox(FULL, VIETNAMESE * 12, fontname="helv", fontsize=10) >= 0
+    """Font nhúng không có chữ Việt có dấu, nên các chữ đó đọc ra thành ký tự NUL."""
+    page.insert_font(fontname="F0", fontbuffer=fitz.Font("helv").buffer)
+    assert page.insert_textbox(FULL, VIETNAMESE * 12, fontname="F0", fontsize=10) >= 0
 
 
 def scan(page: fitz.Page) -> None:
