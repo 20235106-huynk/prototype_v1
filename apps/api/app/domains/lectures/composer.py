@@ -2,7 +2,7 @@ import json
 import logging
 import re
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from openai import AsyncOpenAI
@@ -21,6 +21,13 @@ from app.domains.lectures.outline_rules import (
 from app.domains.lectures.packs import SubjectPack, resolve_subject_pack
 from app.domains.lectures.schemas import OutlineSection, RenderOptions
 from app.domains.lectures.source import lesson_sections
+from app.domains.lectures.source_images import (
+    SourceImage,
+    attach_images,
+    image_list_prompt,
+    images_for_section,
+    lesson_images,
+)
 from app.domains.lectures.standards_check import LessonActivity, mark_ai_questions
 from app.domains.materials.indexer import MaterialIndexer
 from app.domains.materials.models import LearningMaterial
@@ -50,6 +57,7 @@ class SectionSource:
 
     text: str
     citations: dict[str, str]
+    images: list[SourceImage] = field(default_factory=list)  # hình gốc AI được chọn
 
 
 DETAIL_RULES: dict[str, str] = {
@@ -94,6 +102,7 @@ class SlideDraft(BaseModel):
     callout: str | None = Field(default=None, max_length=280)
     image_prompt: str | None = None
     image_hint: str | None = None
+    material_image: str | None = None  # id hình gốc trong danh sách, dạng img_1
     speaker_notes: str = ""
     source_section_ids: list[str] = Field(default_factory=list)
 
@@ -205,11 +214,13 @@ class LectureComposer:
         options = self._render_options(lecture).slide
         # TODO(PR-PIPE-03): Soạn các phần song song bằng asyncio.gather + Semaphore.
         sources = [await self._section_source(db, lecture, section) for section in outline]
+        images = await lesson_images(db, lecture)
         # Trả kết nối về pool trước khi chờ LLM.
         await db.commit()
 
         trace: list[dict[str, Any]] = []
         all_slides: list[SlideSpec] = []
+        used_keys: set[str] = set()  # mỗi hình gốc chỉ dùng một lần trong bài
         for index, (section, source) in enumerate(zip(outline, sources, strict=True), start=1):
             count = min(section.slide_count, MAX_DECK_SLIDES - len(all_slides))
             if count < 1:
@@ -224,6 +235,7 @@ class LectureComposer:
                 slide_count=count,
                 source_section_ids=section.source_section_ids,
             )
+            source = replace(source, images=images_for_section(images, source.citations, used_keys))
             all_slides.extend(
                 await self._write_checked_chapter(
                     chapter=chapter,
@@ -237,6 +249,7 @@ class LectureComposer:
                     on_event=on_event,
                 )
             )
+            used_keys.update(s.image_key for s in all_slides if s.image_key)
             if on_section_done:
                 await on_section_done(index, len(outline))
 
@@ -390,6 +403,8 @@ class LectureComposer:
             self._to_slide(draft, chapter, source, include_images, best_issues) for draft in best
         ]
         mark_ai_questions(result, source.text)
+        # Chỉ chép file cho bản được giữ, để bản bị bỏ không để lại file thừa.
+        await attach_images(result, [draft.material_image for draft in best], source.images)
         return result
 
     @staticmethod
@@ -562,8 +577,6 @@ class LectureComposer:
         ]
         return CurriculumBlueprint(deck_title=lecture.title, chapters=chapters)
 
-    # TODO(PR-PIPE-10): Cho AI chọn hình gốc theo ID; không có hình hợp thì giữ image_prompt,
-    # image_hint.
     # TODO(PR-PIPE-14): Không có hình tài liệu thì cho AI điền figure theo figure_kinds của gói môn.
     # Thông số sai được sửa một lần, vẫn sai thì bỏ figure, không làm hỏng cả chương.
     # TODO(PR-DS-09): Đưa pack.preferred_elements kèm ví dụ JSON ngắn vào prompt soạn chương.
@@ -586,6 +599,7 @@ class LectureComposer:
                 pack=pack,
                 grounded_context=source.text,
                 include_images=include_images,
+                images=source.images,
             )
 
         schema_str = json.dumps(ChapterSlidesDraft.model_json_schema(), ensure_ascii=False)
@@ -601,6 +615,12 @@ class LectureComposer:
             if include_images
             else "Đặt image_prompt=null và image_hint=null."
         )
+        if source.images:
+            image_rule += (
+                " Hình gốc trong danh sách hợp với nội dung slide thì ghi id vào material_image "
+                "(mỗi hình một slide, không dùng cho bố cục title, two_column) và vẫn viết "
+                "image_prompt, image_hint. Không có hình hợp thì material_image=null."
+            )
         system_prompt = (
             f"Bạn là giáo viên môn {pack.name} ({pack.pedagogical_framework}).\n"
             f"Lưu ý trình bày: {pack.teacher_style_guidelines}\n"
@@ -625,6 +645,7 @@ class LectureComposer:
             f"Nguồn: {', '.join(source.citations.values())}\n"
             f"{revision_note}\n"
             f"NGUYÊN VĂN TÀI LIỆU:\n<tai_lieu>\n{source.text[:16000]}\n</tai_lieu>"
+            f"{image_list_prompt(source.images)}"
         )
         # TODO(PR-PIPE-04): Gom vào _call_structured_llm: hỗ trợ json_schema, lọc <think> và khung
         # json, lỗi validate thì gọi sửa đúng 1 lần ở temperature=0.
@@ -716,7 +737,9 @@ class LectureComposer:
         pack: SubjectPack,
         grounded_context: str,
         include_images: bool,
+        images: list[SourceImage],
     ) -> ChapterSlidesDraft:
+        first_image = images[0].ref if images else None
         excerpt = " ".join(grounded_context.split())[:140] or "Nội dung trọng tâm từ tài liệu gốc."
         opening = chapter.chapter_index == 1 or chapter.activity == "opening"
         name = chapter.chapter_title[:150]
@@ -755,5 +778,7 @@ class LectureComposer:
             if visual:
                 data["image_prompt"] = f"Clean educational vector diagram for {name}"
                 data["image_hint"] = f"Sơ đồ minh họa: {name}"
+            if layout == "image_split":
+                data["material_image"], first_image = first_image, None
             slides.append(SlideDraft(**data))
         return ChapterSlidesDraft(slides=slides)
