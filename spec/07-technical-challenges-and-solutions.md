@@ -17,7 +17,7 @@ Tài liệu này tổng hợp các giải pháp thực chiến (kết hợp đ�
      - Nếu trang chỉ có 1 cột chữ sạch và không chứa ký tự toán học lỗi (`\ufffd`, mật độ ký hiệu rời rạc cao) → lấy text trực tiếp trên CPU.
      - Nếu phát hiện **2 cột song song** (các block chữ có tọa độ `x0` chia làm 2 dải trái/phải rõ rệt) hoặc **mật độ chữ thấp / lỗi font công thức** → mới cắt trang đó gửi sang **Docling CPU** (cho bảng biểu) hoặc **Qwen4 Vision OCR** (cho công thức toán).
 2. **Chạy song song bước Soạn & Kiểm tra chéo giữa các chương** tại [composer.py](../apps/api/app/domains/lectures/composer.py):
-   - Sau khi Bước 1 (`_plan_curriculum`) chốt xong dàn ý các chương và mã mục `sec_XX`, các chương hoàn toàn độc lập về mặt nguồn dữ liệu. Thay vòng `for chapter in blueprint.chapters:` tuần tự bằng `asyncio.gather` có giới hạn `asyncio.Semaphore(AGENT_CHAPTER_BATCH_SIZE)` (và đánh lại `slide_number` ở bước gộp cuối) để giảm thời gian chờ LLM. Mức giảm chưa đo với model thật (`PR-AI-06`).
+   - Sau khi Bước 1 (`_plan_curriculum`) chốt xong dàn ý các chương và mã mục `sec_XX`, các chương hoàn toàn độc lập về mặt nguồn dữ liệu. Các phần được soạn song song (`PR-PIPE-03`) có giới hạn `asyncio.Semaphore(AGENT_CHAPTER_BATCH_SIZE)` (và đánh lại `slide_number` ở bước gộp cuối) để giảm thời gian chờ LLM. Mức giảm chưa đo với model thật (`PR-AI-06`).
    - Trong một phần, slide được viết nối tiếp qua nhiều lượt gọi. Tài liệu nguồn đứng đầu prompt và giống nhau giữa các lượt để máy chủ LLM dùng lại phần đã đọc (prefix cache).
 
 ---
@@ -103,7 +103,7 @@ Theo tài liệu vận hành trên Linux/Docker của Remotion, có 3 nguyên nh
 
 ## 5. Rút ngắn Cold Start trên Runpod Serverless từ ~60s xuống <12s
 
-Đối chiếu với hướng dẫn tối ưu container chính thức của Runpod, hiện tại [image_worker/Dockerfile](../infra/runpod/image_worker/Dockerfile) và [tts_worker/Dockerfile](../infra/runpod/tts_worker/Dockerfile) đang dùng `FROM nvidia/cuda:12.4.1-runtime-ubuntu22.04` rồi tự `pip install torch` (tạo ra layer mới nặng ~3.5 GB phải tải lại mỗi khi nhảy sang máy host mới).
+Đối chiếu với hướng dẫn tối ưu container chính thức của Runpod, [image_worker/Dockerfile](../infra/runpod/image_worker/Dockerfile) và [tts_worker/Dockerfile](../infra/runpod/tts_worker/Dockerfile) đã chuyển từ `nvidia/cuda` tự cài torch (layer ~3.5 GB phải tải lại ở mỗi máy mới) sang base image có sẵn của Runpod (`PR-AI-01`).
 
 ### Ba bước tối ưu tốc độ bật GPU
 1. **Đổi sang Base Image có sẵn trong cache của máy chủ Runpod**:
@@ -129,7 +129,7 @@ Khác với lỗi Python thông thường (vào được khối `except` để h
    - Lần chạy còn trong hàng đợi mà chưa có khóa `arq:in-progress` là đang chờ tới lượt, không thu hồi.
    - Worker chết khi lần chạy đã gần hết `job_timeout` thì ARQ có thể chạy lại trước khi bị thu hồi; lần chạy lại dùng tiếp khoản đã thu.
 3. **Chống hoàn tiền 2 lần (Idempotent Refund)** tại bảng `credit_transactions`:
-   - Thêm cột `idempotency_key` có Unique Index (thẻ `PR-CORE-02`):
+   - Cột `idempotency_key` có Unique Index (`PR-CORE-02`):
      ```sql
      CREATE UNIQUE INDEX uq_credit_transactions_idempotency_key
      ON credit_transactions (idempotency_key);

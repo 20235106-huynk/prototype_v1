@@ -35,7 +35,7 @@
 | `PUT` | `/packs/{slug}` | Chủ sở hữu / Admin | Cập nhật nội dung gói môn học tùy chỉnh; không gửi `standards` thì giữ tiêu chuẩn đang có |
 | `DELETE` | `/packs/{slug}` | Chủ sở hữu / Admin | Xóa gói môn học tùy chỉnh (không cho phép xóa 7 gói mặc định của hệ thống) |
 
-### 1.4. Chương trình dạy do người dùng nạp (`/api/v1/curricula`) — Thiết kế mục tiêu (`PR-FLOW-12`)
+### 1.4. Chương trình dạy do người dùng nạp (`/api/v1/curricula`) (`PR-FLOW-12`)
 | Method | Đường dẫn | Quyền | Chức năng |
 | :--- | :--- | :---: | :--- |
 | `GET` | `/curricula` | Đã đăng nhập | Chương trình của mình và các bản công khai |
@@ -59,7 +59,7 @@
 | `GET` | `/materials/{material_id}` | Đã đăng nhập | Tra cứu chi tiết và trạng thái quét OCR nền `indexing_status` của tài liệu (thẻ `PR-PIPE-02`) |
 | `DELETE` | `/materials/{material_id}` | Đã đăng nhập | Xóa tài liệu không còn bài giảng tham chiếu và dọn file gốc trên R2/MinIO (thẻ `PR-PIPE-09`) |
 
-### 1.6. Bài giảng theo từng bước (`/api/v1/lectures`) — Thiết kế mục tiêu
+### 1.6. Bài giảng theo từng bước (`/api/v1/lectures`)
 Thiết kế theo [11-user-flow.md](11-user-flow.md), làm ở các thẻ `PR-FLOW-*`. Mọi đường dẫn yêu cầu đăng nhập và quyền sở hữu bài giảng. Các lệnh chạy AI trả `202 Accepted` kèm `job` vừa tạo, và trả `409` nếu bài đang có lần chạy khác.
 
 | Method | Đường dẫn | Credit | Chức năng |
@@ -98,7 +98,9 @@ Thiết kế theo [11-user-flow.md](11-user-flow.md), làm ở các thẻ `PR-FL
 | :--- | :--- | :--- |
 | `GET` | `/share/{token}` | Tên bài, mục lục mốc thời gian các phần/slide (`chapters`) và URL video có hạn (trang xem tự gọi lại để gia hạn nếu hết hạn giữa lúc đang học). Link đã tắt trả `404`. Không trả nội dung chữ của slide, ghi chú hay thông tin giáo viên |
 
-**Trạng thái trong code:** mọi đường dẫn ở mục 1.4, 1.5 và 1.6 đã khai báo đủ kiểu dữ liệu vào, ra. Đã chạy thật: `GET /lectures`, `GET /lectures/{lecture_id}`, `GET /materials`, `POST /materials/upload`, `POST /materials/{material_id}/pages`, `GET /materials/{material_id}/pages/{page}/preview` và `GET /materials/{material_id}/images`. Phần còn lại trả `501` kèm mã thẻ cần làm.
+**Trạng thái trong code:** mọi đường dẫn ở mục 1.4, 1.5 và 1.6 đã khai báo đủ kiểu dữ liệu vào, ra. Các đường dẫn sau còn trả `501` kèm mã thẻ, còn lại đã chạy thật:
+- Viết lời đọc và nghe thử (`PR-FLOW-06`), dựng video (`PR-FLOW-07`), tải video và link chia sẻ (`PR-FLOW-08`).
+- `GET /materials/{material_id}` (`PR-PIPE-02`), xóa bài giảng và xóa học liệu (`PR-PIPE-09`).
 
 ### 1.7. Kho Visual Element tái sử dụng (`/api/v1/elements`) — Lộ trình mở rộng (thẻ `PR-LIB-05` theo thiết kế tại [spec/04](04-subject-design-and-element-library.md))
 | Method | Đường dẫn | Quyền | Chức năng |
