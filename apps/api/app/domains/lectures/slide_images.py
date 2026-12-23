@@ -156,12 +156,35 @@ async def attach_image(
 async def remove_image(db: AsyncSession, lecture_id: UUID, slide_id: str) -> Lecture:
     """Gỡ hình, slide trở lại khung chờ."""
 
-    def apply(slide: SlideSpec) -> None:
-        slide.image_key = slide.image_source = slide.figure = None
-        if not (slide.image_prompt or slide.image_hint):
-            slide.image_hint = slide.title
+    return await _edit_slide(db, lecture_id, slide_id, _clear_image)
 
-    return await _edit_slide(db, lecture_id, slide_id, apply)
+
+def _clear_image(slide: SlideSpec) -> None:
+    slide.image_key = slide.image_source = slide.figure = None
+    if not (slide.image_prompt or slide.image_hint):
+        slide.image_hint = slide.title
+
+
+async def copy_deck_images(deck: SlideDeckSpec, lecture_id: UUID) -> None:
+    """Chép hình sang thư mục của bài `lecture_id`, đổi khóa trong deck. Mất file thì bỏ hình."""
+    # Nhiều slide có thể dùng chung một file: chỉ chép một lần.
+    copied: dict[str, str | None] = {}
+    for slide in deck.slides:
+        source = slide.image_key
+        if not source:
+            continue
+        if source not in copied:
+            extension = PurePosixPath(source).suffix.lstrip(".").lower() or "png"
+            # Tên có hash của khóa nguồn nên hai file nguồn không đè lên nhau.
+            target = _image_key(lecture_id, slide.slide_id, source.encode(), extension)
+            try:
+                copied[source] = await get_storage().copy_key(source, target)
+            except FileNotFoundError:
+                copied[source] = None
+        if copied[source]:
+            slide.image_key = copied[source]
+        else:
+            _clear_image(slide)
 
 
 async def _edit_slide(

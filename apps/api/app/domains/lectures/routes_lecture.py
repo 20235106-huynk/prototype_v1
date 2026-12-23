@@ -30,6 +30,7 @@ from app.domains.lectures.curriculum_fill import (
     lesson_structure_for,
     suggested_pages,
 )
+from app.domains.lectures.duplicate import create_copy
 from app.domains.lectures.editing import (
     check_page_range,
     get_own_material,
@@ -282,12 +283,12 @@ async def delete_lecture(
 )
 async def duplicate_lecture(
     lecture: Lecture = Depends(get_owned_lecture),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> LectureDetail:
     """Nhân bản thành bài mới, không tốn credit."""
-    # TODO(PR-FLOW-09): Chép thông tin, dàn ý, slide và file hình; không chép video, lần chạy,
-    # link chia sẻ. Đặt source_lecture_id.
-    not_implemented("PR-FLOW-09", "nhân bản bài giảng")
+    copy = await create_copy(db, lecture)
+    return await to_lecture_detail(db, copy, owner=current_user)
 
 
 @router.post("/{lecture_id}/runs/{job_id}/cancel", response_model=LectureRun)
