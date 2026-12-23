@@ -27,5 +27,12 @@ export function useMaterialUpload(onUploaded: (material: Material) => void) {
     }
   };
 
-  return { upload, uploading, error };
+  /** Bỏ lần tải đang chạy, khi giáo viên đã chọn tài liệu khác. */
+  const cancel = () => {
+    lastUpload.current++;
+    setUploading(false);
+    setError("");
+  };
+
+  return { upload, cancel, uploading, error };
 }

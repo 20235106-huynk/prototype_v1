@@ -6,7 +6,7 @@ import type { Material, SubjectPackInfo } from "@lecture/design-system";
 import { Button } from "@/ui";
 import { LessonFields } from "./LessonFields";
 import type { LessonValues } from "./lesson-values";
-import { MaterialInput } from "./MaterialInput";
+import { MaterialSource } from "./MaterialSource";
 import { pageRangeProblem, type PageSelection } from "./page-range";
 import { PageRangePicker } from "./PageRangePicker";
 
@@ -18,6 +18,7 @@ export function CreateLectureForm({
   pages,
   onPagesChange,
   onFilesChange,
+  onChooseMaterial,
   uploading,
   submitting,
   onSubmit,
@@ -31,6 +32,7 @@ export function CreateLectureForm({
   pages: PageSelection;
   onPagesChange: (pages: PageSelection) => void;
   onFilesChange: (files: File[]) => void;
+  onChooseMaterial: (material: Material) => void;
   /** Đang tải file: chưa đi tiếp được nhưng vẫn gõ được thông tin. */
   uploading: boolean;
   /** Đang gửi: khóa cả form để nội dung không đổi giữa chừng. */
@@ -53,12 +55,12 @@ export function CreateLectureForm({
   return (
     <form onSubmit={handleSubmit}>
       <fieldset disabled={submitting} className="space-y-5">
-        {/* TODO(PR-FE-03): Thêm công tắc "Tải file mới" / "Chọn tài liệu đã có"; hiện tên, số
-            trang, dung lượng, nhãn OCR, trạng thái. */}
-        <MaterialInput
+        <MaterialSource
           label="Tài liệu để soạn bài"
           material={material}
+          uploading={uploading}
           onFilesChange={onFilesChange}
+          onChoose={onChooseMaterial}
         />
 
         {paged && <PageRangePicker material={material} pages={pages} onChange={onPagesChange} />}

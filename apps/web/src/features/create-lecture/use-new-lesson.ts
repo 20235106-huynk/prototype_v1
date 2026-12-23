@@ -37,10 +37,18 @@ export function useNewLesson() {
   const submission = useAction();
   const { saved, missingInputs, conflict, save, overwrite, markSaved, recheckMissingInputs } =
     useDraft();
-  const { upload, uploading, error: uploadError } = useMaterialUpload((uploaded) => {
-    setMaterial(uploaded);
-    setPages(defaultPages(uploaded.page_count));
-  });
+  /** Đổi sang tài liệu khác thì khoảng trang về mặc định của tài liệu đó. */
+  const switchMaterial = (next: Material) => {
+    setMaterial(next);
+    setPages(defaultPages(next.page_count));
+  };
+  const uploader = useMaterialUpload(switchMaterial);
+  const { upload, uploading, error: uploadError } = uploader;
+
+  const chooseMaterial = (next: Material) => {
+    uploader.cancel();
+    switchMaterial(next);
+  };
 
   const form: VisibleForm = { values, material, pages };
   const showForm = (next: VisibleForm) => {
@@ -133,6 +141,7 @@ export function useNewLesson() {
     setMaterial,
     setPages,
     upload,
+    chooseMaterial,
     uploading,
     uploadError,
     submission,
