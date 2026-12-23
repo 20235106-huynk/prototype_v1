@@ -180,6 +180,7 @@ export function SendStep({ state, lecture }: { state: LectureState; lecture: Lec
         </p>
       )}
       <VideoPanel
+        videoId={latestVideoId ?? null}
         videoUrl={lecture.latest_video?.video_url ?? null}
         videoOutdated={lecture.video_outdated}
         shareToken={lecture.share_token}

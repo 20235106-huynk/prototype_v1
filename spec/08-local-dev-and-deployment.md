@@ -8,7 +8,7 @@ cp .env.example .env
 make up
 ```
 
-Lệnh này dựng sẵn PostgreSQL (`pgvector`), Redis, MinIO (tạo sẵn bucket `lecture-assets`), FastAPI, ARQ Worker, dịch vụ Remotion và giao diện Next.js.
+Lệnh này dựng sẵn PostgreSQL (`pgvector`), Redis, MinIO (tạo sẵn bucket công khai `lecture-assets` và bucket riêng tư `lecture-private`), FastAPI, ARQ Worker, dịch vụ Remotion và giao diện Next.js.
 
 ### 1.2. Chạy từng phần trực tiếp trên máy để code cho nhanh
 Bạn có thể chỉ bật Postgres + Redis + MinIO bằng Docker (`docker compose up -d postgres redis minio minio-init`), sau đó mở các tab terminal chạy:
@@ -46,7 +46,7 @@ Bạn có thể chỉ bật Postgres + Redis + MinIO bằng Docker (`docker comp
 ### Bước 1: Tạo kho chứa file trên Cloudflare R2
 1. Tạo bucket `lecture-assets` trên Cloudflare R2.
 2. Nối một tên miền phụ công khai vào bucket (ví dụ `https://assets.tenmien.com`) và mở quyền CORS cho `https://tenmien.com`.
-3. Tạo thêm bucket **riêng tư** `lecture-private` cho video và tài liệu gốc (thẻ `PR-FLOW-08`). Không nối tên miền công khai vào bucket này: video được phát qua URL có hạn ký trên địa chỉ S3 của R2, nên tắt link chia sẻ mới có tác dụng.
+3. Tạo thêm bucket **riêng tư** `lecture-private` cho video và tài liệu gốc. Không nối tên miền công khai và không bật `r2.dev` cho bucket này: video được phát qua URL có hạn ký trên địa chỉ S3 của R2 (R2 không nhận URL ký trên tên miền riêng). Tắt link chia sẻ thì học sinh không xin được URL mới; URL đã cấp còn mở được tới khi hết `SIGNED_URL_EXPIRE_SECONDS` (mặc định 3 giờ). Mở CORS `GET` cho `https://tenmien.com` để nút **Tải video** chạy được.
 4. Tạo cặp khóa R2 S3 API Token có quyền Đọc & Ghi trên cả hai bucket.
 
 ### Bước 2: Tạo 3 Endpoint GPU trên Runpod Serverless
@@ -60,7 +60,7 @@ Làm theo hướng dẫn từng lệnh trong [infra/runpod/README.md](../infra/r
 2. Cài Docker & Docker Compose, kéo mã nguồn về và tạo file `.env` từ `.env.example`:
    - Đặt `APP_ENV="production"`, `DEBUG=false`, `APP_DOMAIN="tenmien.com"`, `NEXT_PUBLIC_API_URL="https://tenmien.com"`, `CORS_ORIGINS='["https://tenmien.com"]'`.
    - Đổi toàn bộ mật khẩu và khóa bí mật (`SECRET_KEY`, `POSTGRES_PASSWORD`, `FIRST_ADMIN_PASSWORD`, `REMOTION_API_TOKEN`).
-   - Điền thông tin Cloudflare R2 (`S3_ENDPOINT_URL`, `S3_PUBLIC_URL="https://assets.tenmien.com"`, `S3_PUBLIC_URL_INCLUDE_BUCKET=false`).
+   - Điền thông tin Cloudflare R2 (`S3_ENDPOINT_URL`, `S3_PUBLIC_URL="https://assets.tenmien.com"`, `S3_PUBLIC_URL_INCLUDE_BUCKET=false`, `S3_PRIVATE_BUCKET_NAME="lecture-private"`; để trống `S3_PUBLIC_ENDPOINT_URL`).
    - Điền `RUNPOD_API_KEY`, đường dẫn 3 endpoint Runpod và đổi cả 4 cờ `*_MOCK_MODE=false`.
 3. Chạy lệnh khởi động (Caddy sẽ tự động lấy chứng chỉ HTTPS miễn phí):
    ```bash

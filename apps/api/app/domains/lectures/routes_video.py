@@ -1,13 +1,12 @@
 """Bước gửi học sinh: lời đọc, nghe thử, dựng video và tải video."""
 
-from urllib.parse import quote
-
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.responses import RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.rate_limit import limit_ai_run
-from app.core.storage import get_storage
+from app.core.storage import get_private_storage
 from app.domains.lectures.access import get_owned_lecture, get_viewable_lecture
 from app.domains.lectures.deck_editing import deck_of, find_slide
 from app.domains.lectures.lecture_view import latest_video_run
@@ -92,18 +91,15 @@ async def create_video(
     return RunAccepted(job=LectureRun.model_validate(job))
 
 
-@router.get("/{lecture_id}/video.mp4", response_class=Response)
-async def download_video(lecture: Lecture = Depends(get_viewable_lecture)) -> Response:
-    """Tải video mới nhất."""
-    # TODO(PR-FLOW-08): Chuyển hướng sang URL có hạn, để API không phải nạp cả video vào RAM.
+@router.get("/{lecture_id}/video.mp4", response_class=RedirectResponse)
+async def download_video(lecture: Lecture = Depends(get_viewable_lecture)) -> RedirectResponse:
+    """Tải video mới nhất: chuyển hướng sang URL có hạn, để API không phải nạp cả video vào RAM."""
     run = latest_video_run(lecture)
     if run is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Bài giảng chưa có video."
         )
-    filename = quote(f"{lecture.title}.mp4")
-    return Response(
-        await get_storage().download_bytes(run.video_key),
-        media_type="video/mp4",
-        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{filename}"},
+    return RedirectResponse(
+        await get_private_storage().get_signed_url(run.video_key),
+        headers={"Cache-Control": "no-store"},
     )

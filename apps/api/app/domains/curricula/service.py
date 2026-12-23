@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.redis import get_arq_pool
-from app.core.storage import get_storage
+from app.core.storage import get_private_storage
 from app.domains.auth.models import User, UserRole
 from app.domains.credits.models import CreditTransaction, CreditTransactionType
 from app.domains.credits.service import CreditService
@@ -152,7 +152,7 @@ async def create_curriculum(
     curriculum.status = CurriculumStatus.EXTRACTING
     curriculum.storage_key = f"curricula/{user.id}/{curriculum.id}/source{extension}"
     # TODO(PR-PIPE-09): Xóa file này nếu bước tính phí bên dưới thất bại.
-    await get_storage().upload_bytes(curriculum.storage_key, content)
+    await get_private_storage().upload_bytes(curriculum.storage_key, content)
 
     try:
         await _add_and_charge(db, curriculum)
