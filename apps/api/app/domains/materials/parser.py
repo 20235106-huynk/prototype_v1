@@ -4,7 +4,7 @@ import math
 import re
 import threading
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -162,7 +162,7 @@ def render_preview(*, filename: str, content: bytes, page: int) -> bytes:
         pdf_page = doc.load_page(page - 1)
         width, height = pdf_page.rect.width, pdf_page.rect.height
         zoom = min(PREVIEW_WIDTH / width, PREVIEW_WIDTH * 3 / height)
-        return _draw_page(pdf_page, zoom).tobytes("jpeg")
+        return _draw_page(pdf_page, zoom, _page_image_limit(doc)).tobytes("jpeg")
 
 
 def _unreadable(detail: str) -> HTTPException:
@@ -258,36 +258,54 @@ def _pdf_value(doc: fitz.Document, xref: int, key: str) -> str:
     return value
 
 
-def _smask_pixels(doc: fitz.Document, smask: int) -> float:
-    """Số điểm ảnh của mặt nạ trong suốt. Mặt nạ có kích thước riêng, khác với hình.
+def _may_be_jpx(filters: str) -> bool:
+    return "JPX" in filters or " R" in filters  # " R": tên bộ lọc nằm ở đối tượng khác
+
+
+def _stream_pixels(doc: fitz.Document, xref: int) -> float:
+    """Số điểm ảnh khi giải mã một hình hoặc mặt nạ. xref 0 nghĩa là hình không có mặt nạ.
 
     Không biết chắc kích thước thì coi như quá lớn.
     """
-    if not smask:
+    if not xref:
         return 0
-    filters = _pdf_value(doc, smask, "Filter")
+    filters = _pdf_value(doc, xref, "Filter")
     # MuPDF giải mã JPEG 2000 theo kích thước trong luồng ảnh, bỏ qua Width và Height.
     if re.fullmatch(r"\[?\s*/JPXDecode\s*\]?", filters):
-        return jpx_pixels(doc.xref_stream(smask))
-    if "JPX" in filters or " R" in filters:
+        return jpx_pixels(doc.xref_stream(xref))
+    if _may_be_jpx(filters):
         return math.inf
-    sides = [_pdf_value(doc, smask, key) for key in ("Width", "Height")]
+    sides = [_pdf_value(doc, xref, key) for key in ("Width", "Height")]
     if not all(side.isdecimal() for side in sides):
         return math.inf
     return math.prod(int(side) for side in sides)
 
 
-def _largest_image(page: fitz.Page, items: list[tuple]) -> float:
-    """Số điểm ảnh của hình hoặc mặt nạ lớn nhất trên trang. `items` lấy từ get_images."""
+def _largest_image(page: fitz.Page, xrefs: Iterable[int]) -> float:
+    """Số điểm ảnh lớn nhất trong các hình hiện trên trang và các hình, mặt nạ `xrefs`."""
     # get_image_info đọc kích thước thật mà không giải mã; get_images chỉ chép số khai trong PDF.
     pixels = [info["width"] * info["height"] for info in page.get_image_info()]
-    pixels += [_smask_pixels(page.parent, item[1]) for item in items]
+    pixels += [_stream_pixels(page.parent, xref) for xref in xrefs]
     return max(pixels, default=0)
 
 
-def _draw_page(page: fitz.Page, zoom: float) -> fitz.Pixmap:
-    """Vẽ trang thành ảnh. Trang khổ quá lớn thì vẽ nhỏ lại cho vừa MAX_PIXELS."""
-    if _largest_image(page, page.get_images(full=True)) > MAX_PAGE_IMAGE_PIXELS:
+def _page_image_limit(doc: fitz.Document) -> int:
+    """Mức điểm ảnh của một hình khi vẽ trang. Phải duyệt cả tài liệu nên chỉ gọi một lần."""
+    # Tìm trong mọi đối tượng vì get_images không thấy hình trong hoa văn nền và chú thích.
+    xrefs = range(1, doc.xref_length())
+    if any(_may_be_jpx(_pdf_value(doc, xref, "Filter")) for xref in xrefs):
+        # JPEG 2000 tốn khoảng 15 byte RAM mỗi điểm ảnh, gấp mấy lần các kiểu nén khác.
+        return min(material_images.MAX_PIXELS, MAX_PAGE_IMAGE_PIXELS)
+    return MAX_PAGE_IMAGE_PIXELS
+
+
+def _draw_page(page: fitz.Page, zoom: float, image_limit: int) -> fitz.Pixmap:
+    """Vẽ trang thành ảnh. Trang khổ quá lớn thì vẽ nhỏ lại cho vừa MAX_PIXELS.
+
+    `image_limit` lấy từ _page_image_limit.
+    """
+    masks = [item[1] for item in page.get_images(full=True)]
+    if _largest_image(page, masks) > image_limit:
         raise _unreadable(
             f"Trang {page.number + 1} có hình quá lớn, không đọc được. "
             "Vui lòng quét lại ở độ phân giải thấp hơn (300 dpi là đủ)."
@@ -323,8 +341,10 @@ def _pdf_raw_images(content: bytes, first: int, last: int) -> list[RawImage]:
         for number in range(first, last + 1):
             page = doc.load_page(number - 1)
             items = _drawn_images(page)
-            # get_image_rects giải nén mọi ảnh của trang, nên chặn ảnh quá lớn trước đó.
-            if not items or _largest_image(page, items) > material_images.MAX_PIXELS:
+            # get_image_rects giải nén mọi ảnh của trang, nên chặn ảnh quá lớn trước đó. Nó giải
+            # nén cả ảnh có độ đục 0 mà get_image_info bỏ qua, nên phải xét thêm item[0].
+            xrefs = [xref for item in items for xref in item[:2]]
+            if not items or _largest_image(page, xrefs) > material_images.MAX_PIXELS:
                 continue
             placed = [(rect, item) for item in items for rect in page.get_image_rects(item[0])]
             visible = page.rect * page.derotation_matrix
@@ -366,12 +386,13 @@ def _scan_pdf(content: bytes, first: int, last: int) -> list[tuple[int, str, byt
     """Mỗi trang: (số trang, lớp chữ, ảnh PNG nếu quá ít chữ và phải OCR)."""
     pages: list[tuple[int, str, bytes | None]] = []
     with _reading("PDF"), _FITZ_LOCK, fitz.open(stream=content, filetype="pdf") as doc:
+        image_limit = _page_image_limit(doc)
         for number in range(first, last + 1):
             page = doc.load_page(number - 1)
             text = (page.get_text("text") or "").strip()
             image = None
             if _too_little_text(text):
-                image = _draw_page(page, 150 / 72).tobytes("png")
+                image = _draw_page(page, 150 / 72, image_limit).tobytes("png")
             pages.append((number, text, image))
     return pages
 

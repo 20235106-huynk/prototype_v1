@@ -213,6 +213,67 @@ def test_real_jpx_size_is_used_instead_of_the_declared_one(
     assert "hình quá lớn" in error.value.detail
 
 
+def test_invisible_picture_is_checked_before_decoding(monkeypatch: pytest.MonkeyPatch):
+    doc = fitz.open()
+    page = doc.new_page()
+    xref = page.insert_image(fitz.Rect(50, 200, 350, 425), stream=make_image((400, 300)))
+    # Độ đục 0: get_image_info không thấy hình này nhưng get_image_rects vẫn giải mã nó.
+    doc.xref_set_key(page.xref, "Resources/ExtGState", "<</G <</ca 0/CA 0>>>>")
+    contents = page.get_contents()[0]
+    doc.update_stream(contents, b"/G gs " + doc.xref_stream(contents))
+    data = doc.tobytes()
+    decoded: list[int] = []
+    get_image_rects = fitz.Page.get_image_rects
+
+    def spy(page: fitz.Page, xref: int, *args, **kwargs):
+        decoded.append(xref)
+        return get_image_rects(page, xref, *args, **kwargs)
+
+    monkeypatch.setattr(fitz.Page, "get_image_rects", spy)
+    assert fitz.open(stream=data)[0].get_image_info() == []
+
+    parser._pdf_raw_images(data, 1, 1)
+    assert decoded == [xref]
+
+    decoded.clear()
+    monkeypatch.setattr(material_images, "MAX_PIXELS", 100_000)
+    parser._pdf_raw_images(data, 1, 1)
+    assert decoded == []
+
+
+@pytest.mark.parametrize(("size", "accepted"), [((400, 300), True), ((800, 600), False)])
+def test_page_with_jpx_has_a_lower_picture_limit(
+    monkeypatch: pytest.MonkeyPatch, size: tuple[int, int], accepted: bool
+):
+    monkeypatch.setattr(material_images, "MAX_PIXELS", 200_000)
+    monkeypatch.setattr(parser, "MAX_PAGE_IMAGE_PIXELS", 1_000_000)
+    jpx = _pdf_with_jpx(_jpx(size), as_mask=False)
+    doc = fitz.open()
+    doc.new_page().insert_image(fitz.Rect(50, 200, 350, 425), stream=make_image((800, 600)))
+
+    assert parser.render_preview(filename="a.pdf", content=doc.tobytes(), page=1)
+    if accepted:
+        assert parser.render_preview(filename="a.pdf", content=jpx, page=1)
+        return
+    with pytest.raises(HTTPException) as error:
+        parser.render_preview(filename="a.pdf", content=jpx, page=1)
+    assert "hình quá lớn" in error.value.detail
+
+
+def test_document_is_searched_for_jpx_only_once(monkeypatch: pytest.MonkeyPatch):
+    calls: list[int] = []
+    find_limit = parser._page_image_limit
+
+    def spy(doc: fitz.Document) -> int:
+        calls.append(1)
+        return find_limit(doc)
+
+    monkeypatch.setattr(parser, "_page_image_limit", spy)
+
+    assert len(parser._scan_pdf(make_pdf(["", "", ""]), 1, 3)) == 3
+    assert len(calls) == 1
+
+
 def test_jpx_size_cannot_be_hidden():
     real = _jpx((800, 600), no_jp2=True)
     decoy = _jpx((40, 30), no_jp2=True)
@@ -267,7 +328,8 @@ async def test_scanned_page_with_a_huge_picture_is_rejected(
 def test_huge_page_is_drawn_smaller(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(material_images, "MAX_PIXELS", 1_000_000)
     doc = fitz.open()
-    pixmap = parser._draw_page(doc.new_page(width=14_000, height=14_000), 150 / 72)
+    page = doc.new_page(width=14_000, height=14_000)
+    pixmap = parser._draw_page(page, 150 / 72, parser.MAX_PAGE_IMAGE_PIXELS)
 
     assert 900_000 < pixmap.width * pixmap.height < 1_010_000
 
@@ -328,6 +390,51 @@ def test_number_of_xml_items_is_limited(monkeypatch: pytest.MonkeyPatch, item: b
     office_zip.check_unzipped_size(_zip(b"PNG" + item * 1000))  # không phải XML
     with pytest.raises(office_zip.UnzippedTooLargeError):
         office_zip.check_unzipped_size(_zip(item * (allowed + 1)))
+
+
+def _xml(encoding: str) -> bytes:
+    return f'<?xml version="1.0" encoding="{encoding}"?><a/>'.encode()
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        _xml("UTF-8"),
+        _xml("utf-8").replace(b'"', b"'"),
+        '<?xml version="1.0" encoding="UTF-16"?><a/>'.encode("utf-16"),
+        b"\xef\xbb\xbf" + _xml("UTF-8"),
+        b'<?xml version="1.0"?><a encoding="UTF-7"/>',
+        b"<a/>",
+    ],
+)
+def test_office_xml_encodings_are_accepted(data: bytes):
+    office_zip.check_unzipped_size(_zip(data))
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        _xml("UTF-7"),
+        _xml("utf-7").replace(b'"', b"'"),
+        _xml("UTF-7").replace(b"encoding=", b"\n encoding = "),
+        _xml("JAVA"),
+        # Phần khai dài hơn khối đọc đầu tiên.
+        _xml("UTF-7").replace(b" encoding", b" " * 70_000 + b"encoding"),
+    ],
+)
+def test_other_xml_encodings_are_rejected(data: bytes):
+    with pytest.raises(zipfile.BadZipFile):
+        office_zip.check_unzipped_size(_zip(data))
+
+
+async def test_docx_in_utf7_is_rejected(client: httpx.AsyncClient, user_headers: dict[str, str]):
+    # "+ADw-" là dấu "<" trong UTF-7, bộ đếm thẻ không thấy.
+    bomb = _add_part(make_docx([LINE]), "extra.xml", _xml("UTF-7") + b"+ADw-p/>" * 1000)
+
+    response = await _upload(client, user_headers, ("a.docx", bomb, DOCX_TYPE))
+
+    assert response.status_code == 422
+    assert "không đúng định dạng" in response.json()["detail"]
 
 
 async def test_docx_with_too_many_tags_is_rejected(

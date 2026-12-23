@@ -1,6 +1,7 @@
 """Đo file Office (thật ra là file zip) sau giải nén, trước khi đưa cho thư viện đọc."""
 
 import io
+import re
 from zipfile import ZIP_DEFLATED, ZIP_STORED, BadZipFile, ZipFile
 
 # File tải lên tối đa 25 MB. Ảnh trong file Office đã nén sẵn nên gần như không phình thêm.
@@ -14,10 +15,24 @@ MAX_XML_ITEMS = 1_000_000
 _CHUNK_BYTES = 64 * 1024
 # Dấu BOM, số 0 (UTF-16) và khoảng trắng có thể đứng trước dấu "<" đầu tiên của XML.
 _BEFORE_XML = b"\xef\xbb\xbf\xff\xfe\x00 \t\r\n"
+_XML_DECLARATION = re.compile(rb"<\?xml\s.*?\?>", re.DOTALL)
+_ENCODING = re.compile(rb"""encoding\s*=\s*["']([^"']*)""")
 
 
 class UnzippedTooLargeError(ValueError):
     """File zip bung ra lớn hơn mức cho phép."""
+
+
+def _check_encoding(start: bytes) -> None:
+    """Chuẩn Office chỉ cho UTF-8 và UTF-16. Kiểu khác, như UTF-7, viết được dấu "<" thành các
+    ký tự khác nên qua mặt được bộ đếm thẻ."""
+    start = start.replace(b"\x00", b"")  # đưa UTF-16 về dạng ASCII
+    if not re.match(rb"<\?xml\s", start):
+        return  # không khai thì XML là UTF-8 hoặc UTF-16
+    declaration = _XML_DECLARATION.match(start)
+    encodings = _ENCODING.findall(declaration[0]) if declaration else [b""]
+    if any(encoding.lower() not in (b"utf-8", b"utf-16") for encoding in encodings):
+        raise BadZipFile("Kiểu mã hóa chữ không dùng trong file Office.")
 
 
 def check_unzipped_size(content: bytes) -> None:
@@ -35,6 +50,8 @@ def check_unzipped_size(content: bytes) -> None:
                 chunk = part.read(_CHUNK_BYTES)
                 start = chunk.lstrip(_BEFORE_XML)
                 is_xml = not start or start.startswith(b"<")
+                if is_xml:
+                    _check_encoding(start)
                 while chunk:
                     total += len(chunk)
                     if is_xml:
