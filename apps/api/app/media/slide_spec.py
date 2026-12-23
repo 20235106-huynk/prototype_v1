@@ -124,6 +124,21 @@ class SlideDeckSpec(BaseModel):
     slides: list[SlideSpec] = Field(min_length=1, max_length=30)
 
 
+def visible_text(slide: SlideSpec) -> str:
+    """Chữ người học nhìn thấy trên slide, mỗi ô một dòng (không gồm ghi chú, lời đọc)."""
+    parts = [
+        slide.title,
+        slide.subtitle,
+        *slide.bullets,
+        *slide.left_column,
+        *slide.right_column,
+        slide.formula_latex,
+        slide.code_block,
+        slide.callout,
+    ]
+    return "\n".join(part for part in parts if part)
+
+
 # Fallback copy of packages/design-system/src/tokens/themes.json so the API container
 # still works when built outside the monorepo root.
 _FALLBACK_THEMES: dict[str, dict[str, Any]] = {

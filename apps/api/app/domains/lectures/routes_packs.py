@@ -17,6 +17,7 @@ from app.domains.lectures.packs import (
     SubjectPack,
     build_pack_slug,
     custom_record_to_pack,
+    find_subject_pack,
     list_available_packs,
 )
 from app.domains.lectures.schemas import (
@@ -46,6 +47,7 @@ def _pack_to_response(pack: SubjectPack, current_user: User | None) -> SubjectPa
         preferred_layouts=pack.preferred_layouts,
         critic_rubric=pack.critic_rubric,
         default_theme_name=pack.default_theme.name,
+        standards=pack.standards,
         source=pack.source,
         is_public=pack.is_public,
         is_owned=is_owned,
@@ -84,7 +86,6 @@ async def generate_pack_draft(
     return await PackAssistantService().generate_draft(body)
 
 
-# TODO(PR-FLOW-13): Cho tạo gói riêng từ gói có sẵn ("Tạo bản của tôi") và lưu được standards_json.
 @packs_router.post("", response_model=SubjectPackResponse, status_code=status.HTTP_201_CREATED)
 async def create_custom_pack(
     body: SaveCustomPackRequest,
@@ -106,7 +107,46 @@ async def create_custom_pack(
         preferred_layouts=list(body.preferred_layouts),
         critic_rubric=[r.strip() for r in body.critic_rubric if r.strip()],
         default_theme_name=body.default_theme_name,
+        standards_json=body.standards.model_dump(mode="json") if body.standards else None,
         is_public=allow_public,
+    )
+    db.add(record)
+    await db.commit()
+    await db.refresh(record)
+    return _pack_to_response(custom_record_to_pack(record), current_user)
+
+
+@packs_router.post(
+    "/{slug}/copy", response_model=SubjectPackResponse, status_code=status.HTTP_201_CREATED
+)
+async def copy_pack(
+    slug: str,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> SubjectPackResponse:
+    """"Tạo bản của tôi": chép gói xem được thành gói riêng để sửa."""
+    pack = await find_subject_pack(db, slug, current_user.id)
+    if pack is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy gói môn học."
+        )
+
+    suffix = " (bản của tôi)"
+    name = pack.name[: 140 - len(suffix)] + suffix
+    record = CustomSubjectPack(
+        user_id=current_user.id,
+        slug=build_pack_slug(pack.name),
+        name=name,
+        description=pack.description,
+        pedagogical_framework=pack.pedagogical_framework,
+        competency_standards=list(pack.competency_standards),
+        slide_blueprint_rules=pack.slide_blueprint_rules,
+        teacher_style_guidelines=pack.teacher_style_guidelines,
+        preferred_layouts=list(pack.preferred_layouts),
+        critic_rubric=list(pack.critic_rubric),
+        default_theme_name=pack.default_theme.name,
+        standards_json=pack.standards.model_dump(mode="json"),
+        is_public=False,
     )
     db.add(record)
     await db.commit()
@@ -141,6 +181,8 @@ async def update_custom_pack(
     record.preferred_layouts = list(body.preferred_layouts)
     record.critic_rubric = [r.strip() for r in body.critic_rubric if r.strip()]
     record.default_theme_name = body.default_theme_name
+    if body.standards is not None:
+        record.standards_json = body.standards.model_dump(mode="json")
     if current_user.role == UserRole.ADMIN:
         record.is_public = body.is_public
 

@@ -68,7 +68,8 @@ def to_lecture_detail(lecture: Lecture, owner: User | None = None) -> LectureDet
     # TODO(PR-FLOW-04): Tính slides_outdated (so slides_source_hash với outline_json hiện tại).
     # TODO(PR-FLOW-07): Tính video_outdated (so input_hash với nội dung hiện tại).
     # TODO(PR-FLOW-06): Tính stale_narration_slide_ids (so narration_source_hash).
-    # TODO(PR-FLOW-13): Tính missing_inputs, missing_outputs bằng standards_check.py.
+    # TODO(PR-FLOW-03): Tính missing_inputs bằng find_missing_inputs (standards_check.py).
+    # TODO(PR-FLOW-04): Tính missing_outputs bằng find_missing_outputs (standards_check.py).
     return LectureDetail(
         **to_lecture_summary(lecture).model_dump(),
         include_images=lecture.include_images,

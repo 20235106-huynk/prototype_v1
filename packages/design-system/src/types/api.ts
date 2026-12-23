@@ -69,7 +69,9 @@ export type CurriculumStatus = "extracting" | "draft" | "ready" | "failed";
 
 /** Một hoạt động trong tiết dạy. time_share là phần thời gian của tiết, từ 0 đến 1. */
 export interface LessonActivity {
-  activity: string;
+  activity: "opening" | "knowledge" | "practice" | "application";
+  /** Tên hiển thị tiếng Việt, có thể để trống. */
+  label: string;
   time_share: number;
 }
 

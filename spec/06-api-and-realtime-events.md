@@ -31,7 +31,8 @@
 | `GET` | `/packs` | Tùy chọn JWT | Trả danh sách 7 gói môn học có sẵn + gói công khai (+ các gói riêng của user nếu gửi kèm JWT) |
 | `POST` | `/packs/generate-draft` | Đã đăng nhập | Nhờ LLM tự host gợi ý bản nháp `SubjectPackDraft` đầy đủ từ tên môn học, đối tượng học và vài dòng mô tả |
 | `POST` | `/packs` | Đã đăng nhập | Lưu gói môn học tùy chỉnh vào bảng `subject_packs` (`201 Created`) |
-| `PUT` | `/packs/{slug}` | Chủ sở hữu / Admin | Cập nhật nội dung gói môn học tùy chỉnh |
+| `POST` | `/packs/{slug}/copy` | Đã đăng nhập | "Tạo bản của tôi": chép gói có sẵn, gói công khai hoặc gói của mình thành gói riêng, kèm `standards` (`201`; không xem được thì `404`) |
+| `PUT` | `/packs/{slug}` | Chủ sở hữu / Admin | Cập nhật nội dung gói môn học tùy chỉnh; không gửi `standards` thì giữ tiêu chuẩn đang có |
 | `DELETE` | `/packs/{slug}` | Chủ sở hữu / Admin | Xóa gói môn học tùy chỉnh (không cho phép xóa 7 gói mặc định của hệ thống) |
 
 ### 1.4. Chương trình dạy do người dùng nạp (`/api/v1/curricula`) — Thiết kế mục tiêu (`PR-FLOW-12`)

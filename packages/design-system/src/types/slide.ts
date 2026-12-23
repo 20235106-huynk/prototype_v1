@@ -1,3 +1,4 @@
+import type { LessonActivity } from "./api";
 import type { Figure } from "./figure";
 
 export type SlideThemeName =
@@ -140,6 +141,20 @@ export interface RenderOptions {
 
 // TODO(PR-DS-01): Thêm preferred_elements, visual_style_prompt, background_motif ở đây và
 //   SubjectPackInfo.
+/** Một mục cần có: thấy một từ khóa bất kỳ hoặc đúng dấu hiệu signal thì coi là có. */
+export interface Requirement {
+  label: string;
+  keywords: string[];
+  signal: "formula" | "code" | "question" | "image" | null;
+}
+
+export interface SubjectStandards {
+  lesson_structure: LessonActivity[];
+  required_inputs: Requirement[];
+  required_outputs: Requirement[];
+  figure_kinds: Figure["kind"][];
+}
+
 export interface SubjectPackDraft {
   name: string;
   description: string;
@@ -150,6 +165,8 @@ export interface SubjectPackDraft {
   preferred_layouts: SlideLayout[];
   critic_rubric: string[];
   default_theme_name: SlideThemeName;
+  /** Không gửi khi sửa gói thì máy chủ giữ tiêu chuẩn đang có. */
+  standards?: SubjectStandards | null;
 }
 
 export interface GeneratePackDraftPayload {
@@ -174,6 +191,7 @@ export interface SubjectPackInfo {
   preferred_layouts: SlideLayout[];
   critic_rubric?: string[];
   default_theme_name?: SlideThemeName;
+  standards?: SubjectStandards;
   source?: "builtin" | "custom";
   is_public?: boolean;
   is_owned?: boolean;
