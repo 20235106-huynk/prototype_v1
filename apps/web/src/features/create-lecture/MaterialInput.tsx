@@ -2,7 +2,6 @@
 
 /** Ô chọn file tài liệu: một file, hoặc nhiều ảnh chụp trang sách. */
 import React, { useState } from "react";
-import type { Material } from "@lecture/design-system";
 import { Alert, FieldLabel, Input } from "@/ui";
 
 function isImageFile(file: File): boolean {
@@ -10,12 +9,8 @@ function isImageFile(file: File): boolean {
 }
 
 export function MaterialInput({
-  label,
-  material,
   onFilesChange,
 }: {
-  label: string;
-  material: Material | null;
   onFilesChange: (files: File[]) => void;
 }) {
   const [hint, setHint] = useState("");
@@ -34,7 +29,7 @@ export function MaterialInput({
   return (
     <div>
       <FieldLabel htmlFor="material-file" hint="PDF, Word, PowerPoint, nhiều ảnh trang sách, văn bản">
-        {label}
+        Chọn file từ máy
       </FieldLabel>
       <Input
         id="material-file"
@@ -47,11 +42,6 @@ export function MaterialInput({
         <Alert variant="warning" className="mt-2">
           {hint}
         </Alert>
-      )}
-      {material && (
-        <p className="mt-1 text-sm text-fg-secondary">
-          Đang dùng: {material.filename} ({material.page_count} trang).
-        </p>
       )}
     </div>
   );

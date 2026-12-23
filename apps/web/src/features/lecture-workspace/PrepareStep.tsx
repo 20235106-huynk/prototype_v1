@@ -1,7 +1,7 @@
 "use client";
 
 /** Bước Chuẩn bị của một bài đã tạo: xem và sửa thông tin tiết dạy. */
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import type { Lecture, Material } from "@lecture/design-system";
 import { findMaterial } from "@/features/create-lecture/find-material";
 import { LessonFields } from "@/features/create-lecture/LessonFields";
@@ -9,7 +9,7 @@ import {
   lessonFromLecture,
   lessonToPayload,
 } from "@/features/create-lecture/lesson-values";
-import { MaterialInput } from "@/features/create-lecture/MaterialInput";
+import { MaterialSource } from "@/features/create-lecture/MaterialSource";
 import { MissingInputs } from "@/features/create-lecture/MissingInputs";
 import {
   defaultPages,
@@ -20,6 +20,7 @@ import {
 import { PageRangePicker } from "@/features/create-lecture/PageRangePicker";
 import { readChosenPages } from "@/features/create-lecture/read-chosen-pages";
 import { useMaterialUpload } from "@/features/create-lecture/use-material-upload";
+import { useRememberedPages } from "@/features/create-lecture/use-remembered-pages";
 import { usePacks } from "@/features/subject-packs/use-packs";
 import { errorMessage, updateLecture } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -42,6 +43,8 @@ export function PrepareStep({ state, lecture }: { state: LectureState; lecture: 
     pageStart: lecture.source_page_start ?? 1,
     pageEnd: lecture.source_page_end ?? 1,
   });
+  /** Giáo viên đã chọn tài liệu khác mà chưa lưu: kết quả tìm tài liệu cũ không được đè lên. */
+  const sourceChosen = useRef(false);
   const { busy, error, run } = useAction();
   const locked = writingWholeLecture(lecture);
 
@@ -51,7 +54,7 @@ export function PrepareStep({ state, lecture }: { state: LectureState; lecture: 
     setMaterialError("");
     findMaterial(token, lecture.material_id)
       .then((found) => {
-        if (!active) return;
+        if (!active || sourceChosen.current) return;
         setMaterial(found);
         setMaterialNotFound(Boolean(lecture.material_id) && found === null);
         if (found) {
@@ -62,7 +65,7 @@ export function PrepareStep({ state, lecture }: { state: LectureState; lecture: 
         }
       })
       .catch((err) => {
-        if (!active) return;
+        if (!active || sourceChosen.current) return;
         setMaterial(null);
         setMaterialError(errorMessage(err));
       });
@@ -80,10 +83,26 @@ export function PrepareStep({ state, lecture }: { state: LectureState; lecture: 
   const paged = material !== null && material.page_count > 1;
   const rangeProblem = paged ? pageRangeProblem(pages, material.page_count) : null;
 
-  const { upload, uploading, error: uploadError } = useMaterialUpload((uploaded) => {
-    setMaterial(uploaded);
-    setPages(defaultPages(uploaded.page_count));
-  });
+  const { material_id: savedId, source_page_start: start, source_page_end: end } = lecture;
+  const pagesFor = useRememberedPages(
+    material,
+    pages,
+    savedId && start && end
+      ? { materialId: savedId, pages: { pageStart: start, pageEnd: end } }
+      : undefined
+  );
+  const switchMaterial = (next: Material) => {
+    sourceChosen.current = true;
+    setMaterial(next);
+    setPages(pagesFor(next));
+  };
+  const uploader = useMaterialUpload(switchMaterial);
+  const { upload, uploading, error: uploadError } = uploader;
+
+  const chooseMaterial = (next: Material) => {
+    uploader.cancel();
+    switchMaterial(next);
+  };
 
   /** Đọc đủ trang rồi mới đổi nguồn, để dàn ý không chạy trên khoảng trang mới đọc một phần. */
   const saveSource = async (source: Material, contentVersion: number) => {
@@ -92,13 +111,13 @@ export function PrepareStep({ state, lecture }: { state: LectureState; lecture: 
     const range = paged
       ? { source_page_start: pages.pageStart, source_page_end: pages.pageEnd }
       : {};
-    state.setLecture(
-      await updateLecture(token, lecture.id, {
-        material_id: source.id,
-        ...range,
-        content_version: contentVersion,
-      })
-    );
+    const updated = await updateLecture(token, lecture.id, {
+      material_id: source.id,
+      ...range,
+      content_version: contentVersion,
+    });
+    sourceChosen.current = false;
+    state.setLecture(updated);
   };
 
   const save = () =>
@@ -129,8 +148,8 @@ export function PrepareStep({ state, lecture }: { state: LectureState; lecture: 
         {!material && materialNotFound && (
           <Alert variant="warning" title="Chưa mở được tài liệu của bài này">
             Bài dùng một tài liệu cũ không còn trong danh sách gần đây. Tài liệu vẫn được giữ trong
-            bài và bạn vẫn sửa, lưu được thông tin tiết dạy. Muốn đổi khoảng trang thì bạn chọn lại
-            file bên dưới.
+            bài và bạn vẫn sửa, lưu được thông tin tiết dạy. Muốn đổi khoảng trang hoặc đọc thêm
+            trang thì bạn chọn lại file bên dưới.
           </Alert>
         )}
         {!material && materialError && (
@@ -155,7 +174,14 @@ export function PrepareStep({ state, lecture }: { state: LectureState; lecture: 
           </p>
         )}
         <fieldset disabled={locked || busy} className="space-y-4">
-          <MaterialInput label="Đổi tài liệu" material={material} onFilesChange={upload} />
+          <MaterialSource
+            label="Đổi tài liệu"
+            material={material}
+            uploading={uploading}
+            onFilesChange={upload}
+            onCancelUpload={uploader.cancel}
+            onChoose={chooseMaterial}
+          />
           {paged && <PageRangePicker material={material} pages={pages} onChange={setPages} />}
           <LessonFields values={values} packs={packs} onChange={setValues} />
           <Button

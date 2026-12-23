@@ -10,6 +10,7 @@ dependencies = [
     "asyncpg>=0.30.0",
     "pgvector>=0.3.6",
     "alembic>=1.14.0",
+    "anyio>=4.0.0",
     "pydantic-settings>=2.6.0",
     "pyjwt>=2.10.0",
     "pwdlib[argon2]>=0.2.1",

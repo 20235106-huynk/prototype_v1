@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.domains.auth.models import User
+from app.domains.credits.daily_quota import used_today
 from app.domains.lectures.models import Lecture, LectureJob, LectureJobStatus, RunKind
 from app.domains.lectures.schemas import DailyFreeQuota, LectureEstimate, VideoUpdatePlan
 from app.media.slide_spec import SlideDeckSpec
@@ -31,12 +32,10 @@ def _start_of_day() -> datetime:
 async def free_extractions_left(db: AsyncSession, *, user_id: UUID) -> int:
     """Số lượt AI tách bảng chương trình còn miễn phí hôm nay."""
     # Bộ đếm nằm ở user, không đếm theo bảng curricula, để xóa chương trình không lấy lại được lượt.
-    used = await db.scalar(
-        select(User.daily_extraction_count).where(
-            User.id == user_id, User.extraction_quota_date == datetime.now(UTC).date()
-        )
+    counter = await db.execute(
+        select(User.daily_extraction_count, User.extraction_quota_date).where(User.id == user_id)
     )
-    return max(0, settings.DAILY_FREE_CURRICULUM_EXTRACTIONS - (used or 0))
+    return max(0, settings.DAILY_FREE_CURRICULUM_EXTRACTIONS - used_today(*counter.one()))
 
 
 async def free_runs_left(db: AsyncSession, *, user_id: UUID, kind: RunKind) -> int:
@@ -63,8 +62,7 @@ def free_previews_left(owner: User | None) -> int:
     """Số lượt nghe thử miễn phí còn lại hôm nay của chủ bài."""
     if owner is None:
         return settings.DAILY_FREE_NARRATION_PREVIEWS
-    today = datetime.now(UTC).date()
-    used = owner.daily_preview_count if owner.preview_quota_date == today else 0
+    used = used_today(owner.daily_preview_count, owner.preview_quota_date)
     return max(0, settings.DAILY_FREE_NARRATION_PREVIEWS - used)
 
 

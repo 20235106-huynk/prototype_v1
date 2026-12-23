@@ -2,7 +2,6 @@
 
 import asyncio
 import io
-import shutil
 import subprocess
 from collections.abc import AsyncGenerator, Callable
 from typing import Any
@@ -38,7 +37,7 @@ from app.media import (
 from app.media.tts import audio_duration_sec
 from app.workers import common
 from app.workers.runs import video as video_worker
-from tests.conftest import auth_headers
+from tests.conftest import auth_headers, needs_ffmpeg
 
 Sessions = async_sessionmaker[AsyncSession]
 VOICE = {"voice": "vi-female-1", "speech_rate": 1.0}
@@ -688,8 +687,6 @@ async def test_remotion_client_cancel_has_one_overall_deadline(monkeypatch: pyte
 
 
 # --- Độ dài lời đọc ---
-
-needs_ffmpeg = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="cần ffmpeg")
 
 
 async def test_streamed_wav_is_measured_by_its_data():

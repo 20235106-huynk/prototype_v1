@@ -21,7 +21,6 @@ from app.media import (
     SlideRenderer,
     SlideSpec,
 )
-from app.media.tts import audio_duration_sec
 from app.workers.common import (
     MAX_MEDIA_CONCURRENCY,
     finish_run,
@@ -87,21 +86,20 @@ async def voice_all_slides(
     async def voice_one(slide: SlideSpec) -> tuple[bytes, str]:
         nonlocal marked
         async with sem:
-            data, ext, is_new = await voice_slide(
+            spoken = await voice_slide(
                 job.lecture_id,
                 slide,
                 voice=options.voice,
                 language=language,
                 speech_rate=options.speech_rate,
             )
-        if is_new and not marked:
+        if spoken.is_new and not marked:
             marked = True
             await _mark_voiced(job.id)
         # TODO(PR-AI-04): Lưu thêm captions (mốc thời gian từng cụm từ) do TTS trả về.
-        duration = await audio_duration_sec(data)
         # Tối thiểu 2 giây, như renderer, để mốc chapters khớp với video.
-        slide.estimated_duration_sec = max(2.0, round(duration + PAUSE_SEC, 2))
-        return data, ext
+        slide.estimated_duration_sec = max(2.0, round(spoken.duration_sec + PAUSE_SEC, 2))
+        return spoken.data, spoken.ext
 
     return await run_all(voice_one(slide) for slide in deck.slides)
 

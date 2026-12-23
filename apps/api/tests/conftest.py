@@ -4,6 +4,7 @@ Test cần PostgreSQL đã migrate: `docker compose up -d postgres` rồi `make 
 """
 
 import os
+import shutil
 import tempfile
 import uuid
 from collections.abc import AsyncGenerator
@@ -45,6 +46,12 @@ from app.core.database import get_db
 from app.core.security import create_access_token, hash_password
 from app.domains.auth.models import User, UserRole
 from app.main import app
+
+# CI đặt REQUIRE_FFMPEG để các test âm thanh không bị bỏ qua mà không ai biết.
+needs_ffmpeg = pytest.mark.skipif(
+    not shutil.which("ffmpeg") and not os.environ.get("REQUIRE_FFMPEG"),
+    reason="Máy chưa cài ffmpeg",
+)
 
 USER_PASSWORD = "test-only-password"
 _password_hash = hash_password(USER_PASSWORD)
