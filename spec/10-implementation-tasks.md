@@ -1150,7 +1150,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 
 ---
 
-### `[PR-FE-16]` Màn hình Chương trình của tôi
+### `[PR-FE-16]` Màn hình Chương trình của tôi ✅
 - **Labels**: `frontend`, `P1`, `Size-L` (2.5h · ~250 dòng)
 - **Blocked by**: `PR-FLOW-12`, `PR-FE-10`
 - **Nhánh Git**: `feat/pr-fe-16-my-curricula`
@@ -1161,11 +1161,11 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/web/src/features/create-lecture/CreateLectureForm.tsx`
   - `apps/web/src/lib/api.ts`
 - **Checklist triển khai & Review PR**:
-  - [ ] Nạp bằng file (`.xlsx`, `.docx`, `.pdf`, `.txt`, `.md`), dán chữ hoặc nhập tay; bảng sửa được chủ đề, tên bài, số tiết, trang nguồn và yêu cầu cần đạt
-  - [ ] Ô AI không tìm thấy hiện trống và được đánh dấu; phải bấm **Dùng chương trình này** thì mới chọn được khi tạo bài
-  - [ ] Bước Chuẩn bị có ô chọn chương trình và bài, chọn xong điền sẵn cả lớp, tên bài, thời lượng (từ số tiết), yêu cầu cần đạt và khoảng trang gợi ý; vẫn cho nhập tay hoàn toàn
-  - [ ] Hết lượt tách bảng miễn phí trong ngày thì hỏi xác nhận `1 credit` trước khi gửi file hoặc chữ dán (spec/11, mục 6). Hiện chưa có API lấy số lượt còn lại khi chưa có bài: `daily_free_remaining` chỉ có trong `GET /lectures/{id}/estimate`, nên cần thêm API trước
-  - [ ] Review PR: Tách bảng lỗi thì vẫn nhập tay được trên cùng màn hình
+  - [x] Nạp bằng file (`.xlsx`, `.docx`, `.pdf`, `.txt`, `.md`), dán chữ hoặc nhập tay; bảng sửa được chủ đề, tên bài, số tiết, trang nguồn và yêu cầu cần đạt
+  - [x] Ô AI không tìm thấy hiện trống và được đánh dấu; phải bấm **Dùng chương trình này** thì mới chọn được khi tạo bài
+  - [x] Bước Chuẩn bị có ô chọn chương trình và bài, chọn xong điền sẵn cả lớp, tên bài, thời lượng (từ số tiết), yêu cầu cần đạt và khoảng trang gợi ý; vẫn cho nhập tay hoàn toàn
+  - [x] Hết lượt tách bảng miễn phí trong ngày thì hỏi xác nhận `1 credit` trước khi gửi file hoặc chữ dán (spec/11, mục 6). Số lượt còn lại và phí lấy từ `GET /curricula/quota`; web gửi `expected_cost` để không bị trừ ngoài ý muốn
+  - [x] Review PR: Tách bảng lỗi thì vẫn nhập tay được trên cùng màn hình
 
 ---
 
