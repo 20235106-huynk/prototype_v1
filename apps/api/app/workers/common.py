@@ -158,6 +158,19 @@ async def update_progress(
     )
 
 
+async def save_checkpoint(job_id: UUID, change: Callable[[LectureJob], None]) -> None:
+    """Giữ lại phần đã tốn tiền làm xong, để ARQ chạy lại thì không phải làm lại.
+
+    Khóa dòng job nên nhiều việc song song gọi được. Lần chạy đã dừng thì không ghi, ném RunStopped.
+    """
+    async with AsyncSessionLocal() as db:
+        job = await db.scalar(select(LectureJob).where(LectureJob.id == job_id).with_for_update())
+        if job is None or job.status in FINISHED_STATUSES:
+            raise RunStopped
+        change(job)
+        await db.commit()
+
+
 async def _publish_safely(lecture_id: UUID, event: str, data: dict[str, Any]) -> None:
     """Sự kiện chỉ để web cập nhật nhanh, nên Redis lỗi không được làm hỏng lần chạy."""
     try:

@@ -524,7 +524,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 
 ---
 
-### `[PR-CORE-04]` Lưu Checkpoint bên trong từng lần chạy (`slides`, `video`) để Retry không gọi lại GPU
+### `[PR-CORE-04]` Lưu Checkpoint bên trong từng lần chạy (`slides`, `video`) để Retry không gọi lại GPU ✅
 - **Labels**: `backend`, `P1`, `Size-M` (2h · ~140 dòng)
 - **Blocked by**: `PR-FLOW-07`
 - **Nhánh Git**: `feat/pr-core-04-worker-step-checkpoints`
@@ -534,11 +534,11 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/api/app/workers/lecture_jobs.py`
   - `apps/api/tests/test_worker_checkpoints.py` *(mới)*
 - **Checklist triển khai & Review PR**:
-  - [ ] Trong lần chạy `slides`, lưu bản nháp vào `lecture_jobs.deck_snapshot` ngay khi soạn xong chữ; nếu chạy lại mà đã có bản nháp hợp lệ thì bỏ qua gọi LLM. Chỉ ghi sang `lectures.deck_json` khi cả lần chạy thành công
-  - [ ] Trong lần chạy `image`, lưu checkpoint sau từng hình và bỏ qua hình đã tạo xong trong chính lần chạy đó
-  - [ ] Trong vòng tạo giọng đọc (`_synthesize_all_slides`), bỏ qua những slide có âm thanh khớp `audio_hash` hiện tại và lưu checkpoint `deck_snapshot` trước khi gọi Remotion
-  - [ ] Viết test giả lập Remotion lỗi ở lượt 1 và thành công ở lượt 2: xác nhận TTS chỉ chạy đúng 1 lần; làm tương tự với ImageGen trong lần chạy `image`
-  - [ ] Review PR: Khi bỏ qua bước sinh ảnh mới ở lần retry, đảm bảo vẫn tải lại byte ảnh qua `_download_existing_images` để `render_slide_png` không bị thiếu hình
+  - [x] Trong lần chạy `slides`, lưu bản nháp vào `lecture_jobs.deck_snapshot` ngay khi soạn xong chữ; nếu chạy lại mà đã có bản nháp hợp lệ thì bỏ qua gọi LLM. Chỉ ghi sang `lectures.deck_json` khi cả lần chạy thành công
+  - [x] Trong lần chạy `image`, lưu checkpoint sau từng hình và bỏ qua hình đã tạo xong trong chính lần chạy đó
+  - [x] Trong vòng tạo giọng đọc (`voice_all_slides`), bỏ qua những slide có âm thanh khớp `audio_hash` hiện tại. Âm thanh đã nằm trong kho theo `audio_hash` nên không cần ghi thêm `deck_snapshot` trước khi gọi Remotion
+  - [x] Viết test giả lập worker tắt lúc Remotion đang dựng ở lượt 1 và thành công ở lượt 2: xác nhận TTS chỉ chạy đúng 1 lần; làm tương tự với ImageGen trong lần chạy `image`
+  - [x] Review PR: Khi bỏ qua bước sinh ảnh mới ở lần retry, đảm bảo vẫn tải lại byte ảnh qua `load_slide_images` để `render_slide_png` không bị thiếu hình
 
 ---
 

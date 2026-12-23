@@ -207,8 +207,8 @@ erDiagram
         int progress "0..100"
         int credit_cost "chỉ của lần chạy này"
         jsonb target_slide_ids "nullable, cho slide_rewrite, image, narration"
-        jsonb run_input "nullable, đầu vào riêng của lần chạy"
-        jsonb deck_snapshot "nullable, bản chụp slide để dựng video"
+        jsonb run_input "nullable, đầu vào riêng của lần chạy và phần đã làm xong"
+        jsonb deck_snapshot "nullable, bản chụp slide để dựng video, hoặc bản nháp của lần chạy slides"
         string input_hash "nullable, để biết video đã cũ"
         string voice "nullable, chỉ dùng cho video"
         jsonb render_options
