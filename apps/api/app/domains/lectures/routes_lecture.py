@@ -60,6 +60,8 @@ router = APIRouter(prefix="/lectures", tags=["Lectures"])
 DEFAULT_TITLE = "Bài giảng chưa đặt tên"
 # Chỉ các trường này được gửi null để xóa giá trị.
 NULLABLE_FIELDS = {"material_id", "curriculum_item_id", "source_page_start", "source_page_end"}
+# Sự kiện SSE báo lần chạy đã kết thúc.
+END_EVENTS = {"completed", "failed", "cancelled"}
 
 
 @router.post("", response_model=LectureDetail, status_code=status.HTTP_201_CREATED)
@@ -336,12 +338,15 @@ async def _lecture_events(lecture_id: UUID, viewer_id: UUID) -> AsyncIterator[st
             return
         run_id = detail.active_run.id
         async for event in events:
-            if event is not None:
+            # Lần chạy trước (vừa bị dừng) có thể còn phát sự kiện vào cùng kênh: bỏ qua.
+            if event is not None and event["data"].get("job_id") == str(run_id):
                 yield _sse(event["event"], event["data"])
-            elif not await _run_finished(run_id):
-                yield ": ping\n\n"
-            else:
+                if event["event"] in END_EVENTS:
+                    return
+            elif await _run_finished(run_id):
                 # Sự kiện kết thúc đã lỡ vì Redis lỗi: không đóng thì luồng mở mãi.
                 if detail := await _snapshot(lecture_id, viewer_id):
                     yield _sse("snapshot", detail.model_dump(mode="json"))
                 return
+            elif event is None:
+                yield ": ping\n\n"
