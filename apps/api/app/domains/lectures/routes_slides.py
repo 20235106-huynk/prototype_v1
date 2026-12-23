@@ -11,7 +11,6 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.core.not_implemented import not_implemented
 from app.core.storage import get_storage
 from app.domains.auth.deps import get_current_user
 from app.domains.auth.models import User
@@ -135,13 +134,12 @@ async def update_figure(
     slide_id: str,
     body: UpdateFigureRequest,
     lecture: Lecture = Depends(get_owned_lecture),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> LectureDetail:
     """Sửa thông số hình khoa học và vẽ lại ngay (0 credit), không qua lần chạy."""
-    # TODO(PR-PIPE-14): AI đang ghi nội dung hoặc content_version cũ thì 409. Gọi render_figure, lưu
-    # file rồi mới ghi figure, image_key, image_source = "drawn"; FigureError thì 422, giữ hình cũ.
-    # Sửa figure đánh dấu lời đọc của slide đó cần xem lại (đưa vào stale_narration_slide_ids).
-    not_implemented("PR-PIPE-14", "sửa hình khoa học")
+    saved = await slide_images.update_figure(db, lecture.id, slide_id, body)
+    return await to_lecture_detail(db, saved, owner=current_user)
 
 
 async def _download_slide_images(deck: SlideDeckSpec) -> dict[int, bytes]:

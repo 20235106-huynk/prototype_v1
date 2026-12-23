@@ -81,8 +81,8 @@ class SlideSpec(BaseModel):
     # Lưu trong database là image_key, audio_key. Máy chủ điền image_url, audio_url khi trả về.
     image_key: str | None = None
     image_source: ImageSource | None = None
-    # Thông số của hình khoa học (image_source = "drawn"). Ẩn khỏi JSON schema để AI chưa điền.
-    # TODO(PR-PIPE-14): Đưa figure vào prompt, chỉ gồm các loại trong figure_kinds của gói môn.
+    # Thông số của hình khoa học (image_source = "drawn"). Ẩn khỏi JSON schema vì union rất dài;
+    # prompt soạn slide tự mô tả các loại gói môn cho phép.
     figure: SkipJsonSchema[Figure | None] = None
     image_url: str | None = None
     audio_key: str | None = None

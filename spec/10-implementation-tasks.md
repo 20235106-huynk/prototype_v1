@@ -69,7 +69,7 @@ flowchart LR
 Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng mới. Nhận thẻ nào thì tìm `TODO(PR-...)` của thẻ đó: `git grep -n "TODO(PR-FLOW-03)"`.
 
 - **Đã xong phần cấu trúc**: bảng và migration `0003` → `0006`, kiểu dữ liệu vào ra của API, đường dẫn API, các trang web. Thẻ có nhắc tới những việc này thì chỉ cần làm phần còn lại.
-- **Hình khoa học (`PR-PIPE-11` → `PR-PIPE-14`, `PR-FE-17`)**: đã có kiểu dữ liệu 10 loại hình, đường dẫn `PUT .../figure` (trả `501`), nút **Sửa hình**, khung vẽ Tectonic và mẫu `function_graph`, `variation_table` trong `media/figures/`. Các loại còn lại chưa có mẫu. Trường `figure` đang được ẩn khỏi prompt, `PR-PIPE-14` mới mở ra cho AI điền.
+- **Hình khoa học (`PR-PIPE-11` → `PR-PIPE-14`, `PR-FE-17`)**: đã có kiểu dữ liệu 10 loại hình, đường dẫn `PUT .../figure` (đã chạy), nút **Sửa hình**, khung vẽ Tectonic và mẫu của cả 10 loại trong `media/figures/`. AI đã điền `figure` khi soạn slide (`PR-PIPE-14`).
 - **Một số file trong thẻ đã đổi chỗ**:
 
 | Thẻ ghi | Nay nằm ở |
