@@ -3,7 +3,6 @@
 import uuid
 
 import pytest
-from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -62,17 +61,3 @@ async def test_different_lectures_can_run_together(db_session: AsyncSession, lec
 
     db_session.add_all([_run(lecture), _run(other)])
     await db_session.commit()
-
-
-async def test_failed_run_keeps_lecture_status(db_session: AsyncSession, lecture: Lecture):
-    # TODO(PR-FLOW-02): Thử lại bằng luồng xử lý lỗi thật (refund_failed_run).
-    run = _run(lecture)
-    db_session.add(run)
-    await db_session.commit()
-
-    run.status = LectureJobStatus.FAILED
-    run.error_message = "LLM timeout"
-    await db_session.commit()
-
-    status = await db_session.scalar(select(Lecture.status).where(Lecture.id == lecture.id))
-    assert status is LectureStatus.OUTLINE_READY

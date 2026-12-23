@@ -5,6 +5,7 @@ Test cần PostgreSQL đã migrate: `docker compose up -d postgres` rồi `make 
 
 import os
 import tempfile
+import uuid
 from collections.abc import AsyncGenerator
 
 # Phải đặt trước khi import app: settings chỉ đọc môi trường một lần. Biến môi trường được ưu
@@ -32,11 +33,13 @@ os.environ.update(
 
 import httpx
 import pytest
-from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from sqlalchemy import delete
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
 from app.core.config import settings
 from app.core.database import get_db
+from app.domains.auth.models import User
 from app.main import app
 
 # TODO(PR-TEST-02): Thêm fixture normal_user và admin_user kèm header JWT.
@@ -73,3 +76,28 @@ async def client(db_session: AsyncSession) -> AsyncGenerator[httpx.AsyncClient, 
             yield http
     finally:
         app.dependency_overrides.pop(get_db)
+
+
+@pytest.fixture
+async def real_sessions() -> AsyncGenerator[async_sessionmaker[AsyncSession], None]:
+    """Session có kết nối riêng và commit thật, để thử khóa dòng. Test phải tự xóa dữ liệu."""
+    engine = create_async_engine(settings.DATABASE_URL, poolclass=NullPool)
+    yield async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
+    await engine.dispose()
+
+
+@pytest.fixture
+async def committed_user(
+    real_sessions: async_sessionmaker[AsyncSession],
+) -> AsyncGenerator[User, None]:
+    user = User(
+        email=f"{uuid.uuid4()}@example.com", hashed_password="not-a-real-hash", credit_balance=30
+    )
+    async with real_sessions() as session:
+        session.add(user)
+        await session.commit()
+    yield user
+    async with real_sessions() as session:
+        # Giao dịch credit bị xóa theo nhờ ON DELETE CASCADE.
+        await session.execute(delete(User).where(User.id == user.id))
+        await session.commit()

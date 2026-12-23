@@ -2,7 +2,10 @@
 
 from typing import Any
 
+from app.workers.common import lecture_run
 
+
+@lecture_run
 async def run_slides(ctx: dict[str, Any], job_id: str) -> str:
     """Soạn cả bộ slide.
 

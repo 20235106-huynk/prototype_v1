@@ -18,6 +18,7 @@ from app.domains.lectures.access import (
 )
 from app.domains.lectures.lecture_view import to_lecture_detail, to_lecture_summary
 from app.domains.lectures.models import Lecture
+from app.domains.lectures.pricing import estimate_costs
 from app.domains.lectures.schemas import (
     CreateLectureRequest,
     LectureDetail,
@@ -78,11 +79,12 @@ async def update_lecture(
 
 
 @router.get("/{lecture_id}/estimate", response_model=LectureEstimate)
-async def estimate_lecture(lecture: Lecture = Depends(get_viewable_lecture)) -> LectureEstimate:
+async def estimate_lecture(
+    lecture: Lecture = Depends(get_viewable_lecture),
+    db: AsyncSession = Depends(get_db),
+) -> LectureEstimate:
     """Chi phí dự kiến. Web hỏi ở đây, không tự tính."""
-    # TODO(PR-FLOW-02): Trả phí slide, hình, video lấy từ config.
-    # TODO(PR-FLOW-07): video_update dùng chung hàm plan_video_update với lúc trừ tiền.
-    not_implemented("PR-FLOW-02", "xem chi phí dự kiến")
+    return await estimate_costs(db, lecture)
 
 
 @router.delete("/{lecture_id}", status_code=status.HTTP_204_NO_CONTENT)

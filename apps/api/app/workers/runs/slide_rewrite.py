@@ -2,7 +2,10 @@
 
 from typing import Any
 
+from app.workers.common import lecture_run
 
+
+@lecture_run
 async def run_slide_rewrite(ctx: dict[str, Any], job_id: str) -> str:
     """Soạn lại đúng slide trong job.target_slide_ids.
 

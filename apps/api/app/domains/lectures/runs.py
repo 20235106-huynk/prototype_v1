@@ -4,11 +4,27 @@ Mọi lần trừ credit cho bài giảng đều đi qua `start_run`. Chưa rout
 Tên job trong hàng đợi là `run_<kind>` (xem app/workers/runs/).
 """
 
+import logging
+from typing import Any, Literal
 from uuid import UUID
 
+from fastapi import HTTPException, status
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.domains.lectures.models import LectureJob, LectureJobStatus, RunKind
+from app.core.redis import get_arq_pool, publish_lecture_event
+from app.domains.auth.models import User
+from app.domains.credits.service import CreditService
+from app.domains.lectures.models import (
+    Lecture,
+    LectureJob,
+    LectureJobStatus,
+    LectureStatus,
+    RunKind,
+)
+from app.domains.lectures.schemas import ConflictDetail
+
+logger = logging.getLogger(__name__)
 
 # Lần chạy ở ba trạng thái này đã kết thúc; còn lại là đang hoạt động.
 FINISHED_STATUSES = frozenset(
@@ -16,13 +32,120 @@ FINISHED_STATUSES = frozenset(
 )
 
 
-async def start_run(db: AsyncSession, *, lecture_id: UUID, kind: RunKind, cost: int) -> LectureJob:
-    """Tạo lần chạy, trừ credit rồi đưa vào hàng đợi. Trả về lần chạy vừa tạo."""
-    # TODO(PR-FLOW-02): Kiểm tra trạng thái bài, tạo job và trừ credit trong một giao dịch, commit
-    # rồi mới đưa vào hàng đợi. Đang có job khác thì 409, thiếu credit thì 402 và không tạo job.
-    # TODO(PR-FLOW-02): Đưa vào hàng đợi lỗi thì đặt job failed và hoàn tiền ngay.
-    # TODO(PR-CORE-05): Gọi enqueue_job với _job_id=f"run:{job.id}" để tra được job đang chạy.
-    raise NotImplementedError("PR-FLOW-02")
+def _conflict(code: Literal["run_active", "not_ready"], message: str) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail=ConflictDetail(code=code, message=message).model_dump(),
+    )
+
+
+def _missing_step(lecture: Lecture, kind: RunKind, run_input: dict[str, Any]) -> str | None:
+    """Bước còn thiếu trước khi được chạy `kind` (spec/11, mục 4.1). Đủ rồi thì trả None."""
+    if kind == RunKind.OUTLINE or (kind == RunKind.SLIDES and run_input.get("propose_outline")):
+        # TODO(PR-PIPE-02): Tài liệu phải đọc xong (indexing_status = ready).
+        return None if lecture.material_id else "Bài giảng chưa có học liệu."
+    if kind == RunKind.SLIDES:
+        return None if lecture.outline_json else "Bài giảng chưa có dàn ý."
+    # TODO(PR-FLOW-07): Dựng video còn cần mọi slide có lời đọc và không lời đọc nào cũ.
+    return None if lecture.status == LectureStatus.SLIDES_READY else "Bài giảng chưa có slide."
+
+
+async def start_run(
+    db: AsyncSession,
+    *,
+    lecture_id: UUID,
+    kind: RunKind,
+    cost: int,
+    target_slide_ids: list[str] | None = None,
+    run_input: dict[str, Any] | None = None,
+) -> LectureJob:
+    """Tạo lần chạy, trừ credit rồi đưa vào hàng đợi. Trả về lần chạy vừa tạo.
+
+    Hàm này commit `db`. Bài đang có lần chạy khác hoặc chưa đủ điều kiện thì 409, thiếu credit
+    thì 402, không vào được hàng đợi thì 503; cả ba trường hợp đều không mất credit.
+    """
+    try:
+        job = await _create_paid_run(
+            db,
+            lecture_id=lecture_id,
+            kind=kind,
+            cost=cost,
+            target_slide_ids=target_slide_ids,
+            run_input=run_input,
+        )
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        raise
+
+    try:
+        # TODO(PR-CORE-05): Truyền _job_id=f"run:{job.id}" để tra được job đang chạy.
+        pool = await get_arq_pool()
+        await pool.enqueue_job(f"run_{kind.value}", str(job.id))
+    except Exception as error:
+        logger.exception("Could not enqueue run %s", job.id)
+        await refund_failed_run(db, job_id=job.id, reason="Không đưa được vào hàng đợi.")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Hệ thống đang bận, chưa chạy được. Bạn không bị trừ credit.",
+        ) from error
+    return job
+
+
+async def _create_paid_run(
+    db: AsyncSession,
+    *,
+    lecture_id: UUID,
+    kind: RunKind,
+    cost: int,
+    target_slide_ids: list[str] | None,
+    run_input: dict[str, Any] | None,
+) -> LectureJob:
+    # Khóa dòng user trước khi tạo job. Khóa ngoại của job cũng giữ dòng user, nên tạo job trước
+    # thì hai yêu cầu cùng lúc sẽ chờ nhau (deadlock).
+    await db.execute(
+        select(User.id)
+        .join(Lecture, Lecture.user_id == User.id)
+        .where(Lecture.id == lecture_id)
+        .with_for_update(of=User)
+    )
+    # Đọc lại sau khi có khóa, vì bản route đã nạp có thể cũ.
+    lecture = await db.scalar(
+        select(Lecture).where(Lecture.id == lecture_id).execution_options(populate_existing=True)
+    )
+    if lecture is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy bài giảng."
+        )
+    active_run = await db.scalar(
+        select(LectureJob.id).where(
+            LectureJob.lecture_id == lecture_id, LectureJob.status.not_in(FINISHED_STATUSES)
+        )
+    )
+    if active_run is not None:
+        raise _conflict("run_active", "Bài giảng đang có một lần chạy khác.")
+    if missing := _missing_step(lecture, kind, run_input or {}):
+        raise _conflict("not_ready", missing)
+
+    job = LectureJob(
+        lecture_id=lecture_id,
+        user_id=lecture.user_id,
+        kind=kind,
+        credit_cost=cost,
+        target_slide_ids=target_slide_ids,
+        run_input=run_input,
+    )
+    db.add(job)
+    await db.flush()
+    if cost > 0:
+        await CreditService.charge_for_job(
+            db,
+            user_id=lecture.user_id,
+            lecture_job_id=job.id,
+            cost=cost,
+            description=f"Run: {kind.value}",
+        )
+    return job
 
 
 async def cancel_run(db: AsyncSession, *, lecture_id: UUID, job_id: UUID) -> LectureJob:
@@ -32,8 +155,46 @@ async def cancel_run(db: AsyncSession, *, lecture_id: UUID, job_id: UUID) -> Lec
     raise NotImplementedError("PR-FLOW-11")
 
 
-async def refund_failed_run(db: AsyncSession, *, job: LectureJob, reason: str) -> None:
-    """Hoàn đúng phí của lần chạy bị lỗi, tối đa một lần."""
-    # TODO(PR-CORE-05): Worker và reap_stale_jobs cùng gọi hàm này, nên phải dùng khóa
-    # job_fail_refund:{job.id} (PR-CORE-02) để không hoàn hai lần.
-    raise NotImplementedError("PR-CORE-05")
+async def refund_failed_run(db: AsyncSession, *, job_id: UUID, reason: str) -> bool:
+    """Đặt lần chạy thành failed và hoàn đúng phí của nó. Hàm này commit `db`.
+
+    Lần chạy đã kết thúc thì không đổi gì và trả False, nên gọi nhiều lần vẫn chỉ hoàn một lần.
+    `reason` hiện cho giáo viên xem.
+    """
+    job = await db.scalar(
+        select(LectureJob)
+        .where(LectureJob.id == job_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if job is None or job.status in FINISHED_STATUSES:
+        await db.rollback()
+        return False
+
+    job.status = LectureJobStatus.FAILED
+    job.error_message = reason
+    if job.credit_cost > 0:
+        await CreditService.refund_for_job(
+            db,
+            user_id=job.user_id,
+            lecture_job_id=job.id,
+            amount=job.credit_cost,
+            reason=reason,
+        )
+    await db.commit()
+
+    try:
+        await publish_lecture_event(
+            str(job.lecture_id),
+            "failed",
+            {
+                "job_id": str(job.id),
+                "kind": job.kind.value,
+                "status": job.status.value,
+                "error": reason,
+            },
+        )
+    except Exception:
+        # Đã hoàn tiền xong; web vẫn thấy lỗi khi tải lại bài.
+        logger.warning("Could not publish failure of run %s", job.id, exc_info=True)
+    return True

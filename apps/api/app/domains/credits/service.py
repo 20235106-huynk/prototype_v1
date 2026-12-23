@@ -82,7 +82,6 @@ class CreditService:
         return tx
 
     @staticmethod
-    # TODO(PR-FLOW-02): Chỉ start_run (runs.py) được trừ credit cho bài giảng.
     async def charge_for_job(
         db: AsyncSession,
         *,
@@ -91,6 +90,7 @@ class CreditService:
         cost: int,
         description: str,
     ) -> CreditTransaction:
+        """Charge for a lecture run. Only start_run (lectures/runs.py) should call this."""
         return await CreditService.adjust_credits(
             db,
             user_id=user_id,
