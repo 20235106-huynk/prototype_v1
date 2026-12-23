@@ -7,12 +7,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.not_implemented import not_implemented
+from app.domains.auth.deps import get_current_user
+from app.domains.auth.models import User
+from app.domains.lectures import slide_images
 from app.domains.lectures.access import get_owned_lecture, get_viewable_lecture
+from app.domains.lectures.lecture_view import to_lecture_detail
 from app.domains.lectures.models import Lecture
 from app.domains.lectures.schemas import (
     AttachImageForm,
     CreateImagesRequest,
     LectureDetail,
+    LectureRun,
     RunAccepted,
     SaveDeckRequest,
     UpdateFigureRequest,
@@ -82,8 +87,8 @@ async def create_images(
     db: AsyncSession = Depends(get_db),
 ) -> RunAccepted:
     """Tạo hình AI cho các khung chờ đã chọn (COST_IMAGE_PER_SLIDE mỗi hình)."""
-    # TODO(PR-PIPE-08): Gọi start_run với kind = image; gợi ý đã sửa lưu vào run_input.
-    not_implemented("PR-PIPE-08", "tạo hình bằng AI")
+    job = await slide_images.request_images(db, lecture, body.slides)
+    return RunAccepted(job=LectureRun.model_validate(job))
 
 
 @router.put("/{lecture_id}/slides/{slide_id}/image", response_model=LectureDetail)
@@ -91,25 +96,25 @@ async def attach_image(
     slide_id: str,
     form: Annotated[AttachImageForm, Form(media_type="multipart/form-data")],
     lecture: Lecture = Depends(get_owned_lecture),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> LectureDetail:
     """Gắn hình của giáo viên hoặc hình có sẵn vào slide (0 credit)."""
-    # TODO(PR-PIPE-08): Đúng một trong hai trường; kiểm tra loại file thật, dung lượng; không nhận
-    # URL.
-    # TODO(PR-PIPE-14): Xóa figure cũ của slide để lần sửa sau không vẽ đè lên hình mới.
     # TODO(PR-LIB-05): Cho gắn visual_element_id có sẵn trong kho.
-    not_implemented("PR-PIPE-08", "thêm hình vào slide")
+    saved = await slide_images.attach_image(db, lecture, slide_id, form)
+    return await to_lecture_detail(db, saved, owner=current_user)
 
 
 @router.delete("/{lecture_id}/slides/{slide_id}/image", response_model=LectureDetail)
 async def remove_image(
     slide_id: str,
     lecture: Lecture = Depends(get_owned_lecture),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> LectureDetail:
     """Gỡ hình (hoặc hình vẽ figure) khỏi slide về lại khung chờ hình (0 credit)."""
-    # TODO(PR-PIPE-08): Xóa image_key, image_source, figure của slide và tăng content_version.
-    not_implemented("PR-PIPE-08", "gỡ hình khỏi slide")
+    saved = await slide_images.remove_image(db, lecture.id, slide_id)
+    return await to_lecture_detail(db, saved, owner=current_user)
 
 
 @router.put("/{lecture_id}/slides/{slide_id}/figure", response_model=LectureDetail)

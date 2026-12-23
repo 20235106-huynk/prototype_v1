@@ -8,7 +8,7 @@ from typing import Literal
 from uuid import UUID
 
 from fastapi import UploadFile
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.domains.lectures.models import LectureJobStatus, LectureStatus, RunKind
 from app.domains.lectures.standards_check import SubjectStandards
@@ -203,14 +203,27 @@ class CreateImagesRequest(BaseModel):
 
     slides: list[ImageRequestItem] = Field(min_length=1, max_length=30)
 
+    @field_validator("slides")
+    @classmethod
+    def _no_duplicate_slide(cls, slides: list[ImageRequestItem]) -> list[ImageRequestItem]:
+        # Trùng slide là thu tiền hai lần cho một hình.
+        if len({item.slide_id for item in slides}) != len(slides):
+            raise ValueError("Mỗi slide chỉ được chọn một lần.")
+        return slides
+
 
 class AttachImageForm(BaseModel):
     """Gắn hình cho một slide: tải hình của giáo viên, hoặc chọn hình có sẵn trong tài liệu."""
 
-    # TODO(PR-PIPE-08): Phải có đúng một trong hai trường.
     # TODO(PR-LIB-05): Thêm element_id để chọn hình từ kho.
     file: UploadFile | None = None
     material_image_id: UUID | None = None
+
+    @model_validator(mode="after")
+    def _exactly_one_source(self) -> "AttachImageForm":
+        if (self.file is None) == (self.material_image_id is None):
+            raise ValueError("Hãy chọn đúng một: tải hình lên hoặc chọn hình có sẵn.")
+        return self
 
 
 class UpdateFigureRequest(BaseModel):

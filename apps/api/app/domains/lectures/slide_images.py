@@ -1,0 +1,177 @@
+"""Hình của slide: tạo bằng AI, giáo viên tải lên, hình có sẵn trong tài liệu, gỡ hình.
+
+File ảnh cũ không xóa ở đây vì bản slide trước và previous_slide có thể còn dùng; PR-PIPE-09
+dọn theo thư mục của bài.
+"""
+
+import asyncio
+import hashlib
+import io
+import mimetypes
+import re
+from collections.abc import Callable
+from pathlib import PurePosixPath
+from uuid import UUID
+
+from fastapi import HTTPException, UploadFile, status
+from PIL import Image, ImageOps
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import settings
+from app.core.storage import get_storage
+from app.domains.lectures.editing import ensure_slides_unlocked, invalid, lock_for_edit
+from app.domains.lectures.models import Lecture, LectureJob, RunKind
+from app.domains.lectures.runs import conflict, start_run
+from app.domains.lectures.schemas import AttachImageForm, ImageRequestItem
+from app.domains.materials.models import LearningMaterial, MaterialImage
+from app.media.slide_spec import SlideDeckSpec, SlideSpec
+
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+# Chặn trước khi giải nén: file nhỏ vẫn có thể bung ra chiếm hết RAM.
+MAX_PIXELS = 40_000_000
+MAX_EDGE = 2400
+
+
+def normalize_image(data: bytes, *, as_png: bool = False) -> tuple[bytes, str]:
+    """Kiểm tra là ảnh thật rồi lưu lại thành ảnh mới không metadata. Trả (bytes, đuôi file)."""
+    try:
+        with Image.open(io.BytesIO(data), formats=["PNG", "JPEG", "WEBP"]) as source:
+            if source.width * source.height > MAX_PIXELS:
+                raise invalid("Ảnh quá lớn, tối đa khoảng 40 triệu điểm ảnh.")
+            # Ảnh điện thoại nhiều khung được Pillow gọi là MPO.
+            keep_jpeg = source.format in ("JPEG", "MPO") and not as_png
+            upright = ImageOps.exif_transpose(source)
+            image = upright.convert("RGBA" if upright.has_transparency_data else "RGB")
+    except HTTPException:
+        raise
+    except Exception as error:
+        raise invalid("File không phải ảnh PNG, JPEG, WEBP đọc được.") from error
+
+    image.thumbnail((MAX_EDGE, MAX_EDGE))
+    # Pillow tự ghi lại EXIF, ICC còn nằm trong info.
+    image.info.clear()
+    buffer = io.BytesIO()
+    if keep_jpeg:
+        image.save(buffer, format="JPEG", quality=90)
+        return buffer.getvalue(), "jpg"
+    image.save(buffer, format="PNG")
+    return buffer.getvalue(), "png"
+
+
+def _image_key(lecture_id: UUID, slide_id: str, content: bytes, extension: str) -> str:
+    """Khóa trong thư mục của bài. Tên có hash để trình duyệt không dùng ảnh cũ."""
+    # slide_id có thể do client đặt, không được thành đường dẫn.
+    name = re.sub(r"[^A-Za-z0-9_-]", "_", slide_id)
+    digest = hashlib.sha256(content).hexdigest()[:12]
+    return f"lectures/{lecture_id}/visuals/{name}-{digest}.{extension}"
+
+
+async def save_slide_image(lecture_id: UUID, slide_id: str, data: bytes, extension: str) -> str:
+    key = _image_key(lecture_id, slide_id, data, extension)
+    content_type = mimetypes.types_map.get(f".{extension}", "application/octet-stream")
+    return await get_storage().upload_bytes(key, data, content_type=content_type)
+
+
+def _find_slide(deck: SlideDeckSpec | None, slide_id: str) -> SlideSpec:
+    slide = next((s for s in deck.slides if s.slide_id == slide_id), None) if deck else None
+    if slide is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy slide.")
+    return slide
+
+
+def _deck_of(lecture: Lecture) -> SlideDeckSpec | None:
+    return SlideDeckSpec.model_validate(lecture.deck_json) if lecture.deck_json else None
+
+
+async def request_images(
+    db: AsyncSession, lecture: Lecture, items: list[ImageRequestItem]
+) -> LectureJob:
+    """Mở lần chạy tạo hình AI, thu COST_IMAGE_PER_SLIDE cho mỗi slide."""
+    deck = _deck_of(lecture)
+    if deck is None:
+        raise conflict("not_ready", "Bài giảng chưa có slide.")
+    prompts: dict[str, str] = {}
+    for item in items:
+        slide = _find_slide(deck, item.slide_id)
+        edited = (item.image_prompt or "").strip()
+        prompts[slide.slide_id] = edited or slide.image_prompt or slide.image_hint or slide.title
+    return await start_run(
+        db,
+        lecture_id=lecture.id,
+        kind=RunKind.IMAGE,
+        cost=settings.COST_IMAGE_PER_SLIDE * len(prompts),
+        target_slide_ids=list(prompts),
+        run_input={"prompts": prompts},
+    )
+
+
+async def _read_upload(file: UploadFile) -> tuple[bytes, str]:
+    data = await file.read(MAX_UPLOAD_BYTES + 1)
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise invalid("Ảnh tối đa 10 MB.")
+    return await asyncio.to_thread(normalize_image, data)
+
+
+async def _own_material_image_key(db: AsyncSession, image_id: UUID, user_id: UUID) -> str:
+    key = await db.scalar(
+        select(MaterialImage.storage_key)
+        .join(LearningMaterial)
+        .where(MaterialImage.id == image_id, LearningMaterial.user_id == user_id)
+    )
+    if key is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy hình trong tài liệu."
+        )
+    return key
+
+
+async def attach_image(
+    db: AsyncSession, lecture: Lecture, slide_id: str, form: AttachImageForm
+) -> Lecture:
+    """Gắn hình của giáo viên hoặc hình trong tài liệu vào slide."""
+    _find_slide(_deck_of(lecture), slide_id)
+    if form.file is not None:
+        source, source_key = "teacher", None
+        data, extension = await _read_upload(form.file)
+    else:
+        source = "material"
+        source_key = await _own_material_image_key(db, form.material_image_id, lecture.user_id)
+    # Đóng giao dịch đọc để không giữ kết nối trong lúc chờ kho file.
+    await db.commit()
+    if source_key is not None:
+        # Chép sang thư mục bài để xóa học liệu không làm mất hình trên slide.
+        extension = PurePosixPath(source_key).suffix.lstrip(".").lower() or "png"
+        key = _image_key(lecture.id, slide_id, source_key.encode(), extension)
+        await get_storage().copy_key(source_key, key)
+    else:
+        key = await save_slide_image(lecture.id, slide_id, data, extension)
+
+    def apply(slide: SlideSpec) -> None:
+        slide.image_key, slide.image_source, slide.figure = key, source, None
+
+    return await _edit_slide(db, lecture.id, slide_id, apply)
+
+
+async def remove_image(db: AsyncSession, lecture_id: UUID, slide_id: str) -> Lecture:
+    """Gỡ hình, slide trở lại khung chờ."""
+
+    def apply(slide: SlideSpec) -> None:
+        slide.image_key = slide.image_source = slide.figure = None
+        if not (slide.image_prompt or slide.image_hint):
+            slide.image_hint = slide.title
+
+    return await _edit_slide(db, lecture_id, slide_id, apply)
+
+
+async def _edit_slide(
+    db: AsyncSession, lecture_id: UUID, slide_id: str, apply: Callable[[SlideSpec], None]
+) -> Lecture:
+    lecture = await lock_for_edit(db, lecture_id, content_version=None)
+    ensure_slides_unlocked(lecture, {slide_id})
+    deck = _deck_of(lecture)
+    apply(_find_slide(deck, slide_id))
+    lecture.deck_json = deck.model_dump(mode="json")
+    lecture.content_version += 1
+    await db.commit()
+    return lecture

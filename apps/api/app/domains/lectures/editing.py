@@ -11,10 +11,13 @@ from app.core.config import settings
 from app.domains.lectures.models import Lecture, RunKind
 from app.domains.lectures.packs import SubjectPack, find_subject_pack
 from app.domains.lectures.runs import FINISHED_STATUSES, conflict
+from app.domains.lectures.schemas import ConflictDetail
 from app.domains.materials.models import LearningMaterial
 
 # Lần chạy loại này sẽ ghi đè dàn ý hoặc slide nên khóa toàn bộ việc sửa.
 CONTENT_WRITERS = frozenset({RunKind.OUTLINE, RunKind.SLIDES})
+# Lần chạy loại này chỉ ghi vào các slide trong target_slide_ids.
+SLIDE_WRITERS = frozenset({RunKind.IMAGE, RunKind.SLIDE_REWRITE})
 
 
 async def lock_for_edit(
@@ -43,6 +46,23 @@ async def lock_for_edit(
             "version_conflict", "Bài giảng đã được sửa ở nơi khác. Hãy tải lại trước khi lưu."
         )
     return lecture
+
+
+def ensure_slides_unlocked(lecture: Lecture, slide_ids: set[str]) -> None:
+    """409 nếu AI đang làm trên một trong các slide này. `lecture` lấy từ lock_for_edit."""
+    busy = {
+        slide_id
+        for job in lecture.jobs
+        if job.kind in SLIDE_WRITERS and job.status not in FINISHED_STATUSES
+        for slide_id in job.target_slide_ids or []
+    }
+    if locked := sorted(busy & slide_ids):
+        detail = ConflictDetail(
+            code="content_locked",
+            message="AI đang làm trên slide này, chờ xong rồi hãy sửa.",
+            slide_ids=locked,
+        )
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=detail.model_dump())
 
 
 def invalid(message: str) -> HTTPException:
