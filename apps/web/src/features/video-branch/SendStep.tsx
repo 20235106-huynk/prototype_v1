@@ -169,6 +169,7 @@ export function SendStep({ state, lecture }: { state: LectureState; lecture: Lec
               }
               onConfirm={confirmNarration}
               rewriteDisabled={aiBusy || busy}
+              previewDisabled={busy}
               previewsLeft={previewsLeft}
               previewCost={previewCost}
             />
