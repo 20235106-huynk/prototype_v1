@@ -61,7 +61,7 @@ Bài nháp (`draft`) được tạo và tự lưu sớm ngay cả khi chưa ch�
 
 **Khi tài liệu chưa đủ.** Mỗi môn có tiêu chuẩn về những gì tài liệu nên có. Bài Toán mà không có bài tập, chẳng hạn, thì hệ thống nói rõ đang thiếu gì rồi vẫn cho đi tiếp. Trang nào không đọc được cũng phải báo, không được lặng lẽ bỏ qua.
 
-**Gợi ý số slide.** Lúc mở đầu và dạy kiến thức mới, tính khoảng 3 phút một slide. Lúc luyện tập và vận dụng, học sinh cần thời gian làm bài nên tính 5 phút một slide. Một tiết 45 phút ra khoảng 13 slide (nằm trong dải gợi ý 5–20). Giáo viên sửa được số slide mong muốn trong khoảng 3–30, và một bài giảng chứa tối đa 30 slide.
+**Gợi ý số slide.** Lúc mở đầu và dạy kiến thức mới, tính khoảng 3 phút một slide. Lúc luyện tập và vận dụng, học sinh cần thời gian làm bài nên tính 5 phút một slide. Một tiết 45 phút ra khoảng 13 slide (nằm trong dải gợi ý 5–20). Giáo viên sửa được số slide mong muốn trong khoảng 3–30, và một bài giảng chứa tối đa 30 slide. Chưa sửa thì con số đi theo gợi ý mới khi đổi thời lượng hoặc môn. Hệ số phút và dải gợi ý đặt bằng các biến `SLIDE_*`.
 
 Khi bấm **Tiếp tục đến dàn ý**, hệ thống lưu thông tin và **bắt đầu đề xuất dàn ý ngay** khi tài liệu đã sẵn sàng (không bắt sang màn hình kế tiếp bấm thêm lần nữa). Ai muốn tự chia mục từ đầu không dùng AI có thể chọn **Tự viết dàn ý**.
 
@@ -180,7 +180,7 @@ Lỗi và video đều không phải trạng thái của bài. Lần chạy lỗ
 
 | `kind` | Việc làm | Chạy khi | Kết quả ghi vào |
 | :--- | :--- | :--- | :--- |
-| `outline` | Đề xuất dàn ý | Có học liệu đã đọc xong (`ready`) | `lectures.outline_json` |
+| `outline` | Đề xuất dàn ý | Có học liệu đã đọc ít nhất một mục trong khoảng trang của bài | `lectures.outline_json` |
 | `slides` | Soạn slide, ghi chú, gắn hình có sẵn (với Tạo nhanh: tự lên dàn ý trước rồi soạn slide trong cùng lần chạy) | Dàn ý đã duyệt, hoặc Tạo nhanh khi học liệu `ready` | `lectures.outline_json` (nếu Tạo nhanh), `lectures.deck_json` |
 | `slide_rewrite` | Soạn lại một slide | `slides_ready` | Đúng slide đó trong `lectures.deck_json` |
 | `image` | Tạo hình AI cho một hoặc nhiều khung chờ | `slides_ready` | Hình của các slide đã chọn + bảng `visual_elements` |

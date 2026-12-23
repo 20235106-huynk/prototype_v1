@@ -5,9 +5,21 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.not_implemented import not_implemented
+from app.domains.auth.deps import get_current_user
+from app.domains.auth.models import User
 from app.domains.lectures.access import get_owned_lecture
-from app.domains.lectures.models import Lecture
-from app.domains.lectures.schemas import LectureDetail, RunAccepted, SaveOutlineRequest
+from app.domains.lectures.editing import invalid, lock_for_edit
+from app.domains.lectures.lecture_view import to_lecture_detail
+from app.domains.lectures.models import Lecture, LectureStatus, RunKind
+from app.domains.lectures.pricing import cost_within_quota, free_runs_left
+from app.domains.lectures.runs import start_run
+from app.domains.lectures.schemas import (
+    LectureDetail,
+    LectureRun,
+    RunAccepted,
+    SaveOutlineRequest,
+)
+from app.domains.lectures.source import lesson_sections, outline_source_hash
 
 router = APIRouter(prefix="/lectures", tags=["Lectures: dàn ý"])
 
@@ -21,20 +33,37 @@ async def create_outline(
     db: AsyncSession = Depends(get_db),
 ) -> RunAccepted:
     """AI đề xuất dàn ý (0 credit trong hạn mức ngày, vượt ngưỡng thu COST_OVER_QUOTA_RUN)."""
-    # TODO(PR-FLOW-03): Kiểm tra hạn mức ngày DAILY_FREE_OUTLINE_RUNS theo tài khoản (UTC, chỉ
-    # đếm lần thành công); vượt ngưỡng thì thu COST_OVER_QUOTA_RUN rồi gọi start_run.
-    not_implemented("PR-FLOW-03", "đề xuất dàn ý")
+    free_left = await free_runs_left(db, user_id=lecture.user_id, kind=RunKind.OUTLINE)
+    job = await start_run(
+        db, lecture_id=lecture.id, kind=RunKind.OUTLINE, cost=cost_within_quota(free_left)
+    )
+    return RunAccepted(job=LectureRun.model_validate(job))
 
 
 @router.put("/{lecture_id}/outline", response_model=LectureDetail)
 async def save_outline(
     body: SaveOutlineRequest,
     lecture: Lecture = Depends(get_owned_lecture),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> LectureDetail:
-    """Lưu dàn ý giáo viên đã sửa."""
-    # TODO(PR-FLOW-03): content_version cũ thì 409; mã sec_XX không có thật thì 422.
-    not_implemented("PR-FLOW-03", "lưu dàn ý")
+    """Lưu dàn ý giáo viên đã sửa hoặc tự viết."""
+    lecture = await lock_for_edit(db, lecture.id, content_version=body.content_version)
+    total = sum(section.slide_count for section in body.sections)
+    if not 3 <= total <= 30:
+        raise invalid(f"Tổng số slide phải từ 3 đến 30, dàn ý đang có {total}.")
+    used = {code for section in body.sections for code in section.source_section_ids}
+    known = {section.section_code for section in await lesson_sections(db, lecture)}
+    if wrong := sorted(used - known):
+        raise invalid(f"Mục nguồn không có trong phần tài liệu của bài: {', '.join(wrong)}.")
+
+    lecture.outline_json = [section.model_dump() for section in body.sections]
+    lecture.outline_source_hash = outline_source_hash(lecture)
+    if lecture.status == LectureStatus.DRAFT:
+        lecture.status = LectureStatus.OUTLINE_READY
+    lecture.content_version += 1
+    await db.commit()
+    return await to_lecture_detail(db, lecture, owner=current_user)
 
 
 @router.post(

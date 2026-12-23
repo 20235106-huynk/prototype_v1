@@ -8,12 +8,13 @@ from functools import wraps
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import AsyncSessionLocal
 from app.core.redis import publish_lecture_event
-from app.domains.lectures.models import LectureJob, LectureJobStatus
+from app.domains.lectures.composer import EventCallback
+from app.domains.lectures.models import Lecture, LectureJob, LectureJobStatus
 from app.domains.lectures.runs import FINISHED_STATUSES, refund_failed_run
 from app.domains.lectures.schemas import RenderOptions
 
@@ -93,13 +94,19 @@ async def update_progress(
 ) -> None:
     """Lưu tiến độ của lần chạy và báo cho web qua kênh của bài giảng."""
     # TODO(PR-FLOW-11): Trước mỗi chặng, đọc lại trạng thái; đã cancelled thì dừng.
-    job.status = status
-    job.progress = progress
-    # Đặt rõ, vì trạng thái và tiến độ không đổi thì SQLAlchemy không ghi gì.
-    job.updated_at = datetime.now(UTC)
+    # Có điều kiện để không hồi sinh lần chạy đã bị thu hồi và hoàn tiền. Luôn đặt updated_at,
+    # vì trạng thái và tiến độ có thể không đổi.
+    saved = await db.scalar(
+        update(LectureJob)
+        .where(LectureJob.id == job.id, LectureJob.status.not_in(FINISHED_STATUSES))
+        .values(status=status, progress=progress, updated_at=datetime.now(UTC))
+        .returning(LectureJob.id)
+    )
     await db.commit()
-    await publish_lecture_event(
-        str(job.lecture_id),
+    if saved is None:
+        return
+    await _publish_safely(
+        job.lecture_id,
         "progress",
         {
             "job_id": str(job.id),
@@ -109,6 +116,54 @@ async def update_progress(
             "message": message,
         },
     )
+
+
+async def _publish_safely(lecture_id: UUID, event: str, data: dict[str, Any]) -> None:
+    """Sự kiện chỉ để web cập nhật nhanh, nên Redis lỗi không được làm hỏng lần chạy."""
+    try:
+        await publish_lecture_event(str(lecture_id), event, data)
+    except Exception:
+        logger.warning("Could not publish %s of lecture %s", event, lecture_id, exc_info=True)
+
+
+def run_event_publisher(lecture_id: UUID, job_id: UUID) -> EventCallback:
+    """Callback chuyển sự kiện của composer lên kênh của bài, kèm job_id."""
+
+    async def on_event(event: str, data: dict[str, Any]) -> None:
+        await _publish_safely(lecture_id, event, {"job_id": str(job_id), **data})
+
+    return on_event
+
+
+ApplyResult = Callable[[AsyncSession, LectureJob, Lecture], Awaitable[None]]
+
+
+async def finish_run(job_id: UUID, apply: ApplyResult) -> bool:
+    """Ghi kết quả của một lần chạy và đặt completed, trong một giao dịch.
+
+    Lần chạy không còn hoạt động (đã bị thu hồi, hoàn tiền) thì không ghi gì và trả False.
+    Thứ tự khóa luôn là job → lecture → user để không deadlock.
+    """
+    async with AsyncSessionLocal() as db:
+        job = await db.scalar(select(LectureJob).where(LectureJob.id == job_id).with_for_update())
+        if job is None or job.status in FINISHED_STATUSES:
+            await db.rollback()
+            return False
+        lecture = await db.scalar(
+            select(Lecture).where(Lecture.id == job.lecture_id).with_for_update()
+        )
+        await apply(db, job, lecture)
+        lecture.content_version += 1
+        job.status = LectureJobStatus.COMPLETED
+        job.progress = 100
+        await db.commit()
+
+    await _publish_safely(
+        job.lecture_id,
+        "completed",
+        {"job_id": str(job.id), "kind": job.kind.value, "status": "completed", "progress": 100},
+    )
+    return True
 
 
 def parse_render_options(raw: dict[str, Any] | None) -> RenderOptions:

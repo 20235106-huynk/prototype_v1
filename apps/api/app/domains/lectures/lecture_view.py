@@ -1,8 +1,11 @@
 """Đổi bản ghi Lecture (đã nạp kèm jobs) thành dữ liệu trả về cho web."""
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.core.storage import get_storage
 from app.domains.auth.models import User
 from app.domains.lectures.models import Lecture, LectureJob, LectureJobStatus, RunKind
+from app.domains.lectures.packs import resolve_subject_pack
 from app.domains.lectures.pricing import free_previews_left
 from app.domains.lectures.runs import FINISHED_STATUSES
 from app.domains.lectures.schemas import (
@@ -11,6 +14,8 @@ from app.domains.lectures.schemas import (
     LectureSummary,
     LectureVideo,
 )
+from app.domains.lectures.source import lesson_sections, outline_source_hash, slides_source_hash
+from app.domains.lectures.standards_check import find_missing_inputs, find_missing_outputs
 from app.media.slide_spec import SlideDeckSpec
 from app.media.slide_urls import fill_media_urls
 
@@ -48,7 +53,9 @@ def to_lecture_summary(lecture: Lecture) -> LectureSummary:
     )
 
 
-def to_lecture_detail(lecture: Lecture, owner: User | None = None) -> LectureDetail:
+async def to_lecture_detail(
+    db: AsyncSession, lecture: Lecture, owner: User | None = None
+) -> LectureDetail:
     """Toàn bộ một bài giảng. Truyền `owner` để tính lượt nghe thử mà không lazy-load quan hệ."""
     deck = SlideDeckSpec.model_validate(lecture.deck_json) if lecture.deck_json else None
     if deck:
@@ -64,12 +71,19 @@ def to_lecture_detail(lecture: Lecture, owner: User | None = None) -> LectureDet
             created_at=video_run.created_at,
         )
 
-    # TODO(PR-FLOW-03): Tính outline_outdated (so outline_source_hash với thông tin nguồn/tiết).
-    # TODO(PR-FLOW-04): Tính slides_outdated (so slides_source_hash với outline_json hiện tại).
+    missing_inputs: list[str] = []
+    missing_outputs: list[str] = []
+    sections = await lesson_sections(db, lecture)
+    if sections or deck:
+        pack = await resolve_subject_pack(db, lecture.subject_pack, user_id=lecture.user_id)
+        if sections:
+            text = "\n\n".join(section.content for section in sections)
+            missing_inputs = find_missing_inputs(pack.standards, text)
+        if deck:
+            missing_outputs = find_missing_outputs(pack.standards, deck)
+
     # TODO(PR-FLOW-07): Tính video_outdated (so input_hash với nội dung hiện tại).
     # TODO(PR-FLOW-06): Tính stale_narration_slide_ids (so narration_source_hash).
-    # TODO(PR-FLOW-03): Tính missing_inputs bằng find_missing_inputs (standards_check.py).
-    # TODO(PR-FLOW-04): Tính missing_outputs bằng find_missing_outputs (standards_check.py).
     return LectureDetail(
         **to_lecture_summary(lecture).model_dump(),
         include_images=lecture.include_images,
@@ -80,9 +94,12 @@ def to_lecture_detail(lecture: Lecture, owner: User | None = None) -> LectureDet
         curriculum_item_id=lecture.curriculum_item_id,
         source_lecture_id=lecture.source_lecture_id,
         outline=lecture.outline_json,
-        outline_outdated=False,
+        outline_outdated=lecture.outline_json is not None
+        and lecture.outline_source_hash != outline_source_hash(lecture),
         deck=deck,
-        slides_outdated=False,
+        slides_outdated=deck is not None
+        and lecture.outline_json is not None
+        and lecture.slides_source_hash != slides_source_hash(lecture.outline_json),
         has_previous_deck=lecture.deck_previous_json is not None,
         content_version=lecture.content_version,
         render_options=lecture.render_options,
@@ -92,4 +109,6 @@ def to_lecture_detail(lecture: Lecture, owner: User | None = None) -> LectureDet
         ],
         narration_previews_left=free_previews_left(owner),
         share_token=lecture.share_token,
+        missing_inputs=missing_inputs,
+        missing_outputs=missing_outputs,
     )

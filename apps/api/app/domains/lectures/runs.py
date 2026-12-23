@@ -24,6 +24,7 @@ from app.domains.lectures.models import (
     RunKind,
 )
 from app.domains.lectures.schemas import ConflictDetail
+from app.domains.lectures.source import lesson_sections
 
 logger = logging.getLogger(__name__)
 
@@ -38,18 +39,34 @@ def queue_job_id(job_id: UUID) -> str:
     return f"run:{job_id}"
 
 
-def _conflict(code: Literal["run_active", "not_ready"], message: str) -> HTTPException:
+def conflict(
+    code: Literal["run_active", "content_locked", "version_conflict", "not_ready"], message: str
+) -> HTTPException:
     return HTTPException(
         status_code=status.HTTP_409_CONFLICT,
         detail=ConflictDetail(code=code, message=message).model_dump(),
     )
 
 
-def _missing_step(lecture: Lecture, kind: RunKind, run_input: dict[str, Any]) -> str | None:
+async def _missing_pages(db: AsyncSession, lecture: Lecture) -> str | None:
+    """AI chỉ lên dàn ý được khi có ít nhất một mục đã đọc trong khoảng trang của bài."""
+    # TODO(PR-PIPE-02): Tài liệu phải đọc xong (indexing_status = ready).
+    if not lecture.material_id:
+        return "Bài giảng chưa có học liệu."
+    if await lesson_sections(db, lecture):
+        return None
+    start, end = lecture.source_page_start, lecture.source_page_end
+    if start is None:
+        return "Tài liệu chưa được đọc trang nào. Hãy chọn khoảng trang và đọc trước."
+    return f"Chưa đọc trang {start}–{end} của tài liệu. Hãy đọc các trang này trước."
+
+
+async def _missing_step(
+    db: AsyncSession, lecture: Lecture, kind: RunKind, run_input: dict[str, Any]
+) -> str | None:
     """Bước còn thiếu trước khi được chạy `kind` (spec/11, mục 4.1). Đủ rồi thì trả None."""
     if kind == RunKind.OUTLINE or (kind == RunKind.SLIDES and run_input.get("propose_outline")):
-        # TODO(PR-PIPE-02): Tài liệu phải đọc xong (indexing_status = ready).
-        return None if lecture.material_id else "Bài giảng chưa có học liệu."
+        return await _missing_pages(db, lecture)
     if kind == RunKind.SLIDES:
         return None if lecture.outline_json else "Bài giảng chưa có dàn ý."
     # TODO(PR-FLOW-07): Dựng video còn cần mọi slide có lời đọc và không lời đọc nào cũ.
@@ -128,9 +145,9 @@ async def _create_paid_run(
         )
     )
     if active_run is not None:
-        raise _conflict("run_active", "Bài giảng đang có một lần chạy khác.")
-    if missing := _missing_step(lecture, kind, run_input or {}):
-        raise _conflict("not_ready", missing)
+        raise conflict("run_active", "Bài giảng đang có một lần chạy khác.")
+    if missing := await _missing_step(db, lecture, kind, run_input or {}):
+        raise conflict("not_ready", missing)
 
     job = LectureJob(
         lecture_id=lecture_id,

@@ -95,9 +95,13 @@ class Settings(BaseSettings):
     AGENT_MAX_REVISION_LOOPS: int = 2
     AGENT_MIN_APPROVAL_SCORE: float = 8.0
     # TODO(PR-PIPE-03): Dùng biến này làm số chương soạn song song.
-    # TODO(PR-FLOW-03): Thêm hệ số gợi ý số slide: 3 phút/slide (mở đầu, kiến thức mới), 5 phút
-    # (luyện tập, vận dụng), trong khoảng 5-20.
     AGENT_CHAPTER_BATCH_SIZE: int = 3
+
+    # Gợi ý số slide: số phút cho một slide theo loại hoạt động, và dải gợi ý.
+    SLIDE_MINUTES_TEACHING: int = 3  # mở đầu, kiến thức mới
+    SLIDE_MINUTES_PRACTICE: int = 5  # luyện tập, vận dụng: học sinh cần thời gian làm bài
+    SLIDE_SUGGESTED_MIN: int = 5
+    SLIDE_SUGGESTED_MAX: int = 20
 
     # Video rendering service (Remotion primary, FFmpeg fallback)
     RENDERER_ENGINE: Literal["remotion", "ffmpeg_pillow"] = "remotion"

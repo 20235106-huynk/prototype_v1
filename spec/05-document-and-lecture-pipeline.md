@@ -122,10 +122,10 @@ Khi soạn bài, hai nguồn này kết hợp như sau:
 
 ## 4. Ba bước soạn và kiểm tra chéo (`domains/lectures/composer.py`)
 
-Class `LectureComposer` trong [composer.py](../apps/api/app/domains/lectures/composer.py) chia việc soạn bài thành 3 vai trò. Theo luồng mục tiêu, **Bước 1 là một lần chạy riêng (`kind = outline`) và dừng lại chờ giáo viên duyệt**; Bước 2 và 3 thuộc lần chạy `slides`. Trong code, `propose_outline` làm Bước 1, `write_slides` làm Bước 2 và 3; phần còn thiếu nằm ở `PR-FLOW-03`, `PR-FLOW-04`:
+Class `LectureComposer` trong [composer.py](../apps/api/app/domains/lectures/composer.py) chia việc soạn bài thành 3 vai trò. Theo luồng mục tiêu, **Bước 1 là một lần chạy riêng (`kind = outline`) và dừng lại chờ giáo viên duyệt**; Bước 2 và 3 thuộc lần chạy `slides`. Trong code, `propose_outline` làm Bước 1, `write_slides` làm Bước 2 và 3; phần còn thiếu nằm ở `PR-FLOW-04`:
 
 1. **Bước 1 — Lên dàn ý (`_plan_curriculum`)**:
-   Đọc toàn bộ Mục lục tóm tắt, lớp, thời lượng tiết dạy và số slide gợi ý (`target_slide_count`), rồi chia bài học thành danh sách các phần. Mỗi phần có tên, loại hoạt động (`activity`), mục tiêu, yêu cầu cần đạt được gắn, số phút, số slide và mã nguồn `[sec_XX]`. Kết quả lưu vào `outline_json` để giáo viên sửa và duyệt.
+   Đọc Mục lục tóm tắt trong khoảng trang của bài, khung tiết dạy của môn, lớp, thời lượng, mục tiêu, yêu cầu cần đạt và số slide gợi ý (`target_slide_count`), rồi chia bài học thành danh sách các phần. Mỗi phần có tên, loại hoạt động (`activity`), mục tiêu, yêu cầu cần đạt được gắn, số phút, số slide và mã nguồn `[sec_XX]`. Kết quả AI được chỉnh lại bằng code (`outline_rules.py`: mã mục và yêu cầu cần đạt phải có thật, tổng phút đúng thời lượng, tổng slide 3–30) rồi lưu vào `outline_json` để giáo viên sửa và duyệt.
 2. **Bước 2 — Soạn slide từng phần (`_draft_chapter_slides`)**:
    Đọc nguyên văn các mục `sec_XX` của phần đang xét, soạn danh sách slide theo đúng mật độ chữ người dùng chọn (`concise`, `balanced`, `detailed`), tự động gắn dòng nguồn trang ở cuối slide và viết ghi chú đứng lớp (`speaker_notes`). Lời đọc cho TTS được viết ở lần chạy `narration`, từ slide giáo viên đã duyệt.
 3. **Bước 3 — Kiểm tra chéo với văn bản gốc (`_review_chapter`)**:
