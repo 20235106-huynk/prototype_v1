@@ -40,7 +40,8 @@
 | :--- | :--- | :---: | :--- |
 | `GET` | `/curricula` | Đã đăng nhập | Chương trình của mình và các bản công khai |
 | `POST` | `/curricula` | Đã đăng nhập | Tạo từ file (`.xlsx`, `.docx`, `.pdf`, `.txt`, `.md` kèm khoảng trang), chữ dán vào, hoặc bảng rỗng để nhập tay. Có file hoặc chữ thì AI tách bảng chạy nền (`202`, tách theo chặng nếu bảng dài; miễn phí trong hạn mức ngày, vượt ngưỡng thu 1 credit) |
-| `GET` | `/curricula/{id}` | Chủ sở hữu / bản công khai | Trạng thái và danh sách bài kèm số tiết, trang nguồn, yêu cầu cần đạt |
+| `GET` | `/curricula/quota` | Đã đăng nhập | `{free_left, cost}`: lượt tách bảng miễn phí còn hôm nay và phí nếu nạp bây giờ. `POST /curricula` nhận `expected_cost`; phí thật khác đi thì `409 cost_changed`, không trừ tiền |
+| `GET` | `/curricula/{id}` | Chủ sở hữu / bản công khai | Trạng thái và danh sách bài kèm số tiết, trang nguồn, yêu cầu cần đạt. Mỗi bài có sẵn `duration_minutes`, `suggested_page_start`, `suggested_page_end` do máy chủ tính từ số tiết và trang nguồn (`null` khi không suy ra được) |
 | `PUT` | `/curricula/{id}` | Chủ sở hữu / Admin | Lưu bảng đã sửa; đặt `status = ready` khi giáo viên duyệt. Chỉ Admin đặt được `is_public` |
 | `DELETE` | `/curricula/{id}` | Chủ sở hữu / Admin | Xóa chương trình; bài giảng đã tạo không bị ảnh hưởng. Đang tách bảng mà còn trong hàng đợi thì hoàn phí và trả lại lượt, đã bắt đầu tách thì không |
 
@@ -161,7 +162,7 @@ Kho không có lệnh tạo hình riêng. Hình mới luôn được tạo qua `
 Quy tắc lưu bài (`PATCH` và `PUT .../outline`):
 - Gửi kèm `content_version`; bản cũ nhận `409 version_conflict`, đang chạy `outline` hoặc `slides` nhận `409 content_locked`. Lưu thành công thì `content_version` tăng 1.
 - `PATCH` chỉ đổi trường được gửi; `null` chỉ hợp lệ cho `material_id`, `curriculum_item_id`, `source_page_start`, `source_page_end`. Đổi `material_id` mà không gửi khoảng trang thì khoảng trang cũ bị xóa.
-- `curriculum_item_id`: bài phải thuộc chương trình của mình hoặc công khai (không thì `404`) và đã duyệt (`422`). Tên bài, lớp, yêu cầu cần đạt, thời lượng (`periods` × 45 phút, trong 5–240) và khoảng trang gợi ý từ `page_label` được chép vào những trường request không gửi. Gửi lại đúng mã đang gắn thì không kiểm tra lại; gửi `null` chỉ bỏ liên kết.
+- `curriculum_item_id`: bài phải thuộc chương trình của mình hoặc công khai (không thì `404`) và đã duyệt (`422`). Tên bài, lớp, yêu cầu cần đạt, thời lượng (`periods` × 45 phút, trong 5–240) và khoảng trang gợi ý từ `page_label` được chép vào những trường request không gửi. Gửi lại đúng mã đang gắn thì không kiểm tra lại; gửi `null` chỉ bỏ liên kết. Web đổi liên kết thì gửi kèm khoảng trang đang lưu, để trang không bị thay mà giáo viên không biết. Bài giảng trả thêm `curriculum_id` để web mở đúng chương trình; không còn quyền xem thì vẫn chỉ có mã này, `GET /curricula/{id}` trả `404`.
 - Khoảng trang phải đủ hai đầu, nằm trong tài liệu có chia trang và không dài quá `OCR_MAX_PAGES` (sai thì `422`). Trang chưa đọc vẫn lưu được.
 - `target_slide_count` và `slide_count` là `null` khi để AI soạn tới lúc đủ nội dung; có số thì soạn đúng số đó.
 - `PUT .../outline`: tổng `slide_count` (phần để trống tính là 1) không quá `MAX_DECK_SLIDES`; mã `sec_XX` phải có trong phần tài liệu của bài.

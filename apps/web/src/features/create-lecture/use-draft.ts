@@ -2,10 +2,11 @@
 
 import { useCallback, useRef, useState } from "react";
 import type { Lecture } from "@lecture/design-system";
-import { ApiError, createLecture, getLecture, updateLecture } from "@/lib/api";
+import { ApiError, getLecture } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { draftPayload, type DraftForm } from "./draft-form";
 import { isPreparing } from "./load-draft";
+import { saveLesson } from "./save-lesson";
 
 interface SavedDraft {
   lecture: Lecture;
@@ -30,6 +31,8 @@ export function useDraft() {
   const [missingInputs, setMissingInputs] = useState<string[]>([]);
   /** Bài nháp đã bị sửa ở nơi khác: giáo viên phải chọn giữ bản nào mới lưu tiếp. */
   const [conflict, setConflict] = useState(false);
+  /** Bài trong chương trình mà lần lưu vừa rồi không gắn được. */
+  const [lostItemId, setLostItemId] = useState<string | null>(null);
   const lastSaved = useRef<SavedDraft | null>(null);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
 
@@ -39,6 +42,7 @@ export function useDraft() {
     setSaved(lastSaved.current);
     setMissingInputs(lecture.missing_inputs);
     setConflict(false);
+    setLostItemId(null);
   }, []);
 
   const enqueue = useCallback((task: () => Promise<Lecture>) => {
@@ -59,14 +63,10 @@ export function useDraft() {
         const payload = validPayload(form);
         const previous = lastSaved.current;
         if (previous?.sent === JSON.stringify(payload)) return previous.lecture;
-        const lecture = previous
-          ? await updateLecture(token, previous.lecture.id, {
-              ...payload,
-              content_version: previous.lecture.content_version,
-            })
-          : await createLecture(token, payload);
-        markSaved(lecture, form);
-        return lecture;
+        const result = await saveLesson(token, previous?.lecture ?? null, payload);
+        markSaved(result.lecture, form);
+        setLostItemId(result.lostItemId);
+        return result.lecture;
       }),
     [token, markSaved, enqueue]
   );
@@ -84,13 +84,10 @@ export function useDraft() {
       // Form không có tài liệu thì gửi lại nguồn của lần lưu trước, để không lẫn nguồn nơi khác.
       const { material_id, source_page_start, source_page_end } = previous.lecture;
       const source = form.material ? {} : { material_id, source_page_start, source_page_end };
-      const lecture = await updateLecture(token, current.id, {
-        ...payload,
-        ...source,
-        content_version: current.content_version,
-      });
-      markSaved(lecture, form);
-      return lecture;
+      const result = await saveLesson(token, current, { ...payload, ...source });
+      markSaved(result.lecture, form);
+      setLostItemId(result.lostItemId);
+      return result.lecture;
     });
 
   /**
@@ -103,5 +100,14 @@ export function useDraft() {
     return missing_inputs;
   };
 
-  return { saved, missingInputs, conflict, save, overwrite, markSaved, recheckMissingInputs };
+  return {
+    saved,
+    missingInputs,
+    conflict,
+    lostItemId,
+    save,
+    overwrite,
+    markSaved,
+    recheckMissingInputs,
+  };
 }
