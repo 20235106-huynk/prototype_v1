@@ -10,37 +10,46 @@ from app.core.runpod import RunpodQueueClient
 
 
 class ImageGenService:
-    # TODO(PR-LIB-01): Thêm tham số transparent_bg (mặc định False) để xin hình nền trong suốt.
     async def generate_image(
         self,
         *,
         prompt: str,
         size: str = "1024x768",
+        transparent_bg: bool = False,
     ) -> bytes:
+        """Trả bytes ảnh. transparent_bg=True mà nhận về ảnh không có kênh alpha thì ValueError."""
         if settings.IMAGE_GEN_MOCK_MODE:
+            if transparent_bg:
+                return self._draw_sticker_placeholder()
             return self._draw_placeholder(prompt=prompt)
 
         if settings.IMAGE_GEN_PROVIDER == "runpod_queue":
-            return await self._via_runpod_queue(prompt=prompt, size=size)
+            data = await self._via_runpod_queue(
+                prompt=prompt, size=size, transparent_bg=transparent_bg
+            )
+        else:
+            data = await self._via_openai_http(prompt=prompt, size=size)
 
-        return await self._via_openai_http(prompt=prompt, size=size)
+        if transparent_bg:
+            self._check_transparency(data)
+        return data
 
-    async def _via_runpod_queue(self, *, prompt: str, size: str) -> bytes:
+    async def _via_runpod_queue(self, *, prompt: str, size: str, transparent_bg: bool) -> bytes:
         width, height = self._parse_size(size)
         client = RunpodQueueClient(
             endpoint_base_url=settings.IMAGE_GEN_BASE_URL,
             api_key=settings.effective_image_api_key,
         )
-        # TODO(PR-LIB-01): Gửi cờ transparent_bg sang Runpod worker.
-        output = await client.run_and_wait(
-            {
-                "prompt": prompt,
-                "width": width,
-                "height": height,
-                "model": settings.IMAGE_GEN_MODEL,
-                "num_inference_steps": 4,
-            }
-        )
+        payload = {
+            "prompt": prompt,
+            "width": width,
+            "height": height,
+            "model": settings.IMAGE_GEN_MODEL,
+            "num_inference_steps": 4,
+        }
+        if transparent_bg:
+            payload["transparent_bg"] = True
+        output = await client.run_and_wait(payload)
         if output.get("image_base64"):
             return base64.b64decode(output["image_base64"])
         if output.get("image_url"):
@@ -76,6 +85,15 @@ class ImageGenService:
             raise ValueError("Image response contained neither b64_json nor url.")
 
     @staticmethod
+    def _check_transparency(data: bytes) -> None:
+        # Worker bản cũ và API kiểu OpenAI bỏ qua cờ tách nền, trả ảnh còn nguyên nền.
+        with Image.open(io.BytesIO(data)) as image:
+            if not image.has_transparency_data:
+                raise ValueError(
+                    "Image has no alpha channel: the image service did not remove the background."
+                )
+
+    @staticmethod
     def _parse_size(size: str) -> tuple[int, int]:
         try:
             w, h = size.lower().split("x", maxsplit=1)
@@ -85,8 +103,6 @@ class ImageGenService:
 
     @staticmethod
     def _draw_placeholder(prompt: str, width: int = 800, height: int = 600) -> bytes:
-        # TODO(PR-LIB-01): Khi transparent_bg=True, vẽ hình mẫu trên nền RGBA trong suốt
-        # (0, 0, 0, 0).
         img = Image.new("RGB", (width, height), color=(24, 37, 64))
         draw = ImageDraw.Draw(img)
 
@@ -120,6 +136,18 @@ class ImageGenService:
         for line in textwrap.wrap(prompt, width=54)[:4]:
             draw.text((80, y_cursor), line, fill=(203, 213, 225), font=small_font)
             y_cursor += 28
+
+        buf = io.BytesIO()
+        img.save(buf, format="PNG")
+        return buf.getvalue()
+
+    @staticmethod
+    def _draw_sticker_placeholder(width: int = 800, height: int = 600) -> bytes:
+        """Hình mẫu không chữ trên nền trong suốt, để thử giao diện sáng và tối không cần GPU."""
+        img = Image.new("RGBA", (width, height), color=(0, 0, 0, 0))
+        draw = ImageDraw.Draw(img)
+        draw.ellipse([(200, 100), (600, 500)], fill=(56, 189, 248), outline=(79, 70, 229), width=8)
+        draw.polygon([(400, 170), (520, 390), (280, 390)], fill=(16, 185, 129))
 
         buf = io.BytesIO()
         img.save(buf, format="PNG")

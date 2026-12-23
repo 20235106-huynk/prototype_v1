@@ -1367,10 +1367,10 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/api/app/media/image_gen.py`
   - `apps/api/tests/test_transparent_placeholder.py` *(mới)*
 - **Checklist triển khai & Review PR**:
-  - [ ] Trong `infra/runpod/image_worker/handler.py`, nạp sẵn bộ tách nền nhẹ (`rembg` / `BiRefNet-lite`) một lần lúc khởi động worker; khi input có `transparent_bg: true`, xóa phông và trả về PNG `RGBA`
-  - [ ] Mở rộng `ImageGenService.generate_image(..., transparent_bg: bool = False)` truyền cờ này sang Runpod worker
-  - [ ] Cập nhật `ImageGenService._draw_placeholder`: khi `transparent_bg=True`, vẽ sticker hình học mẫu trên nền `RGBA` trong suốt (`(0, 0, 0, 0)`) để lập trình viên test giao diện Sáng/Tối ở máy local không cần GPU!
-  - [ ] Review PR: Viết unit test kiểm tra ảnh trả về từ Mock Mode khi `transparent_bg=True` có `Image.open(...).mode == "RGBA"` và góc ảnh có `alpha == 0`
+  - [ ] Trong `infra/runpod/image_worker/handler.py`, nạp sẵn bộ tách nền nhẹ (`rembg` / `BiRefNet-lite`) một lần lúc khởi động worker; khi input có `transparent_bg: true`, xóa phông và trả về PNG `RGBA` (đã dùng `BiRefNet-lite` và chạy thử bằng CPU khi build image; **chưa chạy trên GPU thật**)
+  - [x] Mở rộng `ImageGenService.generate_image(..., transparent_bg: bool = False)` truyền cờ này sang Runpod worker
+  - [x] Cập nhật `ImageGenService._draw_placeholder`: khi `transparent_bg=True`, vẽ sticker hình học mẫu trên nền `RGBA` trong suốt (`(0, 0, 0, 0)`) để lập trình viên test giao diện Sáng/Tối ở máy local không cần GPU!
+  - [x] Review PR: Viết unit test kiểm tra ảnh trả về từ Mock Mode khi `transparent_bg=True` có `Image.open(...).mode == "RGBA"` và góc ảnh có `alpha == 0`
 
 ---
 

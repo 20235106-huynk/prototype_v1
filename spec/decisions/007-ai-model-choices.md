@@ -14,6 +14,7 @@ Phần TTS chưa chốt model, và `F5-TTS` là một trong hai lựa chọn dù
 | :--- | :--- | :--- |
 | LLM + OCR | `Qwen/Qwen4-35B-A3B-FP8` | Cùng model đã chọn, 39,7 GB VRAM và 20,5 GB RAM máy chủ, Apache 2.0 |
 | Tạo hình | `black-forest-labs/FLUX.2-klein-4B` | Khoảng 13 GB VRAM, 4 bước, Apache 2.0 |
+| Tách nền hình | `ZhengPeng7/BiRefNet_lite` | Khoảng 2 GB VRAM, mã và trọng số MIT, chạy bằng torch có sẵn. Không dùng RMBG vì cấm dùng thương mại |
 | Giọng đọc | `pnnbao-ump/VieNeu-TTS-v3-Turbo` | 48 kHz, 23 giọng ba miền, đọc xen Anh–Việt, Apache 2.0 |
 | Căn phụ đề | `WhisperX` (giữ nguyên) | `Qwen3-ForcedAligner` không hỗ trợ tiếng Việt |
 
