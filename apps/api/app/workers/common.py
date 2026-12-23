@@ -2,7 +2,7 @@
 
 import asyncio
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Coroutine, Iterable
 from datetime import UTC, datetime
 from functools import wraps
 from typing import Any
@@ -110,6 +110,17 @@ def lecture_run(run: RunFunction) -> RunFunction:
             raise
 
     return wrapper
+
+
+async def run_all[T](jobs: Iterable[Coroutine[Any, Any, T]]) -> list[T]:
+    """Như asyncio.gather, nhưng một việc lỗi thì hủy các việc còn lại rồi mới ném lỗi đó."""
+    try:
+        async with asyncio.TaskGroup() as group:
+            tasks = [group.create_task(job) for job in jobs]
+    except ExceptionGroup as errors:
+        # Bỏ lớp bọc để lecture_run nhận ra RunStopped.
+        raise errors.exceptions[0] from errors
+    return [task.result() for task in tasks]
 
 
 async def update_progress(

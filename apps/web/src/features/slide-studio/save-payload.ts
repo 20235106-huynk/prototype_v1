@@ -30,11 +30,19 @@ function toSlideInput(slide: SlideSpec): SlideInput {
   };
 }
 
-export function toSaveDeckPayload(deck: SlideDeckSpec, contentVersion: number): SaveDeckPayload {
+export function toSaveDeckPayload(
+  deck: SlideDeckSpec,
+  contentVersion: number,
+  /** Slide mà giáo viên xác nhận lời đọc cũ vẫn khớp. */
+  confirmedSlideId?: string
+): SaveDeckPayload {
   return {
     content_version: contentVersion,
     deck_title: deck.deck_title,
     theme_name: deck.theme.name,
-    slides: deck.slides.map(toSlideInput),
+    slides: deck.slides.map((slide) => ({
+      ...toSlideInput(slide),
+      narration_confirmed: slide.slide_id === confirmedSlideId,
+    })),
   };
 }

@@ -11,6 +11,8 @@ Tài liệu này tổng hợp các giải pháp thực chiến (kết hợp đ�
 - **IBM Docling (Giấy phép MIT)**: Chạy tốt ngay trên **CPU VPS**, dùng mô hình *TableFormer* xuất bảng ra chuẩn Markdown sạch sẽ, không vướng điều khoản thương mại.
 - **MinerU (Đứng đầu OmniDocBench về Toán/LaTeX)**: Tách bố cục 2 cột và chuyển công thức thành `$$ ... $$` chính xác nhất hiện nay, nhưng cần GPU (chạy VLM ~1.2B) và dùng giấy phép Apache 2.0 có kèm điều khoản ghi nguồn / ngưỡng doanh thu lớn.
 
+> **Quyết định (2026-12-23)**: giữ cách đọc hiện tại, tức PyMuPDF cho trang có lớp chữ và Qwen Vision cho trang scan, ảnh chụp. Dùng MinerU hoặc Docling để tiền xử lý tài liệu là **hướng cải tiến sau này**, chưa có thẻ công việc. Chỗ nối đã có sẵn (`PARSER_BACKEND`, `PARSER_SERVICE_URL`). Trước khi chuyển, nên so sánh trên trang sách giáo khoa thật (công thức, bảng, 2 cột, scan), vì chất lượng các cách đọc chưa được đo.
+
 ### Giải pháp cụ thể: Bộ định tuyến độ phức tạp trang (`Page Complexity Router`) + Soạn song song theo chương
 1. **Chỉ gọi Vision/Docling cho những trang thực sự khó** tại [parser.py](../apps/api/app/domains/materials/parser.py):
    - Duyệt nhanh từng trang bằng `page.get_text("blocks")` của PyMuPDF (<15ms/trang):

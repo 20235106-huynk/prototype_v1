@@ -3,6 +3,7 @@
 /** Màn hình của giáo viên khi đứng lớp: slide đang chiếu, slide kế tiếp và ghi chú. */
 import React from "react";
 import { ResponsiveSlideViewport, type SlideDeckSpec } from "@lecture/design-system";
+import { renderFormulaHtml } from "@/lib/formula";
 import { Button, Card, CardContent } from "@/ui";
 
 export interface PresenterViewProps {
@@ -23,7 +24,12 @@ export function PresenterView({ deck, slideIndex, onSlideIndexChange }: Presente
   return (
     <div className="grid gap-4 lg:grid-cols-3">
       <div className="space-y-3 lg:col-span-2">
-        <ResponsiveSlideViewport slide={slide} deck={deck} totalSlides={deck.slides.length} />
+        <ResponsiveSlideViewport
+          slide={slide}
+          deck={deck}
+          totalSlides={deck.slides.length}
+          renderFormulaHtml={renderFormulaHtml}
+        />
         <div className="flex gap-2">
           <Button
             type="button"
@@ -40,7 +46,12 @@ export function PresenterView({ deck, slideIndex, onSlideIndexChange }: Presente
       </div>
       <div className="space-y-3">
         {nextSlide && (
-          <ResponsiveSlideViewport slide={nextSlide} deck={deck} totalSlides={deck.slides.length} />
+          <ResponsiveSlideViewport
+            slide={nextSlide}
+            deck={deck}
+            totalSlides={deck.slides.length}
+            renderFormulaHtml={renderFormulaHtml}
+          />
         )}
         <Card>
           <CardContent className="whitespace-pre-wrap text-sm">{slide.speaker_notes}</CardContent>

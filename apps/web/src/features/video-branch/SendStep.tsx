@@ -57,6 +57,12 @@ export function SendStep({ state, lecture }: { state: LectureState; lecture: Lec
     state.setLecture(await saveDeck(token, lecture.id, payload));
   };
 
+  const confirmNarration = (slideId: string) =>
+    run(async () => {
+      const payload = toSaveDeckPayload({ ...deck, slides }, lecture.content_version, slideId);
+      state.setLecture(await saveDeck(token, lecture.id, payload));
+    });
+
   const startRun = (action: () => Promise<unknown>) =>
     run(async () => {
       await saveFirst();
@@ -128,6 +134,13 @@ export function SendStep({ state, lecture }: { state: LectureState; lecture: Lec
               outdatedSlideIds={lecture.stale_narration_slide_ids}
               onChange={(slideId, text) => setEdits((prev) => ({ ...prev, [slideId]: text }))}
               onPreview={preview}
+              onRewrite={(slideId) =>
+                startRun(() =>
+                  writeNarration(token, lecture.id, { overwrite_slide_ids: [slideId] })
+                )
+              }
+              onConfirm={confirmNarration}
+              rewriteDisabled={aiBusy || busy}
               previewsLeft={previewsLeft}
               previewCost={previewCost}
             />

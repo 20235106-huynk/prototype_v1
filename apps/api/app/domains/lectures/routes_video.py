@@ -1,14 +1,22 @@
 """Bước gửi học sinh: lời đọc, nghe thử, dựng video và tải video."""
 
-from fastapi import APIRouter, Depends, Response, status
+from urllib.parse import quote
+
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.database import get_db
-from app.core.not_implemented import not_implemented
+from app.core.storage import get_storage
 from app.domains.lectures.access import get_owned_lecture, get_viewable_lecture
-from app.domains.lectures.models import Lecture
+from app.domains.lectures.deck_editing import deck_of, find_slide
+from app.domains.lectures.lecture_view import latest_video_run
+from app.domains.lectures.models import Lecture, RunKind
+from app.domains.lectures.narration import preview, slides_to_narrate
+from app.domains.lectures.runs import conflict, start_run
 from app.domains.lectures.schemas import (
     CreateVideoRequest,
+    LectureRun,
     NarrationPreviewRequest,
     NarrationPreviewResponse,
     NarrationRequest,
@@ -27,9 +35,17 @@ async def create_narration(
     db: AsyncSession = Depends(get_db),
 ) -> RunAccepted:
     """AI viết lời đọc cho slide còn thiếu hoặc đã cũ (0 credit trong hạn mức ngày)."""
-    # TODO(PR-FLOW-06): Kiểm tra hạn mức ngày DAILY_FREE_NARRATION_RUNS theo tài khoản (UTC, chỉ
-    # đếm lần thành công); vượt ngưỡng thu COST_OVER_QUOTA_RUN; gọi start_run với kind = narration.
-    not_implemented("PR-FLOW-06", "viết lời đọc")
+    deck = deck_of(lecture)
+    if deck and not slides_to_narrate(deck, set(body.overwrite_slide_ids)):
+        raise conflict("not_ready", "Không còn slide nào cần AI viết lời đọc.")
+    job = await start_run(
+        db,
+        lecture_id=lecture.id,
+        kind=RunKind.NARRATION,
+        cost=None,
+        run_input={"overwrite_slide_ids": body.overwrite_slide_ids},
+    )
+    return RunAccepted(job=LectureRun.model_validate(job))
 
 
 @router.post("/{lecture_id}/narration/preview", response_model=NarrationPreviewResponse)
@@ -39,10 +55,11 @@ async def preview_narration(
     db: AsyncSession = Depends(get_db),
 ) -> NarrationPreviewResponse:
     """Nghe thử lời đọc của một slide (0 credit trong hạn mức ngày)."""
-    # TODO(PR-FLOW-06): Đoạn đã có (cùng audio_hash) thì trả lại, không tính lượt. Hạn mức miễn
-    # phí ngày là DAILY_FREE_NARRATION_PREVIEWS trên tài khoản (UTC); vượt ngưỡng thu
-    # COST_OVER_QUOTA_RUN (lỗi thì hoàn).
-    not_implemented("PR-FLOW-06", "nghe thử lời đọc")
+    slide = find_slide(deck_of(lecture), body.slide_id)
+    if not slide.narration_script:
+        raise conflict("narration_not_ready", "Slide này chưa có lời đọc.", [slide.slide_id])
+    url = await preview(db, lecture, slide, voice=body.voice, speech_rate=body.speech_rate)
+    return NarrationPreviewResponse(slide_id=body.slide_id, audio_url=url)
 
 
 @router.post(
@@ -54,13 +71,29 @@ async def create_video(
     db: AsyncSession = Depends(get_db),
 ) -> RunAccepted:
     """Dựng video từ bản chụp slide hiện tại."""
-    # TODO(PR-FLOW-07): Lời đọc thiếu hoặc cũ thì 409 kèm slide_id; chụp slide vào deck_snapshot;
-    # gọi start_run với phí lần đầu hoặc phí cập nhật.
-    not_implemented("PR-FLOW-07", "dựng video")
+    # TODO(PR-FLOW-07): Bài đã có video thì thu phí cập nhật theo số slide phải đọc lại giọng.
+    job = await start_run(
+        db,
+        lecture_id=lecture.id,
+        kind=RunKind.VIDEO,
+        cost=settings.COST_VIDEO_EXPORT,
+        run_input={"video": body.model_dump(mode="json")},
+    )
+    return RunAccepted(job=LectureRun.model_validate(job))
 
 
 @router.get("/{lecture_id}/video.mp4", response_class=Response)
 async def download_video(lecture: Lecture = Depends(get_viewable_lecture)) -> Response:
-    """Tải video mới nhất qua URL có hạn."""
-    # TODO(PR-FLOW-08): Chuyển hướng sang URL có hạn; chưa có video thì 404.
-    not_implemented("PR-FLOW-08", "tải video")
+    """Tải video mới nhất."""
+    # TODO(PR-FLOW-08): Chuyển hướng sang URL có hạn, để API không phải nạp cả video vào RAM.
+    run = latest_video_run(lecture)
+    if run is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Bài giảng chưa có video."
+        )
+    filename = quote(f"{lecture.title}.mp4")
+    return Response(
+        await get_storage().download_bytes(run.video_key),
+        media_type="video/mp4",
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{filename}"},
+    )

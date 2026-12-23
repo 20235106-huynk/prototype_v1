@@ -100,9 +100,9 @@ services:
         condition: service_started
     command: uv run arq app.workers.settings.WorkerSettings
 
-  # TODO(PR-OPS-01): Thêm shm_size: "1gb" cho renderer.
   # TODO(PR-OPS-02): Thêm healthcheck (node -e fetch 127.0.0.1:4000/health) và mem_limit (~3500m).
   renderer:
+    shm_size: "1gb" # 64 MB mặc định làm Chromium crash
     build:
       context: .
       dockerfile: apps/renderer/Dockerfile

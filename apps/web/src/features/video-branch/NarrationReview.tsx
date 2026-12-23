@@ -13,6 +13,11 @@ export interface NarrationReviewProps {
   previewCost?: number;
   onChange: (slideId: string, narrationScript: string) => void;
   onPreview: (slideId: string) => void;
+  /** Cho AI viết lại lời đọc của slide này, kể cả lời đã sửa tay. */
+  onRewrite: (slideId: string) => void;
+  /** Slide đã đổi nhưng lời đọc vẫn đúng. */
+  onConfirm: (slideId: string) => void;
+  rewriteDisabled: boolean;
 }
 
 export function NarrationReview({
@@ -22,8 +27,10 @@ export function NarrationReview({
   previewCost = 0,
   onChange,
   onPreview,
+  onRewrite,
+  onConfirm,
+  rewriteDisabled,
 }: NarrationReviewProps) {
-  // TODO(PR-FE-14): Slide có lời cũ cần ba lựa chọn: viết lại, tự sửa, xác nhận vẫn đúng.
   return (
     <div className="space-y-4">
       <p className="text-xs text-fg-muted">
@@ -42,9 +49,38 @@ export function NarrationReview({
             value={slide.narration_script}
             onChange={(e) => onChange(slide.slide_id, e.target.value)}
           />
-          <Button type="button" variant="secondary" size="sm" onClick={() => onPreview(slide.slide_id)}>
-            Nghe thử{previewCost > 0 && ` (${previewCost} credit)`}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={!slide.narration_script.trim()}
+              onClick={() => onPreview(slide.slide_id)}
+            >
+              Nghe thử{previewCost > 0 && ` (${previewCost} credit)`}
+            </Button>
+            {slide.narration_script && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={rewriteDisabled}
+                onClick={() => onRewrite(slide.slide_id)}
+              >
+                Cho AI viết lại
+              </Button>
+            )}
+            {outdatedSlideIds.includes(slide.slide_id) && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => onConfirm(slide.slide_id)}
+              >
+                Vẫn khớp
+              </Button>
+            )}
+          </div>
         </div>
       ))}
     </div>

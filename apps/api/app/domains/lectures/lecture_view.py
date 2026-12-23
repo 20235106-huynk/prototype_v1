@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.storage import get_storage
 from app.domains.auth.models import User
 from app.domains.lectures.models import Lecture, LectureJob, LectureJobStatus, RunKind
+from app.domains.lectures.narration import is_stale
 from app.domains.lectures.packs import resolve_subject_pack
 from app.domains.lectures.pricing import free_previews_left
 from app.domains.lectures.runs import FINISHED_STATUSES
@@ -16,7 +17,6 @@ from app.domains.lectures.schemas import (
 )
 from app.domains.lectures.source import (
     lesson_sections,
-    narration_source_hash,
     outline_source_hash,
     slides_source_hash,
 )
@@ -25,7 +25,7 @@ from app.media.slide_spec import SlideDeckSpec
 from app.media.slide_urls import fill_media_urls
 
 
-def _latest_video_run(lecture: Lecture) -> LectureJob | None:
+def latest_video_run(lecture: Lecture) -> LectureJob | None:
     videos = [
         job
         for job in lecture.jobs
@@ -50,7 +50,7 @@ def to_lecture_summary(lecture: Lecture) -> LectureSummary:
         subject_pack=lecture.subject_pack,
         language=lecture.language,
         status=lecture.status,
-        has_video=_latest_video_run(lecture) is not None,
+        has_video=latest_video_run(lecture) is not None,
         active_run=LectureRun.model_validate(active) if active else None,
         last_failed_run=LectureRun.model_validate(failed) if failed else None,
         created_at=lecture.created_at,
@@ -66,7 +66,7 @@ async def to_lecture_detail(
     if deck:
         fill_media_urls(deck)
 
-    video_run = _latest_video_run(lecture)
+    video_run = latest_video_run(lecture)
     latest_video = None
     if video_run:
         # TODO(PR-FLOW-08): Video nằm ở bucket riêng tư: trả URL có hạn, không trả URL công khai.
@@ -112,10 +112,7 @@ async def to_lecture_detail(
             slide.slide_id for slide in (deck.slides if deck else []) if not slide.narration_script
         ],
         stale_narration_slide_ids=[
-            slide.slide_id
-            for slide in (deck.slides if deck else [])
-            if slide.narration_script
-            and slide.narration_source_hash != narration_source_hash(slide)
+            slide.slide_id for slide in (deck.slides if deck else []) if is_stale(slide)
         ],
         narration_previews_left=free_previews_left(owner),
         share_token=lecture.share_token,
