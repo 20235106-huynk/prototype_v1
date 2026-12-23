@@ -840,8 +840,8 @@ async def test_stream(
     assert json.loads(data.removeprefix("data: "))["id"] == lecture["id"]
     completed = f'event: completed\ndata: {{"job_id": "{job_id}"}}'
     assert rest == ([": ping", completed] if running else [])
-    # Đang chạy thì nhịp ping và mỗi sự kiện lạ đọc DB thêm một lần.
-    reads = ["read", "read done"] * (4 if running else 1)
+    # Đang chạy thì nhịp ping đọc DB thêm một lần; các sự kiện lạ tới dồn dập ngay sau đó thì không.
+    reads = ["read", "read done"] * (2 if running else 1)
     assert stream == ["request session closed", "subscribe", *reads, "unsubscribe"]
 
 

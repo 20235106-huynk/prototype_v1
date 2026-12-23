@@ -96,6 +96,11 @@ export function JobProgressPanel({
             </Button>
           </Alert>
         )}
+        {connection === "gone" && (
+          <Alert variant="warning" title="Không mở được bài giảng">
+            Bài giảng không còn hoặc bạn không có quyền xem.
+          </Alert>
+        )}
         {connection === "expired" && (
           <Alert variant="warning" title="Phiên đăng nhập đã hết hạn">
             <p>Bạn đăng nhập lại để xem tiếp. Việc đang làm trên máy chủ không bị ảnh hưởng.</p>

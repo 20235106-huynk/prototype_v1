@@ -1,6 +1,7 @@
 """Bài giảng: tạo, xem, sửa thông tin, xóa, nhân bản, theo dõi và dừng lần chạy."""
 
 import json
+import time
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
@@ -62,6 +63,8 @@ DEFAULT_TITLE = "Bài giảng chưa đặt tên"
 NULLABLE_FIELDS = {"material_id", "curriculum_item_id", "source_page_start", "source_page_end"}
 # Sự kiện SSE báo lần chạy đã kết thúc.
 END_EVENTS = {"completed", "failed", "cancelled"}
+# Sự kiện của lần chạy khác có thể tới dồn dập: chỉ hỏi DB tối đa một lần mỗi khoảng này.
+FINISH_CHECK_SEC = 5.0
 
 
 @router.post("", response_model=LectureDetail, status_code=status.HTTP_201_CREATED)
@@ -337,16 +340,22 @@ async def _lecture_events(lecture_id: UUID, viewer_id: UUID) -> AsyncIterator[st
         if detail.active_run is None:
             return
         run_id = detail.active_run.id
+        checked_at = time.monotonic()
         async for event in events:
-            # Lần chạy trước (vừa bị dừng) có thể còn phát sự kiện vào cùng kênh: bỏ qua.
             if event is not None and event["data"].get("job_id") == str(run_id):
                 yield _sse(event["event"], event["data"])
                 if event["event"] in END_EVENTS:
                     return
-            elif await _run_finished(run_id):
+                continue
+            # Lần chạy trước (vừa bị dừng) có thể còn phát sự kiện vào cùng kênh: không gửi đi,
+            # chỉ nhân dịp đó kiểm tra DB như lúc im lặng.
+            if event is not None and time.monotonic() - checked_at < FINISH_CHECK_SEC:
+                continue
+            checked_at = time.monotonic()
+            if await _run_finished(run_id):
                 # Sự kiện kết thúc đã lỡ vì Redis lỗi: không đóng thì luồng mở mãi.
                 if detail := await _snapshot(lecture_id, viewer_id):
                     yield _sse("snapshot", detail.model_dump(mode="json"))
                 return
-            elif event is None:
+            if event is None:
                 yield ": ping\n\n"

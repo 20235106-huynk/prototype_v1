@@ -393,8 +393,10 @@ async def test_stream_closes_when_end_event_was_lost(
             (await db_session.get_one(LectureJob, job.id)).status = status
             await db_session.commit()
             db_session.expunge_all()
-            # Có giới hạn, để thiếu chốt thì test đỏ chứ không treo.
-            for _ in range(3):
+            # Có giới hạn, để thiếu chốt thì test đỏ chứ không treo. Các nhịp dày hơn
+            # FINISH_CHECK_SEC: sự kiện lạ tới liên tục vẫn không được hoãn việc kiểm tra mãi.
+            for _ in range(10):
+                await asyncio.sleep(0.02)
                 yield tick
 
         yield listen()
@@ -406,6 +408,7 @@ async def test_stream_closes_when_end_event_was_lost(
 
     monkeypatch.setattr(routes_lecture, "lecture_subscription", subscription)
     monkeypatch.setattr(routes_lecture, "AsyncSessionLocal", snapshot_session)
+    monkeypatch.setattr(routes_lecture, "FINISH_CHECK_SEC", 0.05)
     token = user_headers["Authorization"].split()[1]
 
     async with asyncio.timeout(5):
