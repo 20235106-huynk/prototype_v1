@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import uuid
 from pathlib import Path
 from typing import Any
@@ -13,8 +14,10 @@ from app.core.not_implemented import not_implemented
 from app.core.storage import get_storage
 from app.domains.auth.deps import get_current_user
 from app.domains.auth.models import User
+from app.domains.materials import images as material_images
+from app.domains.materials.images import ExtractedImage, nearest_section
 from app.domains.materials.indexer import MaterialIndexer
-from app.domains.materials.models import LearningMaterial
+from app.domains.materials.models import LearningMaterial, MaterialImage, MaterialSection
 from app.domains.materials.parser import (
     IMAGE_EXTENSIONS,
     PAGED_EXTENSIONS,
@@ -27,7 +30,11 @@ from app.domains.materials.parser import (
     render_preview,
     to_ranges,
 )
-from app.domains.materials.schemas import MaterialResponse, ReadPagesRequest
+from app.domains.materials.schemas import (
+    MaterialImageResponse,
+    MaterialResponse,
+    ReadPagesRequest,
+)
 
 materials_router = APIRouter(prefix="/materials", tags=["Learning Materials"])
 
@@ -47,6 +54,40 @@ def _to_response(m: LearningMaterial) -> MaterialResponse:
         section_count=len(m.sections_json or []),
         created_at=m.created_at,
     )
+
+
+async def _store_images(
+    user_id: uuid.UUID, material_id: uuid.UUID, images: list[ExtractedImage]
+) -> dict[str, ExtractedImage]:
+    """Tải hình lên trước khi khóa DB. Khóa theo nội dung nên tải lại chỉ ghi đè chính nó."""
+    stored: dict[str, ExtractedImage] = {}
+    for image in images:
+        digest = hashlib.sha256(image.data).hexdigest()[:16]
+        key = f"materials/{user_id}/{material_id}/images/{digest}.png"
+        if key not in stored:
+            await get_storage().upload_bytes(key, image.data, content_type="image/png")
+            stored[key] = image
+    return stored
+
+
+def _add_images(
+    db: AsyncSession,
+    material: LearningMaterial,
+    images: dict[str, ExtractedImage],
+    sections: list[MaterialSection],
+) -> None:
+    label = "Slide" if Path(material.filename).suffix.lower() == ".pptx" else "Page"
+    for key, image in images.items():
+        db.add(
+            MaterialImage(
+                material_id=material.id,
+                section_code=nearest_section(image, sections),
+                page_label=f"{label} {image.page}" if image.page else "",
+                storage_key=key,
+                width=image.width,
+                height=image.height,
+            )
+        )
 
 
 def _check_size(size: int) -> None:
@@ -135,6 +176,8 @@ async def upload_material(
     storage_key = f"materials/{current_user.id}/{material_id}/{filename}"
     await get_storage().upload_bytes(storage_key, data, content_type=content_type)
 
+    images = await _store_images(current_user.id, material_id, processed.images)
+
     material = LearningMaterial(
         id=material_id,
         user_id=current_user.id,
@@ -151,7 +194,8 @@ async def upload_material(
     )
     db.add(material)
     await db.flush()
-    await indexer.add_sections(db, material=material, sections=sections)
+    nodes = await indexer.add_sections(db, material=material, sections=sections)
+    _add_images(db, material, images, nodes)
 
     await db.commit()
     await db.refresh(material)
@@ -213,6 +257,7 @@ async def _append_pages(
     pages: set[int],
     sections: list[dict[str, Any]],
     ocr_used: bool,
+    images: dict[str, ExtractedImage],
 ) -> LearningMaterial:
     """Khóa học liệu rồi nối các mục vừa đọc; mã sec_XX cũ không đổi."""
     indexer = MaterialIndexer()
@@ -233,7 +278,19 @@ async def _append_pages(
     last_headings = {s.page_end: s.heading for s in existing if s.page_end is not None}
     inherit_headings(fresh, last_headings)
     next_index = max((s.section_index for s in existing), default=0) + 1
-    await indexer.add_sections(db, material=material, sections=fresh, first_index=next_index)
+    nodes = await indexer.add_sections(
+        db, material=material, sections=fresh, first_index=next_index
+    )
+
+    # Đang giữ khóa nên thấy đủ hình mà yêu cầu song song đã ghi.
+    saved = set(
+        await db.scalars(
+            select(MaterialImage.storage_key).where(MaterialImage.material_id == material.id)
+        )
+    )
+    room = max(0, material_images.MAX_IMAGES - len(saved))
+    new_images = [(key, image) for key, image in images.items() if key not in saved]
+    _add_images(db, material, dict(new_images[:room]), nodes)
 
     ordered = await indexer.list_sections(db, material.id)
     material.sections_json = [
@@ -277,6 +334,7 @@ async def read_material_pages(
     processor = DocumentProcessor()
     sections: list[dict[str, Any]] = []
     ocr_used = False
+    found: list[ExtractedImage] = []
     for run in to_ranges(missing):
         processed = await processor.process(
             filename=material.filename,
@@ -285,6 +343,7 @@ async def read_material_pages(
             page_range=(run["page_start"], run["page_end"]),
         )
         sections.extend(processed.sections)
+        found.extend(processed.images)
         ocr_used = ocr_used or processed.ocr_used
 
     if not sections and missing == requested:
@@ -293,6 +352,7 @@ async def read_material_pages(
             detail="Không đọc được chữ nào trong khoảng trang này. Vui lòng chọn trang khác.",
         )
     described = await MaterialIndexer().describe_sections(sections)
+    images = await _store_images(current_user.id, material_id, found)
     material = await _append_pages(
         db,
         material_id=material_id,
@@ -300,6 +360,7 @@ async def read_material_pages(
         pages=missing,
         sections=described,
         ocr_used=ocr_used,
+        images=images,
     )
     return _to_response(material)
 
@@ -329,6 +390,38 @@ async def preview_material_page(
         render_preview, filename=material.filename, content=content, page=page
     )
     return Response(content=image, media_type="image/jpeg", headers={"Cache-Control": "private"})
+
+
+def _image_order(image: MaterialImage) -> tuple[int, int, str]:
+    # Nhãn là chữ ("Page 10" đứng trước "Page 2") nên phải sắp theo số.
+    page = image.page_label.rpartition(" ")[2]
+    section = image.section_code.rpartition("_")[2]
+    return int(page or 0), int(section or 0), image.storage_key
+
+
+@materials_router.get("/{material_id}/images", response_model=list[MaterialImageResponse])
+async def list_material_images(
+    material_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> list[MaterialImageResponse]:
+    """Hình gốc lấy từ tài liệu, để giáo viên chọn đưa lên slide."""
+    material = await _get_owned(db, material_id, current_user.id)
+    images = await db.scalars(
+        select(MaterialImage).where(MaterialImage.material_id == material.id)
+    )
+    return [
+        MaterialImageResponse(
+            id=image.id,
+            material_id=image.material_id,
+            section_code=image.section_code,
+            page_label=image.page_label,
+            image_url=get_storage().get_public_url(image.storage_key),
+            width=image.width,
+            height=image.height,
+        )
+        for image in sorted(images, key=_image_order)
+    ]
 
 
 @materials_router.get("/{material_id}", response_model=MaterialResponse)

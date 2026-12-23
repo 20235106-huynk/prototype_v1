@@ -18,9 +18,12 @@ class StorageProvider(ABC):
     async def download_bytes(self, key: str) -> bytes:
         ...
 
+    @abstractmethod
+    async def copy_key(self, source_key: str, target_key: str) -> str:
+        """Chép file sang khóa mới, để bên dùng không mất file khi bản gốc bị xóa."""
+
     # TODO(PR-FLOW-08): Thêm cách lấy URL có hạn cho file riêng tư (video, tài liệu gốc).
     # URL phải ký theo địa chỉ mà trình duyệt mở được, không phải địa chỉ nội bộ của Docker.
-    # TODO(PR-FLOW-09): Thêm hàm chép file sang khóa mới, để bản sao bài giảng có hình riêng.
     # TODO(PR-PIPE-09): Thêm delete_key(key) và delete_prefix(prefix).
     @abstractmethod
     def get_public_url(self, key: str) -> str:
@@ -67,6 +70,16 @@ class S3StorageProvider(StorageProvider):
             response = await client.get_object(Bucket=settings.S3_BUCKET_NAME, Key=clean_key)
             return await response["Body"].read()
 
+    async def copy_key(self, source_key: str, target_key: str) -> str:
+        clean_key = target_key.lstrip("/")
+        async with self._session.client(**self._client_kwargs()) as client:
+            await client.copy_object(
+                Bucket=settings.S3_BUCKET_NAME,
+                Key=clean_key,
+                CopySource={"Bucket": settings.S3_BUCKET_NAME, "Key": source_key.lstrip("/")},
+            )
+        return clean_key
+
     # TODO(PR-PIPE-09): Xóa theo lô (S3 delete_objects), trên cả hai bucket.
     def get_public_url(self, key: str) -> str:
         clean_key = key.lstrip("/")
@@ -94,6 +107,9 @@ class LocalStorageProvider(StorageProvider):
 
     async def download_bytes(self, key: str) -> bytes:
         return (self.root / key.lstrip("/")).read_bytes()
+
+    async def copy_key(self, source_key: str, target_key: str) -> str:
+        return await self.upload_bytes(target_key, await self.download_bytes(source_key))
 
     def get_public_url(self, key: str) -> str:
         return f"/storage/{key.lstrip('/')}"

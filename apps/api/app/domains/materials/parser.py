@@ -2,18 +2,33 @@ import asyncio
 import io
 import re
 import threading
-from dataclasses import dataclass, field
+from collections import Counter
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
 import fitz  # PyMuPDF
 import httpx
 from docx import Document
+from docx.document import Document as DocxDocument
 from fastapi import HTTPException, status
-from PIL import Image, ImageOps
+from PIL import Image
 from pptx import Presentation
+from pptx.presentation import Presentation as PptxPresentation
 
 from app.core.config import settings
+from app.domains.materials import images as material_images
+from app.domains.materials.images import (
+    ExtractedImage,
+    RawImage,
+    docx_images,
+    load_upright,
+    pptx_images,
+    select_images,
+    text_length,
+)
 from app.domains.materials.ocr import OCRService
 
 TEXT_EXTENSIONS = {".txt", ".md"}
@@ -27,11 +42,14 @@ PREVIEW_WIDTH = 480
 OCR_CONCURRENCY = 3
 # Tiêu đề do máy tự đặt, không phải tiêu đề thật của tài liệu.
 _AUTO_HEADING = re.compile(r"(?:Page|Slide|Trang|Section)\s+\d+(?:\s*\(.*\))?", re.IGNORECASE)
+SCAN_COVERAGE = 0.8
+_OLE_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+_CONTROL_CHARS = re.compile(r"[\x00-\x08\x0e-\x1f\x7f-\x9f]")
+_CUT_POINTS = tuple(re.compile(p) for p in (r"\n[ \t]*\n", r"\n", r"[.!?…;]\s", r"\s"))
 # PyMuPDF không an toàn khi nhiều luồng cùng gọi.
 _FITZ_LOCK = threading.Lock()
 
 
-# TODO(PR-PIPE-10): Trả thêm danh sách hình lấy được từ tài liệu (kèm trang và mục gần nhất).
 @dataclass
 class ProcessedMaterial:
     text: str
@@ -41,6 +59,7 @@ class ProcessedMaterial:
     pages_read: list[dict[str, int]] = field(default_factory=list)
     # PDF dài hơn giới hạn và chưa chọn trang: chưa đọc chữ nào.
     needs_page_range: bool = False
+    images: list[ExtractedImage] = field(default_factory=list)
 
 
 def pages_in(ranges: list[dict[str, int]]) -> set[int]:
@@ -75,14 +94,6 @@ def inherit_headings(sections: list[dict[str, Any]], known: dict[int, str] | Non
         last_heading[section["page_end"]] = section["heading"]
 
 
-def _load_upright(content: bytes) -> Image.Image:
-    """Mở ảnh, xoay theo EXIF (ảnh điện thoại) và đổ nền trắng cho vùng trong suốt."""
-    image = ImageOps.exif_transpose(Image.open(io.BytesIO(content))).convert("RGBA")
-    background = Image.new("RGBA", image.size, "white")
-    background.alpha_composite(image)
-    return background.convert("RGB")
-
-
 def _to_jpeg(image: Image.Image) -> bytes:
     buffer = io.BytesIO()
     image.save(buffer, format="JPEG", quality=90)
@@ -95,7 +106,7 @@ def images_to_pdf(images: list[bytes]) -> tuple[bytes, list[bytes]]:
     sizes: list[tuple[int, int]] = []
     for number, content in enumerate(images, start=1):
         try:
-            image = _load_upright(content)
+            image = load_upright(content)
         except Exception as exc:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -117,7 +128,7 @@ def images_to_pdf(images: list[bytes]) -> tuple[bytes, list[bytes]]:
 def render_preview(*, filename: str, content: bytes, page: int) -> bytes:
     """Ảnh JPEG nhỏ của một trang PDF hoặc của ảnh đơn. Trang phải nằm trong file."""
     if Path(filename).suffix.lower() in IMAGE_EXTENSIONS:
-        image = _load_upright(content)
+        image = load_upright(content)
         image.thumbnail((PREVIEW_WIDTH, PREVIEW_WIDTH * 3))
         return _to_jpeg(image)
     with _FITZ_LOCK, fitz.open(stream=content, filetype="pdf") as doc:
@@ -126,9 +137,138 @@ def render_preview(*, filename: str, content: bytes, page: int) -> bytes:
         return pdf_page.get_pixmap(matrix=fitz.Matrix(zoom, zoom)).tobytes("jpeg")
 
 
+def _unreadable(detail: str) -> HTTPException:
+    return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=detail)
+
+
+@contextmanager
+def _reading(kind: str) -> Iterator[None]:
+    """File hỏng làm thư viện đọc ném đủ loại lỗi; giáo viên cần một câu 422 dễ hiểu."""
+    try:
+        yield
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise _unreadable(
+            f"File {kind} bị hỏng hoặc không đúng định dạng, không mở được. "
+            "Vui lòng lưu lại file rồi tải lên."
+        ) from exc
+
+
+def _check_office(content: bytes, kind: str) -> None:
+    # Office đặt mật khẩu (và định dạng .doc/.ppt cũ) là file OLE, không phải zip.
+    if content.startswith(_OLE_MAGIC):
+        raise _unreadable(
+            f"File {kind} đang đặt mật khẩu hoặc là định dạng Office cũ. "
+            f"Vui lòng bỏ mật khẩu và lưu lại thành .{kind.lower()}."
+        )
+
+
 def _pdf_page_count(content: bytes) -> int:
-    with _FITZ_LOCK, fitz.open(stream=content, filetype="pdf") as doc:
+    with _reading("PDF"), _FITZ_LOCK, fitz.open(stream=content, filetype="pdf") as doc:
+        if doc.needs_pass:
+            raise _unreadable("File PDF đang đặt mật khẩu. Vui lòng bỏ mật khẩu rồi tải lại.")
+        if not len(doc):
+            raise _unreadable("File PDF không có trang nào.")
         return len(doc)
+
+
+def _read_docx(content: bytes) -> tuple[str, list[ExtractedImage]]:
+    _check_office(content, "DOCX")
+    with _reading("DOCX"):
+        doc = Document(io.BytesIO(content))
+        text, raws = DocumentProcessor._extract_docx(doc), docx_images(doc)
+    return text, select_images(raws)
+
+
+def _read_pptx(
+    content: bytes, page_range: tuple[int, int] | None
+) -> tuple[list[str], list[ExtractedImage]]:
+    _check_office(content, "PPTX")
+    with _reading("PPTX"):
+        prs = Presentation(io.BytesIO(content))
+        slides, raws = DocumentProcessor._extract_pptx(prs), pptx_images(prs)
+    if not slides:
+        raise _unreadable("File PPTX không có slide nào.")
+    first, last = page_range or (1, len(slides))
+    return slides, select_images(raws, set(range(first, last + 1)))
+
+
+def _too_little_text(text: str) -> bool:
+    # TODO(PR-PIPE-01): Thay điều kiện này bằng _needs_vision_ocr(page, text): ít chữ,
+    # vỡ font (ký tự U+FFFD) hoặc 2 cột thì cũng gửi OCR, không vượt OCR_MAX_PAGES.
+    return len(text) < settings.OCR_MIN_CHARS_PER_PAGE
+
+
+def _drawn_images(page: fitz.Page) -> list[tuple]:
+    """Ảnh thật sự được vẽ trên trang: nhiều PDF dùng chung một danh sách tài nguyên cho
+    mọi trang, nếu tin danh sách đó thì hình nào cũng thành logo."""
+    contents = page.read_contents()
+    return [
+        item
+        for item in page.get_images(full=True)
+        # item[9] khác 0: ảnh nằm trong Form XObject, lệnh vẽ không ở nội dung trang.
+        if item[9] or re.search(rb"/" + re.escape(item[7].encode()) + rb"\s+Do\b", contents)
+    ]
+
+
+def _image_png(doc: fitz.Document, xref: int, smask: int) -> tuple[bytes, bytes | None] | None:
+    try:
+        pix = fitz.Pixmap(doc, xref)
+        if pix.colorspace is None:  # mặt nạ tô màu, không phải hình
+            return None
+        if pix.alpha:
+            pix = fitz.Pixmap(pix, 0)
+        if pix.colorspace.n != 3:
+            pix = fitz.Pixmap(fitz.csRGB, pix)
+        mask = fitz.Pixmap(doc, smask).tobytes("png") if smask else None
+        return pix.tobytes("png"), mask
+    except Exception:
+        return None
+
+
+def _pdf_raw_images(content: bytes, first: int, last: int) -> list[RawImage]:
+    raws: list[RawImage] = []
+    with _reading("PDF"), _FITZ_LOCK, fitz.open(stream=content, filetype="pdf") as doc:
+        # Đếm trên cả tài liệu, để đọc từng khoảng trang vẫn nhận ra logo.
+        pages_of = Counter(
+            xref for page in doc for xref in {item[0] for item in _drawn_images(page)}
+        )
+        decoded: dict[int, tuple[bytes, bytes | None] | None] = {}
+        for number in range(first, last + 1):
+            page = doc.load_page(number - 1)
+            items = _drawn_images(page)
+            # get_image_rects giải nén mọi ảnh của trang, nên chặn ảnh quá lớn trước đó.
+            if any(item[2] * item[3] > material_images.MAX_PIXELS for item in items):
+                continue
+            placed = [(rect, item) for item in items for rect in page.get_image_rects(item[0])]
+            visible = page.rect * page.derotation_matrix
+            covered = sum(abs(rect & visible) for rect, _ in placed)
+            text = (page.get_text("text") or "").strip()
+            if _too_little_text(text) and covered > SCAN_COVERAGE * abs(visible):
+                continue  # trang scan: hình chính là trang sách
+            blocks = [block for block in page.get_text("blocks") if block[6] == 0]
+            for rect, item in sorted(placed, key=lambda p: (p[0].y0, p[0].x0)):
+                xref, smask = item[0], item[1]
+                if pages_of[xref] >= material_images.LOGO_PAGES:
+                    continue
+                # Ảnh phủ kín trang là bản scan đã có sẵn lớp chữ, hoặc ảnh nền.
+                if abs(rect & visible) > SCAN_COVERAGE * abs(visible):
+                    continue
+                if xref not in decoded:
+                    decoded[xref] = _image_png(doc, xref, smask)
+                if decoded[xref] is None:
+                    continue
+                offset = text_length(f"## Page {number}")
+                offset += sum(text_length(b[4]) for b in blocks if b[1] < rect.y0)
+                data, mask = decoded[xref]
+                raws.append(RawImage(data, number, offset, mask))
+    return raws
+
+
+def _read_pdf_images(content: bytes, first: int, last: int) -> list[ExtractedImage]:
+    # Pillow chạy sau khi đã nhả khóa PyMuPDF.
+    return select_images(_pdf_raw_images(content, first, last))
 
 
 def _cut_pdf(content: bytes, first: int, last: int) -> bytes:
@@ -140,14 +280,12 @@ def _cut_pdf(content: bytes, first: int, last: int) -> bytes:
 def _scan_pdf(content: bytes, first: int, last: int) -> list[tuple[int, str, bytes | None]]:
     """Mỗi trang: (số trang, lớp chữ, ảnh PNG nếu quá ít chữ và phải OCR)."""
     pages: list[tuple[int, str, bytes | None]] = []
-    with _FITZ_LOCK, fitz.open(stream=content, filetype="pdf") as doc:
+    with _reading("PDF"), _FITZ_LOCK, fitz.open(stream=content, filetype="pdf") as doc:
         for number in range(first, last + 1):
             page = doc.load_page(number - 1)
             text = (page.get_text("text") or "").strip()
             image = None
-            # TODO(PR-PIPE-01): Thay điều kiện này bằng _needs_vision_ocr(page, text): ít chữ,
-            # vỡ font (ký tự U+FFFD) hoặc 2 cột thì cũng gửi OCR, không vượt OCR_MAX_PAGES.
-            if len(text) < settings.OCR_MIN_CHARS_PER_PAGE:
+            if _too_little_text(text):
                 image = page.get_pixmap(dpi=150).tobytes("png")
             pages.append((number, text, image))
     return pages
@@ -188,20 +326,20 @@ class DocumentProcessor:
             )
             return self._paged_result([(1, ocr_md)], page_count=1, ocr_used=True)
 
-        # TODO(PR-PIPE-10): File DOCX/PPTX/PDF hỏng phải trả 422 kèm lý do rõ, không để 500.
-        # Lấy cả hình trong DOCX, PPTX, PDF; bỏ logo, hình lặp và hình quá nhỏ.
         if ext == ".docx":
-            return self._unpaged_result(self._extract_docx(content))
+            text, images = await asyncio.to_thread(_read_docx, content)
+            return replace(self._unpaged_result(text), images=images)
 
         if ext == ".pptx":
-            slides = self._extract_pptx(content)
+            slides, images = await asyncio.to_thread(_read_pptx, content, page_range)
             first, last = page_range or (1, len(slides))
-            return self._paged_result(
+            result = self._paged_result(
                 list(enumerate(slides, start=1))[first - 1 : last],
-                page_count=max(1, len(slides)),
+                page_count=len(slides),
                 ocr_used=False,
                 label="Slide",
             )
+            return replace(result, images=images)
 
         total = await asyncio.to_thread(_pdf_page_count, content)
         if page_range is None and total > settings.OCR_MAX_PAGES:
@@ -213,13 +351,16 @@ class DocumentProcessor:
                 needs_page_range=True,
             )
         first, last = page_range or (1, total)
+        images = await asyncio.to_thread(_read_pdf_images, content, first, last)
         if settings.PARSER_BACKEND in {"docling_http", "mineru_http"} and settings.PARSER_SERVICE_URL:
             if (first, last) != (1, total):
                 content = await asyncio.to_thread(_cut_pdf, content, first, last)
-            return await self._parse_pdf_via_sidecar(
+            result = await self._parse_pdf_via_sidecar(
                 filename=filename, content=content, first=first, last=last, total=total
             )
-        return await self._parse_pdf_hybrid(content, first=first, last=last, total=total)
+        else:
+            result = await self._parse_pdf_hybrid(content, first=first, last=last, total=total)
+        return replace(result, images=images)
 
     async def process_images(self, images: list[bytes]) -> ProcessedMaterial:
         """OCR bộ ảnh JPEG chụp trang sách; kết quả giữ đúng thứ tự ảnh."""
@@ -319,8 +460,7 @@ class DocumentProcessor:
         )
 
     @staticmethod
-    def _extract_docx(content: bytes) -> str:
-        doc = Document(io.BytesIO(content))
+    def _extract_docx(doc: DocxDocument) -> str:
         blocks = [p.text.strip() for p in doc.paragraphs if p.text.strip()]
         for table in doc.tables:
             rows = [
@@ -332,8 +472,7 @@ class DocumentProcessor:
         return "\n\n".join(blocks)
 
     @staticmethod
-    def _extract_pptx(content: bytes) -> list[str]:
-        prs = Presentation(io.BytesIO(content))
+    def _extract_pptx(prs: PptxPresentation) -> list[str]:
         slides_text: list[str] = []
         for idx, slide in enumerate(prs.slides, start=1):
             parts: list[str] = [f"## Slide {idx}"]
@@ -352,64 +491,52 @@ class DocumentProcessor:
         return slides_text
 
     @staticmethod
-    # TODO(PR-PIPE-10): Loại ký tự NUL khỏi văn bản.
     def _clean_text(text: str) -> str:
-        normalized = text.replace("\r\n", "\n").replace("\r", "\n")
+        # \v và \f là ngắt dòng của PowerPoint/PDF; NUL làm Postgres từ chối cả dòng.
+        normalized = text.replace("\r\n", "\n")
+        normalized = re.sub(r"[\r\x0b\x0c]", "\n", normalized)
+        normalized = _CONTROL_CHARS.sub("", normalized)
         return re.sub(r"\n{3,}", "\n\n", normalized).strip()
 
     @staticmethod
-    # TODO(PR-PIPE-10): Mục dài hơn max_chars phải được chia nhỏ kể cả khi không có dòng trống.
+    def _split_long(text: str, max_chars: int) -> list[str]:
+        """Cắt ở chỗ tự nhiên nhất còn lại: dòng trống, xuống dòng, câu, từ, rồi cắt cứng."""
+        chunks: list[str] = []
+        while len(text) > max_chars:
+            cut = max_chars
+            for pattern in _CUT_POINTS:
+                # Chỗ cắt quá sớm sẽ để lại mẩu vụn, ví dụ chỉ mỗi dòng tiêu đề.
+                ends = [m.end() for m in pattern.finditer(text, max_chars // 4, max_chars)]
+                if ends:
+                    cut = ends[-1]
+                    break
+            chunks.append(text[:cut].rstrip())
+            text = text[cut:].lstrip()
+        return [*chunks, text] if text else chunks
+
+    @staticmethod
     def _split_sections(text: str, max_chars: int = 3000) -> list[dict[str, Any]]:
         if not text:
             return []
 
-        raw_parts = re.split(r"(?m)^(?=#{1,3}\s+)", text)
         sections: list[dict[str, Any]] = []
-        idx = 1
-
-        for part in raw_parts:
+        for part in re.split(r"(?m)^(?=#{1,3}\s+)", text):
             part = part.strip()
             if not part:
                 continue
-            lines = part.splitlines()
-            heading = lines[0].lstrip("#").strip() if lines[0].startswith("#") else f"Section {idx}"
-
-            if len(part) <= max_chars:
-                sections.append(
-                    {"index": idx, "heading": heading[:140], "content": part, "char_count": len(part)}
-                )
-                idx += 1
-                continue
-
-            buf: list[str] = []
-            buf_len = 0
-            for para in part.split("\n\n"):
-                if buf_len + len(para) > max_chars and buf:
-                    chunk_str = "\n\n".join(buf)
-                    sections.append(
-                        {
-                            "index": idx,
-                            "heading": heading[:140],
-                            "content": chunk_str,
-                            "char_count": len(chunk_str),
-                        }
-                    )
-                    idx += 1
-                    buf = [para]
-                    buf_len = len(para)
-                else:
-                    buf.append(para)
-                    buf_len += len(para) + 2
-            if buf:
-                chunk_str = "\n\n".join(buf)
+            first_line = part.splitlines()[0]
+            heading = (
+                first_line.lstrip("#").strip()
+                if first_line.startswith("#")
+                else f"Section {len(sections) + 1}"
+            )
+            for chunk in DocumentProcessor._split_long(part, max_chars):
                 sections.append(
                     {
-                        "index": idx,
+                        "index": len(sections) + 1,
                         "heading": heading[:140],
-                        "content": chunk_str,
-                        "char_count": len(chunk_str),
+                        "content": chunk,
+                        "char_count": len(chunk),
                     }
                 )
-                idx += 1
-
         return sections
