@@ -217,6 +217,8 @@ Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng m�
   - `apps/api/tests/test_narration_run.py` *(mới)*
 - **Checklist triển khai & Review PR**:
   - [ ] Lần chạy `narration` viết `narration_script` từ phần chữ nhìn thấy và thông số `figure` của từng slide; không sửa trường nào khác
+  - [ ] Prompt yêu cầu viết công thức, đơn vị, mũi tên và ký hiệu thành lời theo ngữ cảnh của môn (`→` là "suy ra", "tạo thành" hay "tiến tới"), không để lại LaTeX
+  - [ ] Lời đọc giáo viên tự sửa còn LaTeX hoặc mũi tên thì báo "lời đọc còn ký hiệu"; giáo viên có thể nhờ AI viết lại thành lời rồi xem lại, không tự thay
   - [ ] Lưu `narration_source_hash` trên từng slide, tính từ phần chữ nhìn thấy + thông số `figure` (cùng dấu hiệu đổi/gỡ hình ở bố cục `visual_focus`, `image_split`), không gồm ghi chú, màu, số thứ tự
   - [ ] Mặc định chỉ viết cho slide chưa có hoặc đã cũ; lời đọc giáo viên tự sửa chỉ bị thay khi được yêu cầu rõ trong `overwrite_slide_ids`; có thao tác xác nhận "Vẫn khớp" để cập nhật dấu vết
   - [ ] `POST /lectures/{id}/narration/preview` đọc thử một slide, lưu theo `audio_hash` để dùng lại khi dựng; nghe lại đoạn đã có không tính lượt; áp dụng hạn mức miễn phí ngày theo tài khoản (`DAILY_FREE_NARRATION_RUNS`, `DAILY_FREE_NARRATION_PREVIEWS`), vượt ngưỡng thu `1 credit` (lỗi tự hoàn)
@@ -687,7 +689,8 @@ Nhánh `feat/user-flow` đã thay luồng cũ bằng bộ khung của luồng m�
   - `apps/api/tests/test_tts_normalizer.py` *(mới)*
 - **Checklist triển khai & Review PR**:
   - [ ] Viết hàm `normalize_for_tts(text: str, language: str = "vi") -> str` xóa ký tự trang trí Markdown (`**`, `__`, `` ` ``, `#`)
-  - [ ] Quy đổi các ký hiệu toán/đơn vị phổ biến sang chữ đọc tiếng Việt khi `language == "vi"`: `%` → ` phần trăm`, `>=`/`≥` → ` lớn hơn hoặc bằng `, `<=`/`≤` → ` nhỏ hơn hoặc bằng `, `!=`/`≠` → ` khác `, `->`/`→` → ` suy ra `, `^2`/`²` → ` bình phương`
+  - [ ] Khi `language == "vi"`, đổi ký hiệu gõ bằng bàn phím mà bộ đọc `sea-g2p` đọc sai sang ký hiệu nó đọc đúng: `>=` → `≥`, `<=` → `≤`, `!=` → `≠`, `=>` → `⇒`, `<=>` → `⇔`. Giữ nguyên `%`, `²`, `m²`, công thức vì `sea-g2p` đã đọc đúng
+  - [ ] Không đoán cách đọc phụ thuộc ngữ cảnh (`→` là "suy ra", "tạo thành" hay "tiến tới"): việc này do LLM viết trong `PR-FLOW-06`
   - [ ] Tích hợp vào đầu hàm `TTSService.synthesize` trong `app/media/tts.py`
   - [ ] Viết bảng unit test kiểm tra 15 mẫu câu chứa thuật ngữ Toán, CNTT, Kinh tế và từ ghép có gạch ngang
   - [ ] Review PR: Đảm bảo từ ghép có dấu gạch nối như `self-attention`, `e-learning`, `Toán - Lý` không bị biến nhầm dấu `-` thành chữ `"trừ"`

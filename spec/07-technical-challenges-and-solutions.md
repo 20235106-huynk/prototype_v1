@@ -55,7 +55,8 @@ Thư viện `@remotion/layout-utils` là các hàm đo khung chữ thuần JS/DO
 1. **Model đọc song ngữ (Code-Switching)**: Tại [tts_worker/handler.py](../infra/runpod/tts_worker/handler.py), dùng **`pnnbao-ump/VieNeu-TTS-v3-Turbo`** (huấn luyện trên khoảng 10.000 giờ tiếng Anh–Việt, 48 kHz, chạy trên CPU qua ONNX hoặc GPU qua PyTorch). Không dùng `F5-TTS` và bản ViVoice vì giấy phép cấm dùng thương mại. Xem [ADR 007](decisions/007-ai-model-choices.md).
 2. **Bộ lọc chuẩn hóa văn bản (`tts_normalizer.py`)** chạy trước khi gửi sang TTS:
    - Xóa ký hiệu Markdown còn sót (`**`, `` ` ``, `#`).
-   - Đổi ký hiệu số học/đơn vị sang chữ đọc tiếng Việt (`15%` → `15 phần trăm`, `>=` → `lớn hơn hoặc bằng`, `O(n^2)` → `ô nờ bình phương`).
+   - Đổi `>=`, `<=`, `!=`, `=>`, `<=>` sang `≥`, `≤`, `≠`, `⇒`, `⇔`, vì bộ đọc `sea-g2p` có sẵn trong VieNeu đọc sai dạng gõ bằng bàn phím. `%`, `m²` và công thức thì `sea-g2p` tự đọc.
+   - Cách đọc phụ thuộc ngữ cảnh (như `→`) do LLM viết thành lời ngay trong `narration_script`.
 
 ### Giải pháp B: Căn chỉnh mốc thời gian từng từ bằng `WhisperX` (Forced Alignment)
 Các model TTS thế hệ mới (Flow-Matching như F5-TTS hay LLM-backed như VieNeu) sinh toàn chuỗi âm thanh nên **không tự trả về thời gian đọc của từng từ**. Giải pháp chuẩn trong sản xuất video tự động là gắn thêm bước **Forced Alignment** nhẹ ngay trong `tts_worker`:
