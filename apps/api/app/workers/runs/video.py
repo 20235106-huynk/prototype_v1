@@ -17,7 +17,7 @@ from app.media import (
     TTSService,
 )
 from app.media.tts import wav_duration_sec
-from app.workers.common import MAX_MEDIA_CONCURRENCY
+from app.workers.common import MAX_MEDIA_CONCURRENCY, lecture_run
 
 logger = logging.getLogger(__name__)
 
@@ -107,6 +107,7 @@ async def render_mp4(
     return await FFmpegVideoAssembler().assemble(segments)
 
 
+@lecture_run
 async def run_video(ctx: dict[str, Any], job_id: str) -> str:
     """Dựng video từ job.deck_snapshot.
 

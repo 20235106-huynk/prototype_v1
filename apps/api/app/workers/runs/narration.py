@@ -2,7 +2,10 @@
 
 from typing import Any
 
+from app.workers.common import lecture_run
 
+
+@lecture_run
 async def run_narration(ctx: dict[str, Any], job_id: str) -> str:
     """Viết lời đọc cho slide còn thiếu hoặc đã cũ.
 

@@ -1,11 +1,9 @@
 """Đổi bản ghi Lecture (đã nạp kèm jobs) thành dữ liệu trả về cho web."""
 
-from datetime import UTC, datetime
-
-from app.core.config import settings
 from app.core.storage import get_storage
 from app.domains.auth.models import User
 from app.domains.lectures.models import Lecture, LectureJob, LectureJobStatus, RunKind
+from app.domains.lectures.pricing import free_previews_left
 from app.domains.lectures.runs import FINISHED_STATUSES
 from app.domains.lectures.schemas import (
     LectureDetail,
@@ -26,15 +24,6 @@ def _latest_video_run(lecture: Lecture) -> LectureJob | None:
         and job.video_key
     ]
     return max(videos, key=lambda job: job.created_at, default=None)
-
-
-def _daily_narration_previews_left(owner: User | None) -> int:
-    """Số lượt nghe thử miễn phí còn lại hôm nay (UTC) của chủ bài."""
-    if owner is None:
-        return settings.DAILY_FREE_NARRATION_PREVIEWS
-    today = datetime.now(UTC).date()
-    used = owner.daily_preview_count if owner.preview_quota_date == today else 0
-    return max(0, settings.DAILY_FREE_NARRATION_PREVIEWS - used)
 
 
 def to_lecture_summary(lecture: Lecture) -> LectureSummary:
@@ -78,8 +67,7 @@ def to_lecture_detail(lecture: Lecture, owner: User | None = None) -> LectureDet
     # TODO(PR-FLOW-03): Tính outline_outdated (so outline_source_hash với thông tin nguồn/tiết).
     # TODO(PR-FLOW-04): Tính slides_outdated (so slides_source_hash với outline_json hiện tại).
     # TODO(PR-FLOW-07): Tính video_outdated (so input_hash với nội dung hiện tại).
-    # TODO(PR-FLOW-06): Tính stale_narration_slide_ids (so narration_source_hash) và dùng chung
-    # helper hạn mức miễn phí ngày trên tài khoản.
+    # TODO(PR-FLOW-06): Tính stale_narration_slide_ids (so narration_source_hash).
     # TODO(PR-FLOW-13): Tính missing_inputs, missing_outputs bằng standards_check.py.
     return LectureDetail(
         **to_lecture_summary(lecture).model_dump(),
@@ -101,6 +89,6 @@ def to_lecture_detail(lecture: Lecture, owner: User | None = None) -> LectureDet
         missing_narration_slide_ids=[
             slide.slide_id for slide in (deck.slides if deck else []) if not slide.narration_script
         ],
-        narration_previews_left=_daily_narration_previews_left(owner),
+        narration_previews_left=free_previews_left(owner),
         share_token=lecture.share_token,
     )

@@ -6,7 +6,7 @@ from uuid import UUID
 
 from app.core.storage import StorageProvider
 from app.media import ImageGenService, SlideSpec
-from app.workers.common import MAX_MEDIA_CONCURRENCY
+from app.workers.common import MAX_MEDIA_CONCURRENCY, lecture_run
 
 
 # TODO(PR-PIPE-08): Hình nào lỗi thì chỉ bỏ hình đó và hoàn riêng (khóa
@@ -34,6 +34,7 @@ async def generate_slide_images(
     await asyncio.gather(*(generate_one(slide) for slide in slides))
 
 
+@lecture_run
 async def run_image(ctx: dict[str, Any], job_id: str) -> str:
     """Tạo hình cho các slide trong job.target_slide_ids.
 

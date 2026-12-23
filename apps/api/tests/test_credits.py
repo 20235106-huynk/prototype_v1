@@ -2,15 +2,12 @@
 
 import asyncio
 import uuid
-from collections.abc import AsyncGenerator
 
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import delete, func, select
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
-from sqlalchemy.pool import NullPool
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.core.config import settings
 from app.domains.auth.models import User
 from app.domains.credits.models import CreditTransaction, CreditTransactionType
 from app.domains.credits.service import CreditService
@@ -42,29 +39,6 @@ async def _user_with_job(session: AsyncSession, credits: int) -> tuple[User, Lec
 
 async def _balance(session: AsyncSession, user: User) -> int | None:
     return await session.scalar(select(User.credit_balance).where(User.id == user.id))
-
-
-@pytest.fixture
-async def real_sessions() -> AsyncGenerator[async_sessionmaker[AsyncSession], None]:
-    """Session có kết nối riêng và commit thật, để thử khóa dòng. Test phải tự xóa dữ liệu."""
-    engine = create_async_engine(settings.DATABASE_URL, poolclass=NullPool)
-    yield async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
-    await engine.dispose()
-
-
-@pytest.fixture
-async def committed_user(
-    real_sessions: async_sessionmaker[AsyncSession],
-) -> AsyncGenerator[User, None]:
-    user = _user(credits=30)
-    async with real_sessions() as session:
-        session.add(user)
-        await session.commit()
-    yield user
-    async with real_sessions() as session:
-        # Giao dịch credit bị xóa theo nhờ ON DELETE CASCADE.
-        await session.execute(delete(User).where(User.id == user.id))
-        await session.commit()
 
 
 @pytest.mark.parametrize("user_already_loaded", [False, True])
