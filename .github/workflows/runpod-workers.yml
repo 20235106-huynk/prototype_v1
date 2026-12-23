@@ -1,0 +1,93 @@
+name: Runpod workers
+
+on:
+  pull_request:
+    paths:
+      - "infra/runpod/*_worker/**"
+      - ".github/workflows/runpod-workers.yml"
+  push:
+    branches: [main]
+    paths:
+      - "infra/runpod/*_worker/**"
+      - ".github/workflows/runpod-workers.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: runpod-workers-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.image }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: lecture-flux-worker
+            context: infra/runpod/image_worker
+            smoke: "import runpod, torch; from diffusers import FluxPipeline"
+          - image: lecture-tts-worker
+            context: infra/runpod/tts_worker
+            smoke: "import numpy, runpod, torch, torchaudio"
+    env:
+      # Tag theo commit của nhánh, không phải commit merge tạm của PR.
+      COMMIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.COMMIT_SHA }}
+          persist-credentials: false
+
+      # Base image nặng 10,7 GB khi nén, runner chỉ cam kết 14 GB trống.
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup \
+            /usr/share/swift /opt/hostedtoolcache
+          df -h /
+
+      - name: Build
+        run: |
+          docker build --platform=linux/amd64 \
+            --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
+            --label "org.opencontainers.image.revision=$COMMIT_SHA" \
+            -t "$IMAGE:$COMMIT_SHA" "${{ matrix.context }}"
+          df -h /
+
+      # Runner không có GPU nên chỉ kiểm tra import và phiên bản torch, không nạp model.
+      - name: Smoke test
+        env:
+          SMOKE: ${{ matrix.smoke }}
+        run: |
+          docker run --rm --entrypoint python3 "$IMAGE:$COMMIT_SHA" -c "$SMOKE
+          print('torch', torch.__version__)
+          assert torch.__version__ == '2.8.0+cu128', 'torch was replaced'"
+          docker history --format '{{.Size}}\t{{.CreatedBy}}' "$IMAGE:$COMMIT_SHA" | head -8
+
+      # PR từ fork chỉ có quyền đọc nên không push.
+      - name: Log in to GHCR
+        if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # GHCR đôi khi báo "unknown blob" giữa chừng; layer đã lên thì lần sau được bỏ qua.
+      - name: Push
+        if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+        run: |
+          for attempt in 1 2 3 4; do
+            docker push --quiet "$IMAGE:$COMMIT_SHA" && break
+            [ "$attempt" -lt 4 ] || exit 1
+            echo "Push attempt $attempt failed, retrying"
+            sleep 15
+          done
+          echo "\`$IMAGE:$COMMIT_SHA\`" >> "$GITHUB_STEP_SUMMARY"
