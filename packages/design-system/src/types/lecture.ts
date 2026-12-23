@@ -69,7 +69,8 @@ export interface ConflictDetail {
     | "content_locked"
     | "version_conflict"
     | "not_ready"
-    | "narration_not_ready";
+    | "narration_not_ready"
+    | "cost_changed";
   message: string;
   slide_ids?: string[] | null;
 }
@@ -117,6 +118,8 @@ export interface Lecture extends LectureSummary {
   video_outdated: boolean;
   missing_narration_slide_ids: string[];
   stale_narration_slide_ids: string[];
+  /** Lời đọc còn LaTeX, mũi tên hoặc Markdown nên máy đọc có thể sai. */
+  symbol_narration_slide_ids: string[];
   /** Số lượt nghe thử miễn phí còn lại hôm nay (UTC) của tài khoản. */
   narration_previews_left: number;
   share_token: string | null;
@@ -236,7 +239,10 @@ export interface NarrationPreview {
 export type NarrationSlide = Pick<SlideSpec, "slide_id" | "title" | "narration_script">;
 
 /** POST /lectures/{id}/videos */
-export type CreateVideoPayload = VideoCustomization;
+export interface CreateVideoPayload extends VideoCustomization {
+  /** Số credit giáo viên vừa đồng ý; phí thật khác đi thì 409 cost_changed. */
+  expected_cost?: number;
+}
 
 export interface VideoUpdatePlan {
   rewrite_slide_ids: string[];

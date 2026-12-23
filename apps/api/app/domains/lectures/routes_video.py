@@ -5,7 +5,6 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import settings
 from app.core.database import get_db
 from app.core.storage import get_storage
 from app.domains.lectures.access import get_owned_lecture, get_viewable_lecture
@@ -70,14 +69,14 @@ async def create_video(
     lecture: Lecture = Depends(get_owned_lecture),
     db: AsyncSession = Depends(get_db),
 ) -> RunAccepted:
-    """Dựng video từ bản chụp slide hiện tại."""
-    # TODO(PR-FLOW-07): Bài đã có video thì thu phí cập nhật theo số slide phải đọc lại giọng.
+    """Dựng video từ bản chụp slide hiện tại. Bài đã có video thì chỉ thu phí cập nhật."""
     job = await start_run(
         db,
         lecture_id=lecture.id,
         kind=RunKind.VIDEO,
-        cost=settings.COST_VIDEO_EXPORT,
-        run_input={"video": body.model_dump(mode="json")},
+        cost=None,
+        run_input={"video": body.model_dump(mode="json", exclude={"expected_cost"})},
+        expected_cost=body.expected_cost,
     )
     return RunAccepted(job=LectureRun.model_validate(job))
 

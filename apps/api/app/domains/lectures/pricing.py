@@ -13,7 +13,7 @@ from app.core.config import settings
 from app.domains.auth.models import User
 from app.domains.curricula.models import Curriculum, CurriculumStatus
 from app.domains.lectures.models import Lecture, LectureJob, LectureJobStatus, RunKind
-from app.domains.lectures.schemas import DailyFreeQuota, LectureEstimate
+from app.domains.lectures.schemas import DailyFreeQuota, LectureEstimate, VideoUpdatePlan
 from app.media.slide_spec import SlideDeckSpec
 
 
@@ -92,8 +92,13 @@ def _missing_image_slide_ids(lecture: Lecture) -> list[str]:
     ]
 
 
-async def estimate_costs(db: AsyncSession, lecture: Lecture) -> LectureEstimate:
-    """Chi phí nếu bấm chạy bây giờ, tính theo hạn mức của chủ bài (kể cả khi Admin xem)."""
+async def estimate_costs(
+    db: AsyncSession, lecture: Lecture, *, video_cost: int, video_update: VideoUpdatePlan | None
+) -> LectureEstimate:
+    """Chi phí nếu bấm chạy bây giờ, tính theo hạn mức của chủ bài (kể cả khi Admin xem).
+
+    Phần video do video_update.py tính.
+    """
     outline_left = await free_runs_left(db, user_id=lecture.user_id, kind=RunKind.OUTLINE)
     narration_left = await free_runs_left(db, user_id=lecture.user_id, kind=RunKind.NARRATION)
     previews_left = free_previews_left(await db.get(User, lecture.user_id))
@@ -111,7 +116,6 @@ async def estimate_costs(db: AsyncSession, lecture: Lecture) -> LectureEstimate:
             narration_previews=previews_left,
         ),
         missing_image_slide_ids=_missing_image_slide_ids(lecture),
-        # TODO(PR-FLOW-07): Bài đã có video thì lấy phí cập nhật và video_update từ
-        # plan_video_update, dùng chung với lúc trừ tiền.
-        video_cost=settings.COST_VIDEO_EXPORT,
+        video_cost=video_cost,
+        video_update=video_update,
     )

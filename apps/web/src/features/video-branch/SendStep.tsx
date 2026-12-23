@@ -11,6 +11,7 @@ import {
   disableShare,
   downloadVideo,
   enableShare,
+  getEstimate,
   previewNarration,
   saveDeck,
   writeNarration,
@@ -31,7 +32,25 @@ export function SendStep({ state, lecture }: { state: LectureState; lecture: Lec
   /** Lời đọc đang sửa, theo slide_id. */
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [audioUrl, setAudioUrl] = useState("");
+  const [videoCost, setVideoCost] = useState<number | null>(null);
   const { busy, error, run } = useAction();
+
+  // Đổi giọng, tốc độ hay lưu slide đều làm đổi phí cập nhật video. Chờ một nhịp vì thanh kéo
+  // tốc độ đổi liên tục.
+  const { voice, speech_rate } = options;
+  const latestVideoId = lecture.latest_video?.job_id;
+  useEffect(() => {
+    let ignore = false;
+    const timer = setTimeout(() => {
+      getEstimate(token, lecture.id, { voice, speech_rate })
+        .then((estimate) => !ignore && setVideoCost(estimate.video_cost))
+        .catch(() => !ignore && setVideoCost(null));
+    }, 300);
+    return () => {
+      ignore = true;
+      clearTimeout(timer);
+    };
+  }, [token, lecture.id, lecture.content_version, latestVideoId, voice, speech_rate]);
 
   // Máy chủ đổi lời đọc (lưu xong, AI viết lại) thì bỏ bản đang sửa.
   const serverScripts = JSON.stringify(lecture.deck?.slides.map((s) => s.narration_script));
@@ -71,13 +90,16 @@ export function SendStep({ state, lecture }: { state: LectureState; lecture: Lec
       refreshUser();
     });
 
-  const build = () => {
-    const cost = state.estimate?.video_cost;
-    const price = cost === undefined ? "Làm video có tốn credit." : `Sẽ trừ ${cost} credit.`;
-    if (window.confirm(`${price} Bạn đồng ý?`)) {
-      startRun(() => createVideo(token, lecture.id, options));
-    }
-  };
+  // Lưu rồi mới hỏi phí, vì lời đọc vừa sửa cũng tính vào phí.
+  const build = () =>
+    run(async () => {
+      await saveFirst();
+      const { video_cost } = await getEstimate(token, lecture.id, options);
+      if (!window.confirm(`Sẽ trừ ${video_cost} credit. Bạn đồng ý?`)) return;
+      await createVideo(token, lecture.id, { ...options, expected_cost: video_cost });
+      await state.reload();
+      refreshUser();
+    });
 
   const preview = (slideId: string) =>
     run(async () => {
@@ -132,6 +154,7 @@ export function SendStep({ state, lecture }: { state: LectureState; lecture: Lec
             <NarrationReview
               slides={slides}
               outdatedSlideIds={lecture.stale_narration_slide_ids}
+              symbolSlideIds={lecture.symbol_narration_slide_ids}
               onChange={(slideId, text) => setEdits((prev) => ({ ...prev, [slideId]: text }))}
               onPreview={preview}
               onRewrite={(slideId) =>
@@ -160,7 +183,7 @@ export function SendStep({ state, lecture }: { state: LectureState; lecture: Lec
         videoUrl={lecture.latest_video?.video_url ?? null}
         videoOutdated={lecture.video_outdated}
         shareToken={lecture.share_token}
-        buildCost={state.estimate?.video_cost ?? null}
+        buildCost={videoCost}
         canBuild={unready.length === 0 && !aiBusy && !busy}
         onBuild={build}
         onShareChange={changeShare}

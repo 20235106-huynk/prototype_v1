@@ -1,0 +1,538 @@
+"""Phí cập nhật video, video cũ và dừng lúc đang dựng (PR-FLOW-07)."""
+
+import asyncio
+import io
+import shutil
+import subprocess
+from collections.abc import AsyncGenerator, Callable
+from typing import Any
+from uuid import UUID
+
+import httpx
+import pytest
+from PIL import Image
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.core.config import settings
+from app.core.database import get_db
+from app.domains.auth.models import User
+from app.domains.credits.models import CreditTransaction
+from app.domains.lectures import runs
+from app.domains.lectures.models import (
+    Lecture,
+    LectureJob,
+    LectureJobStatus,
+    LectureStatus,
+)
+from app.domains.lectures.schemas import RenderOptions, SlideInput
+from app.domains.lectures.source import narration_source_hash, video_input_hash
+from app.main import app
+from app.media import (
+    FFmpegVideoAssembler,
+    RemotionClient,
+    SlideDeckSpec,
+    TTSService,
+    remotion_client,
+)
+from app.workers import common
+from app.workers.runs import video as video_worker
+from tests.conftest import auth_headers
+
+Sessions = async_sessionmaker[AsyncSession]
+VOICE = {"voice": "vi-female-1", "speech_rate": 1.0}
+
+
+@pytest.fixture(autouse=True)
+def fake_services(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Thay cho Redis và renderer."""
+
+    class Pool:
+        async def enqueue_job(self, *_args: Any, **_options: Any) -> None: ...
+
+    async def get_pool() -> Pool:
+        return Pool()
+
+    async def publish(*_args: Any) -> None: ...
+
+    async def render(self: RemotionClient, deck: SlideDeckSpec, render_options: dict) -> bytes:
+        return b"mp4"
+
+    monkeypatch.setattr(runs, "get_arq_pool", get_pool)
+    monkeypatch.setattr(runs, "publish_lecture_event", publish)
+    monkeypatch.setattr(common, "publish_lecture_event", publish)
+    monkeypatch.setattr(RemotionClient, "render_video", render)
+
+
+@pytest.fixture
+def sessions(monkeypatch: pytest.MonkeyPatch, real_sessions: Sessions) -> Sessions:
+    monkeypatch.setattr(common, "AsyncSessionLocal", real_sessions)
+    monkeypatch.setattr(video_worker, "AsyncSessionLocal", real_sessions)
+    return real_sessions
+
+
+@pytest.fixture
+async def api(sessions: Sessions, committed_user: User) -> AsyncGenerator[httpx.AsyncClient, None]:
+    """API với phiên DB thật, để các yêu cầu đồng thời khóa dòng của nhau."""
+
+    async def real_db() -> AsyncGenerator[AsyncSession, None]:
+        async with sessions() as session:
+            yield session
+
+    app.dependency_overrides[get_db] = real_db
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="http://test/api/v1/lectures",
+        headers=auth_headers(committed_user),
+    ) as http:
+        yield http
+    app.dependency_overrides.pop(get_db)
+
+
+def _deck(*scripts: str) -> SlideDeckSpec:
+    slides = [
+        {"slide_id": f"s{i}", "slide_number": i, "title": f"Ý {i}", "narration_script": script}
+        for i, script in enumerate(scripts, start=1)
+    ]
+    deck = SlideDeckSpec.model_validate({"deck_title": "Quang hợp", "slides": slides})
+    for slide in deck.slides:
+        slide.narration_source_hash = narration_source_hash(slide)
+    return deck
+
+
+async def _lecture(sessions: Sessions, user: User, deck: SlideDeckSpec) -> Lecture:
+    lecture = Lecture(
+        user_id=user.id,
+        title="Quang hợp",
+        deck_json=deck.model_dump(mode="json"),
+        status=LectureStatus.SLIDES_READY,
+    )
+    async with sessions() as db:
+        db.add(lecture)
+        await db.commit()
+    return lecture
+
+
+async def _build(api: httpx.AsyncClient, lecture: Lecture, **options: Any) -> dict:
+    """Bấm dựng video và chạy worker tới khi xong. Trả lần chạy lúc vừa tạo."""
+    response = await api.post(f"/{lecture.id}/videos", json=VOICE | options)
+    assert response.status_code == 202, response.text
+    job = response.json()["job"]
+    assert await video_worker.run_video({}, job["id"]) == "completed"
+    return job
+
+
+async def _estimate(api: httpx.AsyncClient, lecture: Lecture, **params: Any) -> dict:
+    response = await api.get(f"/{lecture.id}/estimate", params=params)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+async def _detail(api: httpx.AsyncClient, lecture: Lecture) -> dict:
+    return (await api.get(f"/{lecture.id}")).json()
+
+
+async def _save(api: httpx.AsyncClient, lecture: Lecture, change: Callable[[list], Any]) -> dict:
+    """Sửa danh sách slide như web rồi lưu."""
+    detail = await _detail(api, lecture)
+    slides = [
+        {name: slide[name] for name in SlideInput.model_fields if name in slide}
+        for slide in detail["deck"]["slides"]
+    ]
+    change(slides)
+    body = {
+        "content_version": detail["content_version"],
+        "deck_title": detail["deck"]["deck_title"],
+        "slides": slides,
+    }
+    response = await api.patch(f"/{lecture.id}/deck", json=body)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+async def _amounts(sessions: Sessions, user: User) -> list[int]:
+    async with sessions() as db:
+        rows = await db.scalars(
+            select(CreditTransaction.amount)
+            .where(CreditTransaction.user_id == user.id)
+            .order_by(CreditTransaction.created_at)
+        )
+        return list(rows.all())
+
+
+# --- Video cũ ---
+
+
+def _changed(**fields: Any) -> SlideDeckSpec:
+    deck = _deck("Một", "Hai")
+    deck.slides[0] = deck.slides[0].model_copy(update=fields)
+    return deck
+
+
+def test_input_hash_covers_only_what_viewers_see_and_hear():
+    options = RenderOptions()
+    base = video_input_hash(_deck("Một", "Hai"), options, "vi")
+
+    for same in (
+        _changed(speaker_notes="Nhắc học sinh ghi bài"),
+        _changed(teacher_reviewed=True, grounding_status="grounded"),
+        _changed(image_hint="Lá cây", audio_hash="x", estimated_duration_sec=20),
+    ):
+        assert video_input_hash(same, options, "vi") == base
+
+    reordered = _deck("Một", "Hai")
+    reordered.slides.reverse()
+    recolored = _deck("Một", "Hai")
+    recolored.theme.primary_color = "#000000"
+    for different in (
+        _changed(title="Khác"),
+        _changed(bullets=["Ý mới"]),
+        _changed(narration_script="Lời khác"),
+        _changed(image_key="a.png"),
+        reordered,
+        recolored,
+    ):
+        assert video_input_hash(different, options, "vi") != base
+
+    slower = RenderOptions.model_validate({"video": {"speech_rate": 0.9}})
+    assert video_input_hash(_deck("Một", "Hai"), slower, "vi") != base
+
+
+async def test_video_is_outdated_only_after_a_visible_change(
+    api: httpx.AsyncClient, sessions: Sessions, committed_user: User
+):
+    lecture = await _lecture(sessions, committed_user, _deck("Một", "Hai"))
+    assert (await _detail(api, lecture))["video_outdated"] is False  # chưa có video
+    await _build(api, lecture, voice="vi-male-1")
+    assert (await _detail(api, lecture))["video_outdated"] is False
+
+    saved = await _save(api, lecture, lambda slides: slides[0].update(speaker_notes="Ghi chú"))
+    assert saved["video_outdated"] is False
+
+    saved = await _save(api, lecture, lambda slides: slides[0].update(narration_script="Mới"))
+    assert saved["video_outdated"] is True
+
+
+async def test_edit_while_building_makes_the_new_video_outdated(
+    api: httpx.AsyncClient, sessions: Sessions, committed_user: User
+):
+    lecture = await _lecture(sessions, committed_user, _deck("Một", "Hai"))
+    job = (await api.post(f"/{lecture.id}/videos", json=VOICE)).json()["job"]
+    await _save(api, lecture, lambda slides: slides.reverse())
+
+    assert await video_worker.run_video({}, job["id"]) == "completed"
+
+    assert (await _detail(api, lecture))["video_outdated"] is True
+
+
+async def test_narration_with_symbols_is_reported(
+    api: httpx.AsyncClient, sessions: Sessions, committed_user: User
+):
+    lecture = await _lecture(sessions, committed_user, _deck("Một", r"Ta có \frac{1}{2}", "A → B"))
+    assert (await _detail(api, lecture))["symbol_narration_slide_ids"] == ["s2", "s3"]
+
+
+# --- Phí ---
+
+
+async def test_first_video_costs_the_full_price(
+    api: httpx.AsyncClient, sessions: Sessions, committed_user: User
+):
+    lecture = await _lecture(sessions, committed_user, _deck("Một", "Hai"))
+    estimate = await _estimate(api, lecture)
+    assert (estimate["video_cost"], estimate["video_update"]) == (15, None)
+    assert (await _build(api, lecture))["credit_cost"] == 15
+
+
+def _reorder(slides: list) -> None:
+    slides.reverse()
+
+
+def _delete(slides: list) -> None:
+    slides.pop()
+
+
+def _change_nothing(slides: list) -> None:
+    """Không đổi gì: dựng lại vẫn thu phần cố định."""
+
+
+def _edit_notes(slides: list) -> None:
+    slides[0]["speaker_notes"] = "Ghi chú"
+
+
+def _edit_script(slides: list) -> None:
+    slides[1]["narration_script"] = "Hai mới"
+
+
+def _edit_text_but_keep_script(slides: list) -> None:
+    slides[0] |= {"title": "Đổi", "narration_confirmed": True}
+
+
+def _add_slide(slides: list) -> None:
+    slides.append({"title": "Thêm", "narration_script": "Bốn"})
+
+
+@pytest.mark.parametrize(
+    ("change", "revoiced"),
+    [
+        (_change_nothing, 0),
+        (_reorder, 0),
+        (_delete, 0),
+        (_edit_notes, 0),
+        (_edit_text_but_keep_script, 0),
+        (_edit_script, 1),
+        (_add_slide, 1),
+    ],
+)
+async def test_update_charges_what_the_estimate_said(
+    api: httpx.AsyncClient,
+    sessions: Sessions,
+    committed_user: User,
+    change: Callable[[list], None],
+    revoiced: int,
+):
+    """Từng dòng trong bảng "Cập nhật video khi slide đã đổi" của spec/11."""
+    lecture = await _lecture(sessions, committed_user, _deck("Một", "Hai", "Ba"))
+    await _build(api, lecture)
+    await _save(api, lecture, change)
+
+    estimate = await _estimate(api, lecture)
+    job = await _build(api, lecture)
+
+    assert len(estimate["video_update"]["revoice_slide_ids"]) == revoiced
+    assert estimate["video_cost"] == estimate["video_update"]["cost"] == 2 + revoiced
+    assert job["credit_cost"] == estimate["video_cost"]
+    assert await _amounts(sessions, committed_user) == [-15, -2 - revoiced]
+
+
+async def test_new_voice_revoices_everything_up_to_the_cap(
+    api: httpx.AsyncClient, sessions: Sessions, committed_user: User
+):
+    lecture = await _lecture(sessions, committed_user, _deck(*"abc"))
+    long_lecture = await _lecture(sessions, committed_user, _deck(*"abcdefghijklmnopq"))
+    async with sessions() as db:
+        (await db.get_one(User, committed_user.id)).credit_balance = 100
+        await db.commit()
+    for item, cost in ((lecture, 5), (long_lecture, 15)):
+        await _build(api, item)
+        # Không gửi giọng thì tính theo giọng của video vừa dựng.
+        assert (await _estimate(api, item))["video_cost"] == 2
+        for option in ({"voice": "vi-male-1"}, {"speech_rate": 1.2}):
+            assert (await _estimate(api, item, **option))["video_cost"] == cost
+        assert (await _build(api, item, voice="vi-male-1"))["credit_cost"] == cost
+
+
+async def test_preview_does_not_change_the_price(
+    api: httpx.AsyncClient, sessions: Sessions, committed_user: User
+):
+    lecture = await _lecture(sessions, committed_user, _deck("Một", "Hai"))
+    await _build(api, lecture)
+    await _save(api, lecture, _edit_script)
+    heard = await api.post(f"/{lecture.id}/narration/preview", json={"slide_id": "s2"} | VOICE)
+    assert heard.status_code == 200, heard.text
+
+    assert (await _estimate(api, lecture))["video_update"]["revoice_slide_ids"] == ["s2"]
+
+
+async def test_plan_lists_slides_that_need_new_narration(
+    api: httpx.AsyncClient, sessions: Sessions, committed_user: User
+):
+    lecture = await _lecture(sessions, committed_user, _deck("Một", "Hai"))
+    await _build(api, lecture)
+    await _save(api, lecture, lambda slides: slides[0].update(title="Đổi"))
+
+    plan = (await _estimate(api, lecture))["video_update"]
+    assert (plan["rewrite_slide_ids"], plan["revoice_slide_ids"]) == (["s1"], [])
+    refused = await api.post(f"/{lecture.id}/videos", json=VOICE)
+    assert refused.json()["detail"]["slide_ids"] == ["s1"]
+
+
+async def test_two_updates_at_once_charge_the_estimate_once(
+    api: httpx.AsyncClient, sessions: Sessions, committed_user: User
+):
+    lecture = await _lecture(sessions, committed_user, _deck("Một", "Hai"))
+    await _build(api, lecture)
+    await _save(api, lecture, _edit_script)
+    cost = (await _estimate(api, lecture))["video_cost"]
+    body = VOICE | {"expected_cost": cost}
+
+    responses = await asyncio.gather(
+        *(api.post(f"/{lecture.id}/videos", json=body) for _ in range(2))
+    )
+
+    assert sorted(r.status_code for r in responses) == [202, 409]
+    assert await _amounts(sessions, committed_user) == [-15, -cost]
+
+
+async def test_saving_at_the_same_time_never_splits_price_and_snapshot(
+    api: httpx.AsyncClient, sessions: Sessions, committed_user: User
+):
+    """Lưu slide và bấm dựng cùng lúc: phí luôn là phí của đúng bản slide được chụp."""
+    lecture = await _lecture(sessions, committed_user, _deck("Một", "Hai"))
+    await _build(api, lecture)
+
+    for turn in range(4):
+        script = f"Hai {turn}"
+        _, response = await asyncio.gather(
+            _save(api, lecture, lambda slides, s=script: slides[1].update(narration_script=s)),
+            api.post(f"/{lecture.id}/videos", json=VOICE),
+        )
+        assert response.status_code == 202, response.text
+        async with sessions() as db:
+            job = await db.get_one(LectureJob, UUID(response.json()["job"]["id"]))
+            changed = job.deck_snapshot["slides"][1]["narration_script"] != "Hai"
+            assert job.credit_cost == 2 + changed
+            await runs.refund_failed_run(db, job_id=job.id, reason="Hết lượt thử")
+
+
+async def test_changed_price_is_refused_without_charging(
+    api: httpx.AsyncClient, sessions: Sessions, committed_user: User
+):
+    lecture = await _lecture(sessions, committed_user, _deck("Một", "Hai"))
+    await _build(api, lecture)
+    cost = (await _estimate(api, lecture))["video_cost"]
+    await _save(api, lecture, _edit_script)  # ở tab khác
+
+    refused = await api.post(f"/{lecture.id}/videos", json=VOICE | {"expected_cost": cost})
+
+    assert (refused.status_code, refused.json()["detail"]["code"]) == (409, "cost_changed")
+    assert await _amounts(sessions, committed_user) == [-15]
+
+
+async def test_failed_update_keeps_the_old_video_and_refunds(
+    api: httpx.AsyncClient,
+    sessions: Sessions,
+    committed_user: User,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    lecture = await _lecture(sessions, committed_user, _deck("Một", "Hai"))
+    await _build(api, lecture)
+    before = (await _detail(api, lecture))["latest_video"]
+    await _save(api, lecture, _edit_script)
+
+    async def broken(self: TTSService, **_options: Any) -> tuple[bytes, str]:
+        raise RuntimeError("TTS is down")
+
+    monkeypatch.setattr(TTSService, "synthesize", broken)
+    with pytest.raises(RuntimeError, match="TTS is down"):
+        await _build(api, lecture)
+
+    assert (await _detail(api, lecture))["latest_video"] == before
+    assert await _amounts(sessions, committed_user) == [-15, -3, 3]
+    # So với video thành công gần nhất, không phải lần vừa lỗi.
+    assert (await _estimate(api, lecture))["video_cost"] == 3
+
+
+# --- Dừng lúc đang ở renderer ---
+
+
+@pytest.mark.parametrize(
+    ("was_waiting", "voiced", "refunded"),
+    [(True, False, True), (True, True, False), (False, False, False), (None, False, False)],
+)
+async def test_cancel_at_the_renderer(
+    api: httpx.AsyncClient,
+    sessions: Sessions,
+    committed_user: User,
+    monkeypatch: pytest.MonkeyPatch,
+    was_waiting: bool | None,
+    voiced: bool,
+    refunded: bool,
+):
+    """Chỉ hoàn khi video còn xếp hàng và chưa đọc giọng mới. None: renderer không trả lời."""
+    lecture = await _lecture(sessions, committed_user, _deck("Một", "Hai"))
+    await _build(api, lecture)
+    if voiced:
+        await _save(api, lecture, _edit_script)
+    cancelled: list[str] = []
+
+    async def cancel(self: RemotionClient) -> bool:
+        cancelled.append(self._render_id)
+        if was_waiting is None:
+            raise httpx.ConnectError("renderer is down")
+        return was_waiting
+
+    async def render(self: RemotionClient, deck: SlideDeckSpec, render_options: dict) -> bytes:
+        # Giáo viên bấm Dừng khi video đang ở renderer, rồi renderer báo lỗi cho worker.
+        stopped = await api.post(f"/{lecture.id}/runs/{self._render_id}/cancel")
+        assert stopped.json()["status"] == "cancelled"
+        raise httpx.HTTPError("409 Render cancelled")
+
+    async def never(self: FFmpegVideoAssembler, segments: list) -> bytes:
+        raise AssertionError("Dựng bằng FFmpeg sau khi đã dừng")
+
+    monkeypatch.setattr(RemotionClient, "cancel", cancel)
+    monkeypatch.setattr(RemotionClient, "render_video", render)
+    monkeypatch.setattr(FFmpegVideoAssembler, "assemble", never)
+    job = (await api.post(f"/{lecture.id}/videos", json=VOICE)).json()["job"]
+
+    assert await video_worker.run_video({}, job["id"]) == "stopped"
+
+    assert cancelled == [job["id"]]
+    cost = 3 if voiced else 2
+    assert await _amounts(sessions, committed_user) == [-15, -cost] + [cost] * refunded
+
+
+async def test_cancel_before_the_renderer_does_not_call_it(
+    api: httpx.AsyncClient,
+    sessions: Sessions,
+    committed_user: User,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    async def cancel(self: RemotionClient) -> bool:
+        raise AssertionError("Video chưa tới renderer")
+
+    monkeypatch.setattr(RemotionClient, "cancel", cancel)
+    lecture = await _lecture(sessions, committed_user, _deck("Một"))
+    job = (await api.post(f"/{lecture.id}/videos", json=VOICE)).json()["job"]
+    async with sessions() as db:
+        run = await db.get_one(LectureJob, UUID(job["id"]))
+        run.status = LectureJobStatus.SYNTHESIZING_AUDIO
+        await db.commit()
+
+    assert (await api.post(f"/{lecture.id}/runs/{job['id']}/cancel")).status_code == 200
+    assert await _amounts(sessions, committed_user) == [-15]
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "expected"),
+    [(200, {"was_waiting": True}, True), (200, {"was_waiting": False}, False), (404, {}, False)],
+)
+async def test_remotion_client_cancel(
+    monkeypatch: pytest.MonkeyPatch, status: int, body: dict, expected: bool
+):
+    requests: list[httpx.Request] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(status, json=body)
+
+    original = httpx.AsyncClient
+    monkeypatch.setattr(
+        remotion_client.httpx,
+        "AsyncClient",
+        lambda **options: original(transport=httpx.MockTransport(answer), **options),
+    )
+
+    assert await RemotionClient("run-1").cancel() is expected
+    [request] = requests
+    assert (request.method, request.url.path) == ("DELETE", "/renders/run-1")
+    assert request.headers["authorization"] == f"Bearer {settings.REMOTION_API_TOKEN}"
+
+
+# --- Bản dựng dự phòng ---
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="cần ffmpeg")
+async def test_fallback_video_lasts_as_long_as_the_chapters_say(tmp_path):
+    png = io.BytesIO()
+    Image.new("RGB", (320, 180), "navy").save(png, format="PNG")
+    voice = TTSService._build_mock_wav(duration_sec=1.0)
+
+    video = await FFmpegVideoAssembler().assemble([(png.getvalue(), voice, "wav", 2.0)] * 3)
+
+    path = tmp_path / "a.mp4"
+    path.write_bytes(video)
+    probe = ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0"]
+    duration = float(subprocess.check_output([*probe, str(path)]))
+    assert duration == pytest.approx(6.0, abs=0.2)
