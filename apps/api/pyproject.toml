@@ -29,6 +29,7 @@ dependencies = [
     "typer>=0.15.0",
     "openpyxl>=3.1.5",
     "matplotlib>=3.9",
+    "sympy>=1.14.0",
 ]
 
 [dependency-groups]

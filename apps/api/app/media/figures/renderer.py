@@ -1,9 +1,32 @@
 """Điền số liệu vào mẫu TikZ rồi vẽ ra PNG. Chưa nối vào app."""
 
-from app.media.figures.spec import Figure
+from __future__ import annotations
+
+import hashlib
+import json
+from typing import TYPE_CHECKING
+
+# Không import spec lúc chạy: spec → expression → module này, sẽ thành vòng import.
+if TYPE_CHECKING:
+    from app.media.figures.spec import Figure
 
 # Tăng số này khi sửa mẫu hoặc nâng phiên bản gói vẽ, để hình cũ được vẽ lại.
 RENDERER_VERSION = 1
+
+_LATEX_ESCAPES = str.maketrans(
+    {
+        "\\": r"\textbackslash{}",
+        "{": r"\{",
+        "}": r"\}",
+        "$": r"\$",
+        "&": r"\&",
+        "#": r"\#",
+        "_": r"\_",
+        "%": r"\%",
+        "^": r"\textasciicircum{}",
+        "~": r"\textasciitilde{}",
+    }
+)
 
 
 class FigureError(ValueError):
@@ -11,13 +34,15 @@ class FigureError(ValueError):
 
 
 def escape_latex(text: str) -> str:
-    r"""Thoát mọi ký tự đặc biệt của LaTeX. Bắt buộc với mọi nhãn: `\input` đọc được file máy chủ."""
-    raise NotImplementedError("PR-PIPE-11")
+    r"""Thoát mọi ký tự đặc biệt của LaTeX. Bắt buộc với mọi nhãn (`\input` đọc được file)."""
+    return " ".join(text.split()).translate(_LATEX_ESCAPES)
 
 
 def figure_file_name(figure: Figure) -> str:
     """Tên file là mã băm của thông số và RENDERER_VERSION."""
-    raise NotImplementedError("PR-PIPE-11")
+    data = {"version": RENDERER_VERSION, "figure": figure.model_dump(mode="json")}
+    encoded = json.dumps(data, sort_keys=True, ensure_ascii=False).encode()
+    return f"{hashlib.sha256(encoded).hexdigest()}.png"
 
 
 async def render_figure(figure: Figure) -> bytes:
