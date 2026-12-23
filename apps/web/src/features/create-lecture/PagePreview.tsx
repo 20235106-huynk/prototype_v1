@@ -5,6 +5,9 @@ import React, { useEffect, useState } from "react";
 import { errorMessage, getPagePreview } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 
+/** Chờ gõ xong số trang rồi mới tải ảnh. */
+const TYPING_DELAY_MS = 400;
+
 export function PagePreview({
   materialId,
   page,
@@ -23,17 +26,20 @@ export function PagePreview({
     let objectUrl = "";
     setUrl("");
     setError("");
-    getPagePreview(token, materialId, page)
-      .then((blob) => {
-        if (!active) return;
-        objectUrl = URL.createObjectURL(blob);
-        setUrl(objectUrl);
-      })
-      .catch((err) => {
-        if (active) setError(errorMessage(err));
-      });
+    const timer = setTimeout(() => {
+      getPagePreview(token, materialId, page)
+        .then((blob) => {
+          if (!active) return;
+          objectUrl = URL.createObjectURL(blob);
+          setUrl(objectUrl);
+        })
+        .catch((err) => {
+          if (active) setError(errorMessage(err));
+        });
+    }, TYPING_DELAY_MS);
     return () => {
       active = false;
+      clearTimeout(timer);
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   }, [token, materialId, page]);

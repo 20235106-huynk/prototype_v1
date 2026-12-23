@@ -18,7 +18,8 @@ export function CreateLectureForm({
   pages,
   onPagesChange,
   onFilesChange,
-  busy,
+  uploading,
+  submitting,
   onSubmit,
   onManualOutline,
   onQuickCreate,
@@ -30,11 +31,15 @@ export function CreateLectureForm({
   pages: PageSelection;
   onPagesChange: (pages: PageSelection) => void;
   onFilesChange: (files: File[]) => void;
-  busy: boolean;
+  /** Đang tải file: chưa đi tiếp được nhưng vẫn gõ được thông tin. */
+  uploading: boolean;
+  /** Đang gửi: khóa cả form để nội dung không đổi giữa chừng. */
+  submitting: boolean;
   onSubmit: () => void;
   onManualOutline: () => void;
   onQuickCreate: () => void;
 }) {
+  const busy = uploading || submitting;
   const paged = material !== null && material.page_count > 1;
   const ready = material !== null && !(paged && pageRangeProblem(pages, material.page_count));
 
@@ -45,36 +50,42 @@ export function CreateLectureForm({
 
   // TODO(PR-PIPE-02): Tài liệu đang "processing" thì hỏi lại mỗi 2 giây, chờ "ready" mới đi tiếp.
   return (
-    <form onSubmit={handleSubmit} className="space-y-5">
-      {/* TODO(PR-FE-03): Thêm công tắc "Tải file mới" / "Chọn tài liệu đã có"; hiện tên, số
-          trang, dung lượng, nhãn OCR, trạng thái. */}
-      <MaterialInput label="Tài liệu để soạn bài" material={material} onFilesChange={onFilesChange} />
+    <form onSubmit={handleSubmit}>
+      <fieldset disabled={submitting} className="space-y-5">
+        {/* TODO(PR-FE-03): Thêm công tắc "Tải file mới" / "Chọn tài liệu đã có"; hiện tên, số
+            trang, dung lượng, nhãn OCR, trạng thái. */}
+        <MaterialInput
+          label="Tài liệu để soạn bài"
+          material={material}
+          onFilesChange={onFilesChange}
+        />
 
-      {paged && <PageRangePicker material={material} pages={pages} onChange={onPagesChange} />}
+        {paged && <PageRangePicker material={material} pages={pages} onChange={onPagesChange} />}
 
-      <LessonFields values={values} packs={packs} onChange={onChange} />
+        <LessonFields values={values} packs={packs} onChange={onChange} />
 
-      <div className="flex flex-wrap justify-end gap-3">
-        <Button
-          type="button"
-          variant="ghost"
-          disabled={!ready || busy}
-          onClick={onManualOutline}
-        >
-          Tự viết dàn ý
-        </Button>
-        <Button
-          type="button"
-          variant="secondary"
-          disabled={!ready || busy}
-          onClick={onQuickCreate}
-        >
-          Tạo nhanh
-        </Button>
-        <Button type="submit" size="lg" loading={busy} disabled={!ready}>
-          Tiếp tục đến dàn ý
-        </Button>
-      </div>
+        <div className="flex flex-wrap justify-end gap-3">
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={!ready || busy}
+            onClick={onManualOutline}
+          >
+            Tự viết dàn ý
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={!ready || busy}
+            onClick={onQuickCreate}
+          >
+            Tạo nhanh
+          </Button>
+          <Button type="submit" size="lg" loading={busy} disabled={!ready}>
+            Tiếp tục đến dàn ý
+          </Button>
+        </div>
+      </fieldset>
     </form>
   );
 }

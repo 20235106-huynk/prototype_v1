@@ -1,16 +1,19 @@
 "use client";
 
 /** Tạo bài: tải tài liệu, điền thông tin. Chưa trừ credit cho tới khi giáo viên đồng ý. */
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import React, { useState } from "react";
-import type { Lecture, Material } from "@lecture/design-system";
+import type { Lecture } from "@lecture/design-system";
 import { usePacks } from "@/features/subject-packs/use-packs";
 import { ApiError, getEstimate, proposeOutline, quickCreate } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { Alert, Card, CardContent, CardHeader, CardTitle } from "@/ui";
+import { Alert, Button, Card, CardContent, CardHeader, CardTitle } from "@/ui";
 import { CostConfirmDialog } from "./CostConfirmDialog";
 import { CreateLectureForm } from "./CreateLectureForm";
+import { ClashNotice, DraftConflict } from "./DraftConflict";
 import { MissingInputs } from "./MissingInputs";
+import { hasUnreadPages } from "./page-range";
 import { readChosenPages } from "./read-chosen-pages";
 import { useNewLesson } from "./use-new-lesson";
 
@@ -26,14 +29,30 @@ export function NewLecture() {
   const router = useRouter();
   const { packs } = usePacks();
   const lesson = useNewLesson();
-  const { material, pages, draft } = lesson;
-  const { busy, error, run } = lesson.action;
+  const { material, pages } = lesson;
+  const { busy: submitting, error, run } = lesson.submission;
   const [charge, setCharge] = useState<PendingCharge | null>(null);
+  /** Phần còn thiếu vừa phát hiện khi đọc trang: dừng lại cho giáo viên xem đã. */
+  const [newlyMissing, setNewlyMissing] = useState<string[]>([]);
 
   const open = (lecture: Lecture) => router.push(`/lectures/${lecture.id}`);
 
-  const readPages = async (source: Material) =>
-    lesson.setMaterial(await readChosenPages(token, source, pages));
+  /** Lưu bài và đọc nốt các trang đã chọn. null: chưa đi tiếp được. */
+  const prepare = async (): Promise<Lecture | null> => {
+    if (!material) return null;
+    setNewlyMissing([]);
+    const alreadyShown = lesson.missingInputs;
+    const lecture = await lesson.saveNow();
+    let missing = lecture.missing_inputs;
+    if (hasUnreadPages(material, pages)) {
+      const read = await readChosenPages(token, material, pages);
+      missing = await lesson.recheckMissingInputs(lecture.id);
+      lesson.setMaterial(read);
+    }
+    const unseen = missing.filter((item) => !alreadyShown.includes(item));
+    setNewlyMissing(unseen);
+    return unseen.length === 0 ? lecture : null;
+  };
 
   const propose = async (lecture: Lecture) => {
     try {
@@ -48,9 +67,8 @@ export function NewLecture() {
 
   const submit = () =>
     run(async () => {
-      if (!material) return;
-      const lecture = await lesson.saveNow();
-      await readPages(material);
+      const lecture = await prepare();
+      if (!lecture) return;
       const { outline_cost } = await getEstimate(token, lecture.id);
       if (outline_cost === 0) return propose(lecture);
       setCharge({
@@ -62,22 +80,19 @@ export function NewLecture() {
 
   const submitManual = () =>
     run(async () => {
-      if (!material) return;
-      const lecture = await lesson.saveNow();
-      await readPages(material);
-      open(lecture);
+      const lecture = await prepare();
+      if (lecture) open(lecture);
     });
 
   const submitQuick = () =>
     run(async () => {
-      if (!material) return;
-      const lecture = await lesson.saveNow();
+      const lecture = await prepare();
+      if (!lecture) return;
       const { slides_cost } = await getEstimate(token, lecture.id);
       setCharge({
         title: "Tạo nhanh: tự lên dàn ý và soạn slide",
         cost: slides_cost,
         start: async () => {
-          await readPages(material);
           await quickCreate(token, lecture.id);
           refreshUser();
           open(lecture);
@@ -95,21 +110,34 @@ export function NewLecture() {
     <Card>
       <CardHeader>
         <CardTitle>Chuẩn bị bài mới</CardTitle>
-        {draft && !lesson.saveError && (
-          <p className="text-sm text-fg-muted">Đã lưu bản nháp.</p>
-        )}
+        {lesson.isSaved && <p className="text-sm text-fg-muted">Đã lưu bản nháp.</p>}
       </CardHeader>
       <CardContent className="space-y-4">
         {error && <Alert variant="danger">{error}</Alert>}
+        {lesson.uploadError && (
+          <Alert variant="danger" title="Chưa tải được file lên">
+            {lesson.uploadError}
+          </Alert>
+        )}
+        {lesson.conflict && <DraftConflict busy={submitting} onLoadLatest={lesson.loadLatest} />}
+        <ClashNotice clashes={lesson.clashes} onDismiss={lesson.dismissClashes} />
         {lesson.saveError && (
           <Alert variant="warning" title="Chưa lưu được bản nháp">
             {lesson.saveError}
           </Alert>
         )}
-        <MissingInputs items={draft?.missing_inputs ?? []} />
-        {lesson.restoring ? (
-          <p className="text-sm">Đang mở bản nháp...</p>
-        ) : (
+        {lesson.materialNotFound && (
+          <Alert variant="warning" title="Chưa mở được tài liệu của bài này">
+            Bài nháp dùng một tài liệu cũ không còn trong danh sách gần đây. Tài liệu vẫn được giữ
+            trong bài và thông tin bạn sửa vẫn được lưu. Bạn{" "}
+            <Link href={`/lectures/${lesson.draftId}`} className="underline">
+              mở bài
+            </Link>{" "}
+            để soạn tiếp, hoặc chọn file khác bên dưới.
+          </Alert>
+        )}
+        <MissingInputs items={lesson.missingInputs} />
+        {lesson.ready ? (
           <CreateLectureForm
             packs={packs}
             values={lesson.values}
@@ -118,11 +146,33 @@ export function NewLecture() {
             pages={pages}
             onPagesChange={lesson.setPages}
             onFilesChange={lesson.upload}
-            busy={busy}
+            uploading={lesson.uploading}
+            submitting={submitting}
             onSubmit={submit}
             onManualOutline={submitManual}
             onQuickCreate={submitQuick}
           />
+        ) : lesson.restoreError ? (
+          <Alert variant="danger" title="Chưa mở được bản nháp">
+            <p>{lesson.restoreError} Bản nháp trên máy chủ không bị thay đổi.</p>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              className="mt-2"
+              onClick={lesson.retryRestore}
+            >
+              Thử lại
+            </Button>
+          </Alert>
+        ) : (
+          <p className="text-sm">Đang mở bản nháp...</p>
+        )}
+        {newlyMissing.length > 0 && (
+          <Alert variant="warning" title="Đã đọc xong các trang bạn chọn">
+            Tài liệu còn thiếu: {newlyMissing.join(", ")}. Bạn bấm lại nút bên trên nếu vẫn muốn đi
+            tiếp.
+          </Alert>
         )}
         {charge && (
           <CostConfirmDialog

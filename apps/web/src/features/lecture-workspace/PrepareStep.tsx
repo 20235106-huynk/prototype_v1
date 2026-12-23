@@ -12,13 +12,15 @@ import { MaterialInput } from "@/features/create-lecture/MaterialInput";
 import { MissingInputs } from "@/features/create-lecture/MissingInputs";
 import {
   defaultPages,
+  hasUnreadPages,
   pageRangeProblem,
   type PageSelection,
 } from "@/features/create-lecture/page-range";
 import { PageRangePicker } from "@/features/create-lecture/PageRangePicker";
 import { readChosenPages } from "@/features/create-lecture/read-chosen-pages";
+import { useMaterialUpload } from "@/features/create-lecture/use-material-upload";
 import { usePacks } from "@/features/subject-packs/use-packs";
-import { listMaterials, updateLecture, uploadMaterial } from "@/lib/api";
+import { errorMessage, listMaterials, updateLecture } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useAction } from "@/lib/use-action";
 import { Alert, Button, Card, CardContent } from "@/ui";
@@ -66,16 +68,13 @@ export function PrepareStep({ state, lecture }: { state: LectureState; lecture: 
   const paged = material !== null && material.page_count > 1;
   const rangeProblem = paged ? pageRangeProblem(pages, material.page_count) : null;
 
-  const upload = (files: File[]) =>
-    run(async () => {
-      const uploaded = await uploadMaterial(token, files);
-      setMaterial(uploaded);
-      setPages(defaultPages(uploaded.page_count));
-    });
+  const { upload, uploading, error: uploadError } = useMaterialUpload((uploaded) => {
+    setMaterial(uploaded);
+    setPages(defaultPages(uploaded.page_count));
+  });
 
   const save = () =>
     run(async () => {
-      if (material && paged) setMaterial(await readChosenPages(token, material, pages));
       // Đổi sang tài liệu không chia trang thì máy chủ tự xóa khoảng trang cũ.
       const range = paged
         ? { source_page_start: pages.pageStart, source_page_end: pages.pageEnd }
@@ -88,12 +87,21 @@ export function PrepareStep({ state, lecture }: { state: LectureState; lecture: 
           content_version: lecture.content_version,
         })
       );
+      // Đọc trang sau khi lưu: đọc lỗi thì tên bài và các ô khác vẫn giữ được.
+      if (material && hasUnreadPages(material, pages)) {
+        const read = await readChosenPages(token, material, pages).catch((err) => {
+          throw new Error(`Đã lưu thông tin, nhưng chưa đọc được trang: ${errorMessage(err)}`);
+        });
+        setMaterial(read);
+        await state.reload();
+      }
     });
 
   return (
     <Card>
       <CardContent className="space-y-4">
         {error && <Alert variant="danger">{error}</Alert>}
+        {uploadError && <Alert variant="danger">{uploadError}</Alert>}
         <MissingInputs items={lecture.missing_inputs} />
         {state.estimate && (
           <p className="text-sm text-fg-secondary">
@@ -101,11 +109,16 @@ export function PrepareStep({ state, lecture }: { state: LectureState; lecture: 
             {state.estimate.video_cost} credit.
           </p>
         )}
-        <fieldset disabled={locked} className="space-y-4">
+        <fieldset disabled={locked || busy} className="space-y-4">
           <MaterialInput label="Đổi tài liệu" material={material} onFilesChange={upload} />
           {paged && <PageRangePicker material={material} pages={pages} onChange={setPages} />}
           <LessonFields values={values} packs={packs} onChange={setValues} />
-          <Button type="button" loading={busy} disabled={rangeProblem !== null} onClick={save}>
+          <Button
+            type="button"
+            loading={busy || uploading}
+            disabled={rangeProblem !== null}
+            onClick={save}
+          >
             Lưu thông tin
           </Button>
         </fieldset>

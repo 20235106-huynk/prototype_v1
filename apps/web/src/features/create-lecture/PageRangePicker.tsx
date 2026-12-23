@@ -5,7 +5,13 @@ import React from "react";
 import type { Material } from "@lecture/design-system";
 import { Alert, FieldLabel, Input } from "@/ui";
 import { PagePreview } from "./PagePreview";
-import { canPreview, MAX_PAGES, pageRangeProblem, type PageSelection } from "./page-range";
+import {
+  canPreview,
+  isPageInFile,
+  MAX_PAGES,
+  pageRangeProblem,
+  type PageSelection,
+} from "./page-range";
 
 export function PageRangePicker({
   material,
@@ -18,7 +24,7 @@ export function PageRangePicker({
 }) {
   const { pageStart, pageEnd } = pages;
   const problem = pageRangeProblem(pages, material.page_count);
-  const inFile = (page: number) => page >= 1 && page <= material.page_count;
+  const inFile = (page: number) => isPageInFile(page, material.page_count);
 
   return (
     <div className="space-y-3">

@@ -12,11 +12,17 @@ export function defaultPages(pageCount: number): PageSelection {
   return { pageStart: 1, pageEnd: Math.min(pageCount, MAX_PAGES) };
 }
 
+/** Số trang nguyên và có trong file. */
+export function isPageInFile(page: number, pageCount: number): boolean {
+  return Number.isInteger(page) && page >= 1 && page <= pageCount;
+}
+
 /** Câu báo lỗi của khoảng trang đang chọn; khoảng hợp lệ thì trả null. */
 export function pageRangeProblem(pages: PageSelection, pageCount: number): string | null {
   const { pageStart, pageEnd } = pages;
-  const inFile = (page: number) => Number.isInteger(page) && page >= 1 && page <= pageCount;
-  if (!inFile(pageStart) || !inFile(pageEnd)) return `Bạn nhập số trang từ 1 đến ${pageCount}.`;
+  if (!isPageInFile(pageStart, pageCount) || !isPageInFile(pageEnd, pageCount)) {
+    return `Bạn nhập số trang từ 1 đến ${pageCount}.`;
+  }
   if (pageStart > pageEnd) return "Trang đầu phải đứng trước trang cuối.";
   const count = pageEnd - pageStart + 1;
   if (count > MAX_PAGES) {
