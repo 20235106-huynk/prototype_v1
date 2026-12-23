@@ -122,7 +122,7 @@ Khi soạn bài, hai nguồn này kết hợp như sau:
 
 ## 4. Ba bước soạn và kiểm tra chéo (`domains/lectures/composer.py`)
 
-Class `LectureComposer` trong [composer.py](../apps/api/app/domains/lectures/composer.py) chia việc soạn bài thành 3 vai trò. Theo luồng mục tiêu, **Bước 1 là một lần chạy riêng (`kind = outline`) và dừng lại chờ giáo viên duyệt**; Bước 2 và 3 thuộc lần chạy `slides`. Trong code, `propose_outline` làm Bước 1, `write_slides` làm Bước 2 và 3; phần còn thiếu nằm ở `PR-FLOW-04`:
+Class `LectureComposer` trong [composer.py](../apps/api/app/domains/lectures/composer.py) chia việc soạn bài thành 3 vai trò. Theo luồng mục tiêu, **Bước 1 là một lần chạy riêng (`kind = outline`) và dừng lại chờ giáo viên duyệt**; Bước 2 và 3 thuộc lần chạy `slides`. Trong code, `propose_outline` làm Bước 1, `write_slides` làm Bước 2 và 3:
 
 1. **Bước 1 — Lên dàn ý (`_plan_curriculum`)**:
    Đọc Mục lục tóm tắt trong khoảng trang của bài, khung tiết dạy của môn, lớp, thời lượng, mục tiêu, yêu cầu cần đạt và số slide gợi ý (`target_slide_count`), rồi chia bài học thành danh sách các phần. Mỗi phần có tên, loại hoạt động (`activity`), mục tiêu, yêu cầu cần đạt được gắn, số phút, số slide và mã nguồn `[sec_XX]`. Kết quả AI được chỉnh lại bằng code (`outline_rules.py`: mã mục và yêu cầu cần đạt phải có thật, tổng phút đúng thời lượng, tổng slide 3–30) rồi lưu vào `outline_json` để giáo viên sửa và duyệt.
@@ -130,7 +130,7 @@ Class `LectureComposer` trong [composer.py](../apps/api/app/domains/lectures/com
    Đọc nguyên văn các mục `sec_XX` của phần đang xét, soạn danh sách slide theo đúng mật độ chữ người dùng chọn (`concise`, `balanced`, `detailed`), tự động gắn dòng nguồn trang ở cuối slide và viết ghi chú đứng lớp (`speaker_notes`). Lời đọc cho TTS được viết ở lần chạy `narration`, từ slide giáo viên đã duyệt.
 3. **Bước 3 — Kiểm tra chéo với văn bản gốc (`_review_chapter`)**:
    Dùng một lượt gọi LLM ở `temperature=0.0` đối chiếu bản nháp slide với nguyên văn tài liệu nguồn. Nếu phát hiện số liệu/công thức không có trong bài gốc hoặc điểm dưới ngưỡng `AGENT_MIN_APPROVAL_SCORE` (mặc định `8.0/10`), hệ thống gửi danh sách lỗi quay lại Bước 2 để viết lại phần đó (tối đa `AGENT_MAX_REVISION_LOOPS` vòng).
-   Hết số vòng mà vẫn chưa đạt, **hoặc chính bước kiểm tra bị lỗi**, thì các slide của phần đó mang `grounding_status = needs_review` để giáo viên biết mà xem lại. Code hiện tại đang tự cho đạt 8.0 điểm khi bước kiểm tra lỗi; `PR-FLOW-04` sửa điểm này.
+   Hết số vòng mà vẫn chưa đạt, **hoặc chính bước kiểm tra bị lỗi**, thì các slide của phần đó mang `grounding_status = needs_review` để giáo viên biết mà xem lại. Lỗi ở bước kiểm tra không làm phần đó bị soạn lại. Mỗi phần có đúng số slide trong dàn ý (thừa thì cắt, thiếu thì soạn lại; hết vòng vẫn thiếu thì nhận số đang có và đánh dấu `needs_review`); giữa các vòng giữ bản có điểm cao nhất.
 
 ---
 

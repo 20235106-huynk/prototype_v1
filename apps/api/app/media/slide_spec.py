@@ -91,7 +91,6 @@ class SlideSpec(BaseModel):
     audio_url: str | None = None
     speaker_notes: str = ""
     # Lời đọc cho video. Để trống cho tới lần chạy "narration".
-    # TODO(PR-FLOW-04): Composer ngừng sinh lời đọc ở bước soạn slide.
     narration_script: str = ""
     # TODO(PR-FLOW-06): Tính narration_source_hash từ chữ nhìn thấy trên slide lúc viết lời đọc
     # (không tính ghi chú, hình, màu, số thứ tự).
@@ -100,7 +99,6 @@ class SlideSpec(BaseModel):
     # TODO(PR-AI-04): Thêm captions (danh sách {text, start, end}, không bắt buộc) cho phụ đề.
     # Ba thông tin độ tin cậy tách nhau, để cái này không che cái kia.
     # Mặc định needs_review: chưa kiểm tra thì không được coi là đạt.
-    # TODO(PR-FLOW-04): Composer điền grounding_status và grounding_issues sau bước đối chiếu.
     grounding_status: GroundingStatus = "needs_review"
     grounding_issues: list[str] = Field(default_factory=list)
     teacher_edited: bool = False
@@ -122,6 +120,8 @@ class SlideDeckSpec(BaseModel):
     # TODO(PR-DS-02): Thêm background_motif (mặc định "none"), LectureComposer gán theo gói môn.
     theme: ThemeTokens = Field(default_factory=ThemeTokens)
     slides: list[SlideSpec] = Field(min_length=1, max_length=30)
+    # Hash dàn ý đã dùng để soạn, để khôi phục bộ trước thì slides_source_hash cũng về đúng.
+    outline_hash: SkipJsonSchema[str | None] = None
 
 
 def visible_text(slide: SlideSpec) -> str:

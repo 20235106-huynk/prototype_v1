@@ -3,8 +3,8 @@
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.database import get_db
-from app.core.not_implemented import not_implemented
 from app.domains.auth.deps import get_current_user
 from app.domains.auth.models import User
 from app.domains.lectures.access import get_owned_lecture
@@ -74,8 +74,10 @@ async def create_slides(
     db: AsyncSession = Depends(get_db),
 ) -> RunAccepted:
     """Duyệt dàn ý và soạn slide (COST_SLIDE_GENERATION)."""
-    # TODO(PR-FLOW-04): Chưa có dàn ý thì 409; gọi start_run.
-    not_implemented("PR-FLOW-04", "soạn slide")
+    job = await start_run(
+        db, lecture_id=lecture.id, kind=RunKind.SLIDES, cost=settings.COST_SLIDE_GENERATION
+    )
+    return RunAccepted(job=LectureRun.model_validate(job))
 
 
 @router.post(
@@ -86,7 +88,11 @@ async def quick_create(
     db: AsyncSession = Depends(get_db),
 ) -> RunAccepted:
     """Tạo nhanh: thu luôn COST_SLIDE_GENERATION ngay từ đầu trên một lần chạy slides."""
-    # TODO(PR-FLOW-04): Gọi start_run(kind="slides", run_input={"propose_outline": True}),
-    # thu COST_SLIDE_GENERATION ngay từ đầu; tự lên dàn ý rồi soạn slide liền mạch, lỗi chặng nào
-    # cũng hoàn đủ 10 credit.
-    not_implemented("PR-FLOW-04", "tạo nhanh")
+    job = await start_run(
+        db,
+        lecture_id=lecture.id,
+        kind=RunKind.SLIDES,
+        cost=settings.COST_SLIDE_GENERATION,
+        run_input={"propose_outline": True},
+    )
+    return RunAccepted(job=LectureRun.model_validate(job))
