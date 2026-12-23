@@ -2,7 +2,7 @@ import json
 from functools import lru_cache
 from typing import ClassVar, Literal, Self
 
-from pydantic import field_validator, model_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -47,9 +47,16 @@ class Settings(BaseSettings):
     S3_ACCESS_KEY: str = "minioadmin"
     S3_SECRET_KEY: str = "minioadmin"
     S3_BUCKET_NAME: str = "lecture-assets"
-    # TODO(PR-FLOW-08): Thêm tên bucket riêng tư cho video, tài liệu gốc và hạn của URL ký.
     S3_REGION: str = "auto"
     LOCAL_STORAGE_DIR: str = "/tmp/lecture-storage"
+    # Kho riêng tư cho video và tài liệu gốc: chỉ mở được bằng URL có hạn.
+    S3_PRIVATE_BUCKET_NAME: str = "lecture-private"
+    LOCAL_PRIVATE_STORAGE_DIR: str = "/tmp/lecture-storage-private"
+    # Địa chỉ S3 mà trình duyệt mở được, dùng để ký URL có hạn. Để trống thì dùng S3_ENDPOINT_URL.
+    # Không dùng tên miền công khai của R2: URL ký chỉ chạy trên địa chỉ S3.
+    S3_PUBLIC_ENDPOINT_URL: str = ""
+    # Mặc định 3 giờ, đủ cho một buổi xem. R2 cho tối đa 7 ngày.
+    SIGNED_URL_EXPIRE_SECONDS: int = Field(default=3 * 60 * 60, ge=60, le=7 * 24 * 60 * 60)
 
     # Shared fallback API key across Runpod endpoints
     RUNPOD_API_KEY: str = ""
@@ -209,6 +216,16 @@ class Settings(BaseSettings):
                 return json.loads(v)
             return [item.strip() for item in v.split(",") if item.strip()]
         return v
+
+
+    @model_validator(mode="after")
+    def check_private_bucket(self) -> Self:
+        if self.STORAGE_BACKEND == "s3" and self.S3_PRIVATE_BUCKET_NAME == self.S3_BUCKET_NAME:
+            raise ValueError(
+                "S3_PRIVATE_BUCKET_NAME phải khác S3_BUCKET_NAME, nếu không video và tài liệu gốc "
+                "sẽ nằm trong kho công khai."
+            )
+        return self
 
 
 @lru_cache

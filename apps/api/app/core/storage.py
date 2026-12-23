@@ -1,4 +1,5 @@
 from abc import ABC, abstractmethod
+from functools import lru_cache
 from pathlib import Path
 
 import aioboto3
@@ -7,6 +8,10 @@ from botocore.config import Config
 from botocore.exceptions import ClientError
 
 from app.core.config import settings
+from app.core.security import create_file_token
+
+# Hạn của URL cho renderer, dài hơn một lần dựng video.
+INTERNAL_URL_EXPIRE_SECONDS = 7200
 
 # Mặc định của botocore là chờ 60 giây mỗi lần gọi và thử tới 5 lần, quá lâu khi API đang chờ.
 # read_timeout chỉ tính lúc chờ máy chủ gửi dữ liệu, không tính lúc đang gửi file lên, nên video
@@ -28,6 +33,11 @@ def is_missing_key(error: ClientError) -> bool:
 
 
 class StorageProvider(ABC):
+    """Kho file. Kho công khai chứa hình và lời đọc; kho riêng tư chứa video và tài liệu gốc."""
+
+    def __init__(self, *, private: bool = False) -> None:
+        self.private = private
+
     @abstractmethod
     async def upload_bytes(
         self, key: str, data: bytes, content_type: str = "application/octet-stream"
@@ -45,20 +55,33 @@ class StorageProvider(ABC):
         Không có file gốc thì ném FileNotFoundError.
         """
 
-    # TODO(PR-FLOW-08): Thêm cách lấy URL có hạn cho file riêng tư (video, tài liệu gốc).
-    # URL phải ký theo địa chỉ mà trình duyệt mở được, không phải địa chỉ nội bộ của Docker.
     # TODO(PR-PIPE-09): Thêm delete_key(key) và delete_prefix(prefix).
-    @abstractmethod
     def get_public_url(self, key: str) -> str:
+        """URL cố định, ai cũng mở được. Kho riêng tư không có URL này."""
+        if self.private:
+            raise ValueError("File riêng tư chỉ mở được bằng URL có hạn.")
+        return self._public_url(key)
+
+    @abstractmethod
+    def _public_url(self, key: str) -> str:
         ...
 
+    @abstractmethod
+    async def get_signed_url(self, key: str) -> str:
+        """URL có hạn để trình duyệt mở file trong kho riêng tư.
+
+        Không thu hồi được: ai có URL đều mở được cho tới khi hết SIGNED_URL_EXPIRE_SECONDS.
+        """
+
+    @abstractmethod
     async def get_internal_url(self, key: str) -> str:
         """URL để dịch vụ khác của hệ thống (renderer) tải file, không dùng cho trình duyệt."""
-        return self.get_public_url(key)
 
 
 class S3StorageProvider(StorageProvider):
-    def __init__(self) -> None:
+    def __init__(self, *, private: bool = False) -> None:
+        super().__init__(private=private)
+        self.bucket = settings.S3_PRIVATE_BUCKET_NAME if private else settings.S3_BUCKET_NAME
         session = get_session()
         session.set_default_client_config(S3_CONFIG)
         self._session = aioboto3.Session(botocore_session=session)
@@ -72,21 +95,13 @@ class S3StorageProvider(StorageProvider):
             "region_name": settings.S3_REGION,
         }
 
-    # TODO(PR-FLOW-08): Tạo và kiểm tra cả bucket riêng tư.
-    async def ensure_bucket(self) -> None:
-        async with self._session.client(**self._client_kwargs()) as client:
-            try:
-                await client.head_bucket(Bucket=settings.S3_BUCKET_NAME)
-            except ClientError:
-                await client.create_bucket(Bucket=settings.S3_BUCKET_NAME)
-
     async def upload_bytes(
         self, key: str, data: bytes, content_type: str = "application/octet-stream"
     ) -> str:
         clean_key = key.lstrip("/")
         async with self._session.client(**self._client_kwargs()) as client:
             await client.put_object(
-                Bucket=settings.S3_BUCKET_NAME,
+                Bucket=self.bucket,
                 Key=clean_key,
                 Body=data,
                 ContentType=content_type,
@@ -96,7 +111,7 @@ class S3StorageProvider(StorageProvider):
     async def download_bytes(self, key: str) -> bytes:
         clean_key = key.lstrip("/")
         async with self._session.client(**self._client_kwargs()) as client:
-            response = await client.get_object(Bucket=settings.S3_BUCKET_NAME, Key=clean_key)
+            response = await client.get_object(Bucket=self.bucket, Key=clean_key)
             return await response["Body"].read()
 
     async def copy_key(self, source_key: str, target_key: str) -> str:
@@ -104,9 +119,9 @@ class S3StorageProvider(StorageProvider):
         async with self._session.client(**self._client_kwargs()) as client:
             try:
                 await client.copy_object(
-                    Bucket=settings.S3_BUCKET_NAME,
+                    Bucket=self.bucket,
                     Key=clean_key,
-                    CopySource={"Bucket": settings.S3_BUCKET_NAME, "Key": source_key.lstrip("/")},
+                    CopySource={"Bucket": self.bucket, "Key": source_key.lstrip("/")},
                 )
             except ClientError as error:
                 # Để bên gọi phân biệt mất file với kho file đang lỗi.
@@ -115,18 +130,32 @@ class S3StorageProvider(StorageProvider):
                 raise
         return clean_key
 
-    async def get_internal_url(self, key: str) -> str:
-        # Trong Docker, S3_PUBLIC_URL là localhost nên renderer không mở được: ký theo địa chỉ nội bộ.
+    async def _sign(self, key: str, *, endpoint: str, expires_in: int) -> str:
+        """Ký ngay trong tiến trình, không gọi mạng. Địa chỉ máy chủ nằm trong chữ ký."""
+        options = self._client_kwargs() | {"endpoint_url": endpoint}
         config = Config(signature_version="s3v4")
-        async with self._session.client(**self._client_kwargs(), config=config) as client:
+        async with self._session.client(**options, config=config) as client:
             return await client.generate_presigned_url(
                 "get_object",
-                Params={"Bucket": settings.S3_BUCKET_NAME, "Key": key.lstrip("/")},
-                ExpiresIn=7200,
+                Params={"Bucket": self.bucket, "Key": key.lstrip("/")},
+                ExpiresIn=expires_in,
             )
 
+    async def get_signed_url(self, key: str) -> str:
+        return await self._sign(
+            key,
+            endpoint=settings.S3_PUBLIC_ENDPOINT_URL or settings.S3_ENDPOINT_URL,
+            expires_in=settings.SIGNED_URL_EXPIRE_SECONDS,
+        )
+
+    async def get_internal_url(self, key: str) -> str:
+        # Trong Docker, S3_PUBLIC_URL là localhost nên renderer không mở được: ký theo địa chỉ nội bộ.
+        return await self._sign(
+            key, endpoint=settings.S3_ENDPOINT_URL, expires_in=INTERNAL_URL_EXPIRE_SECONDS
+        )
+
     # TODO(PR-PIPE-09): Xóa theo lô (S3 delete_objects), trên cả hai bucket.
-    def get_public_url(self, key: str) -> str:
+    def _public_url(self, key: str) -> str:
         clean_key = key.lstrip("/")
         base = settings.S3_PUBLIC_URL.rstrip("/")
         if settings.S3_PUBLIC_URL_INCLUDE_BUCKET:
@@ -134,11 +163,15 @@ class S3StorageProvider(StorageProvider):
         return f"{base}/{clean_key}"
 
 
-# TODO(PR-FLOW-08): /storage đang mở công khai cả thư mục; file riêng tư phải để chỗ khác.
 # TODO(PR-PIPE-09): Xóa thư mục con an toàn, chặn đường dẫn có ".." thoát ra ngoài.
 class LocalStorageProvider(StorageProvider):
-    def __init__(self) -> None:
-        self.root = Path(settings.LOCAL_STORAGE_DIR)
+    def __init__(self, *, private: bool = False) -> None:
+        super().__init__(private=private)
+        public_root = Path(settings.LOCAL_STORAGE_DIR)
+        self.root = Path(settings.LOCAL_PRIVATE_STORAGE_DIR) if private else public_root
+        # Cả thư mục công khai được mở ở /storage (main.py).
+        if private and self.root.resolve().is_relative_to(public_root.resolve()):
+            raise ValueError("LOCAL_PRIVATE_STORAGE_DIR phải nằm ngoài LOCAL_STORAGE_DIR.")
         self.root.mkdir(parents=True, exist_ok=True)
 
     async def upload_bytes(
@@ -156,18 +189,29 @@ class LocalStorageProvider(StorageProvider):
     async def copy_key(self, source_key: str, target_key: str) -> str:
         return await self.upload_bytes(target_key, await self.download_bytes(source_key))
 
-    def get_public_url(self, key: str) -> str:
+    def _public_url(self, key: str) -> str:
         return f"/storage/{key.lstrip('/')}"
 
+    async def get_signed_url(self, key: str) -> str:
+        return f"{settings.API_V1_PREFIX}/files/{create_file_token(key.lstrip('/'))}"
 
-_storage_provider: StorageProvider | None = None
+    async def get_internal_url(self, key: str) -> str:
+        return await self.get_signed_url(key) if self.private else self.get_public_url(key)
 
 
+def _create_storage(*, private: bool) -> StorageProvider:
+    if settings.STORAGE_BACKEND == "local":
+        return LocalStorageProvider(private=private)
+    return S3StorageProvider(private=private)
+
+
+@lru_cache
 def get_storage() -> StorageProvider:
-    global _storage_provider
-    if _storage_provider is None:
-        if settings.STORAGE_BACKEND == "local":
-            _storage_provider = LocalStorageProvider()
-        else:
-            _storage_provider = S3StorageProvider()
-    return _storage_provider
+    """Kho công khai: hình và lời đọc của slide."""
+    return _create_storage(private=False)
+
+
+@lru_cache
+def get_private_storage() -> StorageProvider:
+    """Kho riêng tư: video và tài liệu gốc giáo viên tải lên."""
+    return _create_storage(private=True)

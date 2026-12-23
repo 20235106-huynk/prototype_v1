@@ -13,7 +13,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import settings
-from app.core.storage import get_storage
+from app.core.storage import get_private_storage
 from app.domains.auth.models import User
 from app.domains.materials import router as materials_router
 from app.domains.materials.indexer import MaterialIndexer
@@ -473,7 +473,7 @@ async def test_photos_become_one_material_in_order(
         (f"Page {i}", f"Ảnh rộng {w}.") for i, w in enumerate(widths, 1)
     ]
     material = await db_session.get(LearningMaterial, uuid.UUID(body["id"]))
-    with fitz.open(stream=await get_storage().download_bytes(material.storage_key)) as pdf:
+    with fitz.open(stream=await get_private_storage().download_bytes(material.storage_key)) as pdf:
         assert [page.rect.width for page in pdf] == widths
     preview = await client.get(
         f"{MATERIALS}/{body['id']}/pages/3/preview", headers=user_headers
@@ -540,7 +540,7 @@ async def test_parallel_reads_do_not_duplicate_sections(
 ):
     material_id = uuid.uuid4()
     key = f"materials/{committed_user.id}/{material_id}/sach.pdf"
-    await get_storage().upload_bytes(key, _text_pdf(40))
+    await get_private_storage().upload_bytes(key, _text_pdf(40))
     async with real_sessions() as db:
         db.add(
             LearningMaterial(

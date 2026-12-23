@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import settings
 from app.core.database import get_db
-from app.core.storage import get_storage
+from app.core.storage import get_private_storage
 from app.domains.auth.models import User, UserRole
 from app.domains.credits.models import CreditTransaction
 from app.domains.curricula import extraction, service
@@ -841,4 +841,4 @@ async def test_source_file_is_stored(api, headers, queue: FakeQueue, real_sessio
     async with real_sessions() as session:
         curriculum = await session.get(Curriculum, uuid.UUID(response.json()["id"]))
     assert curriculum.storage_key.endswith("/source.txt")
-    assert await get_storage().download_bytes(curriculum.storage_key) == "Bài một".encode()
+    assert await get_private_storage().download_bytes(curriculum.storage_key) == "Bài một".encode()

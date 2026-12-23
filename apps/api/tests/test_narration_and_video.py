@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import settings
 from app.core.database import get_db
-from app.core.storage import LocalStorageProvider, get_storage
+from app.core.storage import LocalStorageProvider, get_private_storage, get_storage
 from app.domains.auth.models import User
 from app.domains.credits.models import CreditTransaction
 from app.domains.lectures import narration, runs
@@ -603,7 +603,7 @@ async def test_video_is_built_from_the_snapshot(
     assert sorted(spoken) == ["Hai", "Một"]
     assert all(slide.audio_url for slide in rendered[0].slides)
     job = await _get(sessions, first)
-    assert await get_storage().download_bytes(job.video_key) == b"mp4 1"
+    assert await get_private_storage().download_bytes(job.video_key) == b"mp4 1"
     durations = [slide.estimated_duration_sec for slide in rendered[0].slides]
     assert job.video_chapters == [
         {"title": "Ý 1", "start_sec": 0.0},
@@ -617,7 +617,7 @@ async def test_video_is_built_from_the_snapshot(
     second = await _start(sessions, lecture, RunKind.VIDEO, {"video": VIDEO})
     assert await video_worker.run_video({}, str(second.id)) == "completed"
     assert sorted(spoken) == ["Hai", "Hai mới", "Một"]
-    assert await get_storage().download_bytes(job.video_key) == b"mp4 1"
+    assert await get_private_storage().download_bytes(job.video_key) == b"mp4 1"
 
 
 async def test_failed_video_is_refunded(
@@ -649,7 +649,7 @@ async def test_download_video(
 ):
     lecture = await _lecture(db_session, normal_user, _deck("Một"))
     empty = await _lecture(db_session, normal_user, _deck("Một"))
-    key = await get_storage().upload_bytes(f"lectures/{lecture.id}/videos/a.mp4", b"mp4")
+    key = await get_private_storage().upload_bytes(f"lectures/{lecture.id}/videos/a.mp4", b"mp4")
     job = LectureJob(
         lecture_id=lecture.id,
         user_id=normal_user.id,
@@ -663,8 +663,8 @@ async def test_download_video(
 
     missing = await client.get(f"{LECTURES}/{empty.id}/video.mp4", headers=user_headers)
     assert missing.status_code == 404
-    response = await client.get(
-        f"{LECTURES}/{lecture.id}/video.mp4", headers=user_headers
-    )
+    redirect = await client.get(f"{LECTURES}/{lecture.id}/video.mp4", headers=user_headers)
+    assert redirect.status_code == 307
+    response = await client.get(redirect.headers["location"])  # URL có hạn, không cần đăng nhập
     assert (response.status_code, response.content) == (200, b"mp4")
     assert response.headers["content-type"] == "video/mp4"

@@ -250,7 +250,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 
 ---
 
-### `[PR-FLOW-08]` Link chia sẻ video cho học sinh và kho lưu trữ riêng tư
+### `[PR-FLOW-08]` Link chia sẻ video cho học sinh và kho lưu trữ riêng tư ✅
 - **Labels**: `backend`, `devops`, `P1`, `Size-M` (2h · ~180 dòng)
 - **Blocked by**: `PR-FLOW-07`
 - **Nhánh Git**: `feat/pr-flow-08-share-link`
@@ -263,12 +263,12 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `docker-compose.yml` & `.env.example`
   - `apps/api/tests/test_share_link.py` *(mới)*
 - **Checklist triển khai & Review PR**:
-  - [ ] Thêm bucket riêng tư cho video và tài liệu gốc; `StorageProvider` cấp URL có hạn
-  - [ ] `PUT` và `DELETE /lectures/{id}/share` tạo hoặc xóa `share_token` ngẫu nhiên khó đoán; bật lại thì tạo token mới
-  - [ ] `GET /share/{token}` trả tên bài, danh sách mốc thời gian `chapters` và URL video có hạn (đủ cho một buổi xem và cho phép trang học sinh xin lại khi hết hạn); giới hạn tần suất theo IP
-  - [ ] Link luôn trả video thành công mới nhất; thêm `GET /lectures/{id}/video.mp4` cho giáo viên tải
-  - [ ] Viết test: tắt link thì trả `404`; response không chứa ghi chú, email hay slide; URL trực tiếp vào bucket riêng bị từ chối
-  - [ ] Review PR: Ghi rõ URL đã cấp còn dùng được tới khi hết hạn, nên đặt hạn ngắn nhưng đủ để xem hết video
+  - [x] Thêm bucket riêng tư cho video và tài liệu gốc; `StorageProvider` cấp URL có hạn
+  - [x] `PUT` và `DELETE /lectures/{id}/share` tạo hoặc xóa `share_token` ngẫu nhiên khó đoán; bật lại thì tạo token mới
+  - [x] `GET /share/{token}` trả tên bài, danh sách mốc thời gian `chapters` và URL video có hạn (đủ cho một buổi xem và cho phép trang học sinh xin lại khi hết hạn); giới hạn tần suất theo IP
+  - [x] Link luôn trả video thành công mới nhất; thêm `GET /lectures/{id}/video.mp4` cho giáo viên tải
+  - [x] Viết test: tắt link thì trả `404`; response không chứa ghi chú, email hay slide; URL trực tiếp vào bucket riêng bị từ chối
+  - [x] Review PR: Ghi rõ URL đã cấp còn dùng được tới khi hết hạn, nên đặt hạn ngắn nhưng đủ để xem hết video
 
 ---
 
@@ -761,8 +761,8 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/api/tests/test_cleanup_delete.py` *(mới)*
 - **Checklist triển khai & Review PR**:
   - [ ] Bổ sung `delete_key(key)` và `delete_prefix(prefix)` vào `StorageProvider` (`S3StorageProvider` xóa theo lô S3; `LocalStorageProvider` xóa thư mục con an toàn chống `..` path traversal)
-  - [ ] Thêm `DELETE /api/v1/lectures/{lecture_id}`: chặn `409 Conflict` nếu bài có lần chạy đang hoạt động; nếu không thì xóa `Lecture` cùng các lần chạy và gọi `delete_prefix(f"lectures/{lecture_id}/")` trên cả hai bucket
-  - [ ] Thêm `DELETE /api/v1/materials/{material_id}`: chặn `409` nếu vẫn còn bài giảng tham chiếu tới học liệu đó; nếu không còn thì xóa bản ghi và file gốc trên storage
+  - [ ] Thêm `DELETE /api/v1/lectures/{lecture_id}`: chặn `409 Conflict` nếu bài có lần chạy đang hoạt động; nếu không thì xóa `Lecture` cùng các lần chạy và gọi `delete_prefix(f"lectures/{lecture_id}/")` ở kho công khai và `delete_prefix(video_folder(lecture_id))` (`lectures/video_files.py`) ở kho riêng tư
+  - [ ] Thêm `DELETE /api/v1/materials/{material_id}`: chặn `409` nếu vẫn còn bài giảng tham chiếu tới học liệu đó; nếu không còn thì xóa bản ghi, file gốc ở kho riêng tư và hình lấy từ tài liệu ở kho công khai
   - [ ] Viết test xác nhận sau khi xóa bài giảng, file trên storage biến mất nhưng dòng lịch sử giao dịch trong `credit_transactions` vẫn giữ nguyên (`lecture_job_id = NULL`)
   - [ ] Review PR: Kiểm tra khóa ngoại `credit_transactions.lecture_job_id` dùng `ondelete="SET NULL"` để sổ cái tài chính không bao giờ bị xóa mất dòng lịch sử
 

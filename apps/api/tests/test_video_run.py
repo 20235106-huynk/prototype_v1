@@ -420,7 +420,7 @@ async def test_failed_update_keeps_the_old_video_and_refunds(
 ):
     lecture = await _lecture(sessions, committed_user, _deck("Một", "Hai"))
     await _build(api, lecture)
-    before = (await _detail(api, lecture))["latest_video"]
+    before = (await _detail(api, lecture))["latest_video"]["job_id"]
     await _save(api, lecture, _edit_script)
 
     async def broken(self: TTSService, **_options: Any) -> tuple[bytes, str]:
@@ -430,7 +430,8 @@ async def test_failed_update_keeps_the_old_video_and_refunds(
     with pytest.raises(RuntimeError, match="TTS is down"):
         await _build(api, lecture)
 
-    assert (await _detail(api, lecture))["latest_video"] == before
+    # URL có hạn được ký lại mỗi lần đọc nên chỉ so mã lần chạy.
+    assert (await _detail(api, lecture))["latest_video"]["job_id"] == before
     assert await _amounts(sessions, committed_user) == [-15, -3, 3]
     # So với video thành công gần nhất, không phải lần vừa lỗi.
     assert (await _estimate(api, lecture))["video_cost"] == 3

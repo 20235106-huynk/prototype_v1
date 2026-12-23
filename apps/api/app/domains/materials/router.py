@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.not_implemented import not_implemented
-from app.core.storage import get_storage
+from app.core.storage import get_private_storage, get_storage
 from app.domains.auth.deps import get_current_user
 from app.domains.auth.models import User
 from app.domains.materials import images as material_images
@@ -172,9 +172,8 @@ async def upload_material(
     sections = await indexer.describe_sections(processed.sections)
 
     material_id = uuid.uuid4()
-    # TODO(PR-FLOW-08): Lưu tài liệu gốc vào bucket riêng tư, không để tải công khai.
     storage_key = f"materials/{current_user.id}/{material_id}/{filename}"
-    await get_storage().upload_bytes(storage_key, data, content_type=content_type)
+    await get_private_storage().upload_bytes(storage_key, data, content_type=content_type)
 
     images = await _store_images(current_user.id, material_id, processed.images)
 
@@ -334,7 +333,7 @@ async def read_material_pages(
     # Không giữ phiên DB trong lúc OCR và gọi LLM.
     await db.commit()
 
-    content = await get_storage().download_bytes(material.storage_key)
+    content = await get_private_storage().download_bytes(material.storage_key)
     processor = DocumentProcessor()
     sections: list[dict[str, Any]] = []
     ocr_used = False
@@ -389,7 +388,7 @@ async def preview_material_page(
             detail=f"Tài liệu chỉ có {material.page_count} trang.",
         )
     await db.commit()
-    content = await get_storage().download_bytes(material.storage_key)
+    content = await get_private_storage().download_bytes(material.storage_key)
     image = await asyncio.to_thread(
         render_preview, filename=material.filename, content=content, page=page
     )

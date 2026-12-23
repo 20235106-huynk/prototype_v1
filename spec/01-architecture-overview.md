@@ -8,7 +8,7 @@ Người dùng chính là **giáo viên**: slide để đứng lớp là kết q
 4. Giáo viên sửa slide trên web (xem trước khung 16:9 tức thì, chỉ khóa đúng slide đang tạo hình/viết lại lẻ), sau đó **trình chiếu hoặc tải PowerPoint** để đứng lớp.
 5. Nếu cần gửi học sinh: worker viết lời đọc từ chữ và thông số hình khoa học trên slide đã duyệt, giáo viên duyệt lời đọc, hệ thống đọc giọng (TTS), xuất **video MP4** qua Remotion và tạo link chia sẻ kèm mục lục từng phần.
 
-> Backend của bước 1–4 đã chạy. Bước 5 đã có lời đọc và video; link chia sẻ chưa viết, API trả `501`: làm ở `PR-FLOW-08` trong [10-implementation-tasks.md](10-implementation-tasks.md). Quét OCR nền cho PDF scan dài làm ở `PR-PIPE-02`.
+> Backend của bước 1–4 đã chạy. Bước 5 đã có lời đọc, video và API link chia sẻ; trang xem cho học sinh làm ở `PR-FE-15` trong [10-implementation-tasks.md](10-implementation-tasks.md). Quét OCR nền cho PDF scan dài làm ở `PR-PIPE-02`.
 
 ---
 
