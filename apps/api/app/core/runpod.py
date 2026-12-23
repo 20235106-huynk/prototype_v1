@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import random
 from typing import Any
 
 import anyio
@@ -10,6 +11,15 @@ logger = logging.getLogger(__name__)
 FINISHED_STATES = {"COMPLETED", "FAILED", "CANCELLED", "TIMED_OUT"}
 # Gửi lệnh hủy không được giữ chân người gọi lâu.
 CANCEL_TIMEOUT_SEC = 5.0
+# Lỗi tạm thời khi hỏi trạng thái: job vẫn chạy trên Runpod, chờ rồi hỏi lại.
+RETRY_STATUS_CODES = {429, 502, 503, 504}
+MAX_RETRY_DELAY_SEC = 30.0
+
+
+def _is_temporary(error: httpx.HTTPError) -> bool:
+    if isinstance(error, httpx.HTTPStatusError):
+        return error.response.status_code in RETRY_STATUS_CODES
+    return isinstance(error, httpx.TransportError)  # mất mạng, hết giờ chờ một yêu cầu
 
 
 class RunpodQueueClient:
@@ -71,13 +81,26 @@ class RunpodQueueClient:
     async def _wait_until_finished(
         self, client: httpx.AsyncClient, job_id: str, poll_interval_sec: float
     ) -> dict[str, Any]:
+        delay = poll_interval_sec
         while True:
-            response = await client.get(f"{self.base_url}/status/{job_id}", headers=self.headers)
-            response.raise_for_status()
+            try:
+                response = await client.get(
+                    f"{self.base_url}/status/{job_id}", headers=self.headers
+                )
+                response.raise_for_status()
+            except httpx.HTTPError as error:
+                if not _is_temporary(error):
+                    raise
+                # Giãn dần, cộng một khoảng ngẫu nhiên để nhiều job không hỏi lại cùng lúc.
+                delay = min(delay * 2, MAX_RETRY_DELAY_SEC)
+                logger.warning("Status of Runpod job %s unavailable: %r", job_id, error)
+                await asyncio.sleep(delay * random.uniform(1.0, 1.5))
+                continue
             body = response.json()
             if body.get("status") in FINISHED_STATES:
                 return body
-            await asyncio.sleep(poll_interval_sec)
+            delay = poll_interval_sec
+            await asyncio.sleep(delay)
 
     async def _cancel(self, client: httpx.AsyncClient, job_id: str) -> None:
         """Bảo Runpod bỏ job. Hủy không được thì chỉ ghi log, để lỗi gốc vẫn tới người gọi."""

@@ -123,3 +123,69 @@ async def test_failed_cancel_keeps_the_original_error(serve, monkeypatch, broken
     async with asyncio.timeout(5):
         with pytest.raises(TimeoutError, match="job-1 timed out"):
             await _run(timeout_sec=0.05)
+
+
+@pytest.mark.parametrize(
+    "failure", [429, 502, 503, 504, httpx.ConnectError("down"), httpx.ReadTimeout("slow")]
+)
+async def test_temporary_status_error_is_retried(serve, failure: int | Exception) -> None:
+    fake = FakeRunpod(failure, failure, "COMPLETED")
+    serve(fake)
+
+    assert await _run() == {"ok": True}
+    assert fake.calls == ["run", "status", "status", "status"]
+
+
+@pytest.mark.parametrize("code", [401, 404, 500])
+async def test_other_status_error_cancels_without_retry(serve, code: int) -> None:
+    fake = FakeRunpod(code)
+    serve(fake)
+
+    with pytest.raises(httpx.HTTPStatusError):
+        await _run()
+    assert fake.calls == ["run", "status", "cancel"]
+
+
+async def test_retry_delay_grows_and_resets(serve, monkeypatch) -> None:
+    fake = FakeRunpod(429, 429, 429, "IN_PROGRESS", 429, "COMPLETED")
+    serve(fake)
+    delays: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        delays.append(seconds)
+
+    monkeypatch.setattr(runpod.asyncio, "sleep", sleep)
+    monkeypatch.setattr(runpod.random, "uniform", lambda low, high: 1.0)
+    monkeypatch.setattr(runpod, "MAX_RETRY_DELAY_SEC", 7.0)
+
+    await _run(poll_interval_sec=2.0)
+
+    assert delays == [4.0, 7.0, 7.0, 2.0, 4.0]
+
+
+async def test_retries_stop_at_the_deadline(serve) -> None:
+    fake = FakeRunpod(503)
+    serve(fake)
+
+    # Lần chờ sau (20 giây trở lên) dài hơn hạn: phải dừng ở hạn, không ngủ cho hết.
+    async with asyncio.timeout(5):
+        with pytest.raises(TimeoutError, match="job-1 timed out"):
+            await _run(poll_interval_sec=10, timeout_sec=0.05)
+    assert fake.calls == ["run", "status", "cancel"]
+
+
+@pytest.mark.parametrize("failure", [503, httpx.ConnectError("down")])
+async def test_submit_is_never_retried(serve, failure: int | Exception) -> None:
+    calls: list[str] = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        if isinstance(failure, Exception):
+            raise failure
+        return httpx.Response(failure)
+
+    serve(handler)
+
+    with pytest.raises(httpx.HTTPError):
+        await _run()
+    assert len(calls) == 1
