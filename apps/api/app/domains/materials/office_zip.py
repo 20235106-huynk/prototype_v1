@@ -24,8 +24,9 @@ def check_unzipped_size(content: bytes) -> None:
             if entry.compress_type not in (ZIP_STORED, ZIP_DEFLATED):
                 raise BadZipFile("Kiểu nén không dùng trong file Office.")
             # Dung lượng ghi trong zip có thể khai gian và zipfile dừng đọc theo số đó. Nới ra
-            # để đếm tới hết dữ liệu thật; file khai gian sẽ bị lộ nhờ sai mã CRC.
-            entry.file_size = MAX_UNZIPPED_BYTES + 1
+            # để đếm tới hết dữ liệu thật; file khai gian sẽ bị lộ nhờ sai mã CRC. Thêm một lượt
+            # đọc để file vượt mức chút ít vẫn được báo là quá lớn, không phải bị hỏng.
+            entry.file_size = MAX_UNZIPPED_BYTES + _CHUNK_BYTES
             with archive.open(entry) as part:
                 chunk = part.read(_CHUNK_BYTES)
                 start = chunk.lstrip(_BEFORE_XML)
