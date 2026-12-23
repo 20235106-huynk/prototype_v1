@@ -24,10 +24,16 @@ async def _load_user_from_token(token: str, db: AsyncSession) -> User:
         ) from exc
 
     user = await db.get(User, user_id)
-    if not user or not user.is_active:
+    if not user:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="User not found or inactive.",
+            detail="User not found.",
+        )
+    if not user.is_active:
+        # 403 chứ không phải 401: đăng nhập lại cũng không vào được.
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="User account is disabled.",
         )
     return user
 

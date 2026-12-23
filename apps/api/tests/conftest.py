@@ -39,10 +39,18 @@ from sqlalchemy.pool import NullPool
 
 from app.core.config import settings
 from app.core.database import get_db
-from app.domains.auth.models import User
+from app.core.security import create_access_token, hash_password
+from app.domains.auth.models import User, UserRole
 from app.main import app
 
-# TODO(PR-TEST-02): Thêm fixture normal_user và admin_user kèm header JWT.
+USER_PASSWORD = "test-only-password"
+_password_hash = hash_password(USER_PASSWORD)
+
+
+def auth_headers(user: User) -> dict[str, str]:
+    """Header đăng nhập của một user trong test."""
+    token = create_access_token(subject=str(user.id), role=user.role.value)
+    return {"Authorization": f"Bearer {token}"}
 
 
 @pytest.fixture
@@ -76,6 +84,38 @@ async def client(db_session: AsyncSession) -> AsyncGenerator[httpx.AsyncClient, 
             yield http
     finally:
         app.dependency_overrides.pop(get_db)
+
+
+async def _add_user(db: AsyncSession, role: UserRole) -> User:
+    user = User(
+        email=f"{uuid.uuid4()}@example.com",
+        hashed_password=_password_hash,
+        role=role,
+        credit_balance=30,
+    )
+    db.add(user)
+    await db.commit()
+    return user
+
+
+@pytest.fixture
+async def normal_user(db_session: AsyncSession) -> User:
+    return await _add_user(db_session, UserRole.USER)
+
+
+@pytest.fixture
+async def admin_user(db_session: AsyncSession) -> User:
+    return await _add_user(db_session, UserRole.ADMIN)
+
+
+@pytest.fixture
+def user_headers(normal_user: User) -> dict[str, str]:
+    return auth_headers(normal_user)
+
+
+@pytest.fixture
+def admin_headers(admin_user: User) -> dict[str, str]:
+    return auth_headers(admin_user)
 
 
 @pytest.fixture
