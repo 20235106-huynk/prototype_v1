@@ -1,0 +1,25 @@
+<# Nhận một danh sách để test biên dịch được mọi chất trong một file. #>
+<% extends "_base.tex" %>
+<% block preamble %>
+\usepackage{chemfig}
+\setchemfig{atom sep=2.6em, bond style={line width=0.8pt}}
+<% endblock %>
+<% block body %>
+<% if molecules|length > 1 %>
+\begin{minipage}{40cm}\raggedright
+<% endif %>
+<% for molecule in molecules %>
+\begin{tabular}{@{}c@{}}
+\rule{5cm}{0pt}\\
+\chemfig{<< molecule.chemfig >>}\\[14pt]
+<< molecule.title >><% if molecule.formula %> (<< molecule.formula >>)<% endif %>
+
+\end{tabular}
+<% if not loop.last %>
+\hspace{8mm}
+<% endif %>
+<% endfor %>
+<% if molecules|length > 1 %>
+\end{minipage}
+<% endif %>
+<% endblock %>

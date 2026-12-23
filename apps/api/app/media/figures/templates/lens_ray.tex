@@ -1,0 +1,43 @@
+<# Trục chính là trục x, thấu kính ở x = 0; tỉ lệ đã đổi sang cm ở physics_drawing.py. #>
+<% extends "_base.tex" %>
+<% block preamble %>
+\usetikzlibrary{decorations.markings}
+\tikzset{ray/.style={figcurve, line width=1pt, postaction={decorate},
+  decoration={markings, mark=at position #1 with {\arrow{Stealth[length=2.8mm]}}}}}
+<% endblock %>
+<% block body %>
+\begin{tikzpicture}[line cap=round, line join=round]
+\draw[line width=0.7pt] (<< axis[0] >>,0) -- (<< axis[1] >>,0);
+<% if converging %>
+\draw[{Stealth[length=3.5mm]}-{Stealth[length=3.5mm]}, line width=1.2pt] (0,<< -half >>) -- (0,<< half >>);
+<% else %>
+\draw[{Stealth[length=3.5mm, reversed]}-{Stealth[length=3.5mm, reversed]}, line width=1.2pt] (0,<< -half >>) -- (0,<< half >>);
+<% endif %>
+<% for ray in rays %>
+<% for a in ray.solid[:-1] %>
+<% set b = ray.solid[loop.index] %>
+<# Mũi tên trên tia ló đặt xa tiêu điểm. #>
+\draw[ray=<% if loop.last %>0.8<% else %>0.55<% endif %>] (<< a[0] >>,<< a[1] >>) -- (<< b[0] >>,<< b[1] >>);
+<% endfor %>
+<% for a in ray.dashed[:-1] %>
+<% set b = ray.dashed[loop.index] %>
+\draw[figcurve, dashed, line width=0.8pt] (<< a[0] >>,<< a[1] >>) -- (<< b[0] >>,<< b[1] >>);
+<% endfor %>
+<% endfor %>
+\draw[-{Stealth[length=3mm]}, line width=1.6pt] (<< object.foot[0] >>,0) -- (<< object.tip[0] >>,<< object.tip[1] >>);
+\node[anchor=south, inner sep=3pt] at (<< object.tip[0] >>,<< object.tip[1] >>) {$B$};
+<% if image %>
+\draw[figasymptote, -{Stealth[length=3mm]}, line width=1.6pt<% if not image.real %>, dashed<% endif %>] (<< image.foot[0] >>,0) -- (<< image.tip[0] >>,<< image.tip[1] >>);
+\node[anchor=<% if image.tip[1] < 0 %>north<% else %>south<% endif %>, inner sep=3pt] at (<< image.tip[0] >>,<< image.tip[1] >>) {$B'$};
+<% endif %>
+<% for x in focal %>
+\fill (<< x >>,0) circle[radius=1.8pt];
+<% endfor %>
+\fill (0,0) circle[radius=1.8pt];
+\node[anchor=<< origin_anchor >>, inner sep=3pt] at (0,0) {$O$};
+<% for label in labels %>
+\node[anchor=<< label.anchor >>, inner sep=1pt] at (<< label.x >>,<< label.y >>) {<< label.text >>};
+<% endfor %>
+\node[font=\bfseries] at (<< caption_position[0] >>,<< caption_position[1] >>) {<< caption >>};
+\end{tikzpicture}
+<% endblock %>
