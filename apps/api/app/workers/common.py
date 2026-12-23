@@ -26,10 +26,15 @@ MAX_MEDIA_CONCURRENCY = 3
 # Thời gian tối đa của một lần chạy. Phải ngắn hơn job_timeout của ARQ (workers/settings.py).
 RUN_TIMEOUT_SEC = 1800
 
-# Khoảng cách giữa hai lần báo lần chạy còn sống.
-HEARTBEAT_SEC = 60
+# Khoảng cách giữa hai lần báo lần chạy còn sống, cũng là độ trễ tối đa để một lần chạy đang chờ
+# LLM nhận ra mình đã bị dừng.
+HEARTBEAT_SEC = 15
 
 RunFunction = Callable[[dict[str, Any], str], Awaitable[str]]
+
+
+class RunStopped(Exception):
+    """Lần chạy đã bị dừng hoặc thu hồi: bỏ phần việc còn lại, tiền đã được xử lý ở nơi khác."""
 
 
 async def _touch_run(job_id: UUID) -> bool:
@@ -45,18 +50,34 @@ async def _touch_run(job_id: UUID) -> bool:
     return touched is not None
 
 
-async def _heartbeat(job_id: UUID) -> None:
-    """Báo lần chạy còn sống, để reap_stale_jobs không thu hồi nhầm một chặng kéo dài."""
+async def _is_completed(job_id: UUID) -> bool:
+    async with AsyncSessionLocal() as db:
+        status = await db.scalar(select(LectureJob.status).where(LectureJob.id == job_id))
+    return status == LectureJobStatus.COMPLETED
+
+
+async def _heartbeat(job_id: UUID, stop: asyncio.Timeout) -> None:
+    """Báo lần chạy còn sống, để reap_stale_jobs không thu hồi nhầm một chặng kéo dài.
+
+    Lần chạy bị dừng hoặc thu hồi thì cho `stop` hết hạn ngay để hủy phần việc đang chờ.
+    """
     while True:
         await asyncio.sleep(HEARTBEAT_SEC)
         try:
-            await _touch_run(job_id)
+            if await _touch_run(job_id):
+                continue
+            # completed là do chính lần chạy này đặt, nó còn phải báo cho web.
+            if not await _is_completed(job_id):
+                stop.reschedule(asyncio.get_running_loop().time())
+            return
         except Exception:
             logger.warning("Heartbeat failed for run %s", job_id, exc_info=True)
 
 
 def lecture_run(run: RunFunction) -> RunFunction:
     """Gắn cho mọi hàm run_<kind>: chạy lỗi hoặc quá giờ thì đặt job failed và hoàn tiền.
+
+    Lần chạy bị dừng giữa chừng thì trả "stopped", không hoàn thêm.
 
     Worker tắt chủ động thì CancelledError bay thẳng ra ngoài, không hoàn, để ARQ chạy lại. ARQ
     cũng báo quá giờ bằng CancelledError nên không phân biệt được; vì vậy tự đặt thời hạn ở đây.
@@ -69,18 +90,24 @@ def lecture_run(run: RunFunction) -> RunFunction:
             logger.warning("Skipping run %s: it is no longer active", job_id)
             return "skipped"
 
-        heartbeat = asyncio.create_task(_heartbeat(UUID(job_id)))
+        # Hai thời hạn riêng để phân biệt bị dừng, quá giờ và worker tắt.
+        stop = asyncio.timeout(None)
         deadline = asyncio.timeout(RUN_TIMEOUT_SEC)
         try:
-            async with deadline:
-                return await run(ctx, job_id)
-        except Exception:
+            async with stop, deadline:
+                heartbeat = asyncio.create_task(_heartbeat(UUID(job_id), stop))
+                try:
+                    return await run(ctx, job_id)
+                finally:
+                    heartbeat.cancel()
+        except Exception as error:
+            if stop.expired() or isinstance(error, RunStopped):
+                logger.info("Run %s was stopped", job_id)
+                return "stopped"
             reason = "Quá thời gian xử lý." if deadline.expired() else "Hệ thống gặp lỗi khi xử lý."
             async with AsyncSessionLocal() as db:
                 await refund_failed_run(db, job_id=UUID(job_id), reason=reason)
             raise
-        finally:
-            heartbeat.cancel()
 
     return wrapper
 
@@ -92,9 +119,11 @@ async def update_progress(
     progress: int,
     message: str,
 ) -> None:
-    """Lưu tiến độ của lần chạy và báo cho web qua kênh của bài giảng."""
-    # TODO(PR-FLOW-11): Trước mỗi chặng, đọc lại trạng thái; đã cancelled thì dừng.
-    # Có điều kiện để không hồi sinh lần chạy đã bị thu hồi và hoàn tiền. Luôn đặt updated_at,
+    """Lưu tiến độ của lần chạy và báo cho web qua kênh của bài giảng.
+
+    Lần chạy không còn hoạt động thì ném RunStopped, nên gọi trước mỗi chặng tốn tiền.
+    """
+    # Có điều kiện để không hồi sinh lần chạy đã dừng hoặc đã hoàn tiền. Luôn đặt updated_at,
     # vì trạng thái và tiến độ có thể không đổi.
     saved = await db.scalar(
         update(LectureJob)
@@ -104,7 +133,7 @@ async def update_progress(
     )
     await db.commit()
     if saved is None:
-        return
+        raise RunStopped
     await _publish_safely(
         job.lecture_id,
         "progress",

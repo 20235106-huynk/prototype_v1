@@ -38,10 +38,11 @@ from app.domains.lectures.editing import (
     require_pack,
 )
 from app.domains.lectures.lecture_view import to_lecture_detail, to_lecture_summary
-from app.domains.lectures.models import Lecture
+from app.domains.lectures.models import Lecture, LectureJob
 from app.domains.lectures.outline_rules import lesson_structure_of, suggest_slide_count
 from app.domains.lectures.packs import resolve_subject_pack
 from app.domains.lectures.pricing import estimate_costs
+from app.domains.lectures.runs import FINISHED_STATUSES, cancel_run
 from app.domains.lectures.schemas import (
     CreateLectureRequest,
     LectureDetail,
@@ -296,8 +297,8 @@ async def cancel_lecture_run(
     db: AsyncSession = Depends(get_db),
 ) -> LectureRun:
     """Dừng một lần chạy đang hoạt động."""
-    # TODO(PR-FLOW-11): Gọi cancel_run trong runs.py.
-    not_implemented("PR-FLOW-11", "dừng lần chạy")
+    job = await cancel_run(db, lecture_id=lecture.id, job_id=job_id)
+    return LectureRun.model_validate(job)
 
 
 @router.get("/{lecture_id}/stream")
@@ -330,6 +331,12 @@ async def _snapshot(lecture_id: UUID, viewer_id: UUID) -> LectureDetail | None:
         return await to_lecture_detail(db, lecture, owner=owner)
 
 
+async def _run_finished(job_id: UUID) -> bool:
+    async with AsyncSessionLocal() as db:
+        job_status = await db.scalar(select(LectureJob.status).where(LectureJob.id == job_id))
+    return job_status is None or job_status in FINISHED_STATUSES
+
+
 async def _lecture_events(lecture_id: UUID, viewer_id: UUID) -> AsyncIterator[str]:
     # Đăng ký kênh trước khi đọc DB, để không lọt sự kiện phát ra giữa hai bước.
     async with lecture_subscription(str(lecture_id)) as events:
@@ -339,5 +346,14 @@ async def _lecture_events(lecture_id: UUID, viewer_id: UUID) -> AsyncIterator[st
         yield _sse("snapshot", detail.model_dump(mode="json"))
         if detail.active_run is None:
             return
+        run_id = detail.active_run.id
         async for event in events:
-            yield ": ping\n\n" if event is None else _sse(event["event"], event["data"])
+            if event is not None:
+                yield _sse(event["event"], event["data"])
+            elif not await _run_finished(run_id):
+                yield ": ping\n\n"
+            else:
+                # Sự kiện kết thúc đã lỡ vì Redis lỗi: không đóng thì luồng mở mãi.
+                if detail := await _snapshot(lecture_id, viewer_id):
+                    yield _sse("snapshot", detail.model_dump(mode="json"))
+                return

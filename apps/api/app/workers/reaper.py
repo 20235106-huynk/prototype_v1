@@ -16,8 +16,8 @@ from app.domains.lectures.runs import FINISHED_STATUSES, queue_job_id, refund_fa
 
 logger = logging.getLogger(__name__)
 
-# Lần chạy còn sống làm mới updated_at mỗi phút (_heartbeat trong common.py), nên im lặng lâu như vậy
-# là worker đã chết. Phải ngắn hơn job_timeout, nếu không ARQ luôn chạy lại job trước khi kịp thu hồi.
+# Lần chạy còn sống làm mới updated_at mỗi 15 giây (_heartbeat trong common.py), nên im lặng lâu như
+# vậy là worker đã chết. Phải ngắn hơn job_timeout, nếu không ARQ luôn chạy lại job trước khi kịp thu hồi.
 STALE_AFTER = timedelta(minutes=25)
 
 

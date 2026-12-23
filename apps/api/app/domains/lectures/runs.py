@@ -171,10 +171,53 @@ async def _create_paid_run(
 
 
 async def cancel_run(db: AsyncSession, *, lecture_id: UUID, job_id: UUID) -> LectureJob:
-    """Dừng một lần chạy. Gọi lại lần hai không đổi gì."""
-    # TODO(PR-FLOW-11): Khóa dòng job rồi đặt cancelled. Còn trong hàng đợi thì hoàn đủ,
-    # đã bắt đầu thì không hoàn.
-    raise NotImplementedError("PR-FLOW-11")
+    """Dừng một lần chạy. Hàm này commit `db`. Lần chạy đã kết thúc thì trả nguyên.
+
+    Còn trong hàng đợi thì hoàn đủ, đã bắt đầu thì không hoàn.
+    """
+    job = await db.scalar(
+        select(LectureJob)
+        .where(LectureJob.id == job_id, LectureJob.lecture_id == lecture_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if job is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy lần chạy."
+        )
+    if job.status in FINISHED_STATUSES:
+        # commit chứ không rollback: chỉ để nhả khóa, rollback làm `job` hết hạn.
+        await db.commit()
+        return job
+
+    # TODO(PR-FLOW-07): Video còn chờ ở renderer cũng hoàn đủ, và gửi tín hiệu hủy sang renderer.
+    refunded = job.credit_cost if job.status == LectureJobStatus.QUEUED else 0
+    job.status = LectureJobStatus.CANCELLED
+    if refunded > 0:
+        await CreditService.refund_for_job(
+            db,
+            user_id=job.user_id,
+            lecture_job_id=job.id,
+            amount=refunded,
+            reason="Giáo viên dừng khi còn chờ.",
+        )
+    await db.commit()
+
+    try:
+        await publish_lecture_event(
+            str(lecture_id),
+            "cancelled",
+            {
+                "job_id": str(job.id),
+                "kind": job.kind.value,
+                "status": job.status.value,
+                "refunded": refunded,
+            },
+        )
+    except Exception:
+        # Đã dừng xong; web vẫn thấy khi tải lại bài.
+        logger.warning("Could not publish cancellation of run %s", job.id, exc_info=True)
+    return job
 
 
 async def refund_failed_run(
