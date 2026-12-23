@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import express, { type Request } from "express";
+import { rateLimit } from "express-rate-limit";
 import { bundle } from "@remotion/bundler";
 import { makeCancelSignal, renderMedia, selectComposition } from "@remotion/renderer";
 import {
@@ -13,6 +14,11 @@ import {
 } from "@lecture/design-system";
 
 const app = express();
+// Chặn gọi dồn dập, tính theo IP. API và worker chỉ có vài IP, nên để mức cao hơn hẳn nhu cầu thật:
+// lệnh dựng bị 429 thì video thành ảnh tĩnh, lệnh hủy bị 429 thì giáo viên có thể mất credit.
+app.use(
+  rateLimit({ windowMs: 60_000, limit: 600, standardHeaders: "draft-8", legacyHeaders: false })
+);
 app.use(express.json({ limit: "25mb" }));
 
 const PORT = Number(process.env.PORT || 4000);
