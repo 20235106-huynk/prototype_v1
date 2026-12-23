@@ -127,10 +127,12 @@ Khác với lỗi Python thông thường (vào được khối `except` để h
 ### Giải pháp 3 lớp: Checkpoint + Cron Reaper + Khóa chống hoàn tiền kép
 1. **Lưu Checkpoint sau từng chặng lớn** tại [workers/runs/](../apps/api/app/workers/runs/):
    - Việc tách `outline`, `slides`, `narration`, `video` thành các lần chạy riêng ([11-user-flow.md](11-user-flow.md)) đã là checkpoint lớn nhất: video lỗi không đụng tới slide. Bên trong từng lần chạy, phần đã tốn tiền được giữ lại:
-     - `slides`: soạn xong chữ thì lưu bản nháp vào `lecture_jobs.deck_snapshot`, kèm dấu vết của dàn ý, tài liệu và tùy chọn đã đưa cho AI. Đầu vào đổi thì bỏ bản nháp và soạn lại.
+     - `slides`: soạn xong chữ thì lưu bản nháp vào `lecture_jobs.deck_snapshot`, kèm dấu vết của dàn ý, tài liệu và tùy chọn đã đưa cho AI. Đầu vào đổi thì bỏ bản nháp và soạn lại. Lần chạy xong, lỗi hay bị dừng thì xóa bản nháp.
      - `image`: vẽ xong hình nào thì ghi khóa hình đó vào `run_input.image_keys`.
      - `video`: âm thanh lưu theo `audio_hash`, nên đoạn đã đọc được lấy lại từ kho.
    - Lần chạy chỉ được **chạy lại** khi worker dừng giữa chừng: worker nhận `SIGTERM` (deploy) thì ARQ hủy job và giữ nó trong hàng đợi; worker bị `SIGKILL` thì ARQ chạy lại khi khóa `arq:in-progress` hết hạn, nếu lần chạy chưa bị thu hồi. Chạy lại không trừ thêm credit. Lần chạy **gặp lỗi** thì chuyển `failed` và hoàn tiền ngay, không tự chạy lại.
+   - Không ghi được checkpoint vì DB lỗi thì worker chỉ ghi log và làm tiếp; nếu phải chạy lại thì phần đó làm lại từ đầu.
+   - Mỗi lần chạy có tối đa **5 lượt** (`max_tries` mặc định của ARQ), tính cả các lượt bị `SIGTERM` hay `SIGKILL` cắt ngang. Tới lượt thứ 6, ARQ bỏ việc khỏi hàng đợi mà không gọi hàm `run_<kind>`, nên `@lecture_run` không hoàn tiền được. `reap_stale_jobs` ở dưới sẽ đặt `failed` và hoàn tiền sau khi lần chạy im lặng quá 25 phút (quét mỗi 5 phút); trong lúc đó bài vẫn hiện là đang chạy.
 2. **Tạo Cron quét Job mồ côi (`reap_stale_jobs`)** ngay trong `WorkerSettings` ([workers/settings.py](../apps/api/app/workers/settings.py)):
    - Dùng `arq.cron(reap_stale_jobs, minute={0, 5, 10, ...})` chạy mỗi 5 phút: tìm các dòng trong `lecture_jobs` chưa kết thúc (`status NOT IN ('completed', 'failed', 'cancelled')`) nhưng `updated_at < now() - 25 minutes` → tự chuyển lần chạy sang `failed` và hoàn `credit_cost` của chính lần chạy đó. Bài giảng (`lectures`) giữ nguyên nội dung.
    - Worker làm mới `updated_at` mỗi 15 giây trong suốt lần chạy, nên `updated_at` cũ nghĩa là worker đã chết. Cùng nhịp đó, worker thấy lần chạy đã bị dừng thì hủy luôn phần đang chờ. Không dựa vào khóa `arq:in-progress:run:<id>` để biết worker còn sống, vì khóa này vẫn còn sau `SIGKILL`.

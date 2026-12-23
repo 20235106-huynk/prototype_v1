@@ -201,7 +201,7 @@ class LectureJob(TimestampMixin, Base):
     # các slide cho phép viết đè lời đọc. Worker ghi thêm phần đã làm xong: image_keys, voiced.
     run_input: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     # Video: bản chụp slide lúc bấm nút. Slides: bản nháp SlidesDraft để ARQ chạy lại đi tiếp, chưa
-    # phải slide của bài nên không trả ra API; xong thì xóa.
+    # phải slide của bài nên không trả ra API; lần chạy xong, lỗi hay bị dừng thì xóa.
     deck_snapshot: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     # Chỉ dùng cho video: dấu vết để biết video đã cũ, giọng đọc.
     input_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)

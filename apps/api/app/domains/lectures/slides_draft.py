@@ -11,7 +11,12 @@ from app.domains.lectures.curriculum_fill import lesson_structure_for
 from app.domains.lectures.models import Lecture
 from app.domains.lectures.packs import resolve_subject_pack
 from app.domains.lectures.schemas import OutlineSection, RenderOptions
-from app.domains.lectures.source import lesson_sections, outline_source_hash, slides_source_hash
+from app.domains.lectures.source import (
+    lesson_sections,
+    outline_source_hash,
+    slides_source_hash,
+    unsectioned_text,
+)
 from app.domains.lectures.source_images import lesson_images
 from app.media.slide_spec import SlideDeckSpec
 
@@ -28,7 +33,12 @@ class SlidesDraft(BaseModel):
 
 
 async def slides_input_hash(db: AsyncSession, lecture: Lecture, *, quick: bool) -> str:
-    """Dấu vết của mọi thứ đưa cho AI khi soạn slide; khác đi thì bản nháp không dùng được."""
+    """Dấu vết của bài và tài liệu đưa cho AI khi soạn slide; khác đi thì bỏ bản nháp.
+
+    Không gồm prompt và model: deploy đổi chúng thì bản nháp vẫn đúng với bài, soạn lại chỉ tốn
+    thêm tiền. extracted_text chỉ tính khi tài liệu chưa chia mục; có mục rồi thì AI chỉ đọc các
+    mục, nên đọc thêm trang ngoài bài không làm mất bản nháp.
+    """
     sections = await lesson_sections(db, lecture)
     if quick:
         # Dàn ý do chính lần chạy này đề xuất, theo khung tiết của chương trình.
@@ -41,7 +51,8 @@ async def slides_input_hash(db: AsyncSession, lecture: Lecture, *, quick: bool) 
         lecture.include_images,
         RenderOptions.model_validate(lecture.render_options or {}).slide,
         await resolve_subject_pack(db, lecture.subject_pack, user_id=lecture.user_id),
-        [(s.section_code, s.heading, s.page_start, s.page_end, s.content) for s in sections],
+        [(s.section_code, s.heading, s.page_start, s.page_end, s.content) for s in sections]
+        or await unsectioned_text(db, lecture),
         await lesson_images(db, lecture),
     ]
     return hashlib.sha256(repr(value).encode()).hexdigest()

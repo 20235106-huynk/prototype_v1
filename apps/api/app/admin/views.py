@@ -179,7 +179,12 @@ class LectureJobAdmin(ModelView, model=LectureJob):
     ]
     column_default_sort = [(LectureJob.created_at, True)]
     # Tiền hoàn lấy từ credit_cost, nên sửa nó là đổi được số credit hoàn lại.
-    form_excluded_columns = [LectureJob.credit_cost]
+    # run_input và deck_snapshot do hệ thống tự ghi, worker đọc lại khi chạy tiếp.
+    form_excluded_columns = [
+        LectureJob.credit_cost,
+        LectureJob.run_input,
+        LectureJob.deck_snapshot,
+    ]
 
 
 class CustomSubjectPackAdmin(ModelView, model=CustomSubjectPack):

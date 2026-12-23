@@ -6,11 +6,13 @@ from collections import Counter
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from typing import Any
 
+import asyncpg
 import httpx
 import pytest
 from arq import Worker, create_pool
 from arq.connections import ArqRedis, RedisSettings
-from sqlalchemy import select
+from sqlalchemy import delete, select
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import settings
@@ -18,9 +20,11 @@ from app.core.database import get_db
 from app.core.storage import get_storage
 from app.domains.auth.models import User
 from app.domains.credits.models import CreditTransaction
+from app.domains.curricula.models import Curriculum, CurriculumItem, CurriculumStatus
 from app.domains.lectures import runs
 from app.domains.lectures.composer import LectureComposer
 from app.domains.lectures.models import (
+    CustomSubjectPack,
     Lecture,
     LectureJob,
     LectureJobStatus,
@@ -28,7 +32,7 @@ from app.domains.lectures.models import (
     RunKind,
 )
 from app.domains.lectures.source import narration_source_hash
-from app.domains.materials.models import MaterialSection
+from app.domains.materials.models import LearningMaterial, MaterialImage, MaterialSection
 from app.main import app
 from app.media import (
     FFmpegVideoAssembler,
@@ -48,6 +52,8 @@ from tests.test_outline_flow import _committed_lecture
 from tests.test_slides_run import OUTLINE
 
 Sessions = async_sessionmaker[AsyncSession]
+# Sửa bài hoặc thứ bài dùng tới; người gọi commit.
+Change = Callable[[AsyncSession, Lecture], Awaitable[None]]
 
 
 class FakePool:
@@ -99,6 +105,76 @@ async def _reload(sessions: Sessions, job_id: uuid.UUID) -> tuple[Lecture, Lectu
         return await db.get_one(Lecture, job.lecture_id), job, list(amounts)
 
 
+# --- DB lỗi lúc ghi checkpoint ---
+
+
+def _break_db_while_saving(
+    monkeypatch: pytest.MonkeyPatch, module: Any, error: BaseException
+) -> list[uuid.UUID]:
+    """DB chỉ lỗi trong lúc `module` ghi checkpoint. Trả danh sách các lần đã thử ghi."""
+    tried: list[uuid.UUID] = []
+
+    def broken() -> AsyncSession:
+        raise error
+
+    async def save(job_id: uuid.UUID, change: Callable[[LectureJob], None]) -> None:
+        tried.append(job_id)
+        with monkeypatch.context() as patch:
+            patch.setattr(common, "AsyncSessionLocal", broken)
+            await common.save_checkpoint(job_id, change)
+
+    monkeypatch.setattr(module, "save_checkpoint", save)
+    return tried
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        ConnectionRefusedError("DB is down"),
+        asyncpg.CannotConnectNowError("the database system is starting up"),
+        OperationalError("SELECT 1", {}, Exception("connection was closed")),
+    ],
+    ids=["network", "asyncpg", "sqlalchemy"],
+)
+async def test_run_goes_on_when_the_checkpoint_cannot_be_saved(
+    monkeypatch: pytest.MonkeyPatch, sessions: Sessions, committed_user: User, error: Exception
+):
+    lecture = await _committed_lecture(sessions, committed_user, outline_json=OUTLINE)
+    slides_id = await _start(sessions, lecture, RunKind.SLIDES, cost=10)
+    tried = _break_db_while_saving(monkeypatch, slides_worker, error)
+    assert await slides_worker.run_slides({}, str(slides_id)) == "completed"
+    assert tried == [slides_id]
+
+    async def generate(self: ImageGenService, *, prompt: str, size: str = "") -> bytes:
+        return make_image()
+
+    monkeypatch.setattr(ImageGenService, "generate_image", generate)
+    lecture, _, amounts = await _reload(sessions, slides_id)
+    slide_id = lecture.deck_json["slides"][0]["slide_id"]
+    image_id = await _start(
+        sessions, lecture, RunKind.IMAGE, cost=2, run_input={"prompts": {slide_id: "lá cây"}}
+    )
+    tried = _break_db_while_saving(monkeypatch, image_worker, error)
+    assert await image_worker.run_image({}, str(image_id)) == "completed"
+    assert tried == [image_id]
+
+    lecture, _, image_amounts = await _reload(sessions, image_id)
+    assert lecture.deck_json["slides"][0]["image_source"] == "ai"
+    assert (amounts, image_amounts) == ([-10], [-2])
+
+
+@pytest.mark.parametrize("error", [asyncio.CancelledError(), KeyError("lỗi trong code")])
+async def test_checkpoint_only_ignores_db_errors(
+    monkeypatch: pytest.MonkeyPatch, error: BaseException
+):
+    def broken() -> AsyncSession:
+        raise error
+
+    monkeypatch.setattr(common, "AsyncSessionLocal", broken)
+    with pytest.raises(type(error)):
+        await common.save_checkpoint(uuid.uuid4(), lambda job: None)
+
+
 # --- slides ---
 
 
@@ -121,10 +197,17 @@ def llm_calls(monkeypatch: pytest.MonkeyPatch) -> Counter[str]:
 
 
 async def _shut_down_after_writing(
-    monkeypatch: pytest.MonkeyPatch, sessions: Sessions, user: User, *, quick: bool = False
+    monkeypatch: pytest.MonkeyPatch,
+    sessions: Sessions,
+    user: User,
+    *,
+    quick: bool = False,
+    prepare: Change | None = None,
 ) -> uuid.UUID:
     """Lần chạy `slides` đã soạn xong chữ thì worker tắt, chưa kịp ghi vào bài."""
     lecture = await _committed_lecture(sessions, user, outline_json=None if quick else OUTLINE)
+    if prepare:
+        await _apply(sessions, lecture.id, prepare)
     job_id = await _start(
         sessions, lecture, RunKind.SLIDES, cost=10, run_input={"propose_outline": quick}
     )
@@ -141,15 +224,72 @@ async def _shut_down_after_writing(
     return job_id
 
 
-@pytest.mark.parametrize("quick", [False, True])
+async def _apply(sessions: Sessions, lecture_id: uuid.UUID, change: Change) -> None:
+    async with sessions() as db:
+        await change(db, await db.get_one(Lecture, lecture_id))
+        await db.commit()
+
+
+async def _use_own_pack(db: AsyncSession, lecture: Lecture) -> None:
+    pack = CustomSubjectPack(
+        user_id=lecture.user_id,
+        slug=f"custom-{uuid.uuid4()}",
+        name="Sinh học của tôi",
+        pedagogical_framework="5E",
+        slide_blueprint_rules="Mỗi slide một ý.",
+        teacher_style_guidelines="Gần gũi.",
+    )
+    db.add(pack)
+    lecture.subject_pack = pack.slug
+
+
+async def _use_curriculum(db: AsyncSession, lecture: Lecture) -> None:
+    item = CurriculumItem(item_index=0, lesson_title="Quang hợp")
+    db.add(
+        Curriculum(
+            user_id=lecture.user_id,
+            name="Sinh học 11",
+            status=CurriculumStatus.READY,
+            lesson_structure=_structure(opening=0.2, knowledge=0.8),
+            items=[item],
+        )
+    )
+    await db.flush()
+    lecture.curriculum_item_id = item.id
+
+
+def _structure(**time_shares: float) -> list[dict[str, Any]]:
+    return [{"activity": name, "time_share": share} for name, share in time_shares.items()]
+
+
+async def _remove_sections(db: AsyncSession, lecture: Lecture) -> None:
+    """Tài liệu chưa chia mục: AI đọc thẳng extracted_text."""
+    await db.execute(
+        delete(MaterialSection).where(MaterialSection.material_id == lecture.material_id)
+    )
+
+
+@pytest.mark.parametrize(
+    ("prepare", "quick"),
+    [
+        (None, False),
+        (None, True),
+        (_use_own_pack, False),
+        (_remove_sections, False),
+        (_use_curriculum, True),
+    ],
+)
 async def test_slides_rerun_continues_from_the_draft(
     monkeypatch: pytest.MonkeyPatch,
     sessions: Sessions,
     committed_user: User,
     llm_calls: Counter[str],
+    prepare: Change | None,
     quick: bool,
 ):
-    job_id = await _shut_down_after_writing(monkeypatch, sessions, committed_user, quick=quick)
+    job_id = await _shut_down_after_writing(
+        monkeypatch, sessions, committed_user, quick=quick, prepare=prepare
+    )
     lecture, job, _ = await _reload(sessions, job_id)
     draft = job.deck_snapshot
     assert lecture.deck_json is None
@@ -210,21 +350,69 @@ async def _change_material(db: AsyncSession, lecture: Lecture) -> None:
     section.content = "Nội dung đọc lại."
 
 
+async def _turn_off_images(db: AsyncSession, lecture: Lecture) -> None:
+    lecture.include_images = False
+
+
+async def _change_pack(db: AsyncSession, lecture: Lecture) -> None:
+    pack = await db.scalar(
+        select(CustomSubjectPack).where(CustomSubjectPack.slug == lecture.subject_pack)
+    )
+    pack.slide_blueprint_rules = "Mỗi slide hai ý."
+
+
+async def _add_material_image(db: AsyncSession, lecture: Lecture) -> None:
+    db.add(
+        MaterialImage(
+            material_id=lecture.material_id,
+            section_code="sec_01",
+            page_label="Page 1",
+            storage_key="test/khong-co.png",
+            width=400,
+            height=300,
+        )
+    )
+
+
+async def _change_full_text(db: AsyncSession, lecture: Lecture) -> None:
+    material = await db.get_one(LearningMaterial, lecture.material_id)
+    material.extracted_text = "Văn bản đọc lại."
+
+
+async def _change_lesson_structure(db: AsyncSession, lecture: Lecture) -> None:
+    item = await db.get_one(CurriculumItem, lecture.curriculum_item_id)
+    curriculum = await db.get_one(Curriculum, item.curriculum_id)
+    curriculum.lesson_structure = _structure(opening=0.4, knowledge=0.6)
+
+
 @pytest.mark.parametrize(
-    "change", [_change_title, _change_outline, _change_options, _change_material]
+    ("prepare", "change", "quick"),
+    [
+        (None, _change_title, False),
+        (None, _change_outline, False),
+        (None, _change_options, False),
+        (None, _change_material, False),
+        (None, _turn_off_images, False),
+        (None, _add_material_image, False),
+        (_use_own_pack, _change_pack, False),
+        (_remove_sections, _change_full_text, False),
+        (_use_curriculum, _change_lesson_structure, True),
+    ],
 )
 async def test_draft_from_other_input_is_dropped(
     monkeypatch: pytest.MonkeyPatch,
     sessions: Sessions,
     committed_user: User,
     llm_calls: Counter[str],
-    change: Callable[[AsyncSession, Lecture], Awaitable[None]],
+    prepare: Change | None,
+    change: Change,
+    quick: bool,
 ):
-    job_id = await _shut_down_after_writing(monkeypatch, sessions, committed_user)
-    async with sessions() as db:
-        job = await db.get_one(LectureJob, job_id)
-        await change(db, await db.get_one(Lecture, job.lecture_id))
-        await db.commit()
+    job_id = await _shut_down_after_writing(
+        monkeypatch, sessions, committed_user, quick=quick, prepare=prepare
+    )
+    lecture, _, _ = await _reload(sessions, job_id)
+    await _apply(sessions, lecture.id, change)
 
     assert await slides_worker.run_slides({}, str(job_id)) == "completed"
 
@@ -246,8 +434,20 @@ async def test_cancelled_run_does_not_come_back(
 
     lecture, job, amounts = await _reload(sessions, job_id)
     assert (job.status, lecture.deck_json) == (LectureJobStatus.CANCELLED, None)
-    assert job.deck_snapshot != {}
+    assert job.deck_snapshot is None
     assert amounts == [-10]
+
+
+async def test_failed_run_drops_the_draft(
+    monkeypatch: pytest.MonkeyPatch, sessions: Sessions, committed_user: User
+):
+    job_id = await _shut_down_after_writing(monkeypatch, sessions, committed_user)
+    async with sessions() as db:
+        await runs.refund_failed_run(db, job_id=job_id, reason="Lỗi")
+
+    _, job, amounts = await _reload(sessions, job_id)
+    assert (job.status, job.deck_snapshot) == (LectureJobStatus.FAILED, None)
+    assert sorted(amounts) == [-10, 10]
 
 
 # --- image, chạy bằng ARQ và Redis thật ---
@@ -347,6 +547,25 @@ async def test_arq_reruns_an_interrupted_run_and_skips_drawn_images(
 
 
 # --- video ---
+
+
+@pytest.mark.parametrize("stopped", [True, False], ids=["cancelled", "failed"])
+async def test_ended_video_run_keeps_its_snapshot(
+    sessions: Sessions, committed_user: User, stopped: bool
+):
+    lecture = await _lecture_with(sessions, committed_user, _deck(1, narration_script="Lời"))
+    job_id = await _start(
+        sessions, lecture, RunKind.VIDEO, cost=None, run_input={"video": {"voice": "vi-male-1"}}
+    )
+    async with sessions() as db:
+        if stopped:
+            await runs.cancel_run(db, lecture_id=lecture.id, job_id=job_id)
+        else:
+            await runs.refund_failed_run(db, job_id=job_id, reason="Lỗi")
+
+    _, job, _ = await _reload(sessions, job_id)
+    assert job.status == (LectureJobStatus.CANCELLED if stopped else LectureJobStatus.FAILED)
+    assert job.deck_snapshot == lecture.deck_json
 
 
 @pytest.mark.parametrize("remotion_works", [True, False], ids=["remotion", "ffmpeg"])
