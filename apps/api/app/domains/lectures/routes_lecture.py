@@ -17,10 +17,18 @@ from app.core.not_implemented import not_implemented
 from app.core.redis import lecture_subscription
 from app.domains.auth.deps import get_current_user, get_current_user_sse
 from app.domains.auth.models import User
+from app.domains.curricula.models import CurriculumStatus
 from app.domains.lectures.access import (
     get_owned_lecture,
     get_viewable_lecture,
     get_viewable_lecture_sse,
+)
+from app.domains.lectures.curriculum_fill import (
+    find_visible_item,
+    get_usable_item,
+    lesson_fields,
+    lesson_structure_for,
+    suggested_pages,
 )
 from app.domains.lectures.editing import (
     check_page_range,
@@ -43,6 +51,7 @@ from app.domains.lectures.schemas import (
     RenderOptions,
     UpdateLectureRequest,
 )
+from app.domains.materials.models import LearningMaterial
 
 router = APIRouter(prefix="/lectures", tags=["Lectures"])
 
@@ -58,20 +67,19 @@ async def create_lecture(
     db: AsyncSession = Depends(get_db),
 ) -> LectureDetail:
     """Tạo bài nháp: không chạy AI, không trừ credit."""
-    # TODO(PR-FLOW-12): Có curriculum_item_id thì chép tên bài, lớp, objectives sang bài giảng.
-    if body.curriculum_item_id is not None:
-        not_implemented("PR-FLOW-12", "tạo bài từ chương trình dạy")
-
     material = None
     if body.material_id is not None:
         material = await get_own_material(db, body.material_id, current_user.id)
+    if body.curriculum_item_id is not None:
+        body = await _filled_from_curriculum(db, body, material, current_user.id)
     pack = await require_pack(db, body.subject_pack, current_user.id)
     check_page_range(material, body.source_page_start, body.source_page_end)
 
     options = body.render_options
     if "target_slide_count" not in options.slide.model_fields_set:
+        structure = await lesson_structure_for(db, body.curriculum_item_id, current_user.id)
         options.slide.target_slide_count = suggest_slide_count(
-            body.duration_minutes, lesson_structure_of(pack)
+            body.duration_minutes, lesson_structure_of(pack, structure)
         )
     title = (body.title or "").strip()
     if not title and material:
@@ -87,6 +95,24 @@ async def create_lecture(
     db.add(lecture)
     await db.commit()
     return await to_lecture_detail(db, lecture, owner=current_user)
+
+
+async def _filled_from_curriculum(
+    db: AsyncSession,
+    body: CreateLectureRequest,
+    material: LearningMaterial | None,
+    user_id: UUID,
+) -> CreateLectureRequest:
+    """Chép thông tin từ chương trình vào những trường người gọi không gửi."""
+    item, curriculum = await get_usable_item(db, body.curriculum_item_id, user_id)
+    sent = body.model_fields_set
+    # Tên để trống thì không giữ được, nên vẫn lấy tên trong chương trình.
+    if not (body.title or "").strip():
+        sent = sent - {"title"}
+    fields = {k: v for k, v in lesson_fields(item, curriculum).items() if k not in sent}
+    if not sent & {"source_page_start", "source_page_end"}:
+        fields |= suggested_pages(item, material)
+    return body.model_copy(update=fields)
 
 
 @router.get("", response_model=list[LectureSummary])
@@ -128,15 +154,13 @@ async def update_lecture(
         nulls.append("render_options")
     if wrong := sorted(set(nulls) - NULLABLE_FIELDS):
         raise invalid(f"Không được để trống: {', '.join(wrong)}.")
-    if changes.get("curriculum_item_id") is not None:
-        not_implemented("PR-FLOW-12", "gắn chương trình dạy")
     if "title" in changes:
         changes["title"] = changes["title"].strip()
         if not changes["title"]:
             raise invalid("Tên bài không được để trống.")
 
     lecture = await lock_for_edit(db, lecture.id, content_version=body.content_version)
-    await _check_source(db, lecture, changes)
+    await _apply_curriculum(db, lecture, changes)
     if "subject_pack" in changes:
         await require_pack(db, changes["subject_pack"], lecture.user_id)
     options = await _updated_options(db, lecture, changes, body.render_options)
@@ -147,6 +171,35 @@ async def update_lecture(
     lecture.content_version += 1
     await db.commit()
     return await to_lecture_detail(db, lecture, owner=current_user)
+
+
+async def _apply_curriculum(db: AsyncSession, lecture: Lecture, changes: dict[str, Any]) -> None:
+    """Kiểm tra nguồn và điền phần còn thiếu từ chương trình dạy vào `changes`."""
+    sent = set(changes)
+    item_id = changes.get("curriculum_item_id", lecture.curriculum_item_id)
+    # Gửi lại đúng bài đang gắn thì không kiểm tra: chương trình có thể đã bị chuyển riêng tư.
+    linking = item_id is not None and item_id != lecture.curriculum_item_id
+    item = None
+    if linking:
+        item, curriculum = await get_usable_item(db, item_id, lecture.user_id)
+        fields = lesson_fields(item, curriculum)
+        # Đổi sang bài khác thì không giữ yêu cầu cần đạt của bài cũ.
+        if lecture.curriculum_item_id is not None:
+            fields.setdefault("objectives", [])
+        changes.update({k: v for k, v in fields.items() if k not in sent})
+
+    await _check_source(db, lecture, changes)
+
+    material_id = changes.get("material_id", lecture.material_id)
+    attached = material_id != lecture.material_id
+    if material_id is None or sent & {"source_page_start", "source_page_end"}:
+        return
+    if not linking and attached and item_id is not None:
+        found = await find_visible_item(db, item_id, lecture.user_id)
+        if found and found[1].status == CurriculumStatus.READY:
+            item = found[0]
+    if item and (linking or attached):
+        changes.update(suggested_pages(item, await db.get(LearningMaterial, material_id)))
 
 
 async def _check_source(db: AsyncSession, lecture: Lecture, changes: dict[str, Any]) -> None:
@@ -170,10 +223,11 @@ async def _check_source(db: AsyncSession, lecture: Lecture, changes: dict[str, A
 
 
 async def _suggested_slides(
-    db: AsyncSession, lecture: Lecture, duration: int, pack_id: str
+    db: AsyncSession, lecture: Lecture, duration: int, pack_id: str, item_id: UUID | None
 ) -> int:
     pack = await resolve_subject_pack(db, pack_id, user_id=lecture.user_id)
-    return suggest_slide_count(duration, lesson_structure_of(pack))
+    structure = await lesson_structure_for(db, item_id, lecture.user_id)
+    return suggest_slide_count(duration, lesson_structure_of(pack, structure))
 
 
 async def _updated_options(
@@ -192,15 +246,14 @@ async def _updated_options(
         return options
 
     options.slide.target_slide_count = old_count
-    duration = changes.get("duration_minutes", lecture.duration_minutes)
-    pack_id = changes.get("subject_pack", lecture.subject_pack)
-    if (duration, pack_id) != (lecture.duration_minutes, lecture.subject_pack):
-        if old_count == await _suggested_slides(
-            db, lecture, lecture.duration_minutes, lecture.subject_pack
-        ):
-            options.slide.target_slide_count = await _suggested_slides(
-                db, lecture, duration, pack_id
-            )
+    before = (lecture.duration_minutes, lecture.subject_pack, lecture.curriculum_item_id)
+    after = (
+        changes.get("duration_minutes", lecture.duration_minutes),
+        changes.get("subject_pack", lecture.subject_pack),
+        changes.get("curriculum_item_id", lecture.curriculum_item_id),
+    )
+    if after != before and old_count == await _suggested_slides(db, lecture, *before):
+        options.slide.target_slide_count = await _suggested_slides(db, lecture, *after)
     return options
 
 

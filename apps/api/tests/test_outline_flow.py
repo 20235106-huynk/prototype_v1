@@ -196,7 +196,7 @@ async def test_create_rejects_others_material_and_pack(
     assert await post(material_id=str(material.id)) == 404
     assert await post(subject_pack=pack.slug) == 422
     assert await post(subject_pack="khong-co") == 422
-    assert await post(curriculum_item_id=str(uuid.uuid4())) == 501
+    assert await post(curriculum_item_id=str(uuid.uuid4())) == 404
     mine = await _create(client, user_headers)
     assert (await _patch(client, user_headers, mine, material_id=str(material.id))).status_code == 404
     assert (await _patch(client, user_headers, mine, subject_pack=pack.slug)).status_code == 422

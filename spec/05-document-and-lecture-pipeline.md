@@ -112,7 +112,7 @@ Bảng dưới là tiêu chuẩn mặc định của 7 gói, cập nhật ngày 
 | `languages` | Từ vựng hoặc cấu trúc mục tiêu, bài đọc hoặc hội thoại mẫu | Từ hoặc cấu trúc kèm ví dụ, luyện tập có kiểm soát, hoạt động giao tiếp |
 
 Khi soạn bài, hai nguồn này kết hợp như sau:
-1. Khung tiết lấy từ chương trình của giáo viên nếu trong đó có ghi. Không có thì lấy từ gói môn học, rồi mới tới gói `general`.
+1. Khung tiết lấy từ chương trình của giáo viên nếu trong đó có ghi. Không có thì lấy từ gói môn học, rồi mới tới gói `general`. Chương trình được đọc lúc đề xuất dàn ý và gợi ý số slide, theo quyền xem của chủ bài: đã xóa, bỏ duyệt hoặc người khác chuyển về riêng tư thì dùng khung của gói môn.
 2. Yêu cầu cần đạt chỉ lấy từ chương trình đã duyệt hoặc do giáo viên nhập. AI được gắn từng yêu cầu vào các phần của dàn ý, nhưng không được tự đặt ra yêu cầu rồi ghi là của chương trình. Yêu cầu nào chưa phần nào phụ trách thì báo ở bước duyệt dàn ý.
 3. Chương trình chỉ nói học sinh cần đạt gì, nó không phải nguồn kiến thức. Nội dung slide vẫn phải bám học liệu.
 4. Có khi đầu ra cần bài tập mà tài liệu không có. AI được đề xuất câu hỏi dựa trên nội dung sẵn có, nhưng slide đó mang `needs_review` với lý do "Câu hỏi do AI đặt, không có trong tài liệu".

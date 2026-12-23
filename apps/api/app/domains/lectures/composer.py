@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.domains.lectures.curriculum_fill import lesson_structure_for
 from app.domains.lectures.models import Lecture
 from app.domains.lectures.outline_rules import (
     apportion,
@@ -102,6 +103,9 @@ class LectureComposer:
         """Việc 1: đề xuất dàn ý. Trả (các phần, nhật ký soạn). Hàm này commit `db`."""
         pack = await resolve_subject_pack(db, lecture.subject_pack, user_id=lecture.user_id)
         target_slides = self._render_options(lecture).slide.target_slide_count
+        structure = lesson_structure_of(
+            pack, await lesson_structure_for(db, lecture.curriculum_item_id, lecture.user_id)
+        )
         trace: list[dict[str, Any]] = []
         codes = [section.section_code for section in await lesson_sections(db, lecture)]
         document_map = await self.indexer.get_document_map(
@@ -126,7 +130,7 @@ class LectureComposer:
             section_codes=codes,
             lecture=lecture,
             pack=pack,
-            structure=lesson_structure_of(pack),
+            structure=structure,
             target_slide_count=target_slides,
             on_event=on_event,
         )
