@@ -119,6 +119,14 @@ export interface CreateCurriculumPayload {
   page_start?: number;
   page_end?: number;
   pasted_text?: string;
+  /** Số credit giáo viên vừa đồng ý; phí thật khác đi thì 409 cost_changed. */
+  expected_cost?: number;
+}
+
+/** GET /curricula/quota: lượt AI tách bảng hôm nay. */
+export interface ExtractionQuota {
+  free_left: number;
+  cost: number;
 }
 
 /** PUT /curricula/{id}. Đặt status = "ready" khi giáo viên duyệt. */

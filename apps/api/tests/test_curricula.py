@@ -431,6 +431,31 @@ async def test_over_quota_costs_one_credit_and_failure_refunds_it_once(
     assert await left() == 2
 
 
+async def test_quota_endpoint_and_agreed_cost(
+    api, headers, queue: FakeQueue, real_sessions, committed_user, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(settings, "DAILY_FREE_CURRICULUM_EXTRACTIONS", 1)
+
+    async def quota() -> dict:
+        response = await api.get(f"{URL}/quota", headers=headers)
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    assert await quota() == {"free_left": 1, "cost": 0}
+    assert (await _create(api, headers, pasted_text=TABLE, expected_cost=0)).status_code == 202
+    assert await quota() == {"free_left": 0, "cost": 1}
+
+    # Web còn tưởng là miễn phí: không được trừ tiền, không tạo gì.
+    refused = await _create(api, headers, pasted_text=TABLE, expected_cost=0)
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["detail"]["code"] == "cost_changed"
+    assert await _balance(real_sessions, committed_user) == 30
+    assert len((await api.get(URL, headers=headers)).json()) == 1
+
+    assert (await _create(api, headers, pasted_text=TABLE, expected_cost=1)).status_code == 202
+    assert await _balance(real_sessions, committed_user) == 29
+
+
 async def test_files_still_being_extracted_use_up_the_quota(
     api, headers, queue: FakeQueue, real_sessions, committed_user, monkeypatch: pytest.MonkeyPatch
 ):

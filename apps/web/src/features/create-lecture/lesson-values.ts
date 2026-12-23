@@ -16,6 +16,8 @@ export interface LessonValues {
   includeImages: boolean;
   language: string;
   renderOptions: RenderOptions;
+  /** Bài trong chương trình dạy đang gắn với bài giảng. */
+  curriculumItemId: string | null;
 }
 
 export const EMPTY_LESSON: LessonValues = {
@@ -27,6 +29,7 @@ export const EMPTY_LESSON: LessonValues = {
   includeImages: true,
   language: "vi",
   renderOptions: DEFAULT_RENDER_OPTIONS,
+  curriculumItemId: null,
 };
 
 export function lessonFromLecture(lecture: Lecture): LessonValues {
@@ -39,6 +42,7 @@ export function lessonFromLecture(lecture: Lecture): LessonValues {
     includeImages: lecture.include_images,
     language: lecture.language,
     renderOptions: lecture.render_options ?? DEFAULT_RENDER_OPTIONS,
+    curriculumItemId: lecture.curriculum_item_id,
   };
 }
 
@@ -57,5 +61,6 @@ export function lessonToPayload(
     include_images: values.includeImages,
     language: values.language,
     render_options: values.renderOptions,
+    curriculum_item_id: values.curriculumItemId,
   };
 }

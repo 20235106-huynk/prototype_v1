@@ -2,11 +2,12 @@
 
 /** Những gì đang điền ở màn hình tạo bài, tự lưu thành bài nháp và khôi phục khi tải lại. */
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Material } from "@lecture/design-system";
 import { errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useAction } from "@/lib/use-action";
+import { suggestedPages } from "./curriculum-fill";
 import {
   draftPayload,
   isFormSaved,
@@ -39,9 +40,14 @@ export function useNewLesson() {
   const { saved, missingInputs, conflict, save, overwrite, markSaved, recheckMissingInputs } =
     useDraft();
   const pagesFor = useRememberedPages(material, pages);
+  /** Dùng ref vì tải file xong có thể sau lúc giáo viên chọn bài. */
+  const pageLabel = useRef<string | null>(null);
+  const setPageLabel = useCallback((label: string | null) => {
+    pageLabel.current = label;
+  }, []);
   const switchMaterial = (next: Material) => {
     setMaterial(next);
-    setPages(pagesFor(next));
+    setPages(pagesFor(next, suggestedPages(pageLabel.current, next.page_count)));
   };
   const uploader = useMaterialUpload(switchMaterial);
   const { upload, uploading, error: uploadError } = uploader;
@@ -141,6 +147,7 @@ export function useNewLesson() {
     setValues,
     setMaterial,
     setPages,
+    setPageLabel,
     upload,
     cancelUpload: uploader.cancel,
     chooseMaterial,

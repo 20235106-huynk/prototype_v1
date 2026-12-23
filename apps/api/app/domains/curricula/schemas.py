@@ -52,6 +52,15 @@ class CreateCurriculumForm(BaseModel):
     page_start: int | None = Field(default=None, ge=1)
     page_end: int | None = Field(default=None, ge=1)
     pasted_text: str | None = None
+    # Số credit giáo viên vừa đồng ý. Phí thật khác đi thì 409.
+    expected_cost: int | None = None
+
+
+class ExtractionQuota(BaseModel):
+    """Lượt AI tách bảng hôm nay, để web hỏi giáo viên trước khi trừ credit."""
+
+    free_left: int
+    cost: int  # phí nếu gửi file hoặc chữ dán bây giờ
 
 
 class UpdateCurriculumRequest(BaseModel):

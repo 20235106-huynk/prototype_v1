@@ -4,6 +4,7 @@
 import React, { FormEvent } from "react";
 import type { Material, SubjectPackInfo } from "@lecture/design-system";
 import { Button } from "@/ui";
+import { CurriculumPicker } from "./CurriculumPicker";
 import { LessonFields } from "./LessonFields";
 import type { LessonValues } from "./lesson-values";
 import { MaterialSource } from "./MaterialSource";
@@ -17,6 +18,7 @@ export function CreateLectureForm({
   material,
   pages,
   onPagesChange,
+  onPageLabelChange,
   onFilesChange,
   onCancelUpload,
   onChooseMaterial,
@@ -32,6 +34,7 @@ export function CreateLectureForm({
   material: Material | null;
   pages: PageSelection;
   onPagesChange: (pages: PageSelection) => void;
+  onPageLabelChange: (pageLabel: string | null) => void;
   onFilesChange: (files: File[]) => void;
   onCancelUpload: () => void;
   onChooseMaterial: (material: Material) => void;
@@ -67,6 +70,15 @@ export function CreateLectureForm({
         />
 
         {paged && <PageRangePicker material={material} pages={pages} onChange={onPagesChange} />}
+
+        <CurriculumPicker
+          values={values}
+          onChange={onChange}
+          material={material}
+          pages={pages}
+          onPagesChange={onPagesChange}
+          onPageLabelChange={onPageLabelChange}
+        />
 
         <LessonFields values={values} packs={packs} onChange={onChange} />
 

@@ -16,6 +16,7 @@ from app.domains.curricula.schemas import (
     CreateCurriculumForm,
     CurriculumDetailResponse,
     CurriculumResponse,
+    ExtractionQuota,
     UpdateCurriculumRequest,
 )
 
@@ -48,6 +49,15 @@ async def create_curriculum(
     if created.status == CurriculumStatus.EXTRACTING:
         response.status_code = status.HTTP_202_ACCEPTED
     return created
+
+
+# Phải khai báo trước "/{id}", nếu không "quota" bị coi là mã chương trình.
+@curricula_router.get("/quota", response_model=ExtractionQuota)
+async def get_extraction_quota(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> ExtractionQuota:
+    return await service.extraction_quota(db, current_user)
 
 
 @curricula_router.get("/{id}", response_model=CurriculumDetailResponse)

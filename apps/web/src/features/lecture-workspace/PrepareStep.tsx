@@ -1,8 +1,10 @@
 "use client";
 
 /** Bước Chuẩn bị của một bài đã tạo: xem và sửa thông tin tiết dạy. */
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import type { Lecture, Material } from "@lecture/design-system";
+import { suggestedPages } from "@/features/create-lecture/curriculum-fill";
+import { CurriculumPicker } from "@/features/create-lecture/CurriculumPicker";
 import { findMaterial } from "@/features/create-lecture/find-material";
 import { LessonFields } from "@/features/create-lecture/LessonFields";
 import {
@@ -91,10 +93,15 @@ export function PrepareStep({ state, lecture }: { state: LectureState; lecture: 
       ? { materialId: savedId, pages: { pageStart: start, pageEnd: end } }
       : undefined
   );
+  /** Dùng ref vì tải file xong có thể sau lúc giáo viên chọn bài. */
+  const pageLabel = useRef<string | null>(null);
+  const setPageLabel = useCallback((label: string | null) => {
+    pageLabel.current = label;
+  }, []);
   const switchMaterial = (next: Material) => {
     sourceChosen.current = true;
     setMaterial(next);
-    setPages(pagesFor(next));
+    setPages(pagesFor(next, suggestedPages(pageLabel.current, next.page_count)));
   };
   const uploader = useMaterialUpload(switchMaterial);
   const { upload, uploading, error: uploadError } = uploader;
@@ -183,6 +190,14 @@ export function PrepareStep({ state, lecture }: { state: LectureState; lecture: 
             onChoose={chooseMaterial}
           />
           {paged && <PageRangePicker material={material} pages={pages} onChange={setPages} />}
+          <CurriculumPicker
+            values={values}
+            onChange={setValues}
+            material={material}
+            pages={pages}
+            onPagesChange={setPages}
+            onPageLabelChange={setPageLabel}
+          />
           <LessonFields values={values} packs={packs} onChange={setValues} />
           <Button
             type="button"
