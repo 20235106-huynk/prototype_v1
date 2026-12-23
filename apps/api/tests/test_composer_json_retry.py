@@ -111,6 +111,16 @@ def test_extract_json(text: str):
     assert LectureComposer._extract_json(text) == '{"a": 1}'
 
 
+@pytest.mark.parametrize("answer", ['{"code": "</think>"}', '{"code": "```json\\n{}\\n```"}'])
+def test_extract_json_keeps_markers_inside_values(answer: str):
+    assert LectureComposer._extract_json(answer) == answer
+
+
+def test_extract_json_keeps_code_block_in_a_value_after_thinking():
+    answer = '{"code": "```json\\n{}\\n```"}'
+    assert LectureComposer._extract_json(f"<think>nghĩ</think>\n{answer}") == answer
+
+
 async def test_json_schema_mode_sends_the_schema(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(settings, "LLM_STRUCTURED_OUTPUT_MODE", "json_schema")
     calls = _fake_llm(monkeypatch, '{"slides": []}')

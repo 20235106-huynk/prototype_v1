@@ -6,7 +6,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
-from openai import AsyncOpenAI
+from openai import APIError, AsyncOpenAI
 from pydantic import BaseModel, Field, ValidationError
 from pydantic.json_schema import SkipJsonSchema
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -1445,6 +1445,7 @@ class LectureComposer:
         try:
             return schema.model_validate_json(answer)
         except ValidationError as error:
+            invalid = error
             problems = "\n".join(
                 f"- {'.'.join(map(str, e['loc'])) or 'JSON'}: {e['msg']}"
                 for e in error.errors()[:MAX_REPORTED_ERRORS]
@@ -1458,7 +1459,13 @@ class LectureComposer:
                 "còn lại. Chỉ xuất lại toàn bộ JSON đã sửa.",
             },
         ]
-        return schema.model_validate_json(await ask(0.0))
+        try:
+            answer = await ask(0.0)
+        except APIError as api_error:
+            # Ném lại lỗi JSON ban đầu, để phần đã có slide không hỏng vì lượt xin sửa.
+            logger.warning("Fix request for %s failed", schema.__name__, exc_info=True)
+            raise invalid from api_error
+        return schema.model_validate_json(answer)
 
     @staticmethod
     async def _log_step(
@@ -1478,10 +1485,20 @@ class LectureComposer:
 
     @staticmethod
     def _extract_json(text: str) -> str:
+        text = text.strip()
+        # Đã là JSON thì giữ nguyên: "</think>" nằm trong đó là nội dung bài, không phải thẻ.
+        if text.startswith("{"):
+            try:
+                json.loads(text)
+                return text
+            except json.JSONDecodeError:
+                pass
         # Có model chỉ trả thẻ đóng, vì thẻ mở đã nằm sẵn trong prompt.
-        without_think = text.rpartition("</think>")[2].strip()
-        fence = re.search(r"```(?:json)?\s*(\{.*\})\s*```", without_think, flags=re.DOTALL)
-        return fence.group(1) if fence else without_think
+        text = text.rpartition("</think>")[2].strip()
+        if text.startswith("{"):  # khung ``` nằm sau đó là nội dung bài
+            return text
+        fence = re.search(r"```(?:json)?\s*(\{.*\})\s*```", text, flags=re.DOTALL)
+        return fence.group(1) if fence else text
 
     @staticmethod
     # TODO(PR-DS-09): Mock sinh ít nhất 1 SlideElement mẫu đúng môn.
