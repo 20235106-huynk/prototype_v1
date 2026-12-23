@@ -1,6 +1,7 @@
 /** Khoảng trang giáo viên chọn: kiểm tra và suy ra việc cần làm. Chỉ là hàm thuần. */
 import type { Material, PageRange } from "@lecture/design-system";
 
+/** Phải giống OCR_MAX_PAGES của máy chủ (apps/api/app/core/config.py, đổi được bằng .env). */
 export const MAX_PAGES = 30;
 
 export interface PageSelection {

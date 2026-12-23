@@ -13,7 +13,10 @@ export interface DraftForm {
 /** Form đang hiện trên màn hình: luôn có khoảng trang để điền. */
 export type VisibleForm = DraftForm & { pages: PageSelection };
 
-/** Tên đặt cho bài chưa có tên lẫn tài liệu. */
+/**
+ * Tên đặt cho bài chưa có tên lẫn tài liệu. Phải giống DEFAULT_TITLE ở
+ * apps/api/app/domains/lectures/routes_lecture.py.
+ */
 const UNTITLED = "Bài giảng chưa đặt tên";
 
 /** Giáo viên đã điền gì đáng giữ lại chưa. */
