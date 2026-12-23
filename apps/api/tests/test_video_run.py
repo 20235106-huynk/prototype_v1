@@ -538,15 +538,15 @@ async def test_two_stops_at_once_keep_the_refund(
     lecture = await _lecture(sessions, committed_user, _deck("Một"))
     url = f"/{lecture.id}/runs/{await _start_at_renderer(api, sessions, lecture)}/cancel"
 
-    async with asyncio.timeout(20):
-        first = asyncio.create_task(api.post(url))
+    # TaskGroup: test đỏ thì hủy luôn lần đầu, để nó không giữ khóa làm bước dọn dẹp chờ mãi.
+    async with asyncio.timeout(20), asyncio.TaskGroup() as group:
+        first = group.create_task(api.post(url))
         await asked.wait()
         second = await api.post(url)
         assert await _amounts(sessions, committed_user) == [-15]
         second_done.set()
-        responses = [await first, second]
 
-    assert [r.json()["status"] for r in responses] == ["cancelled", "cancelled"]
+    assert [r.json()["status"] for r in (first.result(), second)] == ["cancelled", "cancelled"]
     assert await _amounts(sessions, committed_user) == [-15, 15]
     assert (await api.post(url)).json()["status"] == "cancelled"
     assert await _amounts(sessions, committed_user) == [-15, 15]
