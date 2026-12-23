@@ -61,7 +61,17 @@ Kiến trúc chuẩn tách 3 model AI thành **3 Runpod Serverless Endpoint** đ
 - **Model**: [`pnnbao-ump/VieNeu-TTS-v3-Turbo`](https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo), âm thanh 48 kHz, 23 giọng ba miền, đọc xen Anh–Việt, Apache 2.0. Dự phòng: `openbmb/VoxCPM2` (Apache 2.0, khoảng 8 GB VRAM). Không dùng `F5-TTS` vì giấy phép cấm dùng thương mại.
 - **Phiên bản CUDA**: chọn máy hỗ trợ CUDA 12.8 trở lên.
 - **GPU Pool khuyến nghị**: `AMPERE_16` (A4000 / RTX 4000 Ada 16GB) → dự phòng `AMPERE_24` (L4 24GB).
-- Cắm model vào `_synthesize_pcm()` trong `infra/runpod/tts_worker/handler.py`, build & push:
+- **Trọng số**: đóng sẵn trong image (khoảng 360 MB, ghim phiên bản trong `Dockerfile`), không cần bật Cached Models.
+- **Giọng đọc**: đổi trong bảng `VOICES` của `infra/runpod/tts_worker/handler.py`.
+
+  | Mã giọng | Giọng VieNeu |
+  |---|---|
+  | `vi-female-1` | Ngọc Huyền (nữ, miền Bắc) |
+  | `vi-male-1` | Minh Quân (nam, miền Bắc) |
+  | `vi-female-2` | Thùy Dung (nữ, miền Nam) |
+  | `en-female-1` | Mai Anh (nữ, đọc được tiếng Anh nhưng là giọng Việt) |
+- **Giới hạn độ dài**: Runpod giới hạn 10 MB cho một yêu cầu `/run`, tương đương khoảng 78 giây WAV 48 kHz. Chưa kiểm chứng giới hạn này có áp dụng cho kết quả trả về hay không.
+- Build & push:
   ```bash
   docker build --platform=linux/amd64 -t <docker-user>/lecture-tts-worker:v1.0.0 ./infra/runpod/tts_worker
   docker push <docker-user>/lecture-tts-worker:v1.0.0
