@@ -18,6 +18,11 @@ MAX_RATIO = 8
 MAX_SIDE = 2000
 # Ảnh nén rất nhỏ có thể bung ra hàng GB, nên chặn trước khi giải nén.
 MAX_PIXELS = 40_000_000
+# Ảnh chụp trang sách: máy 50 MP cho ảnh 8160 x 6144, máy 64 MP cho 9248 x 6936. Mỗi điểm ảnh
+# chiếm 4 byte RAM, nên một ảnh ở mức này đã là 260 MB.
+MAX_PHOTO_PIXELS = 65_000_000
+# JPEG lớn hơn mức này được giải mã ở nửa kích thước: vẫn đủ nét để đọc chữ, tốn 1/4 RAM.
+_HALF_SIZE_PIXELS = 25_000_000
 # Hình lặp trên từ ngần này trang là logo, hình trang trí đầu/cuối trang.
 LOGO_PAGES = 3
 MAX_IMAGES = 60
@@ -46,9 +51,32 @@ class ExtractedImage:
     offset: int
 
 
-def load_upright(content: bytes) -> Image.Image:
+class ImageTooLargeError(ValueError):
+    """Ảnh có quá nhiều điểm ảnh, không được giải mã."""
+
+
+def open_image(content: bytes, max_pixels: int) -> Image.Image:
+    """Chỉ đọc phần đầu file để biết định dạng và kích thước, chưa giải mã điểm ảnh."""
+    try:
+        image = Image.open(io.BytesIO(content), formats=_FORMATS)
+    except Image.DecompressionBombError as error:
+        raise ImageTooLargeError from error
+    if image.width * image.height > max_pixels:
+        raise ImageTooLargeError
+    return image
+
+
+def load_upright(content: bytes, max_pixels: int = MAX_PHOTO_PIXELS) -> Image.Image:
     """Mở ảnh, xoay theo EXIF (ảnh điện thoại) và đổ nền trắng cho vùng trong suốt."""
-    image = ImageOps.exif_transpose(Image.open(io.BytesIO(content))).convert("RGBA")
+    image = open_image(content, max_pixels)
+    if image.width * image.height > _HALF_SIZE_PIXELS:
+        image.draft(None, (image.width // 2, image.height // 2))  # chỉ có tác dụng với JPEG
+    image = ImageOps.exif_transpose(image)
+    if not image.has_transparency_data:
+        image = image.convert("RGB")
+        image.info.clear()  # không chép EXIF, ICC sang ảnh mới
+        return image
+    image = image.convert("RGBA")
     background = Image.new("RGBA", image.size, "white")
     background.alpha_composite(image)
     return background.convert("RGB")
@@ -61,15 +89,13 @@ def text_length(text: str) -> int:
 def _normalize(data: bytes, mask: bytes | None) -> tuple[bytes, int, int] | None:
     """PNG RGB nền trắng; None nếu không đọc được hoặc không đáng đưa lên slide."""
     try:
-        with Image.open(io.BytesIO(data), formats=_FORMATS) as probe:
+        with open_image(data, MAX_PIXELS) as probe:
             short, long = sorted(probe.size)
         if short < MIN_SIDE or short * long < MIN_AREA or long > short * MAX_RATIO:
             return None
-        if short * long > MAX_PIXELS:
-            return None
-        image = load_upright(data)
+        image = load_upright(data, MAX_PIXELS)
         if mask:
-            alpha = Image.open(io.BytesIO(mask), formats=_FORMATS).convert("L")
+            alpha = open_image(mask, MAX_PIXELS).convert("L")
             white = Image.new("RGB", image.size, "white")
             image = Image.composite(image, white, alpha.resize(image.size))
         image.thumbnail((MAX_SIDE, MAX_SIDE))

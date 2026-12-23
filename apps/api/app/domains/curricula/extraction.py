@@ -16,10 +16,16 @@ from app.core.config import settings
 from app.domains.curricula.schemas import MAX_ITEMS, CurriculumItem
 from app.domains.lectures.pack_assistant import PackAssistantService
 from app.domains.lectures.standards_check import LessonActivity
-from app.domains.materials.parser import _FITZ_LOCK, DocumentProcessor
+from app.domains.materials.parser import _FITZ_LOCK, DocumentProcessor, _check_office
 
 SOURCE_EXTENSIONS = {".xlsx", ".docx", ".pdf", ".txt", ".md"}
 MAX_SHEET_ROWS = 5000
+# Tính cả hàng trống: một ô ở hàng cuối của Excel làm openpyxl trả về hơn một triệu hàng.
+MAX_SCANNED_ROWS = 20_000
+# Kế hoạch cả năm chia theo 35 tuần, mỗi tuần vài cột, vẫn nằm trong mức này.
+MAX_SHEET_COLUMNS = 200
+# Nhiều ô có thể dùng chung một chuỗi dài, nên chữ đọc ra lớn hơn file rất nhiều.
+MAX_SHEET_CHARS = 5_000_000
 CHUNK_CHARS = 6000
 MAX_LINE_CHARS = 5000
 MAX_HEADER_CHARS = 500
@@ -70,16 +76,27 @@ def _cell_text(value: Any) -> str:
 
 
 def _read_xlsx(content: bytes) -> str:
+    _check_office(content, "XLSX")
     book = load_workbook(io.BytesIO(content), read_only=True, data_only=True)
     lines: list[str] = []
-    row_count = 0
+    row_count = scanned = chars = 0
     try:
         for sheet in book.worksheets:
             # Vài phần mềm ghi sai kích thước sheet, làm openpyxl chỉ đọc được ô đầu.
             sheet.reset_dimensions()
             rows: list[str] = []
             for row in sheet.iter_rows(values_only=True):
-                cells = [_cell_text(value) for value in row]
+                scanned += 1
+                if scanned > MAX_SCANNED_ROWS:
+                    raise _unprocessable(
+                        f"File có hơn {MAX_SCANNED_ROWS} hàng tính cả hàng trống. "
+                        "Hãy chép phần phân phối bài học sang một file mới."
+                    )
+                if any(value is not None for value in row[MAX_SHEET_COLUMNS:]):
+                    raise _unprocessable(
+                        f"File có hơn {MAX_SHEET_COLUMNS} cột. Hãy giữ lại phần phân phối bài học."
+                    )
+                cells = [_cell_text(value) for value in row[:MAX_SHEET_COLUMNS]]
                 while cells and not cells[-1]:
                     cells.pop()
                 if not cells:
@@ -89,6 +106,11 @@ def _read_xlsx(content: bytes) -> str:
                     # Cắt bớt sẽ mất các bài cuối năm mà giáo viên không biết.
                     raise _unprocessable(
                         f"File có hơn {MAX_SHEET_ROWS} hàng. Hãy giữ lại phần phân phối bài học."
+                    )
+                chars += sum(map(len, cells))
+                if chars > MAX_SHEET_CHARS:
+                    raise _unprocessable(
+                        "File có quá nhiều chữ. Hãy giữ lại phần phân phối bài học."
                     )
                 rows.append("| " + " | ".join(cells) + " |")
             if rows:
