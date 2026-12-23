@@ -185,7 +185,7 @@ Khi lưu slide, client chỉ gửi nội dung. Máy chủ **không nhận** `ima
 
 ## 3. Các sự kiện trả về qua luồng SSE (`GET /api/v1/lectures/{lecture_id}/stream`)
 
-Ngay khi trình duyệt mở kết nối `EventSource`, máy chủ gửi bản chụp trạng thái hiện tại (`snapshot`), sau đó đẩy tiếp các sự kiện của lần chạy đang hoạt động cho tới khi gặp `completed`, `failed` hoặc `cancelled`. Bài không có lần chạy nào thì luồng đóng ngay sau `snapshot`. Nguồn sự thật là cơ sở dữ liệu; SSE chỉ để cập nhật nhanh. Im lặng 15 giây thì máy chủ gửi dòng comment `: ping` để giữ kết nối; nếu lúc đó cơ sở dữ liệu cho thấy lần chạy đã kết thúc (sự kiện bị mất do Redis lỗi) thì máy chủ gửi `snapshot` mới rồi đóng luồng.
+Ngay khi trình duyệt mở kết nối `EventSource`, máy chủ gửi bản chụp trạng thái hiện tại (`snapshot`), sau đó đẩy tiếp các sự kiện của lần chạy đang hoạt động cho tới khi gặp `completed`, `failed` hoặc `cancelled` của chính lần chạy đó (sự kiện mang `job_id` khác, ví dụ của lần chạy vừa bị dừng, bị bỏ qua). Bài không có lần chạy nào thì luồng đóng ngay sau `snapshot`. Nguồn sự thật là cơ sở dữ liệu; SSE chỉ để cập nhật nhanh. Im lặng 15 giây thì máy chủ gửi dòng comment `: ping` để giữ kết nối. Lúc đó, và khi nhận sự kiện của lần chạy khác (tối đa 5 giây một lần), máy chủ kiểm tra cơ sở dữ liệu: nếu lần chạy đã kết thúc (sự kiện bị mất do Redis lỗi) thì gửi `snapshot` mới rồi đóng luồng.
 
 | Tên sự kiện | Dữ liệu JSON (`data`) | Ý nghĩa |
 | :--- | :--- | :--- |
