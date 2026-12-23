@@ -148,8 +148,10 @@ async def test_added_slides_are_kept_when_the_next_turn_is_empty(
 async def test_bad_later_turn_keeps_written_slides(
     db_session: AsyncSession, normal_user: User, monkeypatch: pytest.MonkeyPatch
 ):
-    Model(monkeypatch, _turn("A"), {"slides": [{"title": ""}]}, APPROVED)
+    bad = {"slides": [{"title": ""}]}
+    model = Model(monkeypatch, _turn("A"), bad, bad, APPROVED)  # xin sửa một lần vẫn sai
     assert _titles((await _write(db_session, normal_user))[0]) == ["A"]
+    assert model.replies == []
 
     Model(monkeypatch, _turn(done=True))
     with pytest.raises(ValueError, match="không soạn được slide"):

@@ -69,6 +69,8 @@ UNREADABLE_MARKS = re.compile(r"[$→←↔⇒⇔⇌]|\\[a-zA-Z(\[{]|\*\*|^\s*(?
 # So hai bản của một phần: hết lỗi, bám tài liệu, thiếu ít ý hơn, điểm cao hơn.
 Rank = tuple[bool, bool, int, float]
 
+MAX_REPORTED_ERRORS = 10  # số lỗi JSON gửi lại cho AI, để yêu cầu sửa luôn ngắn
+
 logger = logging.getLogger(__name__)
 
 
@@ -205,6 +207,21 @@ class ChapterDraft:
     issues: list[str]
     rank: Rank
     trace: list[dict[str, Any]]
+
+
+def _response_format(schema: type[BaseModel]) -> dict[str, Any]:
+    if settings.LLM_STRUCTURED_OUTPUT_MODE == "json_object":
+        return {"type": "json_object"}
+    json_schema = schema.model_json_schema()
+    # XGrammar cấm mọi trường không có trong schema, mà `figure` được giấu khỏi schema trong prompt.
+    slide = json_schema.get("$defs", {}).get("SlideDraft")
+    if slide:
+        any_object = {"type": "object", "additionalProperties": True}
+        slide["properties"]["figure"] = {"anyOf": [any_object, {"type": "null"}]}
+    return {
+        "type": "json_schema",
+        "json_schema": {"name": schema.__name__, "schema": json_schema, "strict": True},
+    }
 
 
 def apply_edits(draft: ChapterDraft, edits: list[DeckEdit], first_number: int) -> list[SlideDraft]:
@@ -1187,32 +1204,22 @@ class LectureComposer:
         lesson_plan_md = "".join(chunks).strip()
 
         bp_schema = json.dumps(CurriculumBlueprint.model_json_schema(), ensure_ascii=False)
-        bp_resp = await self._client.chat.completions.create(
-            model=settings.LLM_MODEL,
-            messages=[
-                {
-                    "role": "system",
-                    "content": (
-                        "Chuyển dàn ý sau thành JSON đúng cấu trúc CurriculumBlueprint. "
-                        f"{rules}\n"
-                        "`activity` là một trong opening, knowledge, practice, application. "
-                        f"Tổng `minutes` bằng {lecture.duration_minutes}. {count_rule} "
-                        f"Chỉ xuất JSON hợp lệ.\nSchema:\n{bp_schema}"
-                    ),
-                },
-                {
-                    "role": "user",
-                    "content": (
-                        f"{lesson}\n\nDàn ý:\n{lesson_plan_md}\n\n"
-                        f"<tai_lieu>\n{document_map[:6000]}\n</tai_lieu>"
-                    ),
-                },
-            ],
+        blueprint = await self._call_structured_llm(
+            CurriculumBlueprint,
+            system_prompt=(
+                "Chuyển dàn ý sau thành JSON đúng cấu trúc CurriculumBlueprint. "
+                f"{rules}\n"
+                "`activity` là một trong opening, knowledge, practice, application. "
+                f"Tổng `minutes` bằng {lecture.duration_minutes}. {count_rule} "
+                f"Chỉ xuất JSON hợp lệ.\nSchema:\n{bp_schema}"
+            ),
+            user_prompt=(
+                f"{lesson}\n\nDàn ý:\n{lesson_plan_md}\n\n"
+                f"<tai_lieu>\n{document_map[:6000]}\n</tai_lieu>"
+            ),
             temperature=0.1,
-            response_format={"type": "json_object"},
         )
-        raw = self._extract_json(bp_resp.choices[0].message.content or "{}")
-        return lesson_plan_md, CurriculumBlueprint.model_validate_json(raw)
+        return lesson_plan_md, blueprint
 
     @staticmethod
     def _mock_blueprint(
@@ -1348,19 +1355,12 @@ class LectureComposer:
             f"CÁC SLIDE ĐÃ CÓ CỦA PHẦN NÀY:\n{so_far or '(chưa có)'}\n"
             f"{revision_note}"
         )
-        # TODO(PR-PIPE-04): Gom vào _call_structured_llm: hỗ trợ json_schema, lọc <think> và khung
-        # json, lỗi validate thì gọi sửa đúng 1 lần ở temperature=0.
-        resp = await self._client.chat.completions.create(
-            model=settings.LLM_MODEL,
-            messages=[
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt},
-            ],
+        return await self._call_structured_llm(
+            ChapterSlidesDraft,
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
             temperature=0.25,
-            response_format={"type": "json_object"},
         )
-        raw = self._extract_json(resp.choices[0].message.content or "{}")
-        return ChapterSlidesDraft.model_validate_json(raw)
 
     async def _review_chapter(
         self,
@@ -1413,20 +1413,52 @@ class LectureComposer:
             + (f"\n\nLƯU Ý: {note}" if note else "")
         )
         try:
-            resp = await self._client.chat.completions.create(
-                model=settings.LLM_MODEL,
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt},
-                ],
+            return await self._call_structured_llm(
+                CriticReview,
+                system_prompt=system_prompt,
+                user_prompt=user_prompt,
                 temperature=0.0,
-                response_format={"type": "json_object"},
             )
-            raw = self._extract_json(resp.choices[0].message.content or "{}")
-            return CriticReview.model_validate_json(raw)
         except Exception:
             logger.warning("Review of chapter %s failed", chapter.chapter_index, exc_info=True)
             return None
+
+    async def _call_structured_llm[T: BaseModel](
+        self, schema: type[T], *, system_prompt: str, user_prompt: str, temperature: float
+    ) -> T:
+        """Gọi LLM và đọc câu trả lời theo `schema`. Sai thì xin sửa đúng một lần, vẫn sai thì ném lỗi."""
+        messages = [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ]
+
+        async def ask(temperature: float) -> str:
+            resp = await self._client.chat.completions.create(
+                model=settings.LLM_MODEL,
+                messages=messages,
+                temperature=temperature,
+                response_format=_response_format(schema),
+            )
+            return self._extract_json(resp.choices[0].message.content or "")
+
+        answer = await ask(temperature)
+        try:
+            return schema.model_validate_json(answer)
+        except ValidationError as error:
+            problems = "\n".join(
+                f"- {'.'.join(map(str, e['loc'])) or 'JSON'}: {e['msg']}"
+                for e in error.errors()[:MAX_REPORTED_ERRORS]
+            )
+        logger.warning("Bad %s from the LLM, asking for one fix:\n%s", schema.__name__, problems)
+        messages += [
+            {"role": "assistant", "content": answer or "(trống)"},
+            {
+                "role": "user",
+                "content": f"JSON trên bị lỗi:\n{problems}\nSửa đúng các lỗi này, giữ nguyên phần "
+                "còn lại. Chỉ xuất lại toàn bộ JSON đã sửa.",
+            },
+        ]
+        return schema.model_validate_json(await ask(0.0))
 
     @staticmethod
     async def _log_step(
@@ -1446,7 +1478,8 @@ class LectureComposer:
 
     @staticmethod
     def _extract_json(text: str) -> str:
-        without_think = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL).strip()
+        # Có model chỉ trả thẻ đóng, vì thẻ mở đã nằm sẵn trong prompt.
+        without_think = text.rpartition("</think>")[2].strip()
         fence = re.search(r"```(?:json)?\s*(\{.*\})\s*```", without_think, flags=re.DOTALL)
         return fence.group(1) if fence else without_think
 

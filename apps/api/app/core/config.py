@@ -53,8 +53,8 @@ class Settings(BaseSettings):
     LLM_BASE_URL: str = "http://localhost:8001/v1"
     LLM_API_KEY: str = ""
     LLM_MODEL: str = "Qwen/Qwen4-35B-A3B"
-    # TODO(PR-PIPE-04): Thêm LLM_STRUCTURED_OUTPUT_MODE: "json_object" (mặc định) hoặc
-    # "json_schema".
+    # "json_schema" buộc AI trả đúng cấu trúc, chỉ dùng khi máy chủ LLM hỗ trợ (vLLM có XGrammar).
+    LLM_STRUCTURED_OUTPUT_MODE: Literal["json_object", "json_schema"] = "json_object"
     LLM_MOCK_MODE: bool = True
 
     # Slide illustration generator (FLUX.1-schnell)
