@@ -3573,7 +3573,7 @@ snapshots:
 
   scheduler@0.28.0: {}
 
-  schema-utils@4.8.7(webpack@5.105.0(esbuild@0.28.1)(postcss@8.5.35)):
+  schema-utils@4.8.7(webpack@5.105.0(postcss@8.5.35)):
     dependencies:
       '@types/json-schema': 7.0.15
       ajv: 8.20.0
@@ -3715,11 +3715,11 @@ snapshots:
 
   tapable@2.3.6: {}
 
-  terser-webpack-plugin@5.6.1(esbuild@0.28.1)(postcss@8.5.35)(webpack@5.105.0(esbuild@0.28.1)(postcss@8.5.35)):
+  terser-webpack-plugin@5.6.1(esbuild@0.28.1)(postcss@8.5.35)(webpack@5.105.0(postcss@8.5.35)):
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
       jest-worker: 27.5.1
-      schema-utils: 4.8.7(webpack@5.105.0(esbuild@0.28.1)(postcss@8.5.35))
+      schema-utils: 4.8.7(webpack@5.105.0(postcss@8.5.35))
       terser: 5.51.4
       webpack: 5.105.0(esbuild@0.28.1)(postcss@8.5.35)
     optionalDependencies:
@@ -3798,9 +3798,9 @@ snapshots:
       loader-runner: 4.3.2
       mime-types: 2.1.35
       neo-async: 2.6.2
-      schema-utils: 4.8.7(webpack@5.105.0(esbuild@0.28.1)(postcss@8.5.35))
+      schema-utils: 4.8.7(webpack@5.105.0(postcss@8.5.35))
       tapable: 2.3.6
-      terser-webpack-plugin: 5.6.1(esbuild@0.28.1)(postcss@8.5.35)(webpack@5.105.0(esbuild@0.28.1)(postcss@8.5.35))
+      terser-webpack-plugin: 5.6.1(esbuild@0.28.1)(postcss@8.5.35)(webpack@5.105.0(postcss@8.5.35))
       watchpack: 2.8.1
       webpack-sources: 3.8.1
     transitivePeerDependencies:
