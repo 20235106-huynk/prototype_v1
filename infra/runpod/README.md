@@ -70,7 +70,14 @@ Kiến trúc chuẩn tách 3 model AI thành **3 Runpod Serverless Endpoint** đ
   | `vi-male-1` | Minh Quân (nam, miền Bắc) |
   | `vi-female-2` | Thùy Dung (nữ, miền Nam) |
   | `en-female-1` | Mai Anh (nữ, đọc được tiếng Anh nhưng là giọng Việt) |
-- **Giới hạn độ dài**: Runpod giới hạn 10 MB cho một yêu cầu `/run`, tương đương khoảng 78 giây WAV 48 kHz. Chưa kiểm chứng giới hạn này có áp dụng cho kết quả trả về hay không.
+- **Độ dài**: đã thử trả về 121 giây âm thanh (15,5 MB) qua `/run` mà không lỗi.
+- **Cold start** (RTX A4500, ngày 2026-12-23): bật **FlashBoot** khi tạo endpoint.
+
+  | Trường hợp | Thời gian chờ |
+  |---|---|
+  | Máy chưa có image, phải tải hơn 10 GB | khoảng 4,5 phút |
+  | Máy đã có image, tắt FlashBoot | 16–18 giây |
+  | Máy đã có image, bật FlashBoot, worker vừa tắt dưới 1 phút | khoảng 2 giây |
 - Build & push:
   ```bash
   docker build --platform=linux/amd64 -t <docker-user>/lecture-tts-worker:v1.0.0 ./infra/runpod/tts_worker
