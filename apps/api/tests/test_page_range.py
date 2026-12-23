@@ -243,8 +243,10 @@ async def test_vector_search_is_not_crowded_out_by_other_materials(
     for section in await _sections(db_session, material["id"]):
         section.embedding = vector(0.0, 1.0)
     await db_session.commit()
-    # Ép PostgreSQL ưu tiên chỉ mục HNSW như khi kho tài liệu đã lớn.
-    for option in ("enable_seqscan", "enable_bitmapscan", "enable_sort"):
+    # Ép PostgreSQL ưu tiên chỉ mục HNSW như khi kho tài liệu đã lớn. Tắt iterative_scan vì nó
+    # che bớt lỗi tùy lúc, nhưng không bảo đảm lần nào cũng tìm đủ.
+    planner_options = ("enable_seqscan", "enable_bitmapscan", "enable_sort")
+    for option in (*planner_options, "hnsw.iterative_scan"):
         await db_session.execute(text(f"SET LOCAL {option} = off"))
 
     class _Indexer(MaterialIndexer):
