@@ -12,6 +12,7 @@ import {
   downloadVideo,
   enableShare,
   getEstimate,
+  getLecture,
   previewNarration,
   saveDeck,
   writeNarration,
@@ -122,6 +123,10 @@ export function SendStep({ state, lecture }: { state: LectureState; lecture: Lec
   const download = () =>
     run(async () => saveFile(await downloadVideo(token, lecture.id), `${lecture.title}.mp4`));
 
+  // Chỉ lấy URL, không ghi đè bài đang mở để khỏi đụng lượt lưu đang chạy.
+  const getFreshVideoUrl = async () =>
+    (await getLecture(token, lecture.id)).latest_video?.video_url ?? null;
+
   const previewsLeft =
     state.estimate?.daily_free_remaining.narration_previews ?? lecture.narration_previews_left;
   const narrationRunsLeft = state.estimate?.daily_free_remaining.narration_runs;
@@ -182,6 +187,7 @@ export function SendStep({ state, lecture }: { state: LectureState; lecture: Lec
       <VideoPanel
         videoId={latestVideoId ?? null}
         videoUrl={lecture.latest_video?.video_url ?? null}
+        getFreshVideoUrl={getFreshVideoUrl}
         videoOutdated={lecture.video_outdated}
         shareToken={lecture.share_token}
         buildCost={videoCost}

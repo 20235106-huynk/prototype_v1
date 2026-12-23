@@ -1,13 +1,16 @@
 "use client";
 
 /** Dựng, xem, tải và chia sẻ video của bài giảng. */
-import React, { useState } from "react";
+import React from "react";
 import { Alert, Button, Card, CardContent, CardHeader, CardTitle } from "@/ui";
+import { VideoPlayer } from "./VideoPlayer";
 
 export interface VideoPanelProps {
   videoId: string | null;
   /** URL có hạn, đổi mỗi lần tải lại bài. */
   videoUrl: string | null;
+  /** Xin URL mới khi URL đang phát hết hạn. */
+  getFreshVideoUrl: () => Promise<string | null>;
   videoOutdated: boolean;
   /** null nghĩa là link chia sẻ đang tắt. */
   shareToken: string | null;
@@ -22,6 +25,7 @@ export interface VideoPanelProps {
 export function VideoPanel({
   videoId,
   videoUrl,
+  getFreshVideoUrl,
   videoOutdated,
   shareToken,
   buildCost,
@@ -30,11 +34,6 @@ export function VideoPanel({
   onShareChange,
   onDownload,
 }: VideoPanelProps) {
-  // Giữ URL đang phát khi bài được tải lại, để video không chạy lại từ đầu.
-  const [playing, setPlaying] = useState({ id: videoId, url: videoUrl });
-  const playLatest = () => setPlaying({ id: videoId, url: videoUrl });
-  if (playing.id !== videoId) playLatest();
-
   // TODO(PR-FE-14): Trước khi cập nhật video, hiện danh sách slide bị ảnh hưởng và phí lấy từ
   //   /estimate.
   return (
@@ -44,13 +43,8 @@ export function VideoPanel({
       </CardHeader>
       <CardContent className="space-y-3">
         {videoOutdated && <Alert variant="warning">Video đang là bản cũ.</Alert>}
-        {playing.url && (
-          <video
-            src={playing.url}
-            onError={playLatest}
-            controls
-            className="aspect-video w-full rounded-xl"
-          />
+        {videoUrl && (
+          <VideoPlayer key={videoId} initialUrl={videoUrl} getFreshUrl={getFreshVideoUrl} />
         )}
         {shareToken && (
           // TODO(PR-FE-14): Thêm nút sao chép link chia sẻ.

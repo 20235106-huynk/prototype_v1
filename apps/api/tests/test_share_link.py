@@ -9,9 +9,8 @@ import httpx
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.access_log import HideSecretPaths
-from app.core.config import settings
-from app.core.security import create_access_token
+from app.core.config import Settings, settings
+from app.core.security import create_access_token, create_file_token
 from app.core.storage import (
     LocalStorageProvider,
     S3StorageProvider,
@@ -199,6 +198,20 @@ async def test_private_file_needs_a_valid_ticket(
     assert (await client.get(await storage.get_signed_url(key))).status_code == 403
 
 
+async def test_tampered_ticket_is_rejected(client: httpx.AsyncClient):
+    storage = get_private_storage()
+    await storage.upload_bytes("videos/a/other.mp4", b"other")
+    key = await storage.upload_bytes("videos/a/b.mp4", b"mp4")
+    base, _, ticket = (await storage.get_signed_url(key)).rpartition("/")
+    header, payload, signature = ticket.split(".")
+    wrong_signature = ("B" if signature[0] == "A" else "A") + signature[1:]
+    other_key = create_file_token("videos/a/other.mp4").split(".")[1]
+
+    assert (await client.get(f"{base}/{ticket}")).status_code == 200
+    for bad in (f"{header}.{payload}.{wrong_signature}", f"{header}.{other_key}.{signature}"):
+        assert (await client.get(f"{base}/{bad}")).status_code == 403
+
+
 async def test_uploaded_material_is_private(
     client: httpx.AsyncClient, db_session: AsyncSession, user_headers: dict
 ):
@@ -243,6 +256,17 @@ def test_private_folder_must_be_outside_the_public_one(monkeypatch: pytest.Monke
         LocalStorageProvider(private=True)
 
 
+def test_private_bucket_must_differ_from_the_public_one():
+    same = {"S3_BUCKET_NAME": "mot-kho", "S3_PRIVATE_BUCKET_NAME": "mot-kho"}
+
+    with pytest.raises(ValueError, match="S3_PRIVATE_BUCKET_NAME phải khác") as error:
+        Settings(_env_file=None, STORAGE_BACKEND="s3", SECRET_KEY="khoa-bi-mat", **same)
+    assert "khoa-bi-mat" not in str(error.value)
+
+    # Lưu file trên đĩa thì không dùng tới tên bucket.
+    Settings(_env_file=None, STORAGE_BACKEND="local", **same)
+
+
 @pytest.mark.parametrize("path", ["/api/v1/share/bi-mat", "/api/v1/files/bi-mat?x=1"])
 def test_access_log_hides_tokens(path: str):
     # Cùng dạng bản ghi mà uvicorn tạo cho mỗi request.
@@ -256,6 +280,7 @@ def test_access_log_hides_tokens(path: str):
         None,
     )
 
-    assert HideSecretPaths().filter(record)
+    # Dùng đúng logger của uvicorn, để biết main.py đã gắn bộ lọc.
+    assert logging.getLogger("uvicorn.access").filter(record)
     assert "bi-mat" not in record.getMessage()
     assert "1.2.3.4:5" in record.getMessage()

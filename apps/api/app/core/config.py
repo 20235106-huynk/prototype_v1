@@ -1,8 +1,8 @@
 import json
 from functools import lru_cache
-from typing import ClassVar, Literal
+from typing import ClassVar, Literal, Self
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -13,6 +13,8 @@ class Settings(BaseSettings):
         env_file="../../.env",
         env_file_encoding="utf-8",
         extra="ignore",
+        # Lỗi cấu hình được in ra log lúc khởi động, không được kèm khóa bí mật.
+        hide_input_in_errors=True,
     )
 
     APP_NAME: str = "AI Lecture Studio"
@@ -179,6 +181,16 @@ class Settings(BaseSettings):
                 return json.loads(v)
             return [item.strip() for item in v.split(",") if item.strip()]
         return v
+
+
+    @model_validator(mode="after")
+    def check_private_bucket(self) -> Self:
+        if self.STORAGE_BACKEND == "s3" and self.S3_PRIVATE_BUCKET_NAME == self.S3_BUCKET_NAME:
+            raise ValueError(
+                "S3_PRIVATE_BUCKET_NAME phải khác S3_BUCKET_NAME, nếu không video và tài liệu gốc "
+                "sẽ nằm trong kho công khai."
+            )
+        return self
 
 
 @lru_cache

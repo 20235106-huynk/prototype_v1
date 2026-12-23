@@ -74,13 +74,6 @@ class S3StorageProvider(StorageProvider):
             "region_name": settings.S3_REGION,
         }
 
-    async def ensure_bucket(self) -> None:
-        async with self._session.client(**self._client_kwargs()) as client:
-            try:
-                await client.head_bucket(Bucket=self.bucket)
-            except ClientError:
-                await client.create_bucket(Bucket=self.bucket)
-
     async def upload_bytes(
         self, key: str, data: bytes, content_type: str = "application/octet-stream"
     ) -> str:

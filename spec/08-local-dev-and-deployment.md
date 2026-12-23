@@ -47,7 +47,7 @@ Bạn có thể chỉ bật Postgres + Redis + MinIO bằng Docker (`docker comp
 1. Tạo bucket `lecture-assets` trên Cloudflare R2.
 2. Nối một tên miền phụ công khai vào bucket (ví dụ `https://assets.tenmien.com`) và mở quyền CORS cho `https://tenmien.com`.
 3. Tạo thêm bucket **riêng tư** `lecture-private` cho video và tài liệu gốc. Không nối tên miền công khai và không bật `r2.dev` cho bucket này: video được phát qua URL có hạn ký trên địa chỉ S3 của R2 (R2 không nhận URL ký trên tên miền riêng). Tắt link chia sẻ thì học sinh không xin được URL mới; URL đã cấp còn mở được tới khi hết `SIGNED_URL_EXPIRE_SECONDS` (mặc định 3 giờ). Mở CORS `GET` cho `https://tenmien.com` để nút **Tải video** chạy được.
-4. Tạo cặp khóa R2 S3 API Token có quyền Đọc & Ghi trên cả hai bucket.
+4. Tạo cặp khóa R2 S3 API Token có quyền Đọc & Ghi trên cả hai bucket. Ứng dụng không tự tạo bucket; hai tên bucket trùng nhau thì API và worker báo lỗi và không khởi động.
 
 ### Bước 2: Tạo 3 Endpoint GPU trên Runpod Serverless
 Làm theo hướng dẫn từng lệnh trong [infra/runpod/README.md](../infra/runpod/README.md):
@@ -66,6 +66,10 @@ Làm theo hướng dẫn từng lệnh trong [infra/runpod/README.md](../infra/r
    ```bash
    make prod-up
    ```
+
+### Bước 4: Việc phải làm khi đưa link chia sẻ video lên
+- [ ] **Chuyển và xóa file cũ ở bucket công khai**, nếu server đã có dữ liệu từ trước khi có bucket riêng tư. Chép `lectures/*/videos/`, `curricula/` và tài liệu gốc trong `materials/` sang `lecture-private` với đúng khóa cũ, mở thử vài file, rồi xóa bản ở `lecture-assets`. Giữ lại `materials/*/*/images/` vì slide đang dùng. Chưa chuyển thì video và tài liệu cũ không mở được; chưa xóa thì ai có URL cũ vẫn xem được.
+- [ ] **Chưa bật link chia sẻ cho người dùng trước khi xong `PR-FE-15`**: trang `/s/{token}` cho học sinh chưa có nên link mở ra báo lỗi.
 
 ---
 
