@@ -20,6 +20,7 @@ from app.domains.lectures.packs import (
     custom_record_to_pack,
     find_subject_pack,
     list_available_packs,
+    publish_pack,
 )
 from app.domains.lectures.schemas import (
     GeneratePackDraftRequest,
@@ -176,6 +177,13 @@ async def update_custom_pack(
     if not record or (record.user_id != current_user.id and current_user.role != UserRole.ADMIN):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Custom pack not found.")
 
+    if current_user.role == UserRole.ADMIN and "is_public" in body.model_fields_set:
+        if body.is_public:
+            # Gói của giáo viên: từ đây là bản sao, nội dung gửi lên không ghi vào gói gốc.
+            record = await publish_pack(db, record, current_user.id)
+        else:
+            record.is_public = False
+
     record.name = body.name.strip()
     record.description = body.description.strip()
     record.pedagogical_framework = body.pedagogical_framework.strip()
@@ -187,8 +195,6 @@ async def update_custom_pack(
     record.default_theme_name = body.default_theme_name
     if body.standards is not None:
         record.standards_json = body.standards.model_dump(mode="json")
-    if current_user.role == UserRole.ADMIN:
-        record.is_public = body.is_public
 
     await db.commit()
     await db.refresh(record)

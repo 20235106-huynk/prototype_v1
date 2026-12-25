@@ -32,7 +32,7 @@
 | `POST` | `/packs/generate-draft` | Đã đăng nhập | Nhờ LLM tự host gợi ý bản nháp `SubjectPackDraft` đầy đủ từ tên môn học, đối tượng học và vài dòng mô tả |
 | `POST` | `/packs` | Đã đăng nhập | Lưu gói môn học tùy chỉnh vào bảng `subject_packs` (`201 Created`) |
 | `POST` | `/packs/{slug}/copy` | Đã đăng nhập | "Tạo bản của tôi": chép gói có sẵn, gói công khai hoặc gói của mình thành gói riêng, kèm `standards` (`201`; không xem được thì `404`) |
-| `PUT` | `/packs/{slug}` | Chủ sở hữu / Admin | Cập nhật nội dung gói môn học tùy chỉnh; không gửi `standards` thì giữ tiêu chuẩn đang có |
+| `PUT` | `/packs/{slug}` | Chủ sở hữu / Admin | Cập nhật nội dung gói môn học tùy chỉnh; không gửi `standards` thì giữ tiêu chuẩn đang có. Chỉ Admin đổi được `is_public`, không gửi thì giữ nguyên. Admin gửi `is_public = true` cho gói riêng của giáo viên thì nội dung gửi lên được lưu thành **một bản sao công khai** thuộc về Admin và trả về bản sao đó (`id` mới); gói gốc không đổi, vẫn riêng tư, giáo viên sửa và xóa bình thường. Mỗi gói gốc chỉ có một bản sao: công khai lần nữa thì `409`, muốn cập nhật thì sửa thẳng bản sao, hoặc xóa nó rồi công khai lại |
 | `DELETE` | `/packs/{slug}` | Chủ sở hữu / Admin | Xóa gói môn học tùy chỉnh (không cho phép xóa 7 gói mặc định của hệ thống) |
 
 ### 1.4. Chương trình dạy do người dùng nạp (`/api/v1/curricula`) (`PR-FLOW-12`)

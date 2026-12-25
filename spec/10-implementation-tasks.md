@@ -453,13 +453,13 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 - **Blocked by**: `PR-TEST-02`
 - **Nhánh Git**: `test/pr-test-05-subject-packs`
 - **Giải thích bối cảnh & Lý do**:
-  Giáo viên có thể tự tạo gói môn học riêng (`is_public=False`) qua `PackAssistantService` (`pack_assistant.py`), còn Admin có thể mở công khai (`is_public=True`). Phải đảm bảo người dùng khác không thể đọc, ghi đè, xóa hoặc mượn `slug` gói riêng tư của người khác, và không ai xóa được 7 gói mặc định của hệ thống.
+  Giáo viên có thể tự tạo gói môn học riêng (`is_public=False`) qua `PackAssistantService` (`pack_assistant.py`), còn Admin có thể công khai một bản sao của gói đó (gói gốc giữ nguyên). Phải đảm bảo người dùng khác không thể đọc, ghi đè, xóa hoặc mượn `slug` gói riêng tư của người khác, và không ai xóa được 7 gói mặc định của hệ thống.
 - **File chạm tới**:
   - `apps/api/tests/test_subject_packs.py` *(mới)*
 - **Checklist triển khai & Review PR**:
   - [x] Test `POST /api/v1/packs/generate-draft` (chế độ Mock) sinh đủ bản nháp `SubjectPackDraft` hợp lệ mà không trừ credit (`COST_PACK_ASSISTANT=0`)
   - [x] Test cô lập quyền riêng tư: User A lưu gói `is_public=False` → User B gọi `GET /packs` không thấy, gọi `PUT` hoặc `DELETE` vào `slug` của A bị từ chối, truyền `slug` của A vào `resolve_subject_pack` tự fallback về `general`
-  - [x] Test chia sẻ công khai: Admin bật `is_public=True` → mọi user đều thấy trong `GET /packs`
+  - [x] Test chia sẻ công khai: Admin bật `is_public=True` cho gói của giáo viên → mọi user đều thấy bản sao trong `GET /packs`, gói gốc vẫn riêng tư
   - [x] Test bảo vệ gói hệ thống: gọi `DELETE /api/v1/packs/general` hoặc một trong 7 gói mặc định bị từ chối `400`/`404`
   - [x] Review PR: Đảm bảo kiểm tra đủ cả 3 quyền: chủ sở hữu, người dùng khác và Admin
 

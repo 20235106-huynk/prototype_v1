@@ -79,11 +79,12 @@ flowchart LR
     Input["Giáo viên nhập ngắn gọn:\n• Tên môn học\n• Đối tượng học\n• Mong muốn cách dạy"] --> DraftAPI["POST /api/v1/packs/generate-draft\n(Gọi LLM tự host Qwen4-35B-A3B)"]
     DraftAPI --> Review["AI trả về bản nháp SubjectPackDraft:\n• Khung phương pháp & Chuẩn đầu ra\n• Trình tự chia slide & Bố cục ưu tiên\n• Bảng màu gợi ý & Tiêu chí chống bịa nguồn"]
     Review --> Edit["Giáo viên xem lại, tinh chỉnh\nvà bấm Lưu (POST /api/v1/packs)"]
-    Edit --> DB[("Bảng subject_packs\n(Gắn với user_id hoặc Admin mở công khai)")]
+    Edit --> DB[("Bảng subject_packs\n(Gắn với user_id; Admin công khai\ngói của giáo viên bằng một bản sao)")]
     DB --> Compose["LectureComposer tự nạp gói này\nkhi tạo bài giảng mới"]
 ```
 
 - Khi tạo bài giảng, hàm `resolve_subject_pack(db, pack_id, user_id)` kiểm tra trong danh sách 7 gói mặc định trước; nếu không phải gói mặc định sẽ tự tải cấu hình `CustomSubjectPack` từ PostgreSQL theo `slug` (đảm bảo chỉ chủ sở hữu hoặc gói được Admin đánh dấu `is_public=true` mới được phép dùng).
+- Admin công khai gói của giáo viên là công khai một **bản sao**. Gói gốc vẫn riêng tư; giáo viên sửa hay xóa nó không ảnh hưởng bản sao, và bài giảng đang dùng gói gốc vẫn dùng gói gốc. Admin làm việc này bằng nút **Công khai bản sao** ở trang chi tiết gói trong `/admin`, hoặc qua `PUT /packs/{slug}`.
 
 ### 3.3. Tiêu chuẩn đầu vào, đầu ra và chương trình dạy (`PR-FLOW-12`, `PR-FLOW-13`)
 
