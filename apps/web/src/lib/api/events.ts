@@ -7,6 +7,7 @@ import type {
 } from "@lecture/design-system";
 import { API_BASE, ApiError } from "./client";
 import { getLecture } from "./lectures";
+import { latestToken } from "./session";
 
 /** Chờ bao lâu (ms) trước mỗi lần tự nối lại; hết danh sách thì thôi. */
 const RETRY_DELAYS = [2000, 4000, 8000, 8000];
@@ -60,7 +61,7 @@ export function watchLecture(
     clearTimeout(timer);
     source?.close();
     source = new EventSource(
-      `${API_BASE}/api/v1/lectures/${id}/stream?token=${encodeURIComponent(token)}`
+      `${API_BASE}/api/v1/lectures/${id}/stream?token=${encodeURIComponent(latestToken(token))}`
     );
     const on = <T,>(name: string, handle: (data: T) => void) =>
       source.addEventListener(name, (ev) => handle(JSON.parse((ev as MessageEvent).data) as T));
@@ -104,7 +105,7 @@ export function watchLecture(
     // Trong lúc hỏi, bài đã đóng hoặc đã nối lại vì có mạng trở lại.
     if (stopped || checked !== source) return;
     if (lecture && lecture.active_run?.id !== runId) return finish(lecture);
-    // TODO(PR-FE-02): Token hết hạn thì làm mới token rồi mở lại (chờ PR-FE-01).
+    // getLecture đã tự làm mới token hết hạn; còn 401 là phải đăng nhập lại.
     if (errorStatus === 401) return handlers.onConnection("expired");
     if (errorStatus === 403 || errorStatus === 404) return handlers.onConnection("gone");
     const delay = RETRY_DELAYS[failures++];

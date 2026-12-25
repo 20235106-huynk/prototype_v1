@@ -1,13 +1,15 @@
 from typing import Any
 from uuid import UUID
 
-from fastapi import Request
-from sqladmin import Admin, ModelView
+from fastapi import HTTPException, Request, status
+from fastapi.responses import RedirectResponse, Response
+from sqladmin import Admin, ModelView, action
 from sqladmin.authentication import AuthenticationBackend
 from sqlalchemy import select
 
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal, engine
+from app.core.rate_limit import rate_limit
 from app.core.security import hash_password, verify_password
 from app.domains import (
     CreditTransaction,
@@ -20,10 +22,16 @@ from app.domains import (
     User,
     UserRole,
 )
+from app.domains.lectures.packs import publish_pack
+
+limit_admin_login = rate_limit("admin-login", max_requests=10, window_seconds=60, by_ip=True)
 
 
 class AdminAuth(AuthenticationBackend):
     async def login(self, request: Request) -> bool:
+        # SQLAdmin không chạy dependency của FastAPI nên gọi thẳng. Mở trang đăng nhập (GET) không
+        # đi qua hàm này; lỗi 429 được SQLAdmin hiện thành trang báo lỗi.
+        await limit_admin_login(request)
         form = await request.form()
         email = str(form.get("username", "")).lower().strip()
         password = str(form.get("password", ""))
@@ -77,6 +85,8 @@ class UserAdmin(ModelView, model=User):
         User.lectures,
         User.lecture_jobs,
         User.credit_transactions,
+        # Đổi chủ gói ở đây sẽ biến gói công khai thành gói của giáo viên.
+        User.custom_packs,
         # Đổi số dư phải qua CreditService.adjust_credits để có dòng trong sổ cái
         # (POST /api/v1/admin/users/{id}/credits).
         User.credit_balance,
@@ -201,6 +211,35 @@ class CustomSubjectPackAdmin(ModelView, model=CustomSubjectPack):
         CustomSubjectPack.created_at,
     ]
     column_default_sort = [(CustomSubjectPack.created_at, True)]
+    # Tạo gói ở trang web. Bật công khai thì dùng nút bên dưới, để gói của giáo viên luôn được chép
+    # ra bản sao; slug là khóa mà bài giảng và bản sao dựa vào.
+    can_create = False
+    form_excluded_columns = [
+        CustomSubjectPack.user,
+        CustomSubjectPack.slug,
+        CustomSubjectPack.is_public,
+        CustomSubjectPack.created_at,
+        CustomSubjectPack.updated_at,
+    ]
+
+    @action(
+        name="publish-copy",
+        label="Công khai bản sao",
+        confirmation_message="Tạo bản sao công khai của gói này? Gói gốc của giáo viên không đổi. "
+        "Gói của Admin thì được công khai trực tiếp.",
+        add_in_list=False,
+        method="POST",
+    )
+    async def publish_copy(self, request: Request) -> Response:
+        async with self.session_maker() as db:
+            pack = await db.get(CustomSubjectPack, UUID(request.query_params["pks"]))
+            if pack is None:
+                raise HTTPException(status.HTTP_404_NOT_FOUND, "Không tìm thấy gói môn học.")
+            public = await publish_pack(db, pack)
+            public_id = public.id
+            await db.commit()
+        url = request.url_for("admin:details", identity=self.identity, pk=public_id)
+        return RedirectResponse(url, status_code=status.HTTP_303_SEE_OTHER)
 
 
 class CurriculumAdmin(ModelView, model=Curriculum):

@@ -104,11 +104,19 @@ export function JobProgressPanel({
           </Alert>
         )}
         {connection === "expired" && (
-          <Alert variant="warning" title="Phiên đăng nhập đã hết hạn">
-            <p>Bạn đăng nhập lại để xem tiếp. Việc đang làm trên máy chủ không bị ảnh hưởng.</p>
-            <Button type="button" size="sm" className="mt-2" onClick={onSignIn}>
-              Đăng nhập lại
-            </Button>
+          <Alert variant="warning" title="Bạn đã đăng xuất hoặc đổi tài khoản ở tab khác">
+            <p>
+              Đăng nhập lại đúng tài khoản ở tab kia rồi bấm Thử lại, chữ chưa lưu ở đây vẫn còn. Việc
+              đang làm trên máy chủ không bị ảnh hưởng.
+            </p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <Button type="button" size="sm" onClick={onReconnect}>
+                Thử lại
+              </Button>
+              <Button type="button" size="sm" variant="secondary" onClick={onSignIn}>
+                Bỏ chữ chưa lưu và đăng nhập ở đây
+              </Button>
+            </div>
           </Alert>
         )}
 
