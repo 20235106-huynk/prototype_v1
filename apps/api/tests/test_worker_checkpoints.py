@@ -140,7 +140,7 @@ async def test_run_goes_on_when_the_checkpoint_cannot_be_saved(
     monkeypatch: pytest.MonkeyPatch, sessions: Sessions, committed_user: User, error: Exception
 ):
     lecture = await _committed_lecture(sessions, committed_user, outline_json=OUTLINE)
-    slides_id = await _start(sessions, lecture, RunKind.SLIDES, cost=10)
+    slides_id = await _start(sessions, lecture, RunKind.SLIDES)
     tried = _break_db_while_saving(monkeypatch, slides_worker, error)
     assert await slides_worker.run_slides({}, str(slides_id)) == "completed"
     assert tried == [slides_id]
@@ -152,7 +152,7 @@ async def test_run_goes_on_when_the_checkpoint_cannot_be_saved(
     lecture, _, amounts = await _reload(sessions, slides_id)
     slide_id = lecture.deck_json["slides"][0]["slide_id"]
     image_id = await _start(
-        sessions, lecture, RunKind.IMAGE, cost=2, run_input={"prompts": {slide_id: "lá cây"}}
+        sessions, lecture, RunKind.IMAGE, run_input={"prompts": {slide_id: "lá cây"}}
     )
     tried = _break_db_while_saving(monkeypatch, image_worker, error)
     assert await image_worker.run_image({}, str(image_id)) == "completed"
@@ -209,7 +209,7 @@ async def _shut_down_after_writing(
     if prepare:
         await _apply(sessions, lecture.id, prepare)
     job_id = await _start(
-        sessions, lecture, RunKind.SLIDES, cost=10, run_input={"propose_outline": quick}
+        sessions, lecture, RunKind.SLIDES, run_input={"propose_outline": quick}
     )
     reached = asyncio.Event()
 
@@ -507,7 +507,7 @@ async def test_arq_reruns_an_interrupted_run_and_skips_drawn_images(
     lecture = await _lecture_with(sessions, committed_user, _deck(3))
     prompts = {"s1": "một", "s2": "hai", "s3": "ba"}
     job_id = await _start(
-        sessions, lecture, RunKind.IMAGE, cost=6, run_input={"prompts": prompts}
+        sessions, lecture, RunKind.IMAGE, run_input={"prompts": prompts}
     )
     two_saved = asyncio.Event()
     drawn: Counter[str] = Counter()
@@ -555,7 +555,7 @@ async def test_ended_video_run_keeps_its_snapshot(
 ):
     lecture = await _lecture_with(sessions, committed_user, _deck(1, narration_script="Lời"))
     job_id = await _start(
-        sessions, lecture, RunKind.VIDEO, cost=None, run_input={"video": {"voice": "vi-male-1"}}
+        sessions, lecture, RunKind.VIDEO, run_input={"video": {"voice": "vi-male-1"}}
     )
     async with sessions() as db:
         if stopped:
@@ -582,7 +582,7 @@ async def test_video_rerun_does_not_voice_again(
         slide.narration_script = f"Lời {slide.slide_id}"
     lecture = await _lecture_with(sessions, committed_user, deck)
     job_id = await _start(
-        sessions, lecture, RunKind.VIDEO, cost=None, run_input={"video": {"voice": "vi-male-1"}}
+        sessions, lecture, RunKind.VIDEO, run_input={"video": {"voice": "vi-male-1"}}
     )
     voiced: list[str] = []
     synthesize = TTSService.synthesize

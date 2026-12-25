@@ -44,7 +44,6 @@ async def create_narration(
         db,
         lecture_id=lecture.id,
         kind=RunKind.NARRATION,
-        cost=None,
         run_input={"overwrite_slide_ids": body.overwrite_slide_ids},
     )
     return RunAccepted(job=LectureRun.model_validate(job))
@@ -84,7 +83,6 @@ async def create_video(
         db,
         lecture_id=lecture.id,
         kind=RunKind.VIDEO,
-        cost=None,
         run_input={"video": body.model_dump(mode="json", exclude={"expected_cost"})},
         expected_cost=body.expected_cost,
     )

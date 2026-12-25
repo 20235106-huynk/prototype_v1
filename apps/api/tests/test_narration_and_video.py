@@ -122,12 +122,10 @@ async def _lecture(db: AsyncSession, user: User, deck: dict) -> Lecture:
 
 
 async def _start(
-    sessions: Sessions, lecture: Lecture, kind: RunKind, run_input: dict, cost: int = 0
+    sessions: Sessions, lecture: Lecture, kind: RunKind, run_input: dict
 ) -> LectureJob:
     async with sessions() as db:
-        return await runs.start_run(
-            db, lecture_id=lecture.id, kind=kind, cost=cost, run_input=run_input
-        )
+        return await runs.start_run(db, lecture_id=lecture.id, kind=kind, run_input=run_input)
 
 
 async def _get[T](sessions: Sessions, item: T) -> T:
@@ -629,7 +627,7 @@ async def test_failed_video_is_refunded(
     monkeypatch.setattr(TTSService, "synthesize", broken)
     async with sessions() as db:
         lecture = await _lecture(db, committed_user, _deck("Một", "Hai"))
-    job = await _start(sessions, lecture, RunKind.VIDEO, {"video": VIDEO}, cost=15)
+    job = await _start(sessions, lecture, RunKind.VIDEO, {"video": VIDEO})
 
     with pytest.raises(RuntimeError, match="TTS is down"):
         await video_worker.run_video({}, str(job.id))

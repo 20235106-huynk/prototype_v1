@@ -534,9 +534,9 @@ async def _committed_lecture(sessions: Sessions, user: User, **fields: Any) -> L
     return lecture
 
 
-async def _start(sessions: Sessions, lecture: Lecture, cost: int = 0) -> LectureJob:
+async def _start(sessions: Sessions, lecture: Lecture) -> LectureJob:
     async with sessions() as db:
-        return await runs.start_run(db, lecture_id=lecture.id, kind=RunKind.OUTLINE, cost=cost)
+        return await runs.start_run(db, lecture_id=lecture.id, kind=RunKind.OUTLINE)
 
 
 async def _reload(sessions: Sessions, lecture: Lecture) -> tuple[Lecture, LectureJob, int]:
@@ -604,7 +604,6 @@ async def test_outline_needs_read_pages(
             db_session,
             lecture_id=lecture.id,
             kind=RunKind.SLIDES if quick else RunKind.OUTLINE,
-            cost=1,
             run_input={"propose_outline": quick},
         )
 
@@ -635,7 +634,7 @@ async def test_outline_accepts_fully_read_range(
     db_session.add(lecture)
     await db_session.commit()
 
-    await runs.start_run(db_session, lecture_id=lecture.id, kind=RunKind.OUTLINE, cost=0)
+    await runs.start_run(db_session, lecture_id=lecture.id, kind=RunKind.OUTLINE)
 
     assert events.jobs == ["run_outline"]
 
@@ -689,6 +688,7 @@ async def test_redis_failure_does_not_fail_the_run(
 async def test_failed_run_keeps_old_outline_and_refunds(
     sessions: Sessions, committed_user: User, events: Events, monkeypatch: pytest.MonkeyPatch
 ):
+    monkeypatch.setattr(settings, "DAILY_FREE_OUTLINE_RUNS", 0)
     old = [_section(title="Cũ")]
     lecture = await _committed_lecture(
         sessions,
@@ -697,7 +697,7 @@ async def test_failed_run_keeps_old_outline_and_refunds(
         outline_json=old,
         outline_source_hash="cu",
     )
-    job = await _start(sessions, lecture, cost=1)
+    job = await _start(sessions, lecture)
 
     async def broken(self: LectureComposer, **kwargs: Any) -> None:
         await kwargs["on_event"]("plan_chunk", {"delta": "nửa chừng"})
@@ -715,8 +715,9 @@ async def test_failed_run_keeps_old_outline_and_refunds(
 async def test_refunded_run_writes_nothing(
     sessions: Sessions, committed_user: User, events: Events, monkeypatch: pytest.MonkeyPatch
 ):
+    monkeypatch.setattr(settings, "DAILY_FREE_OUTLINE_RUNS", 0)
     lecture = await _committed_lecture(sessions, committed_user)
-    job = await _start(sessions, lecture, cost=1)
+    job = await _start(sessions, lecture)
     plan = LectureComposer._plan_curriculum
 
     async def reaped_meanwhile(self: LectureComposer, **kwargs: Any):

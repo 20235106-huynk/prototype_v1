@@ -124,7 +124,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/api/app/workers/lecture_jobs.py`
   - `apps/api/tests/test_run_billing.py` *(mới)*
 - **Checklist triển khai & Review PR**:
-  - [x] Viết một hàm `start_run(lecture, kind, cost)` dùng chung: kiểm tra trạng thái, tạo lần chạy, trừ credit và commit trong cùng giao dịch, rồi mới đưa vào hàng đợi
+  - [x] Viết một hàm `start_run(lecture, kind)` dùng chung: kiểm tra trạng thái, tính phí, tạo lần chạy, trừ credit và commit trong cùng giao dịch, rồi mới đưa vào hàng đợi
   - [x] Nếu đưa vào hàng đợi thất bại: đánh dấu lần chạy `failed` và hoàn tiền ngay
   - [x] Hoàn đúng `credit_cost` của lần chạy bị lỗi cho mọi `kind`, kể cả khi quá thời gian (`CancelledError`); worker tắt chủ động để ARQ chạy lại thì không hoàn
   - [x] Thay `COST_VIDEO_GENERATION` bằng `COST_VIDEO_EXPORT=15`; bỏ `estimate_upgrade_delta`; thêm `COST_OVER_QUOTA_RUN=1` và các biến hạn mức miễn phí theo ngày (`DAILY_FREE_*`) theo bảng cuối [02](02-database-and-billing.md)

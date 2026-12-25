@@ -71,6 +71,11 @@ def cost_within_quota(free_left: int) -> int:
     return 0 if free_left > 0 else settings.COST_OVER_QUOTA_RUN
 
 
+def video_cost(plan: VideoUpdatePlan | None) -> int:
+    """Phí dựng video: lần đầu thu COST_VIDEO_EXPORT, các lần sau thu phí cập nhật."""
+    return plan.cost if plan else settings.COST_VIDEO_EXPORT
+
+
 def _missing_image_slide_ids(lecture: Lecture) -> list[str]:
     """Các slide đang để khung chờ hình: có gợi ý hình nhưng chưa có hình nào."""
     if not lecture.deck_json:
@@ -83,11 +88,11 @@ def _missing_image_slide_ids(lecture: Lecture) -> list[str]:
 
 
 async def estimate_costs(
-    db: AsyncSession, lecture: Lecture, *, video_cost: int, video_update: VideoUpdatePlan | None
+    db: AsyncSession, lecture: Lecture, *, video_update: VideoUpdatePlan | None
 ) -> LectureEstimate:
     """Chi phí nếu bấm chạy bây giờ, tính theo hạn mức của chủ bài (kể cả khi Admin xem).
 
-    Phần video do video_update.py tính.
+    `video_update` lấy từ plan_video_update.
     """
     outline_left = await free_runs_left(db, user_id=lecture.user_id, kind=RunKind.OUTLINE)
     narration_left = await free_runs_left(db, user_id=lecture.user_id, kind=RunKind.NARRATION)
@@ -106,6 +111,6 @@ async def estimate_costs(
             narration_previews=previews_left,
         ),
         missing_image_slide_ids=_missing_image_slide_ids(lecture),
-        video_cost=video_cost,
+        video_cost=video_cost(video_update),
         video_update=video_update,
     )

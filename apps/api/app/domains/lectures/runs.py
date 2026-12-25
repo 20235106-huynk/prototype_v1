@@ -1,6 +1,6 @@
 """Mở, dừng và hoàn tiền cho một lần chạy AI của bài giảng.
 
-Mọi lần trừ credit cho bài giảng đều đi qua `start_run`. Chưa route nào gọi.
+Mọi lần chạy có tính phí của bài giảng đều đi qua `start_run`; phí tính ở `_run_cost`.
 Tên job trong hàng đợi là `run_<kind>` (xem app/workers/runs/).
 """
 
@@ -24,14 +24,10 @@ from app.domains.lectures.models import (
     LectureStatus,
     RunKind,
 )
-from app.domains.lectures.pricing import cost_within_quota, free_runs_left
+from app.domains.lectures.pricing import cost_within_quota, free_runs_left, video_cost
 from app.domains.lectures.schemas import ConflictDetail, RenderOptions, VideoCustomization
 from app.domains.lectures.source import lesson_sections, video_input_hash
-from app.domains.lectures.video_update import (
-    plan_video_update,
-    slides_without_fresh_narration,
-    video_cost,
-)
+from app.domains.lectures.video_update import plan_video_update, slides_without_fresh_narration
 from app.domains.materials.models import LearningMaterial
 from app.domains.materials.parser import pages_in, to_ranges
 from app.media.remotion_client import RemotionClient
@@ -119,13 +115,23 @@ def _video_options(run_input: dict[str, Any] | None) -> VideoCustomization:
     return VideoCustomization.model_validate((run_input or {}).get("video", {}))
 
 
-async def _current_cost(
-    db: AsyncSession, lecture: Lecture, kind: RunKind, run_input: dict[str, Any] | None
-) -> int:
-    """Phí của lần chạy, tính cùng cách với /estimate. Gọi khi đang khóa dòng user."""
-    if kind == RunKind.VIDEO:
-        return video_cost(await plan_video_update(db, lecture, _video_options(run_input)))
-    return cost_within_quota(await free_runs_left(db, user_id=lecture.user_id, kind=kind))
+async def _run_cost(db: AsyncSession, lecture: Lecture, job: LectureJob) -> int:
+    """Phí của lần chạy, tính cùng cách với /estimate.
+
+    Gọi khi đang khóa dòng user, để các yêu cầu cùng lúc không cùng dùng lượt miễn phí cuối.
+    """
+    match job.kind:
+        case RunKind.OUTLINE | RunKind.NARRATION:
+            free_left = await free_runs_left(db, user_id=lecture.user_id, kind=job.kind)
+            return cost_within_quota(free_left)
+        case RunKind.SLIDES:
+            return settings.COST_SLIDE_GENERATION
+        case RunKind.SLIDE_REWRITE:
+            return settings.COST_SLIDE_REWRITE
+        case RunKind.IMAGE:
+            return settings.COST_IMAGE_PER_SLIDE * len(job.run_input["prompts"])
+        case RunKind.VIDEO:
+            return video_cost(await plan_video_update(db, lecture, _video_options(job.run_input)))
 
 
 def _snapshot_video_input(job: LectureJob, lecture: Lecture) -> None:
@@ -150,29 +156,22 @@ async def start_run(
     *,
     lecture_id: UUID,
     kind: RunKind,
-    cost: int | None,
     target_slide_ids: list[str] | None = None,
     run_input: dict[str, Any] | None = None,
     expected_cost: int | None = None,
 ) -> LectureJob:
     """Tạo lần chạy, trừ credit rồi đưa vào hàng đợi. Trả về lần chạy vừa tạo.
 
-    `cost` là None thì tính lúc đang giữ khóa: theo hạn mức miễn phí ngày (dàn ý, lời đọc) hoặc
-    theo phần phải làm lại (video). Có `expected_cost` mà phí thật khác đi thì 409.
+    `expected_cost` là số credit giáo viên vừa đồng ý. Phí thật khác đi thì 409.
 
     Hàm này commit `db`. Bài đang có lần chạy khác hoặc chưa đủ điều kiện thì 409, thiếu credit
     thì 402, không vào được hàng đợi thì 503; cả ba trường hợp đều không mất credit.
     """
+    job = LectureJob(
+        lecture_id=lecture_id, kind=kind, target_slide_ids=target_slide_ids, run_input=run_input
+    )
     try:
-        job = await _create_paid_run(
-            db,
-            lecture_id=lecture_id,
-            kind=kind,
-            cost=cost,
-            target_slide_ids=target_slide_ids,
-            run_input=run_input,
-            expected_cost=expected_cost,
-        )
+        await _charge_and_add(db, job, expected_cost)
         await db.commit()
     except Exception:
         await db.rollback()
@@ -191,55 +190,40 @@ async def start_run(
     return job
 
 
-async def _create_paid_run(
-    db: AsyncSession,
-    *,
-    lecture_id: UUID,
-    kind: RunKind,
-    cost: int | None,
-    target_slide_ids: list[str] | None,
-    run_input: dict[str, Any] | None,
-    expected_cost: int | None,
-) -> LectureJob:
+async def _charge_and_add(db: AsyncSession, job: LectureJob, expected_cost: int | None) -> None:
+    """Kiểm tra điều kiện, tính phí, thêm `job` vào DB và trừ credit. Bên gọi commit."""
     # Khóa dòng user trước khi tạo job. Khóa ngoại của job cũng giữ dòng user, nên tạo job trước
     # thì hai yêu cầu cùng lúc sẽ chờ nhau (deadlock).
     await db.execute(
         select(User.id)
         .join(Lecture, Lecture.user_id == User.id)
-        .where(Lecture.id == lecture_id)
+        .where(Lecture.id == job.lecture_id)
         .with_for_update(of=User)
     )
     # Xét trước khi đọc bài: lần chạy khác vừa xong thì bài đọc sau đó đã có kết quả của nó.
     active_run = await db.scalar(
         select(LectureJob.id).where(
-            LectureJob.lecture_id == lecture_id, LectureJob.status.not_in(FINISHED_STATUSES)
+            LectureJob.lecture_id == job.lecture_id, LectureJob.status.not_in(FINISHED_STATUSES)
         )
     )
     if active_run is not None:
         raise conflict("run_active", "Bài giảng đang có một lần chạy khác.")
     # Đọc lại sau khi có khóa, vì bản route đã nạp có thể cũ.
     lecture = await db.scalar(
-        select(Lecture).where(Lecture.id == lecture_id).execution_options(populate_existing=True)
+        select(Lecture)
+        .where(Lecture.id == job.lecture_id)
+        .execution_options(populate_existing=True)
     )
     if lecture is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy bài giảng."
         )
-    if missing := await _missing_step(db, lecture, kind, run_input or {}):
+    if missing := await _missing_step(db, lecture, job.kind, job.run_input or {}):
         raise conflict("not_ready", missing)
-    if cost is None:
-        # Đếm khi đang khóa dòng user, để các yêu cầu cùng lúc không cùng dùng lượt miễn phí cuối.
-        cost = await _current_cost(db, lecture, kind, run_input)
 
-    job = LectureJob(
-        lecture_id=lecture_id,
-        user_id=lecture.user_id,
-        kind=kind,
-        credit_cost=cost,
-        target_slide_ids=target_slide_ids,
-        run_input=run_input,
-    )
-    if kind == RunKind.VIDEO:
+    job.user_id = lecture.user_id
+    job.credit_cost = cost = await _run_cost(db, lecture, job)
+    if job.kind == RunKind.VIDEO:
         _snapshot_video_input(job, lecture)
     if expected_cost is not None and expected_cost != cost:
         raise conflict(
@@ -253,9 +237,8 @@ async def _create_paid_run(
             user_id=lecture.user_id,
             lecture_job_id=job.id,
             cost=cost,
-            description=f"Run: {kind.value}",
+            description=f"Run: {job.kind.value}",
         )
-    return job
 
 
 async def _lock_run(db: AsyncSession, *, lecture_id: UUID, job_id: UUID) -> LectureJob:

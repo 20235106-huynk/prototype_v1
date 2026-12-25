@@ -70,8 +70,3 @@ async def plan_video_update(
         revoice_slide_ids=revoice,
         cost=min(cost, settings.COST_VIDEO_EXPORT),
     )
-
-
-def video_cost(plan: VideoUpdatePlan | None) -> int:
-    """Phí dựng video: lần đầu thu COST_VIDEO_EXPORT, các lần sau thu phí cập nhật."""
-    return plan.cost if plan else settings.COST_VIDEO_EXPORT
