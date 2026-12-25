@@ -105,12 +105,18 @@ export function SendStep({ state, lecture }: { state: LectureState; lecture: Lec
   const preview = (slideId: string) =>
     run(async () => {
       await saveFirst();
-      const result = await previewNarration(token, lecture.id, {
-        slide_id: slideId,
-        voice: options.voice,
-        speech_rate: options.speech_rate,
-      });
-      setAudioUrl(result.audio_url);
+      try {
+        const result = await previewNarration(token, lecture.id, {
+          slide_id: slideId,
+          voice: options.voice,
+          speech_rate: options.speech_rate,
+        });
+        setAudioUrl(result.audio_url);
+      } finally {
+        // Mỗi lượt nghe làm đổi số lượt miễn phí và số dư; lỗi (402...) thì số đang hiện cũng cũ.
+        state.refreshEstimate();
+        refreshUser();
+      }
     });
 
   const changeShare = (enabled: boolean) =>
