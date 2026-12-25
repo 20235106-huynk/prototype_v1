@@ -1,13 +1,12 @@
 """Bước gửi học sinh: lời đọc, nghe thử, dựng video và tải video."""
 
-from urllib.parse import quote
-
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.responses import RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import settings
 from app.core.database import get_db
-from app.core.storage import get_storage
+from app.core.rate_limit import limit_ai_run
+from app.core.storage import get_private_storage
 from app.domains.lectures.access import get_owned_lecture, get_viewable_lecture
 from app.domains.lectures.deck_editing import deck_of, find_slide
 from app.domains.lectures.lecture_view import latest_video_run
@@ -27,7 +26,10 @@ router = APIRouter(prefix="/lectures", tags=["Lectures: video"])
 
 
 @router.post(
-    "/{lecture_id}/narration", response_model=RunAccepted, status_code=status.HTTP_202_ACCEPTED
+    "/{lecture_id}/narration",
+    response_model=RunAccepted,
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(limit_ai_run)],
 )
 async def create_narration(
     body: NarrationRequest,
@@ -48,7 +50,11 @@ async def create_narration(
     return RunAccepted(job=LectureRun.model_validate(job))
 
 
-@router.post("/{lecture_id}/narration/preview", response_model=NarrationPreviewResponse)
+@router.post(
+    "/{lecture_id}/narration/preview",
+    response_model=NarrationPreviewResponse,
+    dependencies=[Depends(limit_ai_run)],
+)
 async def preview_narration(
     body: NarrationPreviewRequest,
     lecture: Lecture = Depends(get_owned_lecture),
@@ -63,37 +69,37 @@ async def preview_narration(
 
 
 @router.post(
-    "/{lecture_id}/videos", response_model=RunAccepted, status_code=status.HTTP_202_ACCEPTED
+    "/{lecture_id}/videos",
+    response_model=RunAccepted,
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(limit_ai_run)],
 )
 async def create_video(
     body: CreateVideoRequest,
     lecture: Lecture = Depends(get_owned_lecture),
     db: AsyncSession = Depends(get_db),
 ) -> RunAccepted:
-    """Dựng video từ bản chụp slide hiện tại."""
-    # TODO(PR-FLOW-07): Bài đã có video thì thu phí cập nhật theo số slide phải đọc lại giọng.
+    """Dựng video từ bản chụp slide hiện tại. Bài đã có video thì chỉ thu phí cập nhật."""
     job = await start_run(
         db,
         lecture_id=lecture.id,
         kind=RunKind.VIDEO,
-        cost=settings.COST_VIDEO_EXPORT,
-        run_input={"video": body.model_dump(mode="json")},
+        cost=None,
+        run_input={"video": body.model_dump(mode="json", exclude={"expected_cost"})},
+        expected_cost=body.expected_cost,
     )
     return RunAccepted(job=LectureRun.model_validate(job))
 
 
-@router.get("/{lecture_id}/video.mp4", response_class=Response)
-async def download_video(lecture: Lecture = Depends(get_viewable_lecture)) -> Response:
-    """Tải video mới nhất."""
-    # TODO(PR-FLOW-08): Chuyển hướng sang URL có hạn, để API không phải nạp cả video vào RAM.
+@router.get("/{lecture_id}/video.mp4", response_class=RedirectResponse)
+async def download_video(lecture: Lecture = Depends(get_viewable_lecture)) -> RedirectResponse:
+    """Tải video mới nhất: chuyển hướng sang URL có hạn, để API không phải nạp cả video vào RAM."""
     run = latest_video_run(lecture)
     if run is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Bài giảng chưa có video."
         )
-    filename = quote(f"{lecture.title}.mp4")
-    return Response(
-        await get_storage().download_bytes(run.video_key),
-        media_type="video/mp4",
-        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{filename}"},
+    return RedirectResponse(
+        await get_private_storage().get_signed_url(run.video_key),
+        headers={"Cache-Control": "no-store"},
     )

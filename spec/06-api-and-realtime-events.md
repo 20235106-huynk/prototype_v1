@@ -40,9 +40,10 @@
 | :--- | :--- | :---: | :--- |
 | `GET` | `/curricula` | Đã đăng nhập | Chương trình của mình và các bản công khai |
 | `POST` | `/curricula` | Đã đăng nhập | Tạo từ file (`.xlsx`, `.docx`, `.pdf`, `.txt`, `.md` kèm khoảng trang), chữ dán vào, hoặc bảng rỗng để nhập tay. Có file hoặc chữ thì AI tách bảng chạy nền (`202`, tách theo chặng nếu bảng dài; miễn phí trong hạn mức ngày, vượt ngưỡng thu 1 credit) |
-| `GET` | `/curricula/{id}` | Chủ sở hữu / bản công khai | Trạng thái và danh sách bài kèm số tiết, trang nguồn, yêu cầu cần đạt |
+| `GET` | `/curricula/quota` | Đã đăng nhập | `{free_left, cost}`: lượt tách bảng miễn phí còn hôm nay và phí nếu nạp bây giờ. `POST /curricula` nhận `expected_cost`; phí thật khác đi thì `409 cost_changed`, không trừ tiền |
+| `GET` | `/curricula/{id}` | Chủ sở hữu / bản công khai | Trạng thái và danh sách bài kèm số tiết, trang nguồn, yêu cầu cần đạt. Mỗi bài có sẵn `duration_minutes`, `suggested_page_start`, `suggested_page_end` do máy chủ tính từ số tiết và trang nguồn (`null` khi không suy ra được) |
 | `PUT` | `/curricula/{id}` | Chủ sở hữu / Admin | Lưu bảng đã sửa; đặt `status = ready` khi giáo viên duyệt. Chỉ Admin đặt được `is_public` |
-| `DELETE` | `/curricula/{id}` | Chủ sở hữu / Admin | Xóa chương trình; bài giảng đã tạo không bị ảnh hưởng |
+| `DELETE` | `/curricula/{id}` | Chủ sở hữu / Admin | Xóa chương trình; bài giảng đã tạo không bị ảnh hưởng. Đang tách bảng mà còn trong hàng đợi thì hoàn phí và trả lại lượt, đã bắt đầu tách thì không |
 
 - `POST`: bảng rỗng trả `201` (`draft`), có nguồn trả `202` (`extracting`). Chỉ gửi file hoặc chữ, không cả hai; nguồn không đọc được trả `422` trước khi thu phí. PDF dài hơn giới hạn phải kèm khoảng trang.
 - `PUT`: bài gửi kèm `id` được sửa tại chỗ (giữ liên kết với bài giảng), không có `id` thì tạo mới, `item_index` đánh lại theo vị trí. Đang `extracting` trả `409`; `ready` cần ít nhất một bài có tên.
@@ -52,7 +53,7 @@
 | Method | Đường dẫn | Quyền | Chức năng |
 | :--- | :--- | :---: | :--- |
 | `POST` | `/materials/upload` | Đã đăng nhập | Gửi `multipart/form-data` (1 file tài liệu `.pdf`, `.docx`, `.pptx`, `.md`, `.txt` hoặc **1..30 file ảnh chụp trang sách** `.png`, `.jpg`, `.jpeg`, `.webp` gộp thành một học liệu nhiều trang, tổng ≤ 25 MB) → đọc chữ, quét OCR và đánh mục lục `sec_XX` (> 3 trang cần OCR thì xử lý nền, thẻ `PR-PIPE-02`). PDF dài hơn giới hạn chỉ trả `page_count`, chờ chọn khoảng trang (`PR-FLOW-10`) |
-| `POST` | `/materials/{material_id}/pages` | Đã đăng nhập | Đọc thêm khoảng `page_start`–`page_end` (tối đa 30 trang); trang đã đọc không đọc lại (`PR-FLOW-10`) |
+| `POST` | `/materials/{material_id}/pages` | Đã đăng nhập | Đọc thêm khoảng `page_start`–`page_end` (tối đa 30 trang); trang đã đọc không đọc lại; tài liệu cũ có mục mà `pages_read` rỗng thì trả nguyên, vì đã đọc cả file (`PR-FLOW-10`) |
 | `GET` | `/materials/{material_id}/pages/{page}/preview` | Đã đăng nhập | Ảnh nhỏ của một trang để xác nhận đúng khoảng (`PR-FLOW-10`) |
 | `GET` | `/materials/{material_id}/images` | Đã đăng nhập | Hình gốc lấy từ PDF, DOCX, PPTX kèm mục `sec_XX` gần nhất, sắp theo trang; chỉ chủ tài liệu xem được (`PR-PIPE-10`) |
 | `GET` | `/materials` | Đã đăng nhập | Liệt kê các tài liệu đã tải lên của tài khoản |
@@ -68,7 +69,7 @@ Thiết kế theo [11-user-flow.md](11-user-flow.md), làm ở các thẻ `PR-FL
 | `GET` | `/lectures` | 0 | Danh sách 50 bài gần nhất, kèm lần chạy đang hoạt động hoặc lần lỗi gần nhất |
 | `GET` | `/lectures/{lecture_id}` | 0 | Thông tin bài, dàn ý, slide, lần chạy hiện tại, video mới nhất cùng các cờ `outline_outdated`, `slides_outdated`, `video_outdated` |
 | `PATCH` | `/lectures/{lecture_id}` | 0 | Sửa thông tin tiết dạy, đổi học liệu hoặc khoảng trang; nếu đã có dàn ý thì đánh dấu `outline_outdated` |
-| `GET` | `/lectures/{lecture_id}/estimate` | 0 | Chi phí thực tế lúc này (gồm cả `0` hoặc `1` theo hạn mức miễn phí ngày còn lại), phí slide/hình/video và danh sách slide bị ảnh hưởng nếu cập nhật video |
+| `GET` | `/lectures/{lecture_id}/estimate` | 0 | Chi phí thực tế lúc này (gồm cả `0` hoặc `1` theo hạn mức miễn phí ngày còn lại), phí slide/hình/video và danh sách slide bị ảnh hưởng nếu cập nhật video. Phí cập nhật tùy vào giọng: gửi `?voice=&speech_rate=` đang chọn, không gửi thì tính theo lựa chọn đang lưu |
 | `POST` | `/lectures/{lecture_id}/outline` | 0 (hoặc 1*) | AI đề xuất dàn ý (*1 credit nếu vượt hạn mức miễn phí ngày) |
 | `PUT` | `/lectures/{lecture_id}/outline` | 0 | Lưu dàn ý giáo viên tự viết hoặc đã sửa; chuyển `draft` sang `outline_ready`; nếu đã có slide thì bật `slides_outdated` |
 | `POST` | `/lectures/{lecture_id}/slides` | 10 | Duyệt dàn ý và soạn slide. Không tạo hình AI; cất bộ cũ vào `deck_previous_json` |
@@ -85,9 +86,9 @@ Thiết kế theo [11-user-flow.md](11-user-flow.md), làm ở các thẻ `PR-FL
 | `GET` | `/lectures/{lecture_id}/export.pptx` | 0 | Tải PowerPoint 16:9 kèm ghi chú đứng lớp; công thức Toán và hình TikZ xuất PNG sắc nét (công thức vẽ bằng mathtext, cú pháp không hỗ trợ như `\begin{cases}` thì hiện mã LaTeX dạng chữ); bài chưa có slide trả `409 not_ready`, thiếu file hình thì slide đó coi như chưa có hình (`PR-PIPE-07`) |
 | `POST` | `/lectures/{lecture_id}/narration` | 0 (hoặc 1*) | AI viết lời đọc cho slide còn thiếu hoặc đã cũ (*1 credit nếu vượt hạn mức miễn phí ngày) |
 | `POST` | `/lectures/{lecture_id}/narration/preview` | 0 (hoặc 1*) | Nghe thử lời đọc của một slide (nghe lại cùng `audio_hash` luôn 0 credit; *lượt đọc mới vượt hạn mức ngày thu 1 credit) |
-| `POST` | `/lectures/{lecture_id}/videos` | 15, hoặc phí xuất lại | Dựng video từ bản chụp slide hiện tại. `409` kèm danh sách slide nếu lời đọc thiếu hoặc cũ |
-| `GET` | `/lectures/{lecture_id}/video.mp4` | 0 | Tải video mới nhất qua URL có hạn (`PR-FLOW-08`) |
-| `PUT` / `DELETE` | `/lectures/{lecture_id}/share` | 0 | Bật hoặc tắt link chia sẻ video |
+| `POST` | `/lectures/{lecture_id}/videos` | 15, hoặc phí xuất lại | Dựng video từ bản chụp slide hiện tại. `409` kèm danh sách slide nếu lời đọc thiếu hoặc cũ. Gửi `expected_cost` là số credit giáo viên vừa đồng ý; phí thật khác đi thì `409 cost_changed`, không trừ tiền |
+| `GET` | `/lectures/{lecture_id}/video.mp4` | 0 | Tải video mới nhất: `307` sang URL có hạn |
+| `PUT` / `DELETE` | `/lectures/{lecture_id}/share` | 0 | Bật hoặc tắt link chia sẻ video. Bật khi chưa có video trả `409 not_ready`; đang bật thì giữ link cũ, tắt rồi bật lại thì ra link mới |
 | `POST` | `/lectures/{lecture_id}/duplicate` | 0 | Nhân bản thông tin, dàn ý, slide và file hình thành bài mới (`201`); không chép âm thanh, video, lần chạy, link chia sẻ. Mất file hình thì slide đó về khung chờ |
 | `DELETE` | `/lectures/{lecture_id}` | 0 | Xóa bài không có lần chạy đang hoạt động, dọn media, giữ sổ cái Credit (`PR-PIPE-09`) |
 | `GET` | `/lectures/{lecture_id}/stream` | 0 | Luồng **SSE** của lần chạy đang hoạt động (nhận JWT qua header hoặc `?token=`) |
@@ -99,7 +100,6 @@ Thiết kế theo [11-user-flow.md](11-user-flow.md), làm ở các thẻ `PR-FL
 | `GET` | `/share/{token}` | Tên bài, mục lục mốc thời gian các phần/slide (`chapters`) và URL video có hạn (trang xem tự gọi lại để gia hạn nếu hết hạn giữa lúc đang học). Link đã tắt trả `404`. Không trả nội dung chữ của slide, ghi chú hay thông tin giáo viên |
 
 **Trạng thái trong code:** mọi đường dẫn ở mục 1.4, 1.5 và 1.6 đã khai báo đủ kiểu dữ liệu vào, ra. Các đường dẫn sau còn trả `501` kèm mã thẻ, còn lại đã chạy thật:
-- Viết lời đọc và nghe thử (`PR-FLOW-06`), dựng video (`PR-FLOW-07`), tải video và link chia sẻ (`PR-FLOW-08`).
 - `GET /materials/{material_id}` (`PR-PIPE-02`), xóa bài giảng và xóa học liệu (`PR-PIPE-09`).
 
 ### 1.7. Kho Visual Element tái sử dụng (`/api/v1/elements`) — Lộ trình mở rộng (thẻ `PR-LIB-05` theo thiết kế tại [spec/04](04-subject-design-and-element-library.md))
@@ -162,7 +162,7 @@ Kho không có lệnh tạo hình riêng. Hình mới luôn được tạo qua `
 Quy tắc lưu bài (`PATCH` và `PUT .../outline`):
 - Gửi kèm `content_version`; bản cũ nhận `409 version_conflict`, đang chạy `outline` hoặc `slides` nhận `409 content_locked`. Lưu thành công thì `content_version` tăng 1.
 - `PATCH` chỉ đổi trường được gửi; `null` chỉ hợp lệ cho `material_id`, `curriculum_item_id`, `source_page_start`, `source_page_end`. Đổi `material_id` mà không gửi khoảng trang thì khoảng trang cũ bị xóa.
-- `curriculum_item_id`: bài phải thuộc chương trình của mình hoặc công khai (không thì `404`) và đã duyệt (`422`). Tên bài, lớp, yêu cầu cần đạt, thời lượng (`periods` × 45 phút, trong 5–240) và khoảng trang gợi ý từ `page_label` được chép vào những trường request không gửi. Gửi lại đúng mã đang gắn thì không kiểm tra lại; gửi `null` chỉ bỏ liên kết.
+- `curriculum_item_id`: bài phải thuộc chương trình của mình hoặc công khai (không thì `404`) và đã duyệt (`422`). Tên bài, lớp, yêu cầu cần đạt, thời lượng (`periods` × 45 phút, trong 5–240) và khoảng trang gợi ý từ `page_label` được chép vào những trường request không gửi. Gửi lại đúng mã đang gắn thì không kiểm tra lại; gửi `null` chỉ bỏ liên kết. Web đổi liên kết thì gửi kèm khoảng trang đang lưu, để trang không bị thay mà giáo viên không biết. Bài giảng trả thêm `curriculum_id` để web mở đúng chương trình; không còn quyền xem thì vẫn chỉ có mã này, `GET /curricula/{id}` trả `404`.
 - Khoảng trang phải đủ hai đầu, nằm trong tài liệu có chia trang và không dài quá `OCR_MAX_PAGES` (sai thì `422`). Trang chưa đọc vẫn lưu được.
 - `target_slide_count` và `slide_count` là `null` khi để AI soạn tới lúc đủ nội dung; có số thì soạn đúng số đó.
 - `PUT .../outline`: tổng `slide_count` (phần để trống tính là 1) không quá `MAX_DECK_SLIDES`; mã `sec_XX` phải có trong phần tài liệu của bài.
@@ -185,7 +185,7 @@ Khi lưu slide, client chỉ gửi nội dung. Máy chủ **không nhận** `ima
 
 ## 3. Các sự kiện trả về qua luồng SSE (`GET /api/v1/lectures/{lecture_id}/stream`)
 
-Ngay khi trình duyệt mở kết nối `EventSource`, máy chủ gửi bản chụp trạng thái hiện tại (`snapshot`), sau đó đẩy tiếp các sự kiện của lần chạy đang hoạt động cho tới khi gặp `completed`, `failed` hoặc `cancelled`. Bài không có lần chạy nào thì luồng đóng ngay sau `snapshot`. Nguồn sự thật là cơ sở dữ liệu; SSE chỉ để cập nhật nhanh. Im lặng 15 giây thì máy chủ gửi dòng comment `: ping` để giữ kết nối; nếu lúc đó cơ sở dữ liệu cho thấy lần chạy đã kết thúc (sự kiện bị mất do Redis lỗi) thì máy chủ gửi `snapshot` mới rồi đóng luồng.
+Ngay khi trình duyệt mở kết nối `EventSource`, máy chủ gửi bản chụp trạng thái hiện tại (`snapshot`), sau đó đẩy tiếp các sự kiện của lần chạy đang hoạt động cho tới khi gặp `completed`, `failed` hoặc `cancelled` của chính lần chạy đó (sự kiện mang `job_id` khác, ví dụ của lần chạy vừa bị dừng, bị bỏ qua). Bài không có lần chạy nào thì luồng đóng ngay sau `snapshot`. Nguồn sự thật là cơ sở dữ liệu; SSE chỉ để cập nhật nhanh. Im lặng 15 giây thì máy chủ gửi dòng comment `: ping` để giữ kết nối. Lúc đó, và khi nhận sự kiện của lần chạy khác (tối đa 5 giây một lần), máy chủ kiểm tra cơ sở dữ liệu: nếu lần chạy đã kết thúc (sự kiện bị mất do Redis lỗi) thì gửi `snapshot` mới rồi đóng luồng.
 
 | Tên sự kiện | Dữ liệu JSON (`data`) | Ý nghĩa |
 | :--- | :--- | :--- |
@@ -208,6 +208,6 @@ Ngay khi trình duyệt mở kết nối `EventSource`, máy chủ gửi bản c
 - `404 Not Found`: Không tìm thấy tài liệu / bài giảng (hoặc ID đó thuộc về người dùng khác), hoặc link chia sẻ đã tắt.
 - `409 Conflict`: Bài đang có lần chạy khác, `content_version` đã cũ, chưa đủ điều kiện cho bước tiếp theo (ví dụ dựng video khi còn slide thiếu lời đọc hoặc lời đọc đã cũ), tài liệu nguồn vẫn đang quét OCR nền (`processing`), xóa bài giảng đang chạy dở, hoặc xóa học liệu vẫn còn bài giảng tham chiếu.
 - `413 Request Entity Too Large`: File tải lên nặng quá 25 MB.
-- `422 Unprocessable Entity`: File không đọc ra được chữ nào hoặc JSON gửi lên thiếu trường bắt buộc.
-- `429 Too Many Requests`: Gọi vượt ngưỡng giới hạn tần suất (`RateLimiter` — kèm header `Retry-After`).
+- `422 Unprocessable Entity`: File không đọc ra được chữ nào, ảnh hoặc file Office bung ra quá lớn (giới hạn ở `spec/05` mục 1), hoặc JSON gửi lên thiếu trường bắt buộc.
+- `429 Too Many Requests`: Gọi vượt ngưỡng giới hạn tần suất (`RateLimiter` — kèm header `Retry-After`). Mỗi phút: `/auth/login` 10 lần theo IP; `/packs/generate-draft` 8 lần theo user; `/share/{token}` 300 lần theo IP (cả trường dùng chung một IP); các lệnh chạy AI của bài giảng và `POST /curricula` có file hoặc chữ dán dùng chung 10 lần theo user. Redis lỗi thì đếm tạm trong bộ nhớ từng tiến trình.
 - `501 Not Implemented`: Chức năng đã có trong khung nhưng chưa viết; nội dung lỗi ghi mã thẻ.

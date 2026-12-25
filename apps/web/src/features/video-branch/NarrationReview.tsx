@@ -9,6 +9,8 @@ export interface NarrationReviewProps {
   slides: NarrationSlide[];
   /** Slide đã đổi nội dung sau khi viết lời đọc. */
   outdatedSlideIds: string[];
+  /** Lời đọc đã lưu còn LaTeX, mũi tên hoặc Markdown. */
+  symbolSlideIds: string[];
   previewsLeft: number;
   previewCost?: number;
   onChange: (slideId: string, narrationScript: string) => void;
@@ -18,11 +20,14 @@ export interface NarrationReviewProps {
   /** Slide đã đổi nhưng lời đọc vẫn đúng. */
   onConfirm: (slideId: string) => void;
   rewriteDisabled: boolean;
+  /** Khóa khi đang chờ máy chủ, để bấm đúp không gửi hai yêu cầu. */
+  previewDisabled: boolean;
 }
 
 export function NarrationReview({
   slides,
   outdatedSlideIds,
+  symbolSlideIds,
   previewsLeft,
   previewCost = 0,
   onChange,
@@ -30,6 +35,7 @@ export function NarrationReview({
   onRewrite,
   onConfirm,
   rewriteDisabled,
+  previewDisabled,
 }: NarrationReviewProps) {
   return (
     <div className="space-y-4">
@@ -43,6 +49,9 @@ export function NarrationReview({
           {outdatedSlideIds.includes(slide.slide_id) && (
             <Badge variant="warning">Lời đọc cần xem lại</Badge>
           )}
+          {symbolSlideIds.includes(slide.slide_id) && (
+            <Badge variant="warning">Lời đọc còn ký hiệu</Badge>
+          )}
           <Textarea
             id={slide.slide_id}
             rows={3}
@@ -54,7 +63,7 @@ export function NarrationReview({
               type="button"
               variant="secondary"
               size="sm"
-              disabled={!slide.narration_script.trim()}
+              disabled={previewDisabled || !slide.narration_script.trim()}
               onClick={() => onPreview(slide.slide_id)}
             >
               Nghe thử{previewCost > 0 && ` (${previewCost} credit)`}

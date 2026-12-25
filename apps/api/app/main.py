@@ -7,6 +7,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from app.admin.views import setup_admin
+from app.core import private_files
+from app.core.access_log import hide_secret_paths
 from app.core.config import settings
 from app.core.redis import close_redis
 from app.domains import api_router
@@ -36,6 +38,8 @@ app.add_middleware(
     expose_headers=["Content-Disposition"],
 )
 
+hide_secret_paths()
+
 # TODO(PR-LIB-05): Gắn router /elements và PATCH /admin/elements/{id}.
 app.include_router(api_router, prefix=settings.API_V1_PREFIX)
 setup_admin(app)
@@ -44,6 +48,7 @@ if settings.STORAGE_BACKEND == "local":
     storage_dir = Path(settings.LOCAL_STORAGE_DIR)
     storage_dir.mkdir(parents=True, exist_ok=True)
     app.mount("/storage", StaticFiles(directory=str(storage_dir)), name="storage")
+    app.include_router(private_files.router, prefix=settings.API_V1_PREFIX)
 
 
 @app.get("/health", tags=["Health"])

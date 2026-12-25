@@ -1,3 +1,4 @@
+import asyncio
 import base64
 import io
 import math
@@ -11,17 +12,35 @@ from app.core.runpod import RunpodQueueClient
 from app.media.tts_normalizer import normalize_for_tts
 
 
-def wav_duration_sec(audio_bytes: bytes, ext: str, fallback: float) -> float:
-    """Đo độ dài thật của file WAV, để khung hình video khớp với giọng đọc."""
-    if ext == "wav":
-        try:
-            with wave.open(io.BytesIO(audio_bytes), "rb") as wf:
-                rate = wf.getframerate()
-                if rate > 0:
-                    return round(wf.getnframes() / float(rate), 2)
-        except Exception:
-            pass
-    return fallback
+async def audio_duration_sec(audio: bytes) -> float:
+    """Độ dài thật của lời đọc. Không đọc được thì ném lỗi: đoán thiếu là video cắt mất lời."""
+    try:
+        with wave.open(io.BytesIO(audio), "rb") as wav:
+            # Đếm dữ liệu có thật, vì WAV gửi theo luồng ghi sai độ dài ở đầu file.
+            frames = wav.readframes(wav.getnframes())
+            if frames:
+                return len(frames) / (wav.getframerate() * wav.getnchannels() * wav.getsampwidth())
+    except (wave.Error, EOFError):
+        pass  # không phải WAV PCM, ví dụ mp3
+    except ZeroDivisionError as error:
+        raise RuntimeError("Cannot read narration audio: WAV sample rate is 0") from error
+    return await _decoded_duration_sec(audio)
+
+
+async def _decoded_duration_sec(audio: bytes) -> float:
+    """Giải mã hết rồi đếm mẫu. ffprobe nhanh hơn nhưng chỉ ước lượng với mp3 thiếu mục lục."""
+    sample_rate = 8000
+    proc = await asyncio.create_subprocess_exec(
+        *("ffmpeg", "-v", "error", "-i", "pipe:0"),
+        *("-f", "s16le", "-ac", "1", "-ar", str(sample_rate), "pipe:1"),
+        stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    pcm, stderr = await proc.communicate(audio)
+    if proc.returncode != 0 or not pcm:
+        raise RuntimeError(f"Cannot read narration audio: {stderr.decode(errors='ignore')[-500:]}")
+    return len(pcm) / (2 * sample_rate)  # mỗi mẫu 2 byte
 
 
 class TTSService:

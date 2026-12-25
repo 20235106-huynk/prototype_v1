@@ -6,7 +6,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
-from openai import AsyncOpenAI
+from openai import APIError, AsyncOpenAI
 from pydantic import BaseModel, Field, ValidationError
 from pydantic.json_schema import SkipJsonSchema
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -29,7 +29,7 @@ from app.domains.lectures.outline_rules import (
 )
 from app.domains.lectures.packs import SubjectPack, resolve_subject_pack
 from app.domains.lectures.schemas import OutlineSection, RenderOptions
-from app.domains.lectures.source import lesson_sections
+from app.domains.lectures.source import lesson_sections, unsectioned_text
 from app.domains.lectures.source_images import (
     LAYOUTS_WITHOUT_IMAGE,
     SourceImage,
@@ -40,7 +40,6 @@ from app.domains.lectures.source_images import (
 )
 from app.domains.lectures.standards_check import LessonActivity, mark_ai_questions
 from app.domains.materials.indexer import MaterialIndexer
-from app.domains.materials.models import LearningMaterial
 from app.media.figures import FigureKind
 from app.media.slide_spec import (
     BloomLevel,
@@ -68,6 +67,8 @@ UNREADABLE_MARKS = re.compile(r"[$→←↔⇒⇔⇌]|\\[a-zA-Z(\[{]|\*\*|^\s*(?
 
 # So hai bản của một phần: hết lỗi, bám tài liệu, thiếu ít ý hơn, điểm cao hơn.
 Rank = tuple[bool, bool, int, float]
+
+MAX_REPORTED_ERRORS = 10  # số lỗi JSON gửi lại cho AI, để yêu cầu sửa luôn ngắn
 
 logger = logging.getLogger(__name__)
 
@@ -205,6 +206,21 @@ class ChapterDraft:
     issues: list[str]
     rank: Rank
     trace: list[dict[str, Any]]
+
+
+def _response_format(schema: type[BaseModel]) -> dict[str, Any]:
+    if settings.LLM_STRUCTURED_OUTPUT_MODE == "json_object":
+        return {"type": "json_object"}
+    json_schema = schema.model_json_schema()
+    # XGrammar cấm mọi trường không có trong schema, mà `figure` được giấu khỏi schema trong prompt.
+    slide = json_schema.get("$defs", {}).get("SlideDraft")
+    if slide:
+        any_object = {"type": "object", "additionalProperties": True}
+        slide["properties"]["figure"] = {"anyOf": [any_object, {"type": "null"}]}
+    return {
+        "type": "json_schema",
+        "json_schema": {"name": schema.__name__, "schema": json_schema, "strict": True},
+    }
 
 
 def apply_edits(draft: ChapterDraft, edits: list[DeckEdit], first_number: int) -> list[SlideDraft]:
@@ -524,10 +540,8 @@ class LectureComposer:
             page_start=lecture.source_page_start,
             page_end=lecture.source_page_end,
         )
-        # Tài liệu chưa chia mục thì dùng cả văn bản, trừ khi bài chỉ chọn vài trang.
-        if not text and lecture.source_page_start is None:
-            material = await db.get(LearningMaterial, lecture.material_id)
-            text = material.extracted_text[:12000] if material else ""
+        if not text:
+            text = await unsectioned_text(db, lecture)
         # Mỗi trích dẫn có dạng "sec_01 (Trang 1): Tên mục".
         return SectionSource(text, {re.split(r"[ :]", c, maxsplit=1)[0]: c for c in citations})
 
@@ -1187,32 +1201,22 @@ class LectureComposer:
         lesson_plan_md = "".join(chunks).strip()
 
         bp_schema = json.dumps(CurriculumBlueprint.model_json_schema(), ensure_ascii=False)
-        bp_resp = await self._client.chat.completions.create(
-            model=settings.LLM_MODEL,
-            messages=[
-                {
-                    "role": "system",
-                    "content": (
-                        "Chuyển dàn ý sau thành JSON đúng cấu trúc CurriculumBlueprint. "
-                        f"{rules}\n"
-                        "`activity` là một trong opening, knowledge, practice, application. "
-                        f"Tổng `minutes` bằng {lecture.duration_minutes}. {count_rule} "
-                        f"Chỉ xuất JSON hợp lệ.\nSchema:\n{bp_schema}"
-                    ),
-                },
-                {
-                    "role": "user",
-                    "content": (
-                        f"{lesson}\n\nDàn ý:\n{lesson_plan_md}\n\n"
-                        f"<tai_lieu>\n{document_map[:6000]}\n</tai_lieu>"
-                    ),
-                },
-            ],
+        blueprint = await self._call_structured_llm(
+            CurriculumBlueprint,
+            system_prompt=(
+                "Chuyển dàn ý sau thành JSON đúng cấu trúc CurriculumBlueprint. "
+                f"{rules}\n"
+                "`activity` là một trong opening, knowledge, practice, application. "
+                f"Tổng `minutes` bằng {lecture.duration_minutes}. {count_rule} "
+                f"Chỉ xuất JSON hợp lệ.\nSchema:\n{bp_schema}"
+            ),
+            user_prompt=(
+                f"{lesson}\n\nDàn ý:\n{lesson_plan_md}\n\n"
+                f"<tai_lieu>\n{document_map[:6000]}\n</tai_lieu>"
+            ),
             temperature=0.1,
-            response_format={"type": "json_object"},
         )
-        raw = self._extract_json(bp_resp.choices[0].message.content or "{}")
-        return lesson_plan_md, CurriculumBlueprint.model_validate_json(raw)
+        return lesson_plan_md, blueprint
 
     @staticmethod
     def _mock_blueprint(
@@ -1348,19 +1352,12 @@ class LectureComposer:
             f"CÁC SLIDE ĐÃ CÓ CỦA PHẦN NÀY:\n{so_far or '(chưa có)'}\n"
             f"{revision_note}"
         )
-        # TODO(PR-PIPE-04): Gom vào _call_structured_llm: hỗ trợ json_schema, lọc <think> và khung
-        # json, lỗi validate thì gọi sửa đúng 1 lần ở temperature=0.
-        resp = await self._client.chat.completions.create(
-            model=settings.LLM_MODEL,
-            messages=[
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt},
-            ],
+        return await self._call_structured_llm(
+            ChapterSlidesDraft,
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
             temperature=0.25,
-            response_format={"type": "json_object"},
         )
-        raw = self._extract_json(resp.choices[0].message.content or "{}")
-        return ChapterSlidesDraft.model_validate_json(raw)
 
     async def _review_chapter(
         self,
@@ -1413,20 +1410,59 @@ class LectureComposer:
             + (f"\n\nLƯU Ý: {note}" if note else "")
         )
         try:
-            resp = await self._client.chat.completions.create(
-                model=settings.LLM_MODEL,
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt},
-                ],
+            return await self._call_structured_llm(
+                CriticReview,
+                system_prompt=system_prompt,
+                user_prompt=user_prompt,
                 temperature=0.0,
-                response_format={"type": "json_object"},
             )
-            raw = self._extract_json(resp.choices[0].message.content or "{}")
-            return CriticReview.model_validate_json(raw)
         except Exception:
             logger.warning("Review of chapter %s failed", chapter.chapter_index, exc_info=True)
             return None
+
+    async def _call_structured_llm[T: BaseModel](
+        self, schema: type[T], *, system_prompt: str, user_prompt: str, temperature: float
+    ) -> T:
+        """Gọi LLM và đọc câu trả lời theo `schema`. Sai thì xin sửa đúng một lần, vẫn sai thì ném lỗi."""
+        messages = [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ]
+
+        async def ask(temperature: float) -> str:
+            resp = await self._client.chat.completions.create(
+                model=settings.LLM_MODEL,
+                messages=messages,
+                temperature=temperature,
+                response_format=_response_format(schema),
+            )
+            return self._extract_json(resp.choices[0].message.content or "")
+
+        answer = await ask(temperature)
+        try:
+            return schema.model_validate_json(answer)
+        except ValidationError as error:
+            invalid = error
+            problems = "\n".join(
+                f"- {'.'.join(map(str, e['loc'])) or 'JSON'}: {e['msg']}"
+                for e in error.errors()[:MAX_REPORTED_ERRORS]
+            )
+        logger.warning("Bad %s from the LLM, asking for one fix:\n%s", schema.__name__, problems)
+        messages += [
+            {"role": "assistant", "content": answer or "(trống)"},
+            {
+                "role": "user",
+                "content": f"JSON trên bị lỗi:\n{problems}\nSửa đúng các lỗi này, giữ nguyên phần "
+                "còn lại. Chỉ xuất lại toàn bộ JSON đã sửa.",
+            },
+        ]
+        try:
+            answer = await ask(0.0)
+        except APIError as api_error:
+            # Ném lại lỗi JSON ban đầu, để phần đã có slide không hỏng vì lượt xin sửa.
+            logger.warning("Fix request for %s failed", schema.__name__, exc_info=True)
+            raise invalid from api_error
+        return schema.model_validate_json(answer)
 
     @staticmethod
     async def _log_step(
@@ -1446,9 +1482,20 @@ class LectureComposer:
 
     @staticmethod
     def _extract_json(text: str) -> str:
-        without_think = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL).strip()
-        fence = re.search(r"```(?:json)?\s*(\{.*\})\s*```", without_think, flags=re.DOTALL)
-        return fence.group(1) if fence else without_think
+        text = text.strip()
+        # Đã là JSON thì giữ nguyên: "</think>" nằm trong đó là nội dung bài, không phải thẻ.
+        if text.startswith("{"):
+            try:
+                json.loads(text)
+                return text
+            except json.JSONDecodeError:
+                pass
+        # Có model chỉ trả thẻ đóng, vì thẻ mở đã nằm sẵn trong prompt.
+        text = text.rpartition("</think>")[2].strip()
+        if text.startswith("{"):  # khung ``` nằm sau đó là nội dung bài
+            return text
+        fence = re.search(r"```(?:json)?\s*(\{.*\})\s*```", text, flags=re.DOTALL)
+        return fence.group(1) if fence else text
 
     @staticmethod
     # TODO(PR-DS-09): Mock sinh ít nhất 1 SlideElement mẫu đúng môn.

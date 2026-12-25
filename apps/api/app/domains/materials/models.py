@@ -3,10 +3,11 @@ from datetime import UTC, datetime
 from typing import Any
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.core.config import settings
 from app.core.database import Base
 
 
@@ -54,6 +55,17 @@ class LearningMaterial(Base):
 
 class MaterialSection(Base):
     __tablename__ = "material_sections"
+    __table_args__ = (
+        # Hiện chưa truy vấn nào dùng chỉ mục này: fetch_grounded_context (indexer.py) lọc theo tài
+        # liệu trước rồi so vector chính xác. Chỉ có ích khi tìm trên cả kho tài liệu.
+        Index(
+            "ix_material_sections_embedding_hnsw",
+            "embedding",
+            postgresql_using="hnsw",
+            postgresql_with={"m": 16, "ef_construction": 64},
+            postgresql_ops={"embedding": "vector_cosine_ops"},
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
@@ -75,9 +87,9 @@ class MaterialSection(Base):
     key_concepts: Mapped[list[str] | None] = mapped_column(JSONB, nullable=True)
     content: Mapped[str] = mapped_column(Text, nullable=False, default="")
     char_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    # TODO(PR-CORE-01): Khai báo chỉ mục HNSW (vector_cosine_ops, m=16, ef_construction=64)
-    # cho cột này. Migration 0007_add_material_sections_hnsw.py, có cả upgrade và downgrade.
-    embedding: Mapped[list[float] | None] = mapped_column(Vector(1024), nullable=True)
+    embedding: Mapped[list[float] | None] = mapped_column(
+        Vector(settings.EMBEDDING_DIM), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(UTC),

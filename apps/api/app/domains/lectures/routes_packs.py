@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import get_db
+from app.core.rate_limit import rate_limit
 from app.domains.auth.deps import get_current_user, get_optional_user
 from app.domains.auth.models import User, UserRole
 from app.domains.credits.models import CreditTransactionType
@@ -66,8 +67,11 @@ async def get_packs(
     return [_pack_to_response(p, current_user) for p in packs]
 
 
-# TODO(PR-CORE-03): Gắn rate_limit 8 lần/phút theo user_id.
-@packs_router.post("/generate-draft", response_model=SubjectPackDraft)
+@packs_router.post(
+    "/generate-draft",
+    response_model=SubjectPackDraft,
+    dependencies=[Depends(rate_limit("pack-draft", max_requests=8, window_seconds=60))],
+)
 async def generate_pack_draft(
     body: GeneratePackDraftRequest,
     current_user: User = Depends(get_current_user),

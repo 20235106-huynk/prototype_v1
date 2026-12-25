@@ -29,7 +29,7 @@ class CreditTransaction(Base):
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
     )
     lecture_job_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("lecture_jobs.id", ondelete="SET NULL"), nullable=True
+        UUID(as_uuid=True), ForeignKey("lecture_jobs.id", ondelete="SET NULL"), index=True, nullable=True
     )
     # Khóa chống ghi trùng, ví dụ "job_fail_refund:{job_id}" để một lần chạy chỉ hoàn một lần.
     idempotency_key: Mapped[str | None] = mapped_column(String(120), nullable=True)

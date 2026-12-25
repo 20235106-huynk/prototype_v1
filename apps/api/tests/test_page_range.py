@@ -9,11 +9,11 @@ import fitz
 import httpx
 import pytest
 from PIL import Image
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import settings
-from app.core.storage import get_storage
+from app.core.storage import get_private_storage
 from app.domains.auth.models import User
 from app.domains.materials import router as materials_router
 from app.domains.materials.indexer import MaterialIndexer
@@ -156,6 +156,29 @@ async def test_read_pages_are_not_read_again(
     assert ocr_pages["calls"] == []
 
 
+async def test_old_material_without_pages_read_is_not_read_again(
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    user_headers: dict[str, str],
+    ocr_pages: dict,
+):
+    """Tải lên trước khi có pages_read: có mục nhưng không ghi trang nào đã đọc."""
+    uploaded = await _upload_pdf(client, user_headers, make_pdf([""] * 3))
+    material = await db_session.get_one(LearningMaterial, uuid.UUID(uploaded["id"]))
+    material.pages_read = []
+    await db_session.commit()
+    before = [(s.id, s.section_code) for s in await _sections(db_session, uploaded["id"])]
+    ocr_pages["calls"].clear()
+
+    response = await _read(client, user_headers, uploaded["id"], 1, 2)
+
+    assert response.status_code == 200
+    assert (response.json()["pages_read"], response.json()["section_count"]) == ([], 3)
+    assert ocr_pages["calls"] == []
+    after = [(s.id, s.section_code) for s in await _sections(db_session, uploaded["id"])]
+    assert after == before
+
+
 async def test_document_map_and_context_follow_page_order_and_range(
     client: httpx.AsyncClient, db_session: AsyncSession, user_headers: dict[str, str]
 ):
@@ -211,6 +234,58 @@ async def test_vector_search_stays_inside_range(
         page_end=3,
     )
     assert sorted(c.split(":")[0] for c in citations) == ["sec_02 (Page 2)", "sec_03 (Page 3)"]
+
+
+async def test_vector_search_is_not_crowded_out_by_other_materials(
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    normal_user: User,
+    user_headers: dict[str, str],
+):
+    """Tài liệu khác có rất nhiều mục giống câu hỏi hơn, nhưng vẫn phải tìm đủ trong tài liệu này."""
+
+    def vector(x: float, y: float) -> list[float]:
+        return [x, y] + [0.0] * (settings.EMBEDDING_DIM - 2)
+
+    other_sections = [
+        MaterialSection(section_code=f"sec_{i}", section_index=i, embedding=vector(1.0, i / 1000))
+        for i in range(200)
+    ]
+    db_session.add(
+        LearningMaterial(
+            user_id=normal_user.id,
+            filename="khac.pdf",
+            content_type="application/pdf",
+            file_size=1,
+            storage_key="khac.pdf",
+            sections=other_sections,
+        )
+    )
+    await db_session.commit()
+    material = await _upload_pdf(client, user_headers, _text_pdf(5))
+    for section in await _sections(db_session, material["id"]):
+        section.embedding = vector(0.0, 1.0)
+    await db_session.commit()
+    # Ép PostgreSQL ưu tiên chỉ mục HNSW như khi kho tài liệu đã lớn. Tắt iterative_scan vì nó
+    # che bớt lỗi tùy lúc, nhưng không bảo đảm lần nào cũng tìm đủ.
+    planner_options = ("enable_seqscan", "enable_bitmapscan", "enable_sort")
+    for option in (*planner_options, "hnsw.iterative_scan"):
+        await db_session.execute(text(f"SET LOCAL {option} = off"))
+
+    class _Indexer(MaterialIndexer):
+        async def _embed_text(self, text: str) -> list[float]:
+            return vector(1.0, 0.0)
+
+    indexer = _Indexer()
+    indexer._embed_client = object()  # type: ignore[assignment]
+    _, citations = await indexer.fetch_grounded_context(
+        db_session,
+        material_id=uuid.UUID(material["id"]),
+        section_codes=["sec_01"],
+        semantic_query="lực",
+        extra_semantic_k=2,
+    )
+    assert len(citations) == 3
 
 
 async def test_headings_carry_over_to_following_pages(
@@ -398,7 +473,7 @@ async def test_photos_become_one_material_in_order(
         (f"Page {i}", f"Ảnh rộng {w}.") for i, w in enumerate(widths, 1)
     ]
     material = await db_session.get(LearningMaterial, uuid.UUID(body["id"]))
-    with fitz.open(stream=await get_storage().download_bytes(material.storage_key)) as pdf:
+    with fitz.open(stream=await get_private_storage().download_bytes(material.storage_key)) as pdf:
         assert [page.rect.width for page in pdf] == widths
     preview = await client.get(
         f"{MATERIALS}/{body['id']}/pages/3/preview", headers=user_headers
@@ -465,7 +540,7 @@ async def test_parallel_reads_do_not_duplicate_sections(
 ):
     material_id = uuid.uuid4()
     key = f"materials/{committed_user.id}/{material_id}/sach.pdf"
-    await get_storage().upload_bytes(key, _text_pdf(40))
+    await get_private_storage().upload_bytes(key, _text_pdf(40))
     async with real_sessions() as db:
         db.add(
             LearningMaterial(

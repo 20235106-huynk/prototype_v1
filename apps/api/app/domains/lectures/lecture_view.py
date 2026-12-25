@@ -1,9 +1,14 @@
 """Đổi bản ghi Lecture (đã nạp kèm jobs) thành dữ liệu trả về cho web."""
 
+from uuid import UUID
+
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.storage import get_storage
+from app.core.storage import get_private_storage
 from app.domains.auth.models import User
+from app.domains.curricula.models import CurriculumItem
+from app.domains.lectures.composer import UNREADABLE_MARKS
 from app.domains.lectures.models import Lecture, LectureJob, LectureJobStatus, RunKind
 from app.domains.lectures.narration import is_stale
 from app.domains.lectures.packs import resolve_subject_pack
@@ -14,11 +19,13 @@ from app.domains.lectures.schemas import (
     LectureRun,
     LectureSummary,
     LectureVideo,
+    RenderOptions,
 )
 from app.domains.lectures.source import (
     lesson_sections,
     outline_source_hash,
     slides_source_hash,
+    video_input_hash,
 )
 from app.domains.lectures.standards_check import find_missing_inputs, find_missing_outputs
 from app.media.slide_spec import SlideDeckSpec
@@ -58,6 +65,14 @@ def to_lecture_summary(lecture: Lecture) -> LectureSummary:
     )
 
 
+async def _curriculum_id(db: AsyncSession, item_id: UUID | None) -> UUID | None:
+    if item_id is None:
+        return None
+    return await db.scalar(
+        select(CurriculumItem.curriculum_id).where(CurriculumItem.id == item_id)
+    )
+
+
 async def to_lecture_detail(
     db: AsyncSession, lecture: Lecture, owner: User | None = None
 ) -> LectureDetail:
@@ -69,10 +84,9 @@ async def to_lecture_detail(
     video_run = latest_video_run(lecture)
     latest_video = None
     if video_run:
-        # TODO(PR-FLOW-08): Video nằm ở bucket riêng tư: trả URL có hạn, không trả URL công khai.
         latest_video = LectureVideo(
             job_id=video_run.id,
-            video_url=get_storage().get_public_url(video_run.video_key),
+            video_url=await get_private_storage().get_signed_url(video_run.video_key),
             created_at=video_run.created_at,
         )
 
@@ -87,7 +101,7 @@ async def to_lecture_detail(
         if deck:
             missing_outputs = find_missing_outputs(pack.standards, deck)
 
-    # TODO(PR-FLOW-07): Tính video_outdated (so input_hash với nội dung hiện tại).
+    options = RenderOptions.model_validate(lecture.render_options or {})
     return LectureDetail(
         **to_lecture_summary(lecture).model_dump(),
         include_images=lecture.include_images,
@@ -96,6 +110,7 @@ async def to_lecture_detail(
         source_page_start=lecture.source_page_start,
         source_page_end=lecture.source_page_end,
         curriculum_item_id=lecture.curriculum_item_id,
+        curriculum_id=await _curriculum_id(db, lecture.curriculum_item_id),
         source_lecture_id=lecture.source_lecture_id,
         outline=lecture.outline_json,
         outline_outdated=lecture.outline_json is not None
@@ -108,11 +123,19 @@ async def to_lecture_detail(
         content_version=lecture.content_version,
         render_options=lecture.render_options,
         latest_video=latest_video,
+        video_outdated=video_run is not None
+        and deck is not None
+        and video_run.input_hash != video_input_hash(deck, options, lecture.language),
         missing_narration_slide_ids=[
             slide.slide_id for slide in (deck.slides if deck else []) if not slide.narration_script
         ],
         stale_narration_slide_ids=[
             slide.slide_id for slide in (deck.slides if deck else []) if is_stale(slide)
+        ],
+        symbol_narration_slide_ids=[
+            slide.slide_id
+            for slide in (deck.slides if deck else [])
+            if UNREADABLE_MARKS.search(slide.narration_script)
         ],
         narration_previews_left=free_previews_left(owner),
         share_token=lecture.share_token,

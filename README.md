@@ -4,7 +4,7 @@
 
 Dự án được thiết kế theo mô hình tiết kiệm chi phí: chạy phần lõi trên CPU VPS thông thường, lưu trữ media trên Cloudflare R2 (không tốn phí egress khi xem video) và chỉ gọi GPU trên Runpod Serverless (scale-to-zero) đúng lúc tạo bài.
 
-> **Trạng thái:** backend của luồng giáo viên ([spec/11](spec/11-user-flow.md)) đã chạy từ tạo bài, dàn ý, soạn và sửa slide, vẽ hình khoa học, tạo hình AI tới tải PowerPoint. Lời đọc, dựng video, link chia sẻ và xóa bài chưa viết: bấm vào sẽ báo "đang được xây dựng" kèm mã thẻ cần làm. Giao diện web mới có bản cơ bản của từng bước. Chất lượng soạn bài với LLM thật chưa nghiệm thu (`PR-AI-06`).
+> **Trạng thái:** backend của luồng giáo viên ([spec/11](spec/11-user-flow.md)) đã chạy từ tạo bài, dàn ý, soạn và sửa slide, vẽ hình khoa học, tạo hình AI, tải PowerPoint tới lời đọc, dựng video và API link chia sẻ. Trang xem của học sinh và xóa bài chưa viết: bấm vào sẽ báo "đang được xây dựng" kèm mã thẻ cần làm. Giao diện web mới có bản cơ bản của từng bước. Chất lượng soạn bài với LLM thật chưa nghiệm thu (`PR-AI-06`).
 
 ---
 

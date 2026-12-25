@@ -4,6 +4,7 @@ Test cần PostgreSQL đã migrate: `docker compose up -d postgres` rồi `make 
 """
 
 import os
+import shutil
 import tempfile
 import uuid
 from collections.abc import AsyncGenerator
@@ -11,6 +12,7 @@ from collections.abc import AsyncGenerator
 # Phải đặt trước khi import app: settings chỉ đọc môi trường một lần. Biến môi trường được ưu
 # tiên hơn file .env, nên khóa thật trong .env không lọt vào test.
 _storage_dir = tempfile.TemporaryDirectory(prefix="lecture-test-")
+_private_storage_dir = tempfile.TemporaryDirectory(prefix="lecture-test-private-")
 os.environ.update(
     {
         "APP_ENV": "test",
@@ -28,6 +30,7 @@ os.environ.update(
         "EMBEDDING_API_KEY": "",
         "STORAGE_BACKEND": "local",
         "LOCAL_STORAGE_DIR": _storage_dir.name,
+        "LOCAL_PRIVATE_STORAGE_DIR": _private_storage_dir.name,
     }
 )
 
@@ -37,11 +40,18 @@ from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
+from app.core import rate_limit
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.security import create_access_token, hash_password
 from app.domains.auth.models import User, UserRole
 from app.main import app
+
+# CI đặt REQUIRE_FFMPEG để các test âm thanh không bị bỏ qua mà không ai biết.
+needs_ffmpeg = pytest.mark.skipif(
+    not shutil.which("ffmpeg") and not os.environ.get("REQUIRE_FFMPEG"),
+    reason="Máy chưa cài ffmpeg",
+)
 
 USER_PASSWORD = "test-only-password"
 _password_hash = hash_password(USER_PASSWORD)
@@ -51,6 +61,17 @@ def auth_headers(user: User) -> dict[str, str]:
     """Header đăng nhập của một user trong test."""
     token = create_access_token(subject=str(user.id), role=user.role.value)
     return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture(autouse=True)
+def memory_rate_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Mỗi test đếm tần suất trong bộ nhớ từ số 0, không dồn vào khóa Redis của test khác."""
+
+    async def hit(key: str, window_seconds: int) -> tuple[int, int]:
+        return rate_limit._hit_memory(key, window_seconds)
+
+    rate_limit._memory.clear()
+    monkeypatch.setattr(rate_limit, "_hit", hit)
 
 
 @pytest.fixture

@@ -174,14 +174,22 @@ class MaterialIndexer:
         if semantic_query and self._embed_client and extra_semantic_k > 0:
             q_vec = await self._embed_text(semantic_query)
             if q_vec is not None:
-                vec_res = await db.execute(
-                    select(MaterialSection)
+                # MATERIALIZED để lọc theo tài liệu trước rồi so vector chính xác. Đi theo chỉ mục
+                # HNSW thì ngược lại: tìm gần đúng trên cả kho rồi mới lọc, nên có thể bị thiếu.
+                in_material = (
+                    select(MaterialSection.id, MaterialSection.embedding)
                     .where(
                         MaterialSection.material_id == material_id,
                         MaterialSection.embedding.is_not(None),
                         self._in_pages(page_start, page_end),
                     )
-                    .order_by(MaterialSection.embedding.cosine_distance(q_vec))
+                    .cte("in_material")
+                    .prefix_with("MATERIALIZED")
+                )
+                vec_res = await db.execute(
+                    select(MaterialSection)
+                    .join(in_material, in_material.c.id == MaterialSection.id)
+                    .order_by(in_material.c.embedding.cosine_distance(q_vec))
                     .limit(extra_semantic_k + len(seen))
                 )
                 added = 0

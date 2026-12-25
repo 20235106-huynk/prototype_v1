@@ -1,12 +1,13 @@
-"""5 endpoint /curricula (spec/06 mục 1.4). Nghiệp vụ nằm ở service.py."""
+"""Các endpoint /curricula (spec/06 mục 1.4). Nghiệp vụ nằm ở service.py."""
 
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Form, Path, Response, status
+from fastapi import APIRouter, Depends, Form, Path, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
+from app.core.rate_limit import limit_ai_run
 from app.domains.auth.deps import get_current_user
 from app.domains.auth.models import User
 from app.domains.curricula import service
@@ -15,6 +16,7 @@ from app.domains.curricula.schemas import (
     CreateCurriculumForm,
     CurriculumDetailResponse,
     CurriculumResponse,
+    ExtractionQuota,
     UpdateCurriculumRequest,
 )
 
@@ -29,21 +31,33 @@ async def list_curricula(
     return await service.list_curricula(db, current_user)
 
 
-# TODO(PR-CORE-03): Gắn rate_limit cho lệnh tạo có dùng AI (file hoặc chữ dán).
 @curricula_router.post(
     "", response_model=CurriculumDetailResponse, status_code=status.HTTP_201_CREATED
 )
 async def create_curriculum(
     form: Annotated[CreateCurriculumForm, Form(media_type="multipart/form-data")],
+    request: Request,
     response: Response,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> CurriculumDetailResponse:
     """Nạp chương trình dạy từ file (.xlsx/.docx/.pdf/.txt/.md), chữ dán hoặc bảng rỗng."""
+    # Bảng rỗng không gọi AI nên không tính vào hạn mức.
+    if form.file or form.pasted_text:
+        await limit_ai_run(request)
     created = await service.create_curriculum(db, current_user, form)
     if created.status == CurriculumStatus.EXTRACTING:
         response.status_code = status.HTTP_202_ACCEPTED
     return created
+
+
+# Phải khai báo trước "/{id}", nếu không "quota" bị coi là mã chương trình.
+@curricula_router.get("/quota", response_model=ExtractionQuota)
+async def get_extraction_quota(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> ExtractionQuota:
+    return await service.extraction_quota(db, current_user)
 
 
 @curricula_router.get("/{id}", response_model=CurriculumDetailResponse)

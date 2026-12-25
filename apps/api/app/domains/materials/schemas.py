@@ -24,7 +24,8 @@ class MaterialResponse(BaseModel):
     file_size: int
     char_count: int
     page_count: int = 1
-    # Rỗng khi file không có trang, hoặc PDF dài đang chờ chọn khoảng trang.
+    # Rỗng khi file không có trang, PDF dài đang chờ chọn khoảng trang, hoặc tài liệu tải lên
+    # trước khi có trường này (section_count > 0: đã đọc cả file).
     pages_read: list[PageRange] = Field(default_factory=list)
     ocr_used: bool = False
     # TODO(PR-PIPE-02): Thêm indexing_status và indexing_error để web biết khi nào đọc xong.

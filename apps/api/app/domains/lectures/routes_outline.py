@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import get_db
+from app.core.rate_limit import limit_ai_run
 from app.domains.auth.deps import get_current_user
 from app.domains.auth.models import User
 from app.domains.lectures.access import get_owned_lecture
@@ -23,9 +24,11 @@ from app.domains.lectures.source import lesson_sections, outline_source_hash
 router = APIRouter(prefix="/lectures", tags=["Lectures: dàn ý"])
 
 
-# TODO(PR-CORE-03): Các lệnh chạy AI dùng chung giới hạn 10 lần/phút theo user_id.
 @router.post(
-    "/{lecture_id}/outline", response_model=RunAccepted, status_code=status.HTTP_202_ACCEPTED
+    "/{lecture_id}/outline",
+    response_model=RunAccepted,
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(limit_ai_run)],
 )
 async def create_outline(
     lecture: Lecture = Depends(get_owned_lecture),
@@ -66,7 +69,10 @@ async def save_outline(
 
 
 @router.post(
-    "/{lecture_id}/slides", response_model=RunAccepted, status_code=status.HTTP_202_ACCEPTED
+    "/{lecture_id}/slides",
+    response_model=RunAccepted,
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(limit_ai_run)],
 )
 async def create_slides(
     lecture: Lecture = Depends(get_owned_lecture),
@@ -80,7 +86,10 @@ async def create_slides(
 
 
 @router.post(
-    "/{lecture_id}/quick-create", response_model=RunAccepted, status_code=status.HTTP_202_ACCEPTED
+    "/{lecture_id}/quick-create",
+    response_model=RunAccepted,
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(limit_ai_run)],
 )
 async def quick_create(
     lecture: Lecture = Depends(get_owned_lecture),

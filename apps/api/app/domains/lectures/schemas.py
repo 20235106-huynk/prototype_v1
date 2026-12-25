@@ -258,6 +258,9 @@ class NarrationPreviewResponse(BaseModel):
 class CreateVideoRequest(VideoCustomization):
     """Giọng đọc và tùy chọn video lúc bấm dựng."""
 
+    # Số credit giáo viên vừa đồng ý. Phí thật khác đi (slide vừa đổi ở tab khác) thì 409.
+    expected_cost: int | None = None
+
 
 class VideoUpdatePlan(BaseModel):
     """Phần phải làm lại nếu cập nhật video (spec/11, mục "Cập nhật video")."""
@@ -350,6 +353,7 @@ class ConflictDetail(BaseModel):
         "version_conflict",  # content_version đã cũ, cần tải bản mới
         "not_ready",  # chưa đủ điều kiện cho bước này
         "narration_not_ready",  # còn slide thiếu lời đọc hoặc lời đọc đã cũ
+        "cost_changed",  # phí thật khác số giáo viên đã đồng ý
     ]
     message: str
     slide_ids: list[str] | None = None
@@ -392,6 +396,8 @@ class LectureDetail(LectureSummary):
     source_page_start: int | None = None
     source_page_end: int | None = None
     curriculum_item_id: UUID | None = None
+    # Chương trình chứa bài trên. Có mã không có nghĩa là còn quyền xem chương trình đó.
+    curriculum_id: UUID | None = None
     source_lecture_id: UUID | None = None
     outline: list[OutlineSection] | None = None
     outline_outdated: bool = False
@@ -404,6 +410,7 @@ class LectureDetail(LectureSummary):
     video_outdated: bool = False
     missing_narration_slide_ids: list[str] = Field(default_factory=list)
     stale_narration_slide_ids: list[str] = Field(default_factory=list)
+    symbol_narration_slide_ids: list[str] = Field(default_factory=list)  # lời đọc còn ký hiệu
     narration_previews_left: int  # số lượt nghe thử miễn phí còn lại hôm nay của tài khoản
     share_token: str | None = None
     missing_inputs: list[str] = Field(default_factory=list)  # tài liệu nên có mà thiếu

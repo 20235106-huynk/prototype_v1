@@ -44,6 +44,8 @@ Thay vì chỉ dùng `response_format={"type": "json_object"}` rồi cắt thẻ
        },
    }
    ```
+   Đã có trong `_call_structured_llm`, bật bằng `LLM_STRUCTURED_OUTPUT_MODE=json_schema` (mặc định `json_object`). XGrammar cấm mọi trường không có trong schema, nên trường nào giấu khỏi prompt (như `figure`) phải được thêm lại vào schema gửi đi. Chưa thử với model thật (`PR-AI-06`).
+3. **Sửa JSON một lần**: câu trả lời vẫn sai cấu trúc thì gửi lại đúng một yêu cầu kèm lỗi của Pydantic ở `temperature=0`; vẫn sai thì báo lỗi.
 
 ### Giải pháp B: Tự động co cỡ chữ bằng `@remotion/layout-utils` trên `<SlideCanvas />`
 Thư viện `@remotion/layout-utils` là các hàm đo khung chữ thuần JS/DOM nên chạy được **trên cả trình duyệt Next.js lẫn Remotion**:
@@ -124,11 +126,17 @@ Khác với lỗi Python thông thường (vào được khối `except` để h
 
 ### Giải pháp 3 lớp: Checkpoint + Cron Reaper + Khóa chống hoàn tiền kép
 1. **Lưu Checkpoint sau từng chặng lớn** tại [workers/runs/](../apps/api/app/workers/runs/):
-   - Việc tách `outline`, `slides`, `narration`, `video` thành các lần chạy riêng ([11-user-flow.md](11-user-flow.md)) đã là checkpoint lớn nhất: video lỗi không đụng tới slide. Bên trong từng lần chạy, lưu kết quả tạm trên `lecture_jobs` sau khi soạn xong chữ, sau khi tạo xong ảnh và sau khi tạo xong âm thanh. Khi một job được chạy lại (retry), kiểm tra slide nào đã có hình của lần chạy này, hoặc có âm thanh khớp `audio_hash` hiện tại, thì **bỏ qua không gọi lại Runpod**, vừa nhanh vừa không tốn tiền GPU hai lần.
+   - Việc tách `outline`, `slides`, `narration`, `video` thành các lần chạy riêng ([11-user-flow.md](11-user-flow.md)) đã là checkpoint lớn nhất: video lỗi không đụng tới slide. Bên trong từng lần chạy, phần đã tốn tiền được giữ lại:
+     - `slides`: soạn xong chữ thì lưu bản nháp vào `lecture_jobs.deck_snapshot`, kèm dấu vết của dàn ý, tài liệu và tùy chọn đã đưa cho AI. Đầu vào đổi thì bỏ bản nháp và soạn lại. Lần chạy xong, lỗi hay bị dừng thì xóa bản nháp.
+     - `image`: vẽ xong hình nào thì ghi khóa hình đó vào `run_input.image_keys`.
+     - `video`: âm thanh lưu theo `audio_hash`, nên đoạn đã đọc được lấy lại từ kho.
+   - Lần chạy chỉ được **chạy lại** khi worker dừng giữa chừng: worker nhận `SIGTERM` (deploy) thì ARQ hủy job và giữ nó trong hàng đợi; worker bị `SIGKILL` thì ARQ chạy lại khi khóa `arq:in-progress` hết hạn, nếu lần chạy chưa bị thu hồi. Chạy lại không trừ thêm credit. Lần chạy **gặp lỗi** thì chuyển `failed` và hoàn tiền ngay, không tự chạy lại.
+   - Không ghi được checkpoint vì DB lỗi thì worker chỉ ghi log và làm tiếp; nếu phải chạy lại thì phần đó làm lại từ đầu.
+   - Mỗi lần chạy có tối đa **5 lượt** (`max_tries` mặc định của ARQ), tính cả các lượt bị `SIGTERM` hay `SIGKILL` cắt ngang. Tới lượt thứ 6, ARQ bỏ việc khỏi hàng đợi mà không gọi hàm `run_<kind>`, nên `@lecture_run` không hoàn tiền được. `reap_stale_jobs` ở dưới sẽ đặt `failed` và hoàn tiền sau khi lần chạy im lặng quá 25 phút (quét mỗi 5 phút); trong lúc đó bài vẫn hiện là đang chạy.
 2. **Tạo Cron quét Job mồ côi (`reap_stale_jobs`)** ngay trong `WorkerSettings` ([workers/settings.py](../apps/api/app/workers/settings.py)):
    - Dùng `arq.cron(reap_stale_jobs, minute={0, 5, 10, ...})` chạy mỗi 5 phút: tìm các dòng trong `lecture_jobs` chưa kết thúc (`status NOT IN ('completed', 'failed', 'cancelled')`) nhưng `updated_at < now() - 25 minutes` → tự chuyển lần chạy sang `failed` và hoàn `credit_cost` của chính lần chạy đó. Bài giảng (`lectures`) giữ nguyên nội dung.
    - Worker làm mới `updated_at` mỗi 15 giây trong suốt lần chạy, nên `updated_at` cũ nghĩa là worker đã chết. Cùng nhịp đó, worker thấy lần chạy đã bị dừng thì hủy luôn phần đang chờ. Không dựa vào khóa `arq:in-progress:run:<id>` để biết worker còn sống, vì khóa này vẫn còn sau `SIGKILL`.
-   - Lần chạy còn trong hàng đợi mà chưa có khóa `arq:in-progress` là đang chờ tới lượt, không thu hồi.
+   - Lần chạy còn `queued`, nằm trong hàng đợi và chưa có khóa `arq:in-progress` là đang chờ tới lượt, không thu hồi dù chờ lâu. Lần chạy đã bắt đầu mà im lặng quá 25 phút thì luôn thu hồi: khóa của worker đã chết hết hạn sau khoảng 31 phút, từ đó chỉ nhìn Redis thì nó cũng giống đang chờ. Bảng `curricula` phân biệt bằng `extraction_started_at`.
    - Worker chết khi lần chạy đã gần hết `job_timeout` thì ARQ có thể chạy lại trước khi bị thu hồi; lần chạy lại dùng tiếp khoản đã thu.
 3. **Chống hoàn tiền 2 lần (Idempotent Refund)** tại bảng `credit_transactions`:
    - Cột `idempotency_key` có Unique Index (`PR-CORE-02`):

@@ -110,11 +110,12 @@ class Lecture(TimestampMixin, Base):
     curriculum_item_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("curriculum_items.id", ondelete="SET NULL"),
+        index=True,
         nullable=True,
     )
     # Bài gốc, nếu bài này được nhân bản.
     source_lecture_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("lectures.id", ondelete="SET NULL"), nullable=True
+        UUID(as_uuid=True), ForeignKey("lectures.id", ondelete="SET NULL"), index=True, nullable=True
     )
 
     # Thông tin tiết dạy.
@@ -159,14 +160,16 @@ class LectureJob(TimestampMixin, Base):
     """Một lần chạy AI của một bài giảng, có tiến độ, chi phí và lỗi của riêng nó."""
 
     __tablename__ = "lecture_jobs"
-    # Mỗi bài chỉ có một lần chạy đang hoạt động, để bấm đúp không bị trừ tiền hai lần.
     __table_args__ = (
+        # Mỗi bài chỉ có một lần chạy đang hoạt động, để bấm đúp không bị trừ tiền hai lần.
         Index(
             "uq_lecture_jobs_active_run",
             "lecture_id",
             unique=True,
             postgresql_where=text("status NOT IN ('completed', 'failed', 'cancelled')"),
         ),
+        # Để đếm lượt miễn phí trong ngày.
+        Index("ix_lecture_jobs_user_kind_created", "user_id", "kind", "created_at"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -195,10 +198,12 @@ class LectureJob(TimestampMixin, Base):
     # Các slide cần làm (slide_rewrite, image, narration).
     target_slide_ids: Mapped[list[str] | None] = mapped_column(JSONB, nullable=True)
     # Đầu vào riêng của từng loại: gợi ý hình giáo viên đã sửa, cờ "Tạo nhanh",
-    # các slide cho phép viết đè lời đọc.
+    # các slide cho phép viết đè lời đọc. Worker ghi thêm phần đã làm xong: image_keys, voiced.
     run_input: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
-    # Chỉ dùng cho video: bản chụp slide lúc bấm nút, dấu vết để biết video đã cũ, giọng đọc.
+    # Video: bản chụp slide lúc bấm nút. Slides: bản nháp SlidesDraft để ARQ chạy lại đi tiếp, chưa
+    # phải slide của bài nên không trả ra API; lần chạy xong, lỗi hay bị dừng thì xóa.
     deck_snapshot: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    # Chỉ dùng cho video: dấu vết để biết video đã cũ, giọng đọc.
     input_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     voice: Mapped[str | None] = mapped_column(String(64), nullable=True)
     render_options: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)

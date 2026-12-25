@@ -1,9 +1,10 @@
 """Lời đọc: slide nào còn thiếu hoặc cũ, đọc giọng (dùng lại đoạn đã có) và nghe thử."""
 
+import asyncio
 import hashlib
 import json
 import logging
-from datetime import UTC, datetime
+from dataclasses import dataclass
 from uuid import UUID
 
 from botocore.exceptions import ClientError
@@ -12,20 +13,23 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.storage import StorageProvider, get_storage
+from app.core.storage import StorageProvider, get_storage, is_missing_key
 from app.domains.auth.models import User
+from app.domains.credits.daily_quota import add_use
 from app.domains.credits.models import CreditTransactionType
 from app.domains.credits.service import CreditService
 from app.domains.lectures.models import Lecture
 from app.domains.lectures.pricing import cost_within_quota, free_previews_left
 from app.domains.lectures.source import narration_source_hash
 from app.media.slide_spec import SlideDeckSpec, SlideSpec
-from app.media.tts import TTSService
+from app.media.tts import TTSService, audio_duration_sec
 from app.media.tts_normalizer import normalize_for_tts
 
 logger = logging.getLogger(__name__)
 
 MIME_TYPES = {"wav": "audio/wav", "mp3": "audio/mpeg"}
+# Thời gian tối đa để kiểm tra và lưu một đoạn nghe thử trong lúc giữ khóa dòng user.
+SAVE_PREVIEW_TIMEOUT_SEC = 30
 
 
 def is_stale(slide: SlideSpec) -> bool:
@@ -62,30 +66,46 @@ def audio_hash(text: str, *, voice: str, language: str, speech_rate: float) -> s
     return hashlib.sha256(json.dumps(value, ensure_ascii=False).encode()).hexdigest()[:32]
 
 
-async def _stored_audio(storage: StorageProvider, base: str) -> tuple[bytes, str] | None:
+@dataclass(frozen=True)
+class Voice:
+    """Âm thanh lời đọc của một slide, đã chắc là nghe được."""
+
+    data: bytes
+    ext: str
+    duration_sec: float
+    is_new: bool  # vừa gọi TTS, không phải lấy lại đoạn đã lưu
+
+
+async def _stored_voice(storage: StorageProvider, base: str) -> Voice | None:
+    """Đoạn đã lưu, None nếu chưa có hoặc file hỏng. Kho lỗi thì ném lỗi, không coi là chưa có."""
     for ext in MIME_TYPES:
         try:
-            return await storage.download_bytes(f"{base}.{ext}"), ext
-        except (FileNotFoundError, ClientError):
-            continue  # chưa có, hoặc không đọc được: đọc giọng lại
+            data = await storage.download_bytes(f"{base}.{ext}")
+        except FileNotFoundError:
+            continue
+        except ClientError as error:
+            if is_missing_key(error):
+                continue
+            raise
+        try:
+            return Voice(data, ext, await audio_duration_sec(data), is_new=False)
+        except RuntimeError:
+            logger.warning("Stored narration %s.%s is unreadable", base, ext, exc_info=True)
     return None
 
 
-async def voice_slide(
+def _audio_base(
     lecture_id: UUID, slide: SlideSpec, *, voice: str, language: str, speech_rate: float
-) -> tuple[bytes, str, bool]:
-    """Đọc lời của một slide. Trả (âm thanh, đuôi file, có phải đọc mới không).
-
-    Ghi audio_key và audio_hash vào `slide`. Đoạn đã đọc thì lấy lại, không gọi TTS.
-    """
-    storage = get_storage()
+) -> str:
+    """Ghi audio_hash vào `slide`, trả đường dẫn lưu âm thanh (chưa có đuôi file)."""
     slide.audio_hash = audio_hash(
         slide.narration_script, voice=voice, language=language, speech_rate=speech_rate
     )
-    base = f"lectures/{lecture_id}/audio/{slide.audio_hash}"
-    if stored := await _stored_audio(storage, base):
-        slide.audio_key = f"{base}.{stored[1]}"
-        return *stored, False
+    return f"lectures/{lecture_id}/audio/{slide.audio_hash}"
+
+
+async def _read_aloud(slide: SlideSpec, *, voice: str, language: str, speech_rate: float) -> Voice:
+    """Gọi TTS. Âm thanh hỏng thì ném lỗi ở đây, trước khi ai kịp lưu nó."""
     data, ext = await TTSService().synthesize(
         text=slide.narration_script,
         voice=voice,
@@ -93,58 +113,107 @@ async def voice_slide(
         speech_rate=speech_rate,
         fallback_duration_sec=slide.estimated_duration_sec,
     )
-    slide.audio_key = await storage.upload_bytes(
-        f"{base}.{ext}", data, content_type=MIME_TYPES.get(ext, "application/octet-stream")
+    return Voice(data, ext, await audio_duration_sec(data), is_new=True)
+
+
+async def _save_voice(storage: StorageProvider, base: str, spoken: Voice) -> str:
+    return await storage.upload_bytes(
+        f"{base}.{spoken.ext}",
+        spoken.data,
+        content_type=MIME_TYPES.get(spoken.ext, "application/octet-stream"),
     )
-    return data, ext, True
+
+
+async def voice_slide(
+    lecture_id: UUID, slide: SlideSpec, *, voice: str, language: str, speech_rate: float
+) -> Voice:
+    """Đọc lời của một slide. Đoạn đã đọc thì lấy lại, không gọi TTS.
+
+    Ghi audio_key và audio_hash vào `slide`. TTS trả âm thanh hỏng thì ném lỗi và không lưu.
+    """
+    storage = get_storage()
+    base = _audio_base(lecture_id, slide, voice=voice, language=language, speech_rate=speech_rate)
+    try:
+        stored = await _stored_voice(storage, base)
+    except ClientError:
+        # Phí video không dựa vào file này, nên đọc lại một đoạn còn hơn hỏng cả video.
+        logger.warning("Could not load stored narration %s", base, exc_info=True)
+        stored = None
+    if stored:
+        slide.audio_key = f"{base}.{stored.ext}"
+        return stored
+    spoken = await _read_aloud(slide, voice=voice, language=language, speech_rate=speech_rate)
+    slide.audio_key = await _save_voice(storage, base, spoken)
+    return spoken
 
 
 async def preview(
     db: AsyncSession, lecture: Lecture, slide: SlideSpec, *, voice: str, speech_rate: float
 ) -> str:
-    """Nghe thử một slide, trả URL âm thanh. Chỉ tính lượt khi đọc mới thành công. Có commit."""
-    user_id, lecture_id, language = lecture.user_id, lecture.id, lecture.language
-    owner = await db.get_one(User, user_id)
-    if owner.credit_balance < cost_within_quota(free_previews_left(owner)):
-        raise HTTPException(
-            status_code=status.HTTP_402_PAYMENT_REQUIRED,
-            detail="Hết lượt nghe thử miễn phí hôm nay và không đủ credit.",
-        )
-    # Trả kết nối về pool trước khi chờ TTS, có thể mất vài phút khi GPU khởi động nguội.
+    """Nghe thử một slide, trả URL âm thanh. Đoạn đã có thì luôn miễn phí. Có commit."""
+    storage, user_id = get_storage(), lecture.user_id
+    options = {"voice": voice, "language": lecture.language, "speech_rate": speech_rate}
+    base = _audio_base(lecture.id, slide, **options)
+    user = await db.get_one(User, user_id)
+    # Trả kết nối về pool trước khi chờ kho file và TTS (có thể mất vài phút khi GPU khởi động nguội).
     await db.commit()
     try:
-        _, _, is_new = await voice_slide(
-            lecture_id, slide, voice=voice, language=language, speech_rate=speech_rate
-        )
+        if stored := await _stored_voice(storage, base):
+            return storage.get_public_url(f"{base}.{stored.ext}")
+        _preview_cost(user)  # không đủ credit thì báo trước khi gọi TTS
+        spoken = await _read_aloud(slide, **options)
+        audio_key = await _charge_and_save(db, user_id, base, spoken)
+    except HTTPException:
+        raise
     except Exception as error:
+        await db.rollback()
         logger.exception("Could not voice slide %s", slide.slide_id)
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Chưa đọc được giọng, bạn thử lại sau. Bạn không bị trừ credit hay lượt.",
         ) from error
-    if is_new:
-        await _count_preview(db, user_id)
-    return get_storage().get_public_url(slide.audio_key)
+    await db.commit()
+    return storage.get_public_url(audio_key)
 
 
-async def _count_preview(db: AsyncSession, user_id: UUID) -> None:
+def _preview_cost(user: User) -> int:
+    """Phí của một lượt đọc mới. Không đủ credit thì ném 402."""
+    cost = cost_within_quota(free_previews_left(user))
+    if user.credit_balance < cost:
+        raise HTTPException(
+            status_code=status.HTTP_402_PAYMENT_REQUIRED,
+            detail="Hết lượt nghe thử miễn phí hôm nay và không đủ credit.",
+        )
+    return cost
+
+
+async def _charge_and_save(db: AsyncSession, user_id: UUID, base: str, spoken: Voice) -> str:
+    """Tính một lượt rồi lưu đoạn vừa đọc, trả key. Bên gọi commit.
+
+    File đã lưu chính là dấu "đã tính". Khóa dòng user rồi mới xem lại kho, nên hai yêu cầu cùng
+    lúc cho một đoạn thì yêu cầu sau thấy file của yêu cầu trước và không bị tính nữa.
+    """
     user = await db.scalar(
         select(User)
         .where(User.id == user_id)
         .with_for_update()
         .execution_options(populate_existing=True)
     )
-    cost = cost_within_quota(free_previews_left(user))
-    if cost > 0:
-        await CreditService.adjust_credits(
-            db,
-            user_id=user_id,
-            amount=-cost,
-            tx_type=CreditTransactionType.JOB_CHARGE,
-            description="Nghe thử lời đọc",
+    storage = get_storage()
+    async with asyncio.timeout(SAVE_PREVIEW_TIMEOUT_SEC):
+        if stored := await _stored_voice(storage, base):
+            return f"{base}.{stored.ext}"
+        cost = _preview_cost(user)
+        if cost > 0:
+            await CreditService.adjust_credits(
+                db,
+                user_id=user_id,
+                amount=-cost,
+                tx_type=CreditTransactionType.JOB_CHARGE,
+                description="Nghe thử lời đọc",
+            )
+        user.daily_preview_count, user.preview_quota_date = add_use(
+            user.daily_preview_count, user.preview_quota_date
         )
-    today = datetime.now(UTC).date()
-    if user.preview_quota_date != today:
-        user.preview_quota_date, user.daily_preview_count = today, 0
-    user.daily_preview_count += 1
-    await db.commit()
+        # Lưu sau cùng: trừ credit lỗi thì chưa có file, lưu lỗi thì giao dịch được hủy.
+        return await _save_voice(storage, base, spoken)
