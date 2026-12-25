@@ -11,7 +11,7 @@ from app.core.rate_limit import rate_limit
 from app.core.storage import get_private_storage
 from app.domains.lectures.access import get_owned_lecture
 from app.domains.lectures.lecture_view import latest_video_run
-from app.domains.lectures.models import Lecture, LectureJob, LectureJobStatus, RunKind
+from app.domains.lectures.models import Lecture, LectureJob
 from app.domains.lectures.runs import conflict
 from app.domains.lectures.schemas import SharedVideo, ShareLink
 
@@ -62,12 +62,7 @@ async def get_shared_video(
         await db.execute(
             select(Lecture.title, LectureJob.video_key, LectureJob.video_chapters)
             .join(LectureJob, LectureJob.lecture_id == Lecture.id)
-            .where(
-                Lecture.share_token == token,
-                LectureJob.kind == RunKind.VIDEO,
-                LectureJob.status == LectureJobStatus.COMPLETED,
-                LectureJob.video_key.is_not(None),
-            )
+            .where(Lecture.share_token == token, LectureJob.has_video)
             .order_by(LectureJob.created_at.desc())
             .limit(1)
         )

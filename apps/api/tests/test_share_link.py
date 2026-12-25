@@ -268,7 +268,15 @@ def test_private_bucket_must_differ_from_the_public_one():
     Settings(_env_file=None, STORAGE_BACKEND="local", **same)
 
 
-@pytest.mark.parametrize("path", ["/api/v1/share/bi-mat", "/api/v1/files/bi-mat?x=1"])
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/v1/share/bi-mat",
+        "/api/v1/files/bi-mat?x=1",
+        "/api/v1/lectures/1/stream?token=bi-mat",
+        "/api/v1/lectures/1/stream?x=1&token=bi-mat&y=2",
+    ],
+)
 def test_access_log_hides_tokens(path: str):
     # Cùng dạng bản ghi mà uvicorn tạo cho mỗi request.
     record = logging.LogRecord(

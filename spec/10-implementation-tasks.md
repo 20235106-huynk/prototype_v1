@@ -1398,7 +1398,8 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - [ ] Cập nhật `PackAssistantService` để khi giáo viên tạo môn mới, LLM tự chọn luôn `preferred_elements`, `background_motif` và `visual_style_prompt` phù hợp
   - [ ] Trong `SlideStudio.tsx`, hiển thị khung chỉnh sửa các trường văn bản của `activeSlide.elements` (và nút xóa/thêm nhanh element mẫu)
   - [ ] Bổ sung khối render HTML/text tương ứng trong `slide_renderer.py` để bản trình chiếu HTML5 độc lập cũng hiển thị đầy đủ dữ liệu trong `elements`, kể cả công thức `$...$`
-  - [ ] Review PR: Tạo thử 1 bài môn Toán và 1 bài môn Ngoại ngữ ở chế độ Mock, kiểm tra cả Web Studio, HTML5 lẫn MP4 đều lên đúng khối chuyên môn
+  - [ ] File PowerPoint (`pptx_exporter.py`) có đủ nội dung của `elements`; bước kiểm tra tiêu chuẩn đầu ra (`standards_check.py`) nhận công thức và code nằm trong khối
+  - [ ] Review PR: Tạo thử 1 bài môn Toán và 1 bài môn Ngoại ngữ ở chế độ Mock, kiểm tra cả Web Studio, HTML5, PowerPoint lẫn MP4 đều lên đúng khối chuyên môn
 
 ---
 

@@ -163,7 +163,7 @@ flowchart TD
 
 - **Trên `SubjectPack` và bảng `subject_packs`**:
   - `preferred_elements`: `list[str]` — danh sách loại `SlideElement` ưu tiên của môn (ví dụ `["theorem_box", "formula_legend", "step_derivation"]`).
-  - `visual_style_prompt`: `str` — hậu tố khóa phong cách mỹ thuật khi sinh element mới cho môn học đó (khi giáo viên dùng Trợ lý AI tạo môn mới qua `POST /packs/generate-draft`, LLM tự gợi ý luôn trường này).
+  - `visual_style_prompt`: `str` — hậu tố khóa phong cách mỹ thuật khi sinh element mới cho môn học đó (khi giáo viên dùng Trợ lý AI tạo môn mới qua `POST /packs/generate-draft`, LLM tự gợi ý luôn trường này, làm ở `PR-DS-09`).
   - `background_motif`: `"none" | "blueprint_grid" | "terminal_dots" | "editorial_lines" | "clean_cards"`.
 - **Trên `SlideSpec` (`packages/design-system/src/types/slide.ts` & `apps/api/app/media/slide_spec.py`)**:
   - `elements?: SlideElement[]` — mảng các khối thành phần chuyên môn đặt trong vùng nội dung chính của slide (tương thích ngược 100%: nếu `elements` rỗng hoặc không truyền, `SlideCanvas` vẽ theo `bullets` / `left_column` / `formula_latex` như hiện tại).

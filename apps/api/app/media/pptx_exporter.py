@@ -410,6 +410,7 @@ def _add_callout(slide, box: Box, text: str, theme: ThemeTokens) -> None:
     )
 
 
+# TODO(PR-DS-09): Vẽ cả spec.elements, không thì file PowerPoint thiếu các khối chuyên môn.
 def _add_body(slide, box: Box, spec: SlideSpec, theme: ThemeTokens) -> None:
     """Xếp mọi nội dung chữ của slide vào vùng `box`; trường nào có thì hiện, không bỏ sót."""
     if spec.callout:
