@@ -587,15 +587,17 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 - **Blocked by**: `PR-TEST-04`
 - **Nhánh Git**: `feat/pr-pipe-01-pdf-complexity-router`
 - **Giải thích bối cảnh & Lý do**:
-  Hàm `_parse_pdf_hybrid` trong `app/domains/materials/parser.py` hiện chỉ gửi trang PDF đi quét Vision OCR khi trang có `< 50 ký tự`. Với bài báo khoa học 2 cột (IEEE/ACM) hoặc giáo trình Toán bị vỡ bảng mã font (`\ufffd`), PyMuPDF vẫn bóc ra hàng nghìn ký tự nhưng dòng cột trái bị nối nhầm sang cột phải và công thức biến thành ký tự rác.
+  Hàm `_parse_pdf_hybrid` trong `app/domains/materials/parser.py` trước đây chỉ gửi trang PDF đi quét Vision OCR khi trang có `< 50 ký tự`. Với bài báo khoa học 2 cột (IEEE/ACM) hoặc giáo trình Toán bị vỡ bảng mã font (`\ufffd`), PyMuPDF vẫn bóc ra hàng nghìn ký tự nhưng dòng cột trái bị nối nhầm sang cột phải và công thức biến thành ký tự rác.
 - **File chạm tới**:
   - `apps/api/app/domains/materials/parser.py`
-  - `apps/api/tests/test_materials.py`
+  - `apps/api/tests/test_pdf_ocr_routing.py`
 - **Checklist triển khai & Review PR**:
-  - [ ] Viết hàm `_needs_vision_ocr(page: fitz.Page, text: str) -> bool` phát hiện 3 trường hợp: (1) ít hơn `OCR_MIN_CHARS_PER_PAGE` ký tự, (2) xuất hiện ký tự vỡ font `\ufffd` / mật độ ký tự lạ cao, (3) bố cục 2 cột chữ song song qua tọa độ `x0, x1` của `page.get_text("blocks")`
-  - [ ] Khi phát hiện trang phức tạp (và tổng số trang quét chưa vượt trần `settings.OCR_MAX_PAGES`), kết xuất trang đó ra PNG 150 DPI gửi qua `OCRService` để lấy Markdown + LaTeX chuẩn
-  - [ ] Bổ sung unit test cho cả 3 trường hợp: PDF 1 cột sạch (không gọi OCR), PDF 2 cột song song (gọi OCR) và PDF chứa `\ufffd` (gọi OCR)
-  - [ ] Review PR: Giữ nguyên chặn trần `OCR_MAX_PAGES` để bảo vệ chi phí GPU khi người dùng upload sách dài hàng trăm trang
+  - [x] Viết hàm `_needs_vision_ocr(page: fitz.Page, text: str) -> bool` phát hiện 3 trường hợp: (1) ít hơn `OCR_MIN_CHARS_PER_PAGE` ký tự, (2) xuất hiện ký tự vỡ font `\ufffd` / mật độ ký tự lạ cao, (3) hai cột bị trộn dòng: xét từng dòng của `page.get_text("dict")` theo thứ tự đọc. Chỉ gửi trang hai cột khi dòng bị trộn, trang đọc đúng thứ tự thì giữ lớp chữ
+  - [x] Khi phát hiện trang phức tạp (và tổng số trang quét chưa vượt trần `settings.OCR_MAX_PAGES`), kết xuất trang đó ra PNG 150 DPI gửi qua `OCRService` để lấy Markdown + LaTeX chuẩn
+  - [x] Bổ sung unit test cho cả 3 trường hợp: PDF 1 cột sạch (không gọi OCR), PDF 2 cột bị trộn dòng (gọi OCR) và PDF chứa `\ufffd` (gọi OCR)
+  - [x] Review PR: Giữ nguyên chặn trần `OCR_MAX_PAGES` để bảo vệ chi phí GPU khi người dùng upload sách dài hàng trăm trang
+  - [ ] Thử ngưỡng nhận diện (đầu `materials/parser.py`) trên sách thật, bài báo hai cột thật
+- **Giới hạn đã biết**: vị trí hình gốc trong trang tính theo lớp chữ, còn mục của trang gửi OCR lấy từ kết quả OCR, nên hình ở trang đó có thể gắn vào mục khác của cùng trang. Trang đã đủ chữ chỉ chờ OCR tối đa 60 giây, nên lúc GPU khởi động lâu trang bị trộn có thể vẫn giữ chữ gốc. Đoạn hai cột quá ngắn (dưới 8 câu bị cắt) không được nhận ra.
 
 ---
 
