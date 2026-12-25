@@ -1,33 +1,37 @@
 """Nạp chương trình dạy của người dùng (PR-FLOW-12)."""
 
 import asyncio
+import contextlib
 import io
 import json
 import uuid
 from collections.abc import AsyncGenerator
 from datetime import UTC, datetime, timedelta
 
+import fitz
 import httpx
 import pytest
+from fastapi import HTTPException
 from openpyxl import Workbook
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import settings
 from app.core.database import get_db
-from app.core.storage import get_storage
+from app.core.storage import get_private_storage
 from app.domains.auth.models import User, UserRole
 from app.domains.credits.models import CreditTransaction
 from app.domains.curricula import extraction, service
 from app.domains.curricula.models import Curriculum, CurriculumStatus
 from app.domains.lectures.models import Lecture
 from app.domains.lectures.pricing import free_extractions_left
+from app.domains.materials import parser
 from app.main import app
 from app.workers import curricula as worker
 from app.workers import reaper
 from app.workers.settings import WorkerSettings
 from tests.conftest import auth_headers
-from tests.sample_files import make_docx, make_pdf
+from tests.sample_files import make_docx, make_image, make_pdf
 
 Sessions = async_sessionmaker[AsyncSession]
 URL = "/api/v1/curricula"
@@ -206,7 +210,11 @@ async def test_vietnamese_xlsx_becomes_a_draft_table(api, headers, queue: FakeQu
         "periods": 2,
         "objectives": ["Nêu được khái niệm"],
         "page_label": "84-88",
+        "duration_minutes": 90,
+        "suggested_page_start": 84,
+        "suggested_page_end": 88,
     }
+    assert (long["duration_minutes"], long["suggested_page_start"]) == (None, None)
     assert len(long["lesson_title"]) <= 255 and long["periods"] is None
     assert last["lesson_title"] == "Bài ôn tập cuối năm"
 
@@ -245,9 +253,7 @@ async def test_pdf_reads_the_chosen_pages_in_the_worker(
     response = await _create(api, headers, file=pdf, page_start="2", page_end="3")
     assert response.status_code == 202, response.text
     await _run_job(queue)
-    titles = [
-        i["lesson_title"] for i in (await _get(api, headers, response.json()["id"]))["items"]
-    ]
+    titles = [i["lesson_title"] for i in (await _get(api, headers, response.json()["id"]))["items"]]
     assert [t.split()[2] for t in titles] == ["2", "3"]
 
 
@@ -368,13 +374,22 @@ async def test_llm_values_outside_the_schema_do_not_break_the_import(
     ]
 
 
-async def test_llm_call_is_fixed_and_treats_the_file_as_data(monkeypatch: pytest.MonkeyPatch):
+@pytest.mark.parametrize(
+    "answer",
+    [
+        '```json\n{"items": [{"lesson_title": "A"}]}\n```',
+        # Model chỉ trả thẻ đóng, vì thẻ mở đã nằm sẵn trong prompt.
+        'suy nghĩ…</think>{"items": [{"lesson_title": "A"}]}',
+    ],
+)
+async def test_llm_call_is_fixed_and_treats_the_file_as_data(
+    monkeypatch: pytest.MonkeyPatch, answer: str
+):
     sent: dict = {}
 
     def reply(request: httpx.Request) -> httpx.Response:
         sent.update(json.loads(request.content))
-        content = '```json\n{"items": [{"lesson_title": "A"}]}\n```'
-        message = {"role": "assistant", "content": content}
+        message = {"role": "assistant", "content": answer}
         choice = {"index": 0, "message": message, "finish_reason": "stop"}
         body = {"id": "1", "object": "chat.completion", "created": 0, "model": "m"}
         return httpx.Response(200, json=body | {"choices": [choice]})
@@ -430,6 +445,65 @@ async def test_over_quota_costs_one_credit_and_failure_refunds_it_once(
     assert saved.status_code == 200 and saved.json()["error_message"]
     monkeypatch.setattr(settings, "DAILY_FREE_CURRICULUM_EXTRACTIONS", 3)
     assert await left() == 2
+
+
+async def test_quota_endpoint_and_agreed_cost(
+    api, headers, queue: FakeQueue, real_sessions, committed_user, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(settings, "DAILY_FREE_CURRICULUM_EXTRACTIONS", 1)
+
+    async def quota() -> dict:
+        response = await api.get(f"{URL}/quota", headers=headers)
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    assert await quota() == {"free_left": 1, "cost": 0}
+    assert (await _create(api, headers, pasted_text=TABLE, expected_cost=0)).status_code == 202
+    assert await quota() == {"free_left": 0, "cost": 1}
+
+    # Web còn tưởng là miễn phí: không được trừ tiền, không tạo gì.
+    refused = await _create(api, headers, pasted_text=TABLE, expected_cost=0)
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["detail"]["code"] == "cost_changed"
+    assert await _balance(real_sessions, committed_user) == 30
+    assert len((await api.get(URL, headers=headers)).json()) == 1
+
+    assert (await _create(api, headers, pasted_text=TABLE, expected_cost=1)).status_code == 202
+    assert await _balance(real_sessions, committed_user) == 29
+
+
+async def test_file_problem_found_in_the_worker_is_explained(
+    api, headers, queue: FakeQueue, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(parser, "MAX_PAGE_IMAGE_PIXELS", 10_000)
+    doc = fitz.open()
+    page = doc.new_page()
+    page.insert_image(page.rect, stream=make_image((400, 300)))
+    response = await _create(api, headers, file=("a.pdf", doc.tobytes()))
+    assert response.status_code == 202, response.text
+
+    with pytest.raises(HTTPException):
+        await _run_job(queue)
+
+    detail = await _get(api, headers, response.json()["id"])
+    assert detail["status"] == "failed"
+    assert "Trang 1 có hình quá lớn" in detail["error_message"]
+
+
+@pytest.mark.parametrize("error", [RuntimeError("secret"), HTTPException(400, "secret")])
+async def test_other_errors_in_the_worker_stay_generic(
+    api, headers, queue: FakeQueue, monkeypatch: pytest.MonkeyPatch, error: Exception
+):
+    async def fail(*args) -> str:
+        raise error
+
+    response = await _create(api, headers, pasted_text=TABLE)
+    monkeypatch.setattr(extraction, "read_source", fail)
+    with pytest.raises(type(error)):
+        await _run_job(queue)
+
+    detail = await _get(api, headers, response.json()["id"])
+    assert detail["error_message"] == "Hệ thống gặp lỗi khi tách bảng."
 
 
 async def test_files_still_being_extracted_use_up_the_quota(
@@ -542,23 +616,26 @@ async def test_reaper_refunds_stuck_tables_only(
 ):
     monkeypatch.setattr(settings, "DAILY_FREE_CURRICULUM_EXTRACTIONS", 0)
     ids = [
-        uuid.UUID((await _create(api, headers, pasted_text=TABLE)).json()["id"]) for _ in range(3)
+        uuid.UUID((await _create(api, headers, pasted_text=TABLE)).json()["id"]) for _ in range(4)
     ]
-    stuck, waiting, fresh = ids
+    lost, died, waiting, fresh = ids
     old = datetime.now(UTC) - reaper.STALE_AFTER - timedelta(minutes=1)
     async with real_sessions() as session:
-        for curriculum_id in (stuck, waiting):
+        for curriculum_id in (lost, died, waiting):
             (await session.get(Curriculum, curriculum_id)).updated_at = old
+        (await session.get(Curriculum, died)).extraction_started_at = old
         await session.commit()
     redis = FakeRedis()
-    redis.queued.add(f"curriculum:{waiting}")
+    # Worker chết và khóa in-progress đã hết hạn thì job vẫn nằm trong hàng đợi như đang chờ.
+    redis.queued = {f"curriculum:{died}", f"curriculum:{waiting}"}
 
-    assert await reaper.reap_stale_jobs({"redis": redis}) == 1
+    assert await reaper.reap_stale_jobs({"redis": redis}) == 2
     assert await reaper.reap_stale_curricula({"redis": redis}) == 0
 
     async with real_sessions() as session:
         states = [(await session.get(Curriculum, i)).status for i in ids]
     assert states == [
+        CurriculumStatus.FAILED,
         CurriculumStatus.FAILED,
         CurriculumStatus.EXTRACTING,
         CurriculumStatus.EXTRACTING,
@@ -608,9 +685,9 @@ async def test_saving_by_id_keeps_lecture_links(api, headers, real_sessions, com
     detail = (await _create(api, headers)).json()
     url = f"{URL}/{detail['id']}"
     rows = [{"item_index": 0, "lesson_title": name} for name in ("Một", "Hai")]
-    first, second = (
-        await api.put(url, headers=headers, json=_body(detail, items=rows))
-    ).json()["items"]
+    first, second = (await api.put(url, headers=headers, json=_body(detail, items=rows))).json()[
+        "items"
+    ]
     lectures = [
         Lecture(user_id=committed_user.id, title="Đã soạn", curriculum_item_id=uuid.UUID(i["id"]))
         for i in (first, second)
@@ -679,10 +756,130 @@ async def test_extracting_table_cannot_be_saved_and_delete_refunds(
         )
 
 
+async def test_deleting_a_finished_table_keeps_the_free_run_used(
+    api, headers, queue: FakeQueue, real_sessions, committed_user, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(settings, "DAILY_FREE_CURRICULUM_EXTRACTIONS", 1)
+    created = (await _create(api, headers, pasted_text=TABLE)).json()
+    assert await _run_job(queue) == "completed"
+
+    assert (await api.delete(f"{URL}/{created['id']}", headers=headers)).status_code == 204
+    await _create(api, headers, pasted_text=TABLE)
+
+    assert await _amounts(real_sessions, committed_user) == [-1]
+
+
+async def test_deleting_a_waiting_table_gives_the_free_run_back(
+    api, headers, queue: FakeQueue, real_sessions, committed_user, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(settings, "DAILY_FREE_CURRICULUM_EXTRACTIONS", 1)
+    created = (await _create(api, headers, pasted_text=TABLE)).json()
+
+    assert (await api.delete(f"{URL}/{created['id']}", headers=headers)).status_code == 204
+    await _create(api, headers, pasted_text=TABLE)
+
+    assert await _amounts(real_sessions, committed_user) == []
+
+
+async def test_deleting_a_table_being_extracted_does_not_refund(
+    api, headers, queue: FakeQueue, real_sessions, committed_user, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(settings, "DAILY_FREE_CURRICULUM_EXTRACTIONS", 0)
+    created = (await _create(api, headers, pasted_text=TABLE)).json()
+    real_extract = extraction.extract_items
+
+    async def delete_midway(source_text: str):
+        response = await api.delete(f"{URL}/{created['id']}", headers=headers)
+        assert response.status_code == 204
+        return await real_extract(source_text)
+
+    monkeypatch.setattr(extraction, "extract_items", delete_midway)
+
+    assert await _run_job(queue) == "skipped"
+    assert await _amounts(real_sessions, committed_user) == [-1]
+
+
+def _meet_after(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    """Giữ yêu cầu lại sau khi chạy service.<name> để yêu cầu kia kịp tới cùng chỗ.
+
+    Có khóa dòng thì yêu cầu kia đang đứng chờ khóa, nên hết một giây là đi tiếp.
+    """
+    real = getattr(service, name)
+    barrier = asyncio.Barrier(2)
+
+    async def run_then_wait(*args, **kwargs):
+        result = await real(*args, **kwargs)
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(barrier.wait(), 1)
+        return result
+
+    monkeypatch.setattr(service, name, run_then_wait)
+
+
+async def test_two_uploads_at_once_share_the_last_free_run(
+    api, headers, queue: FakeQueue, real_sessions, committed_user, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(settings, "DAILY_FREE_CURRICULUM_EXTRACTIONS", 1)
+    _meet_after(monkeypatch, "free_extractions_left")
+
+    responses = await asyncio.gather(
+        _create(api, headers, pasted_text=TABLE), _create(api, headers, pasted_text=TABLE)
+    )
+
+    assert [r.status_code for r in responses] == [202, 202]
+    assert await _amounts(real_sessions, committed_user) == [-1]
+
+
+async def test_deleting_while_the_run_fails_refunds_only_once(
+    api, headers, queue: FakeQueue, real_sessions, committed_user, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(settings, "DAILY_FREE_CURRICULUM_EXTRACTIONS", 0)
+    created = (await _create(api, headers, pasted_text=TABLE)).json()
+    # Bảng thứ hai giữ bộ đếm ở 2, để trả lượt hai lần thì thấy được.
+    await _create(api, headers, pasted_text=TABLE)
+    _meet_after(monkeypatch, "_refund_extraction")
+
+    async def fail() -> None:
+        async with real_sessions() as session:
+            await service.fail_extraction(
+                session, curriculum_id=uuid.UUID(created["id"]), reason="Treo"
+            )
+
+    response, _ = await asyncio.gather(
+        api.delete(f"{URL}/{created['id']}", headers=headers), fail()
+    )
+
+    assert response.status_code == 204
+    assert await _amounts(real_sessions, committed_user) == [-1, -1, 1]
+    async with real_sessions() as session:
+        user = await session.get(User, committed_user.id)
+    assert user.daily_extraction_count == 1
+
+
+async def test_yesterdays_runs_do_not_count_today(
+    api, headers, queue: FakeQueue, real_sessions, committed_user, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(settings, "DAILY_FREE_CURRICULUM_EXTRACTIONS", 1)
+    yesterday = datetime.now(UTC) - timedelta(days=1)
+    old = (await _create(api, headers, pasted_text=TABLE)).json()
+    async with real_sessions() as session:
+        (await session.get(Curriculum, uuid.UUID(old["id"]))).created_at = yesterday
+        (await session.get(User, committed_user.id)).extraction_quota_date = yesterday.date()
+        await session.commit()
+
+    await _create(api, headers, pasted_text=TABLE)
+    # Bản hôm qua lỗi hôm nay thì không trả thêm lượt cho hôm nay.
+    async with real_sessions() as session:
+        await service.fail_extraction(session, curriculum_id=uuid.UUID(old["id"]), reason="Treo")
+        assert await free_extractions_left(session, user_id=committed_user.id) == 0
+
+    assert await _amounts(real_sessions, committed_user) == []
+
+
 async def test_source_file_is_stored(api, headers, queue: FakeQueue, real_sessions):
     response = await _create(api, headers, pasted_text="Bài một")
 
     async with real_sessions() as session:
         curriculum = await session.get(Curriculum, uuid.UUID(response.json()["id"]))
     assert curriculum.storage_key.endswith("/source.txt")
-    assert await get_storage().download_bytes(curriculum.storage_key) == "Bài một".encode()
+    assert await get_private_storage().download_bytes(curriculum.storage_key) == "Bài một".encode()

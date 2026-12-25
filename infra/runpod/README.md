@@ -21,6 +21,8 @@ Kiến trúc chuẩn tách 3 model AI thành **3 Runpod Serverless Endpoint** đ
     - `REASONING_PARSER=qwen4`
   - Cần vLLM `0.36.0` trở lên. Kiểm tra phiên bản vLLM trong template trước khi tạo endpoint.
   - Bật **Cached Models** để giảm cold start: điền `Qwen/Qwen4-35B-A3B-FP8` vào ô **Model** khi tạo endpoint. Chỉ đặt `MODEL_NAME` thì chưa bật cache. Mỗi endpoint chỉ gắn được một model.
+  - Bật **FlashBoot**, đặt **Idle timeout = 60 giây** và **workers min = 0**. Worker còn sống thêm 60 giây sau mỗi lần gọi (vẫn tính tiền), đủ cho giáo viên chuyển từ bước tải tài liệu sang soạn dàn ý mà không gặp cold start. 60 giây là ước tính, đo lại ở `PR-AI-06`. Backend không ping GPU.
+  - **Lúc demo**: tạm đặt **workers min = 1** để có 1 worker luôn bật, demo xong trả về **0** ngay vì worker này tính tiền liên tục.
   - Điền vào `.env` trên VPS:
     ```env
     LLM_MOCK_MODE=false
@@ -31,7 +33,8 @@ Kiến trúc chuẩn tách 3 model AI thành **3 Runpod Serverless Endpoint** đ
 > Nếu bạn muốn dùng **DeepSeek-V4.1-Flash** (763B tổng, cần 614+ GB VRAM), hãy gọi qua API của hãng/OpenRouter bằng cách đổi `LLM_BASE_URL` và `LLM_API_KEY` thay vì tự host trên Serverless.
 
 ## 2. Image Generation Endpoint — `FLUX.2-klein-4B`
-- **Bộ nhớ cần có**: khoảng 13 GB VRAM. `FLUX.1-schnell` cũ nặng khoảng 33,5 GB nên không nạp hết được lên card 24 GB.
+- **Tách nền**: gửi `"transparent_bg": true` thì worker trả PNG `RGBA`; tách nền lỗi thì job thất bại. Image build trước khi có cờ này bỏ qua nó và trả ảnh còn nền, khi đó backend báo lỗi: hãy đổi endpoint sang image mới. Model là [`BiRefNet_lite`](https://huggingface.co/ZhengPeng7/BiRefNet_lite) (MIT), đóng sẵn trong image (khoảng 180 MB). **Chưa chạy thử trên GPU**.
+- **Bộ nhớ cần có**: khoảng 13 GB VRAM cho model vẽ hình, thêm khoảng 2 GB khi tách nền (số của [tác giả BiRefNet](https://github.com/ZhengPeng7/BiRefNet), FP16, 1024×1024). `FLUX.1-schnell` cũ nặng khoảng 33,5 GB nên không nạp hết được lên card 24 GB.
 - **Phiên bản CUDA**: chọn máy hỗ trợ CUDA 12.8 trở lên, vì base image dùng CUDA 12.8.1.
 - **GPU Pool khuyến nghị**: `ADA_24` (RTX 4090 24GB) → dự phòng `AMPERE_24` (L4/A5000 24GB).
 - Build & push image (luôn dùng `--platform=linux/amd64` và pin version tag):

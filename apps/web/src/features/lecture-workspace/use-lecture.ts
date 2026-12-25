@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { AgentTraceEntry, Lecture, LectureEstimate } from "@lecture/design-system";
-import { getEstimate, getLecture, watchLecture } from "@/lib/api";
+import { type ConnectionState, getEstimate, getLecture, watchLecture } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useAction } from "@/lib/use-action";
 
@@ -14,6 +14,9 @@ export function useLecture(lectureId: string) {
   const [message, setMessage] = useState("");
   const [planText, setPlanText] = useState("");
   const [agentEvents, setAgentEvents] = useState<AgentTraceEntry[]>([]);
+  const [connection, setConnection] = useState<ConnectionState>("ok");
+  // Tăng lên khi bấm "Thử lại" để mở lại luồng tiến độ.
+  const [attempt, setAttempt] = useState(0);
   const { error, run } = useAction();
 
   const reload = useCallback(async () => {
@@ -33,11 +36,17 @@ export function useLecture(lectureId: string) {
     setMessage("");
     setPlanText("");
     setAgentEvents([]);
-    return watchLecture(token, lectureId, {
+    setConnection("ok");
+    return watchLecture(token, lectureId, activeRunId, {
       onSnapshot: setLecture,
       onPlanChunk: ({ delta }) => setPlanText((prev) => prev + delta),
       onAgentEvent: (event) => setAgentEvents((prev) => [...prev, event]),
       onProgress: ({ status, progress, message: text }) => {
+        // Hai trạng thái này là làm lại từ đầu: bỏ chữ của lượt trước để không bị lặp.
+        if (status === "queued" || status === "analyzing") {
+          setPlanText("");
+          setAgentEvents([]);
+        }
         setMessage(text ?? "");
         setLecture((prev) =>
           prev?.active_run
@@ -45,14 +54,28 @@ export function useLecture(lectureId: string) {
             : prev
         );
       },
+      onConnection: setConnection,
       onFinished: () => {
         reload();
         refreshUser();
       },
     });
-  }, [activeRunId, token, lectureId, reload, refreshUser]);
+  }, [activeRunId, attempt, token, lectureId, reload, refreshUser]);
 
-  return { lecture, setLecture, estimate, reload, error, message, planText, agentEvents };
+  const reconnect = () => setAttempt((n) => n + 1);
+
+  return {
+    lecture,
+    setLecture,
+    estimate,
+    reload,
+    error,
+    message,
+    planText,
+    agentEvents,
+    connection,
+    reconnect,
+  };
 }
 
 export type LectureState = ReturnType<typeof useLecture>;

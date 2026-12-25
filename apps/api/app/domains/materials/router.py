@@ -4,16 +4,28 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
-from sqlalchemy import select
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    File,
+    HTTPException,
+    Response,
+    UploadFile,
+    status,
+)
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.not_implemented import not_implemented
-from app.core.storage import get_storage
+from app.core.storage import get_private_storage, get_storage
 from app.domains.auth.deps import get_current_user
 from app.domains.auth.models import User
+from app.domains.cleanup import FileOwner, remove_files_twice
+from app.domains.lectures.models import Lecture
+from app.domains.lectures.schemas import ConflictDetail
 from app.domains.materials import images as material_images
 from app.domains.materials.images import ExtractedImage, nearest_section
 from app.domains.materials.indexer import MaterialIndexer
@@ -172,9 +184,8 @@ async def upload_material(
     sections = await indexer.describe_sections(processed.sections)
 
     material_id = uuid.uuid4()
-    # TODO(PR-FLOW-08): Lưu tài liệu gốc vào bucket riêng tư, không để tải công khai.
     storage_key = f"materials/{current_user.id}/{material_id}/{filename}"
-    await get_storage().upload_bytes(storage_key, data, content_type=content_type)
+    await get_private_storage().upload_bytes(storage_key, data, content_type=content_type)
 
     images = await _store_images(current_user.id, material_id, processed.images)
 
@@ -199,8 +210,6 @@ async def upload_material(
 
     await db.commit()
     await db.refresh(material)
-    # TODO(PR-AI-05): Đánh thức sớm GPU bằng BackgroundTasks (prewarm_endpoints_background),
-    # để lỗi ping không ảnh hưởng tới việc tải lên.
     return _to_response(material)
 
 
@@ -323,6 +332,10 @@ async def read_material_pages(
     """Đọc thêm một khoảng trang; trang đã đọc không đọc lại."""
     material = await _get_owned(db, material_id, current_user.id)
     _check_range(material, body)
+    if material.sections_json and not material.pages_read:
+        # Tài liệu tải lên trước khi có pages_read: đã đọc cả file, đọc nữa là sinh mục trùng.
+        # Quy tắc này cũng nằm ở _missing_pages (lectures/runs.py) và page-range.ts của web.
+        return _to_response(material)
     requested = set(range(body.page_start, body.page_end + 1))
     missing = requested - pages_in(material.pages_read or [])
     if not missing:
@@ -330,7 +343,7 @@ async def read_material_pages(
     # Không giữ phiên DB trong lúc OCR và gọi LLM.
     await db.commit()
 
-    content = await get_storage().download_bytes(material.storage_key)
+    content = await get_private_storage().download_bytes(material.storage_key)
     processor = DocumentProcessor()
     sections: list[dict[str, Any]] = []
     ocr_used = False
@@ -385,7 +398,7 @@ async def preview_material_page(
             detail=f"Tài liệu chỉ có {material.page_count} trang.",
         )
     await db.commit()
-    content = await get_storage().download_bytes(material.storage_key)
+    content = await get_private_storage().download_bytes(material.storage_key)
     image = await asyncio.to_thread(
         render_preview, filename=material.filename, content=content, page=page
     )
@@ -438,9 +451,24 @@ async def get_material(
 @materials_router.delete("/{material_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_material(
     material_id: uuid.UUID,
+    background: BackgroundTasks,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> None:
     """Xóa tài liệu không còn bài giảng nào dùng."""
-    # TODO(PR-PIPE-09): Còn bài giảng tham chiếu thì 409; không thì xóa bản ghi và file gốc.
-    not_implemented("PR-PIPE-09", "xóa tài liệu")
+    # Khóa rồi mới đếm: bài đang được tạo với tài liệu này cũng giữ khóa (get_own_material).
+    await _get_owned(db, material_id, current_user.id, lock=True)
+    lectures = await db.scalar(
+        select(func.count()).select_from(Lecture).where(Lecture.material_id == material_id)
+    )
+    if lectures:
+        detail = ConflictDetail(
+            code="material_in_use",
+            message=f"Còn {lectures} bài giảng dùng tài liệu này. Hãy xóa hoặc đổi tài liệu của "
+            "các bài đó trước.",
+        )
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=detail.model_dump())
+    user_id = current_user.id
+    await db.execute(delete(LearningMaterial).where(LearningMaterial.id == material_id))
+    await db.commit()
+    background.add_task(remove_files_twice, FileOwner.MATERIAL, material_id, user_id)

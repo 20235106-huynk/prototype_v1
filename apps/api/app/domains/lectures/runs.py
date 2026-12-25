@@ -1,6 +1,6 @@
 """Mở, dừng và hoàn tiền cho một lần chạy AI của bài giảng.
 
-Mọi lần trừ credit cho bài giảng đều đi qua `start_run`. Chưa route nào gọi.
+Mọi lần chạy có tính phí của bài giảng đều đi qua `start_run`; phí tính ở `_run_cost`.
 Tên job trong hàng đợi là `run_<kind>` (xem app/workers/runs/).
 """
 
@@ -13,6 +13,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.redis import get_arq_pool, publish_lecture_event
 from app.domains.auth.models import User
 from app.domains.credits.service import CreditService
@@ -23,9 +24,18 @@ from app.domains.lectures.models import (
     LectureStatus,
     RunKind,
 )
-from app.domains.lectures.pricing import cost_within_quota, free_runs_left
-from app.domains.lectures.schemas import ConflictDetail
-from app.domains.lectures.source import lesson_sections, narration_source_hash
+from app.domains.lectures.pricing import (
+    check_expected_cost,
+    cost_within_quota,
+    free_runs_left,
+    video_cost,
+)
+from app.domains.lectures.schemas import ConflictDetail, RenderOptions, VideoCustomization
+from app.domains.lectures.source import lesson_sections, video_input_hash
+from app.domains.lectures.video_update import plan_video_update, slides_without_fresh_narration
+from app.domains.materials.models import LearningMaterial
+from app.domains.materials.parser import pages_in, to_ranges
+from app.media.remotion_client import RemotionClient
 from app.media.slide_spec import SlideDeckSpec
 
 logger = logging.getLogger(__name__)
@@ -43,7 +53,11 @@ def queue_job_id(job_id: UUID) -> str:
 
 def conflict(
     code: Literal[
-        "run_active", "content_locked", "version_conflict", "not_ready", "narration_not_ready"
+        "run_active",
+        "content_locked",
+        "version_conflict",
+        "not_ready",
+        "narration_not_ready",
     ],
     message: str,
     slide_ids: list[str] | None = None,
@@ -55,16 +69,39 @@ def conflict(
 
 
 async def _missing_pages(db: AsyncSession, lecture: Lecture) -> str | None:
-    """AI chỉ lên dàn ý được khi có ít nhất một mục đã đọc trong khoảng trang của bài."""
+    """AI chỉ lên dàn ý được khi mọi trang trong khoảng của bài đã đọc và có chữ."""
     # TODO(PR-PIPE-02): Tài liệu phải đọc xong (indexing_status = ready).
     if not lecture.material_id:
         return "Bài giảng chưa có học liệu."
-    if await lesson_sections(db, lecture):
-        return None
+    has_text = bool(await lesson_sections(db, lecture))
     start, end = lecture.source_page_start, lecture.source_page_end
-    if start is None:
+    if start is None or end is None:
+        if has_text:
+            return None
         return "Tài liệu chưa được đọc trang nào. Hãy chọn khoảng trang và đọc trước."
-    return f"Chưa đọc trang {start}–{end} của tài liệu. Hãy đọc các trang này trước."
+
+    pages_read = await db.scalar(
+        select(LearningMaterial.pages_read).where(LearningMaterial.id == lecture.material_id)
+    )
+    if has_text and not pages_read:
+        return None  # Tài liệu tải lên trước khi có pages_read: đã đọc cả file.
+    unread = to_ranges(set(range(start, end + 1)) - pages_in(pages_read or []))
+    if unread:
+        return (
+            f"Chưa đọc trang {_page_list(unread)} của tài liệu. "
+            "Hãy mở bước Chuẩn bị và bấm Lưu thông tin để đọc các trang này."
+        )
+    return None if has_text else f"Trang {start}–{end} không có chữ nào. Hãy chọn trang khác."
+
+
+def _page_list(ranges: list[dict[str, int]]) -> str:
+    """Ví dụ "84, 86–88"."""
+    return ", ".join(
+        str(r["page_start"])
+        if r["page_start"] == r["page_end"]
+        else f"{r['page_start']}–{r['page_end']}"
+        for r in ranges
+    )
 
 
 async def _missing_step(
@@ -78,21 +115,44 @@ async def _missing_step(
     return None if lecture.status == LectureStatus.SLIDES_READY else "Bài giảng chưa có slide."
 
 
-def _snapshot_deck(job: LectureJob, lecture: Lecture) -> None:
-    """Chụp slide vào lần chạy, để sửa slide trong lúc dựng không ảnh hưởng video."""
+def _video_options(run_input: dict[str, Any] | None) -> VideoCustomization:
+    return VideoCustomization.model_validate((run_input or {}).get("video", {}))
+
+
+async def _run_cost(db: AsyncSession, lecture: Lecture, job: LectureJob) -> int:
+    """Phí của lần chạy, tính cùng cách với /estimate.
+
+    Gọi khi đang khóa dòng user, để các yêu cầu cùng lúc không cùng dùng lượt miễn phí cuối.
+    """
+    match job.kind:
+        case RunKind.OUTLINE | RunKind.NARRATION:
+            free_left = await free_runs_left(db, user_id=lecture.user_id, kind=job.kind)
+            return cost_within_quota(free_left)
+        case RunKind.SLIDES:
+            return settings.COST_SLIDE_GENERATION
+        case RunKind.SLIDE_REWRITE:
+            return settings.COST_SLIDE_REWRITE
+        case RunKind.IMAGE:
+            return settings.COST_IMAGE_PER_SLIDE * len(job.run_input["prompts"])
+        case RunKind.VIDEO:
+            return video_cost(await plan_video_update(db, lecture, _video_options(job.run_input)))
+
+
+def _snapshot_video_input(job: LectureJob, lecture: Lecture) -> None:
+    """Chụp slide và tùy chọn vào lần chạy, để sửa bài trong lúc dựng không ảnh hưởng video."""
     deck = SlideDeckSpec.model_validate(lecture.deck_json)
-    unready = [
-        slide.slide_id
-        for slide in deck.slides
-        if not slide.narration_script or slide.narration_source_hash != narration_source_hash(slide)
-    ]
-    if unready:
+    if unready := slides_without_fresh_narration(deck):
         raise conflict(
             "narration_not_ready",
             f"Còn {len(unready)} slide thiếu lời đọc hoặc lời đọc đã cũ.",
             unready,
         )
+    options = RenderOptions.model_validate(lecture.render_options or {})
+    options.video = _video_options(job.run_input)
     job.deck_snapshot = lecture.deck_json
+    job.render_options = options.model_dump(mode="json")
+    job.run_input = (job.run_input or {}) | {"language": lecture.language}
+    job.input_hash = video_input_hash(deck, options, lecture.language)
 
 
 async def start_run(
@@ -100,26 +160,22 @@ async def start_run(
     *,
     lecture_id: UUID,
     kind: RunKind,
-    cost: int | None,
     target_slide_ids: list[str] | None = None,
     run_input: dict[str, Any] | None = None,
+    expected_cost: int | None = None,
 ) -> LectureJob:
     """Tạo lần chạy, trừ credit rồi đưa vào hàng đợi. Trả về lần chạy vừa tạo.
 
-    `cost` là None thì tính theo hạn mức miễn phí ngày của `kind` (dàn ý, lời đọc).
+    `expected_cost` là số credit giáo viên vừa đồng ý. Phí thật khác đi thì 409.
 
     Hàm này commit `db`. Bài đang có lần chạy khác hoặc chưa đủ điều kiện thì 409, thiếu credit
     thì 402, không vào được hàng đợi thì 503; cả ba trường hợp đều không mất credit.
     """
+    job = LectureJob(
+        lecture_id=lecture_id, kind=kind, target_slide_ids=target_slide_ids, run_input=run_input
+    )
     try:
-        job = await _create_paid_run(
-            db,
-            lecture_id=lecture_id,
-            kind=kind,
-            cost=cost,
-            target_slide_ids=target_slide_ids,
-            run_input=run_input,
-        )
+        await _charge_and_add(db, job, expected_cost)
         await db.commit()
     except Exception:
         await db.rollback()
@@ -138,54 +194,42 @@ async def start_run(
     return job
 
 
-async def _create_paid_run(
-    db: AsyncSession,
-    *,
-    lecture_id: UUID,
-    kind: RunKind,
-    cost: int | None,
-    target_slide_ids: list[str] | None,
-    run_input: dict[str, Any] | None,
-) -> LectureJob:
+async def _charge_and_add(db: AsyncSession, job: LectureJob, expected_cost: int | None) -> None:
+    """Kiểm tra điều kiện, tính phí, thêm `job` vào DB và trừ credit. Bên gọi commit."""
     # Khóa dòng user trước khi tạo job. Khóa ngoại của job cũng giữ dòng user, nên tạo job trước
     # thì hai yêu cầu cùng lúc sẽ chờ nhau (deadlock).
     await db.execute(
         select(User.id)
         .join(Lecture, Lecture.user_id == User.id)
-        .where(Lecture.id == lecture_id)
+        .where(Lecture.id == job.lecture_id)
         .with_for_update(of=User)
     )
+    # Xét trước khi đọc bài: lần chạy khác vừa xong thì bài đọc sau đó đã có kết quả của nó.
+    active_run = await db.scalar(
+        select(LectureJob.id).where(
+            LectureJob.lecture_id == job.lecture_id, LectureJob.status.not_in(FINISHED_STATUSES)
+        )
+    )
+    if active_run is not None:
+        raise conflict("run_active", "Bài giảng đang có một lần chạy khác.")
     # Đọc lại sau khi có khóa, vì bản route đã nạp có thể cũ.
     lecture = await db.scalar(
-        select(Lecture).where(Lecture.id == lecture_id).execution_options(populate_existing=True)
+        select(Lecture)
+        .where(Lecture.id == job.lecture_id)
+        .execution_options(populate_existing=True)
     )
     if lecture is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy bài giảng."
         )
-    active_run = await db.scalar(
-        select(LectureJob.id).where(
-            LectureJob.lecture_id == lecture_id, LectureJob.status.not_in(FINISHED_STATUSES)
-        )
-    )
-    if active_run is not None:
-        raise conflict("run_active", "Bài giảng đang có một lần chạy khác.")
-    if missing := await _missing_step(db, lecture, kind, run_input or {}):
+    if missing := await _missing_step(db, lecture, job.kind, job.run_input or {}):
         raise conflict("not_ready", missing)
-    if cost is None:
-        # Đếm khi đang khóa dòng user, để các yêu cầu cùng lúc không cùng dùng lượt miễn phí cuối.
-        cost = cost_within_quota(await free_runs_left(db, user_id=lecture.user_id, kind=kind))
 
-    job = LectureJob(
-        lecture_id=lecture_id,
-        user_id=lecture.user_id,
-        kind=kind,
-        credit_cost=cost,
-        target_slide_ids=target_slide_ids,
-        run_input=run_input,
-    )
-    if kind == RunKind.VIDEO:
-        _snapshot_deck(job, lecture)
+    job.user_id = lecture.user_id
+    job.credit_cost = cost = await _run_cost(db, lecture, job)
+    if job.kind == RunKind.VIDEO:
+        _snapshot_video_input(job, lecture)
+    check_expected_cost(cost, expected_cost)
     db.add(job)
     await db.flush()
     if cost > 0:
@@ -194,16 +238,11 @@ async def _create_paid_run(
             user_id=lecture.user_id,
             lecture_job_id=job.id,
             cost=cost,
-            description=f"Run: {kind.value}",
+            description=f"Run: {job.kind.value}",
         )
-    return job
 
 
-async def cancel_run(db: AsyncSession, *, lecture_id: UUID, job_id: UUID) -> LectureJob:
-    """Dừng một lần chạy. Hàm này commit `db`. Lần chạy đã kết thúc thì trả nguyên.
-
-    Còn trong hàng đợi thì hoàn đủ, đã bắt đầu thì không hoàn.
-    """
+async def _lock_run(db: AsyncSession, *, lecture_id: UUID, job_id: UUID) -> LectureJob:
     job = await db.scalar(
         select(LectureJob)
         .where(LectureJob.id == job_id, LectureJob.lecture_id == lecture_id)
@@ -214,14 +253,72 @@ async def cancel_run(db: AsyncSession, *, lecture_id: UUID, job_id: UUID) -> Lec
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy lần chạy."
         )
-    if job.status in FINISHED_STATUSES:
+    return job
+
+
+async def _stop_render(job: LectureJob) -> bool:
+    """Báo renderer bỏ video đang dựng. Trả True nếu video đó còn chờ tới lượt."""
+    if settings.RENDERER_ENGINE != "remotion":
+        return False
+    try:
+        return await RemotionClient(str(job.id)).cancel()
+    except Exception:
+        # Lần chạy vẫn bị dừng nên worker sẽ ngắt kết nối, lúc đó renderer tự bỏ video.
+        logger.warning("Could not cancel render of run %s", job.id, exc_info=True)
+        return False
+
+
+def _drop_draft(job: LectureJob) -> None:
+    """Bản nháp slide chỉ để chạy lại. Bản chụp của video thì giữ, vì là đầu vào của lần chạy."""
+    if job.kind == RunKind.SLIDES:
+        job.deck_snapshot = None
+
+
+async def cancel_run(db: AsyncSession, *, lecture_id: UUID, job_id: UUID) -> LectureJob:
+    """Dừng một lần chạy. Hàm này commit `db`. Lần chạy đã kết thúc thì trả nguyên.
+
+    Còn trong hàng đợi, hoặc đang chờ tự chạy lại sau lỗi tạm thời (cũng là queued), thì hoàn đủ;
+    đã bắt đầu thì không hoàn. Riêng video chưa đọc giọng mới và còn chờ tới lượt ở renderer thì
+    vẫn hoàn đủ; không hỏi được renderer thì không hoàn.
+    """
+    job = await _lock_run(db, lecture_id=lecture_id, job_id=job_id)
+    was_waiting = False
+    if job.kind == RunKind.VIDEO and job.status == LectureJobStatus.ASSEMBLING_VIDEO:
+        # Renderer có thể trả lời chậm nên nhả khóa rồi mới hỏi. Trong lúc đó lần chạy có thể đã
+        # đổi, vì vậy khóa và đọc lại từ đầu.
+        user_id, cost = job.user_id, job.credit_cost
+        voiced = (job.run_input or {}).get("voiced")
+        await db.commit()
+        was_waiting = await _stop_render(job)
+        try:
+            job = await _lock_run(db, lecture_id=lecture_id, job_id=job_id)
+        except HTTPException:
+            # Lần bấm Dừng kia đã đặt cancelled mà không hoàn, rồi bài bị xóa: vẫn phải hoàn.
+            if was_waiting and not voiced and cost > 0:
+                await CreditService.refund_for_job(
+                    db,
+                    user_id=user_id,
+                    lecture_job_id=job_id,
+                    amount=cost,
+                    reason="Giáo viên dừng khi còn chờ.",
+                    job_deleted=True,
+                )
+                await db.commit()
+            raise
+
+    refund_waiting_video = was_waiting and not (job.run_input or {}).get("voiced")
+    # Bấm Dừng hai lần cùng lúc: renderer chỉ báo "còn chờ" cho một lần, còn lần kia có thể đặt
+    # cancelled trước. Khi đó vẫn phải hoàn; refund_for_job chỉ hoàn một lần cho mỗi lần chạy.
+    refund_is_missing = job.status == LectureJobStatus.CANCELLED and refund_waiting_video
+    if job.status in FINISHED_STATUSES and not refund_is_missing:
         # commit chứ không rollback: chỉ để nhả khóa, rollback làm `job` hết hạn.
         await db.commit()
         return job
 
-    # TODO(PR-FLOW-07): Video còn chờ ở renderer cũng hoàn đủ, và gửi tín hiệu hủy sang renderer.
-    refunded = job.credit_cost if job.status == LectureJobStatus.QUEUED else 0
+    refundable = job.status == LectureJobStatus.QUEUED or refund_waiting_video
+    refunded = job.credit_cost if refundable else 0
     job.status = LectureJobStatus.CANCELLED
+    _drop_draft(job)
     if refunded > 0:
         await CreditService.refund_for_job(
             db,
@@ -272,6 +369,7 @@ async def refund_failed_run(
         return False
 
     job.status = LectureJobStatus.FAILED
+    _drop_draft(job)
     job.error_message = reason
     if job.credit_cost > 0:
         await CreditService.refund_for_job(

@@ -9,6 +9,7 @@ import {
   type SlideLayout,
   type SlideSpec,
 } from "@lecture/design-system";
+import { hasUnbalancedBraces } from "@/lib/formula";
 import { FieldLabel, Input, Select, Textarea } from "@/ui";
 
 /** Ô nhiều dòng, mỗi dòng là một ý. Dòng trống được bỏ lúc lưu. */
@@ -107,11 +108,15 @@ export function SlideFields({
       {(slide.layout === "formula_walkthrough" || slide.formula_latex) && (
         <div>
           <FieldLabel hint="Viết theo kiểu LaTeX">Công thức toán</FieldLabel>
-          {/* TODO(PR-FE-04): Cảnh báo dưới ô này khi ngoặc { } chưa đóng đủ. */}
           <Input
             value={slide.formula_latex || ""}
             onChange={(e) => onChange({ formula_latex: e.target.value || null })}
           />
+          {hasUnbalancedBraces(slide.formula_latex || "") && (
+            <p className="mt-1 text-xs text-warning">
+              Dấu ngoặc {"{ }"} chưa khớp, công thức có thể hiện sai.
+            </p>
+          )}
         </div>
       )}
 

@@ -2,13 +2,16 @@
 
 import hashlib
 import io
+import math
+import re
+import struct
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from typing import Any
 
 from docx.document import Document as DocxDocument
 from docx.oxml.ns import qn
-from PIL import Image, ImageOps
+from PIL import Image, ImageOps, UnidentifiedImageError
 from pptx.presentation import Presentation as PptxPresentation
 from pptx.shapes.group import GroupShape
 
@@ -18,10 +21,17 @@ MAX_RATIO = 8
 MAX_SIDE = 2000
 # Ảnh nén rất nhỏ có thể bung ra hàng GB, nên chặn trước khi giải nén.
 MAX_PIXELS = 40_000_000
+# Ảnh chụp trang sách: máy 50 MP cho ảnh 8160 x 6144, máy 64 MP cho 9248 x 6936. Mức này chỉ
+# dành cho JPEG vì JPEG giải mã được ở nửa kích thước; ảnh PNG cỡ này tốn hơn 700 MB RAM.
+MAX_JPEG_PHOTO_PIXELS = 65_000_000
+# JPEG lớn hơn mức này được giải mã ở nửa kích thước: vẫn đủ nét để đọc chữ, tốn 1/4 RAM.
+_HALF_SIZE_PIXELS = 25_000_000
 # Hình lặp trên từ ngần này trang là logo, hình trang trí đầu/cuối trang.
 LOGO_PAGES = 3
 MAX_IMAGES = 60
 _SINGLE_COLOR_RATIO = 0.998
+# Ảnh JPEG của nhiều điện thoại có kèm ảnh phụ, Pillow gọi là MPO.
+_JPEG_FORMATS = ("JPEG", "MPO")
 # Không để Pillow mở EPS (gọi Ghostscript) hay định dạng lạ; EMF/WMF cũng không vẽ được.
 _FORMATS = ("PNG", "JPEG", "GIF", "BMP", "TIFF", "WEBP", "PPM")
 
@@ -46,9 +56,66 @@ class ExtractedImage:
     offset: int
 
 
+class ImageTooLargeError(ValueError):
+    """Ảnh có quá nhiều điểm ảnh, không được giải mã."""
+
+
+class UnsupportedImageError(ValueError):
+    """Ảnh HEIC, AVIF: không hỏng nhưng chưa đọc được."""
+
+
+def open_image(content: bytes, max_jpeg_pixels: int | None = None) -> Image.Image:
+    """Chỉ đọc phần đầu file để biết định dạng và kích thước, chưa giải mã điểm ảnh.
+
+    Ảnh tối đa MAX_PIXELS; `max_jpeg_pixels` là mức riêng cho JPEG.
+    """
+    try:
+        image = Image.open(io.BytesIO(content), formats=_FORMATS)
+    except Image.DecompressionBombError as error:
+        raise ImageTooLargeError from error
+    except UnidentifiedImageError as error:
+        if content[4:8] == b"ftyp":  # phần đầu của HEIC, AVIF; file có thể đã bị đổi đuôi
+            raise UnsupportedImageError from error
+        raise
+    is_jpeg = image.format in _JPEG_FORMATS
+    max_pixels = max_jpeg_pixels if max_jpeg_pixels and is_jpeg else MAX_PIXELS
+    if image.width * image.height > max_pixels:
+        raise ImageTooLargeError
+    return image
+
+
+def open_photo(content: bytes) -> Image.Image:
+    """Như open_image, với mức cao hơn cho ảnh JPEG chụp bằng điện thoại."""
+    return open_image(content, MAX_JPEG_PHOTO_PIXELS)
+
+
+def jpx_pixels(data: bytes) -> float:
+    """Số điểm ảnh thật của luồng JPEG 2000, lấy từ đoạn SIZ; không thấy thì coi là quá lớn.
+
+    Lấy số lớn nhất trong mọi đoạn giống SIZ, để đoạn giả chèn phía trước không che được số thật.
+    """
+    sizes = []
+    for marker in re.finditer(rb"\xff\x51", data):
+        segment = data[marker.end() : marker.end() + 38]
+        if len(segment) < 38:
+            continue
+        length, right, bottom, left, top, channels = struct.unpack(">H2x4I16xH", segment)
+        if length == 38 + 3 * channels:
+            sizes.append((right - left) * (bottom - top))
+    return max(sizes, default=math.inf)
+
+
 def load_upright(content: bytes) -> Image.Image:
     """Mở ảnh, xoay theo EXIF (ảnh điện thoại) và đổ nền trắng cho vùng trong suốt."""
-    image = ImageOps.exif_transpose(Image.open(io.BytesIO(content))).convert("RGBA")
+    image = open_photo(content)
+    if image.width * image.height > _HALF_SIZE_PIXELS:
+        image.draft(None, (image.width // 2, image.height // 2))  # chỉ có tác dụng với JPEG
+    image = ImageOps.exif_transpose(image)
+    if not image.has_transparency_data:
+        image = image.convert("RGB")
+        image.info.clear()  # không chép EXIF, ICC sang ảnh mới
+        return image
+    image = image.convert("RGBA")
     background = Image.new("RGBA", image.size, "white")
     background.alpha_composite(image)
     return background.convert("RGB")
@@ -61,15 +128,13 @@ def text_length(text: str) -> int:
 def _normalize(data: bytes, mask: bytes | None) -> tuple[bytes, int, int] | None:
     """PNG RGB nền trắng; None nếu không đọc được hoặc không đáng đưa lên slide."""
     try:
-        with Image.open(io.BytesIO(data), formats=_FORMATS) as probe:
+        with open_image(data) as probe:
             short, long = sorted(probe.size)
         if short < MIN_SIDE or short * long < MIN_AREA or long > short * MAX_RATIO:
             return None
-        if short * long > MAX_PIXELS:
-            return None
         image = load_upright(data)
         if mask:
-            alpha = Image.open(io.BytesIO(mask), formats=_FORMATS).convert("L")
+            alpha = open_image(mask).convert("L")
             white = Image.new("RGB", image.size, "white")
             image = Image.composite(image, white, alpha.resize(image.size))
         image.thumbnail((MAX_SIDE, MAX_SIDE))

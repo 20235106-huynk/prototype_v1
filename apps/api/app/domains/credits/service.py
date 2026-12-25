@@ -9,9 +9,6 @@ from app.domains.credits.models import CreditTransaction, CreditTransactionType
 
 
 class CreditService:
-    # TODO(PR-FLOW-07): Thêm plan_video_update: slide phải viết lại lời, phải đọc lại giọng và phí
-    # (COST_VIDEO_UPDATE_BASE + COST_VIDEO_UPDATE_PER_SLIDE mỗi slide, tối đa COST_VIDEO_EXPORT).
-    # /estimate dùng chung hàm này.
     @staticmethod
     async def adjust_credits(
         db: AsyncSession,
@@ -109,14 +106,19 @@ class CreditService:
         amount: int,
         reason: str,
         idempotency_key: str | None = None,
+        job_deleted: bool = False,
     ) -> CreditTransaction:
-        """Refund a run once. Partial refunds on the same run need their own key."""
+        """Refund a run once. Partial refunds on the same run need their own key.
+
+        With job_deleted the ledger row does not link to the run, but the key stays the same, so
+        a run refunded before it was deleted is not refunded again.
+        """
         return await CreditService.adjust_credits(
             db,
             user_id=user_id,
             amount=abs(amount),
             tx_type=CreditTransactionType.JOB_REFUND,
             description=f"Refund: {reason}",
-            lecture_job_id=lecture_job_id,
+            lecture_job_id=None if job_deleted else lecture_job_id,
             idempotency_key=idempotency_key or f"job_fail_refund:{lecture_job_id}",
         )

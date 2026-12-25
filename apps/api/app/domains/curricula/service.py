@@ -7,13 +7,15 @@ from pathlib import Path
 from uuid import UUID
 
 from fastapi import HTTPException, status
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.redis import get_arq_pool
-from app.core.storage import get_storage
+from app.core.storage import get_private_storage
 from app.domains.auth.models import User, UserRole
+from app.domains.cleanup import FileOwner, remove_files
+from app.domains.credits.daily_quota import add_use
 from app.domains.credits.models import CreditTransaction, CreditTransactionType
 from app.domains.credits.service import CreditService
 from app.domains.curricula import extraction
@@ -22,9 +24,14 @@ from app.domains.curricula.schemas import (
     CreateCurriculumForm,
     CurriculumDetailResponse,
     CurriculumResponse,
+    ExtractionQuota,
     UpdateCurriculumRequest,
 )
-from app.domains.lectures.pricing import cost_within_quota, free_extractions_left
+from app.domains.lectures.pricing import (
+    check_expected_cost,
+    cost_within_quota,
+    free_extractions_left,
+)
 from app.domains.lectures.schemas import ConflictDetail
 from app.domains.materials.router import MAX_UPLOAD_BYTES
 
@@ -38,6 +45,11 @@ def queue_job_id(curriculum_id: UUID) -> str:
 
 def _error(code: int, message: str) -> HTTPException:
     return HTTPException(status_code=code, detail=message)
+
+
+def _conflict(code: str, message: str) -> HTTPException:
+    detail = ConflictDetail(code=code, message=message).model_dump()
+    return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=detail)
 
 
 def _not_found() -> HTTPException:
@@ -86,6 +98,11 @@ async def get_curriculum(
     ):
         raise _not_found()
     return CurriculumDetailResponse.model_validate(curriculum)
+
+
+async def extraction_quota(db: AsyncSession, user: User) -> ExtractionQuota:
+    free_left = await free_extractions_left(db, user_id=user.id)
+    return ExtractionQuota(free_left=free_left, cost=cost_within_quota(free_left))
 
 
 # --- Tạo ---
@@ -151,14 +168,15 @@ async def create_curriculum(
     extension, content, page_range = await _read_source_form(form)
     curriculum.status = CurriculumStatus.EXTRACTING
     curriculum.storage_key = f"curricula/{user.id}/{curriculum.id}/source{extension}"
-    # TODO(PR-PIPE-09): Xóa file này nếu bước tính phí bên dưới thất bại.
-    await get_storage().upload_bytes(curriculum.storage_key, content)
+    curriculum_id, user_id = curriculum.id, user.id
+    await get_private_storage().upload_bytes(curriculum.storage_key, content)
 
     try:
-        await _add_and_charge(db, curriculum)
+        await _add_and_charge(db, curriculum, form.expected_cost)
         await db.commit()
     except Exception:
         await db.rollback()
+        await remove_files(FileOwner.CURRICULUM, curriculum_id, user_id)
         raise
 
     try:
@@ -181,10 +199,22 @@ async def create_curriculum(
     return CurriculumDetailResponse.model_validate(curriculum)
 
 
-async def _add_and_charge(db: AsyncSession, curriculum: Curriculum) -> None:
+async def _add_and_charge(
+    db: AsyncSession, curriculum: Curriculum, expected_cost: int | None
+) -> None:
     # Khóa dòng user trước khi đếm, để hai yêu cầu cùng lúc không cùng dùng lượt miễn phí cuối.
-    await db.execute(select(User.id).where(User.id == curriculum.user_id).with_for_update())
-    cost = cost_within_quota(await free_extractions_left(db, user_id=curriculum.user_id))
+    user = await db.scalar(
+        select(User)
+        .where(User.id == curriculum.user_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    cost = cost_within_quota(await free_extractions_left(db, user_id=user.id))
+    check_expected_cost(cost, expected_cost)
+    # Tính lượt ngay khi tạo, để gửi nhiều file cùng lúc không vượt được hạn mức.
+    user.daily_extraction_count, user.extraction_quota_date = add_use(
+        user.daily_extraction_count, user.extraction_quota_date
+    )
     db.add(curriculum)
     await db.flush()
     if cost > 0:
@@ -201,8 +231,22 @@ async def _add_and_charge(db: AsyncSession, curriculum: Curriculum) -> None:
 # --- Hoàn tiền ---
 
 
-async def _refund_charge(db: AsyncSession, curriculum: Curriculum, reason: str) -> None:
-    """Hoàn đúng số đã thu cho lần tách này, nhiều nhất một lần. Không commit."""
+async def _refund_extraction(db: AsyncSession, curriculum: Curriculum, reason: str) -> None:
+    """Trả lại lượt trong ngày và hoàn đúng số credit đã thu. Không commit.
+
+    Chỉ gọi một lần cho mỗi bảng, khi đang khóa dòng curriculum còn ở extracting.
+    """
+    await db.execute(
+        update(User)
+        .where(
+            User.id == curriculum.user_id,
+            # Sang ngày mới thì bộ đếm đã là của ngày khác.
+            User.extraction_quota_date == curriculum.created_at.astimezone(UTC).date(),
+            User.daily_extraction_count > 0,
+        )
+        .values(daily_extraction_count=User.daily_extraction_count - 1)
+        .execution_options(synchronize_session=False)
+    )
     charge = await db.scalar(
         select(CreditTransaction).where(
             CreditTransaction.idempotency_key == f"curriculum_charge:{curriculum.id}"
@@ -236,7 +280,7 @@ async def fail_extraction(
         return False
     curriculum.status = CurriculumStatus.FAILED
     curriculum.error_message = reason
-    await _refund_charge(db, curriculum, reason)
+    await _refund_extraction(db, curriculum, reason)
     await db.commit()
     return True
 
@@ -250,12 +294,7 @@ async def update_curriculum(
     """Lưu bảng đã sửa. Chỉ Admin đặt được is_public."""
     curriculum = await _lock_editable(db, user, curriculum_id)
     if curriculum.status == CurriculumStatus.EXTRACTING:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=ConflictDetail(
-                code="run_active", message="AI đang tách bảng, hãy đợi xong rồi sửa."
-            ).model_dump(),
-        )
+        raise _conflict("run_active", "AI đang tách bảng, hãy đợi xong rồi sửa.")
     if body.status == "ready" and not any(item.lesson_title.strip() for item in body.items):
         raise _error(
             status.HTTP_422_UNPROCESSABLE_ENTITY, "Cần ít nhất một bài có tên trước khi duyệt."
@@ -295,12 +334,20 @@ async def update_curriculum(
     return CurriculumDetailResponse.model_validate(curriculum)
 
 
-async def delete_curriculum(db: AsyncSession, user: User, curriculum_id: UUID) -> None:
-    """Xóa chương trình; bài giảng đã tạo không bị ảnh hưởng."""
+async def delete_curriculum(db: AsyncSession, user: User, curriculum_id: UUID) -> UUID:
+    """Xóa chương trình; bài giảng đã tạo không bị ảnh hưởng. Trả ID chủ sở hữu để dọn file gốc.
+
+    Bảng còn trong hàng đợi thì hoàn credit và trả lại lượt miễn phí. Worker đã bắt đầu tách thì
+    không hoàn credit (như cancel_run) và cũng mất lượt; còn dừng dàn ý hay lời đọc bằng cancel_run
+    thì lúc nào cũng được trả lại lượt.
+    """
     curriculum = await _lock_editable(db, user, curriculum_id)
-    if curriculum.status == CurriculumStatus.EXTRACTING:
-        # Xóa rồi thì worker và reaper không còn gì để hoàn.
-        await _refund_charge(db, curriculum, "Xóa chương trình khi đang tách bảng.")
-    # TODO(PR-PIPE-09): Xóa file gốc trong kho.
+    if (
+        curriculum.status == CurriculumStatus.EXTRACTING
+        and curriculum.extraction_started_at is None
+    ):
+        await _refund_extraction(db, curriculum, "Xóa chương trình khi còn chờ tách bảng.")
+    owner_id = curriculum.user_id
     await db.delete(curriculum)
     await db.commit()
+    return owner_id

@@ -3,7 +3,9 @@
 /** Tiến độ của lần AI đang chạy, dùng chung cho mọi loại việc. */
 import React from "react";
 import type { AgentTraceEntry, LectureRun, RunKind } from "@lecture/design-system";
-import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Progress } from "@/ui";
+import type { ConnectionState } from "@/lib/api";
+import { Alert, Badge, Button, Card, CardContent, CardHeader, CardTitle, Progress } from "@/ui";
+import { cancelQuestion, typicalTimeText } from "./run-messages";
 
 const KIND_TITLES: Record<RunKind, string> = {
   outline: "Đang đề xuất dàn ý",
@@ -27,28 +29,33 @@ function agentBadgeVariant(agent: string): "brand" | "accent" | "success" | "neu
   return "neutral";
 }
 
-// TODO(PR-FE-02): Hiện dòng "Mạng chập chờn, đang kết nối lại..." khi đang nối lại.
-// TODO(PR-FE-11): Hiện thời gian dự kiến khi có đủ dữ liệu.
 export function JobProgressPanel({
   run,
+  typicalSeconds,
   message,
   planText,
   agentEvents,
+  connection,
+  cancelling,
+  onReconnect,
+  onSignIn,
   onCancel,
 }: {
   run: LectureRun;
+  typicalSeconds: number | null;
   message: string;
   planText: string;
   agentEvents: AgentTraceEntry[];
+  connection: ConnectionState;
+  cancelling: boolean;
+  onReconnect: () => void;
+  onSignIn: () => void;
   onCancel: () => void;
 }) {
   const traceList = agentEvents.length > 0 ? agentEvents : run.agent_trace || [];
 
   function confirmCancel() {
-    const refund = run.credit_cost
-      ? ` Nếu việc chưa bắt đầu, bạn được hoàn ${run.credit_cost} credit; đã bắt đầu thì không hoàn.`
-      : "";
-    if (window.confirm(`Dừng việc đang làm?${refund}`)) onCancel();
+    if (window.confirm(cancelQuestion(run))) onCancel();
   }
 
   return (
@@ -57,8 +64,14 @@ export function JobProgressPanel({
         <CardTitle>{KIND_TITLES[run.kind]}</CardTitle>
         <div className="flex items-center gap-2">
           <Badge variant="brand">{run.progress}%</Badge>
-          <Button type="button" variant="danger" size="sm" onClick={confirmCancel}>
-            Dừng
+          <Button
+            type="button"
+            variant="danger"
+            size="sm"
+            loading={cancelling}
+            onClick={confirmCancel}
+          >
+            {cancelling ? "Đang dừng..." : "Dừng"}
           </Button>
         </div>
       </CardHeader>
@@ -68,6 +81,44 @@ export function JobProgressPanel({
         <p className="text-sm text-fg-muted">
           {message || "Bạn có thể đóng trang, mở lại vẫn thấy tiến độ."}
         </p>
+        {typicalSeconds !== null && (
+          <p className="text-sm text-fg-muted">{typicalTimeText(typicalSeconds)}</p>
+        )}
+
+        {connection === "reconnecting" && (
+          <p role="status" className="text-sm text-fg-muted">
+            Mạng chập chờn, đang kết nối lại...
+          </p>
+        )}
+        {connection === "lost" && (
+          <Alert variant="warning" title="Chưa xem được tiến độ">
+            <p>Không nối lại được. Việc đang làm trên máy chủ không bị ảnh hưởng.</p>
+            <Button type="button" size="sm" className="mt-2" onClick={onReconnect}>
+              Thử lại
+            </Button>
+          </Alert>
+        )}
+        {connection === "gone" && (
+          <Alert variant="warning" title="Không mở được bài giảng">
+            Bài giảng không còn hoặc bạn không có quyền xem.
+          </Alert>
+        )}
+        {connection === "expired" && (
+          <Alert variant="warning" title="Bạn đã đăng xuất hoặc đổi tài khoản ở tab khác">
+            <p>
+              Đăng nhập lại đúng tài khoản ở tab kia rồi bấm Thử lại, chữ chưa lưu ở đây vẫn còn. Việc
+              đang làm trên máy chủ không bị ảnh hưởng.
+            </p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <Button type="button" size="sm" onClick={onReconnect}>
+                Thử lại
+              </Button>
+              <Button type="button" size="sm" variant="secondary" onClick={onSignIn}>
+                Bỏ chữ chưa lưu và đăng nhập ở đây
+              </Button>
+            </div>
+          </Alert>
+        )}
 
         <div className="grid gap-4 lg:grid-cols-2">
           {traceList.length > 0 && (

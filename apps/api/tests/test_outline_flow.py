@@ -534,9 +534,9 @@ async def _committed_lecture(sessions: Sessions, user: User, **fields: Any) -> L
     return lecture
 
 
-async def _start(sessions: Sessions, lecture: Lecture, cost: int = 0) -> LectureJob:
+async def _start(sessions: Sessions, lecture: Lecture) -> LectureJob:
     async with sessions() as db:
-        return await runs.start_run(db, lecture_id=lecture.id, kind=RunKind.OUTLINE, cost=cost)
+        return await runs.start_run(db, lecture_id=lecture.id, kind=RunKind.OUTLINE)
 
 
 async def _reload(sessions: Sessions, lecture: Lecture) -> tuple[Lecture, LectureJob, int]:
@@ -570,10 +570,39 @@ async def test_outline_endpoint_charges_only_over_quota(
     assert charged == -1
 
 
+async def test_outline_is_refused_when_another_tab_used_the_last_free_run(
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    normal_user: User,
+    user_headers: dict,
+    events: Events,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    monkeypatch.setattr(settings, "DAILY_FREE_OUTLINE_RUNS", 1)
+    charges = select(CreditTransaction.amount).where(CreditTransaction.user_id == normal_user.id)
+    material = await _material(db_session, normal_user)
+    first, second = [
+        await _create(client, user_headers, material_id=str(material.id)) for _ in range(2)
+    ]
+
+    async def propose(lecture: dict, expected_cost: int) -> httpx.Response:
+        url = f"{LECTURES}/{lecture['id']}/outline"
+        return await client.post(url, headers=user_headers, json={"expected_cost": expected_cost})
+
+    assert (await propose(first, 0)).status_code == 202
+    refused = await propose(second, 0)
+    assert (refused.status_code, refused.json()["detail"]["code"]) == (409, "cost_changed")
+    assert events.jobs == ["run_outline"]
+    assert (await db_session.scalars(charges)).all() == []
+
+    assert (await propose(second, 1)).json()["job"]["credit_cost"] == 1
+
+
 @pytest.mark.parametrize(
     ("read", "pages", "message"),
     [
         ((1, 2), (84, 88), "Chưa đọc trang 84–88"),
+        ((84, 85, 87), (84, 89), "Chưa đọc trang 86, 88–89 của"),
         ((), (None, None), "chưa được đọc trang nào"),
     ],
 )
@@ -603,13 +632,39 @@ async def test_outline_needs_read_pages(
             db_session,
             lecture_id=lecture.id,
             kind=RunKind.SLIDES if quick else RunKind.OUTLINE,
-            cost=1,
             run_input={"propose_outline": quick},
         )
 
     assert error.value.detail["code"] == "not_ready"
     assert message in error.value.detail["message"]
     assert events.jobs == []
+
+
+@pytest.mark.parametrize("case", ["blank_page", "before_pages_read"])
+async def test_outline_accepts_fully_read_range(
+    db_session: AsyncSession, normal_user: User, events: Events, case: str
+):
+    """Trang trắng không có mục nào nhưng đã đọc; tài liệu cũ có mục mà pages_read rỗng."""
+    material = await _material(db_session, normal_user, pages=3, read=(1, 3))
+    if case == "blank_page":
+        material.pages_read = [{"page_start": 1, "page_end": 3}]
+    else:
+        material.pages_read = []
+        for section in material.sections:
+            section.page_start = section.page_end = None
+    lecture = Lecture(
+        user_id=normal_user.id,
+        material_id=material.id,
+        title="A",
+        source_page_start=1,
+        source_page_end=3,
+    )
+    db_session.add(lecture)
+    await db_session.commit()
+
+    await runs.start_run(db_session, lecture_id=lecture.id, kind=RunKind.OUTLINE)
+
+    assert events.jobs == ["run_outline"]
 
 
 async def test_run_writes_outline(sessions: Sessions, committed_user: User, events: Events):
@@ -661,6 +716,7 @@ async def test_redis_failure_does_not_fail_the_run(
 async def test_failed_run_keeps_old_outline_and_refunds(
     sessions: Sessions, committed_user: User, events: Events, monkeypatch: pytest.MonkeyPatch
 ):
+    monkeypatch.setattr(settings, "DAILY_FREE_OUTLINE_RUNS", 0)
     old = [_section(title="Cũ")]
     lecture = await _committed_lecture(
         sessions,
@@ -669,7 +725,7 @@ async def test_failed_run_keeps_old_outline_and_refunds(
         outline_json=old,
         outline_source_hash="cu",
     )
-    job = await _start(sessions, lecture, cost=1)
+    job = await _start(sessions, lecture)
 
     async def broken(self: LectureComposer, **kwargs: Any) -> None:
         await kwargs["on_event"]("plan_chunk", {"delta": "nửa chừng"})
@@ -687,8 +743,9 @@ async def test_failed_run_keeps_old_outline_and_refunds(
 async def test_refunded_run_writes_nothing(
     sessions: Sessions, committed_user: User, events: Events, monkeypatch: pytest.MonkeyPatch
 ):
+    monkeypatch.setattr(settings, "DAILY_FREE_OUTLINE_RUNS", 0)
     lecture = await _committed_lecture(sessions, committed_user)
-    job = await _start(sessions, lecture, cost=1)
+    job = await _start(sessions, lecture)
     plan = LectureComposer._plan_curriculum
 
     async def reaped_meanwhile(self: LectureComposer, **kwargs: Any):
@@ -726,7 +783,15 @@ async def test_progress_does_not_revive_a_refunded_run(
 
 
 @pytest.fixture
-def stream(monkeypatch: pytest.MonkeyPatch, db_session: AsyncSession) -> list[str]:
+def channel() -> list[dict]:
+    """Các sự kiện mà kênh Redis giả sẽ phát sau một nhịp im lặng."""
+    return []
+
+
+@pytest.fixture
+def stream(
+    monkeypatch: pytest.MonkeyPatch, db_session: AsyncSession, channel: list[dict]
+) -> list[str]:
     """Giả kênh Redis và phiên đọc snapshot, ghi lại thứ tự các bước."""
     steps: list[str] = []
 
@@ -734,7 +799,8 @@ def stream(monkeypatch: pytest.MonkeyPatch, db_session: AsyncSession) -> list[st
     async def subscription(lecture_id: str):
         async def listen():
             yield None
-            yield {"event": "completed", "data": {"job_id": "j", "message": "Xong"}}
+            for event in channel:
+                yield event
 
         steps.append("subscribe")
         try:
@@ -767,12 +833,21 @@ async def test_stream(
     normal_user: User,
     user_headers: dict,
     stream: list[str],
+    channel: list[dict],
     running: bool,
 ):
     lecture = await _create(client, user_headers)
+    job_id = uuid.uuid4()
+    # Lần chạy đã dừng trước đó phát muộn vào cùng kênh: không được lọt ra hay đóng luồng.
+    for name in ("progress", "cancelled"):
+        channel.append({"event": name, "data": {"job_id": str(uuid.uuid4())}})
+    channel.append({"event": "completed", "data": {"job_id": str(job_id)}})
+    # Đã đóng ở sự kiện kết thúc của đúng lần chạy thì không đọc tiếp.
+    channel.append({"event": "progress", "data": {"job_id": str(job_id)}})
     if running:
         db_session.add(
             LectureJob(
+                id=job_id,
                 user_id=normal_user.id,
                 lecture_id=uuid.UUID(lecture["id"]),
                 kind=RunKind.OUTLINE,
@@ -792,9 +867,9 @@ async def test_stream(
     name, data = first.split("\n")
     assert name == "event: snapshot"
     assert json.loads(data.removeprefix("data: "))["id"] == lecture["id"]
-    completed = 'event: completed\ndata: {"job_id": "j", "message": "Xong"}'
+    completed = f'event: completed\ndata: {{"job_id": "{job_id}"}}'
     assert rest == ([": ping", completed] if running else [])
-    # Đang chạy thì nhịp ping đọc DB thêm một lần.
+    # Đang chạy thì nhịp ping đọc DB thêm một lần; các sự kiện lạ tới dồn dập ngay sau đó thì không.
     reads = ["read", "read done"] * (2 if running else 1)
     assert stream == ["request session closed", "subscribe", *reads, "unsubscribe"]
 
@@ -823,18 +898,19 @@ class FakePubSub:
 
 @pytest.fixture
 def pubsub(monkeypatch: pytest.MonkeyPatch) -> FakePubSub:
-    fake = FakePubSub(["", "hỏng", '{"event": "progress"}', '{"event": "failed"}'])
+    fake = FakePubSub(["", "hỏng", '{"event": "failed"}', '{"event": "progress"}'])
     client = type("Client", (), {"pubsub": lambda self: fake})()
     monkeypatch.setattr(core_redis, "get_redis", lambda: client)
     return fake
 
 
-async def test_subscription_stops_when_run_ends(pubsub: FakePubSub):
+async def test_subscription_keeps_listening_after_a_run_ends(pubsub: FakePubSub):
     async with core_redis.lecture_subscription("x") as events:
         assert pubsub.calls == ["subscribe", "confirmed"]
-        received = [event async for event in events]
+        # Kênh chung cho mọi lần chạy của bài: "failed" không kết thúc việc nghe.
+        received = [await anext(events) for _ in range(3)]
 
-    assert received == [None, {"event": "progress"}, {"event": "failed"}]
+    assert received == [None, {"event": "failed"}, {"event": "progress"}]
     assert pubsub.calls[-1] == "closed"
 
 

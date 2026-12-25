@@ -1,6 +1,6 @@
 # 11. Luồng Sử Dụng Của Giáo Viên
 
-> **Trạng thái** (2026-12-23): Backend đã chạy từ tạo bài, dàn ý, soạn và sửa slide, vẽ hình khoa học, tạo hình AI tới tải PowerPoint. Lời đọc, video và link chia sẻ chưa viết (`PR-FLOW-06` → `PR-FLOW-08`, API trả `501`). Web mới có bản cơ bản của từng bước, hoàn thiện ở `PR-FE-10` → `PR-FE-17`. Mới kiểm thử với LLM giả; nghiệm thu với model thật ở `PR-AI-06`. Các thẻ nằm trong [10-implementation-tasks.md](10-implementation-tasks.md). Lý do chọn hướng này ghi ở [ADR 005](decisions/005-stepwise-lecture-flow.md).
+> **Trạng thái** (2026-12-23): Backend đã chạy từ tạo bài, dàn ý, soạn và sửa slide, vẽ hình khoa học, tạo hình AI tới tải PowerPoint, viết lời đọc, dựng và cập nhật video. Link chia sẻ đã có API, trang xem cho học sinh làm ở `PR-FE-15`. Web mới có bản cơ bản của từng bước, hoàn thiện ở `PR-FE-10` → `PR-FE-17`. Mới kiểm thử với LLM giả; nghiệm thu với model thật ở `PR-AI-06`. Các thẻ nằm trong [10-implementation-tasks.md](10-implementation-tasks.md). Lý do chọn hướng này ghi ở [ADR 005](decisions/005-stepwise-lecture-flow.md).
 >
 > Nếu tài liệu khác nói khác file này về luồng sử dụng thì theo file này.
 
@@ -55,7 +55,7 @@ Giáo viên tải tài liệu mới hoặc chọn học liệu cũ, chọn kho�
 
 Tiếp theo, giáo viên chọn một trong **7 gói môn học mặc định** (Tổng quát; Toán – Lý – Hóa – Kỹ thuật; Sinh học – Địa lý – KHTN; CNTT & Lập trình; Ngữ văn – Lịch sử; Kinh tế – Xã hội – Pháp luật – Quản trị; Ngoại ngữ — hoặc bản riêng đã tùy chỉnh), ghi thêm yêu cầu cần đạt nếu muốn, và chọn có chừa chỗ cho hình minh họa hay không. Màu slide, độ chi tiết và ngôn ngữ nằm trong phần "Tùy chỉnh thêm", đóng sẵn. Giọng đọc và độ phân giải để tới lúc làm video mới hỏi.
 
-Bài nháp (`draft`) được tạo và tự lưu sớm ngay cả khi chưa chọn xong học liệu hoặc khi file PDF scan dài đang chờ đọc OCR ở nền (`processing`), nên giáo viên đóng trang rồi mở lại vẫn thấy nguyên thông tin đã nhập và tiến độ đọc tài liệu. Lúc này chưa trừ credit nào. Giáo viên vẫn đổi được học liệu và khoảng trang ở bước Chuẩn bị; nếu đổi sau khi đã có dàn ý hoặc slide thì nội dung cũ vẫn giữ nguyên kèm thông báo cần cập nhật bước sau.
+Bài nháp (`draft`) được tạo và tự lưu sớm ngay cả khi chưa chọn xong học liệu hoặc khi file PDF scan dài đang chờ đọc OCR ở nền (`processing`), nên giáo viên đóng trang rồi mở lại vẫn thấy nguyên thông tin đã nhập và tiến độ đọc tài liệu. Lúc này chưa trừ credit nào. Giáo viên vẫn đổi được học liệu và khoảng trang ở bước Chuẩn bị; học liệu có thể là file mới tải lên hoặc chọn lại từ 50 tài liệu mới nhất đã tải; nếu đổi sau khi đã có dàn ý hoặc slide thì nội dung cũ vẫn giữ nguyên kèm thông báo cần cập nhật bước sau.
 
 **Chọn khoảng trang.** Bài cần dạy thường nằm giữa sách. Vì vậy giới hạn 30 trang tính trên khoảng giáo viên chọn, không phải 30 trang đầu file. PDF dài hơn giới hạn thì phải chọn trang rồi hệ thống mới đọc. Số in trên sách hay lệch với số trang của file, nên màn hình hiện ảnh trang đầu và trang cuối để giáo viên nhìn cho chắc. Cùng một file có thể dùng cho nhiều bài với các khoảng khác nhau; khi đọc nối thêm khoảng trang mới, hệ thống giữ tiêu đề mục liền trước để trang đầu khoảng mới không mất ngữ cảnh chương mục. Với PPTX là khoảng slide, với bộ ảnh chụp là khoảng ảnh. DOCX, TXT và MD không có trang nên được đọc cả file.
 
@@ -180,14 +180,14 @@ Lỗi và video đều không phải trạng thái của bài. Lần chạy lỗ
 
 | `kind` | Việc làm | Chạy khi | Kết quả ghi vào |
 | :--- | :--- | :--- | :--- |
-| `outline` | Đề xuất dàn ý | Có học liệu đã đọc ít nhất một mục trong khoảng trang của bài | `lectures.outline_json` |
+| `outline` | Đề xuất dàn ý | Có học liệu đã đọc đủ các trang trong khoảng của bài (trang trắng vẫn tính là đã đọc) và có chữ | `lectures.outline_json` |
 | `slides` | Soạn slide, ghi chú, gắn hình có sẵn (với Tạo nhanh: tự lên dàn ý trước rồi soạn slide trong cùng lần chạy) | Dàn ý đã duyệt, hoặc Tạo nhanh khi học liệu `ready` | `lectures.outline_json` (nếu Tạo nhanh), `lectures.deck_json` |
 | `slide_rewrite` | Soạn lại một slide | `slides_ready` | Đúng slide đó trong `lectures.deck_json` |
 | `image` | Tạo hình AI cho một hoặc nhiều khung chờ | `slides_ready` | Hình của các slide đã chọn + bảng `visual_elements` |
 | `narration` | Viết lời đọc cho slide còn thiếu hoặc đã cũ | `slides_ready` | `narration_script` của các slide đó |
 | `video` | Đọc giọng, dựng MP4 | Mọi slide có lời đọc và không lời đọc nào cũ | `lecture_jobs.video_key` |
 
-Nghe thử không tạo dòng trong `lecture_jobs` để không khóa bài giảng. Mọi hạn mức miễn phí trong ngày chỉ đếm những lần thực hiện **thành công**.
+Nghe thử không tạo dòng trong `lecture_jobs` để không khóa bài giảng. Cách đếm lượt miễn phí trong ngày ở mục 8: dàn ý, lời đọc và tách bảng tính cả lần đang chạy, nghe thử chỉ tính khi đọc mới thành công.
 
 ### 4.2. Quy tắc
 
@@ -203,8 +203,9 @@ Nghe thử không tạo dòng trong `lecture_jobs` để không khóa bài giả
 6. **Phát hiện lời đọc cũ.** Mỗi lời đọc lưu kèm `narration_source_hash`, tính từ phần chữ nhìn thấy và thông số `figure` của slide lúc viết (cùng dấu hiệu đổi hoặc gỡ hình trên bố cục `visual_focus`, `image_split`), không gồm ghi chú đứng lớp, màu slide và thứ tự trang. Dấu vết khác đi thì slide hiện "Lời đọc cần xem lại" và chưa dựng được video cho tới khi được viết lại, sửa tay hoặc xác nhận "Vẫn khớp".
 7. **Phát hiện video cũ.** `input_hash` tính từ phần nhìn thấy, hình, lời đọc, giọng và tùy chọn video. Khác đi thì hiện "Video đang là bản cũ". Chỉ sửa ghi chú đứng lớp thì video không bị coi là cũ. Hệ thống không tự dựng lại.
 8. **Mỗi slide có `slide_id` cố định**, sắp xếp lại cũng không đổi. Hình, âm thanh, bản lưu `previous_slide` và mọi phép so sánh cũ/mới đều dựa vào mã này thay vì số thứ tự. Slide giáo viên tự thêm mới có `grounding_status = "manual"`.
-9. **Mọi lần trừ credit đều có khóa dòng và tự hoàn khi lỗi.** Các lần chạy trên bài giảng đi qua `start_run` (`lecture_jobs`), kể cả lần chạy `outline` hay `narration` khi vượt hạn mức miễn phí ngày. Hai thao tác ngoài `lecture_jobs` khi vượt hạn mức ngày (tách bảng chương trình và nghe thử giọng đọc) cũng đi qua cùng khóa dòng của `CreditService` kèm `idempotency_key` để lỗi hệ thống thì hoàn ngay.
-10. **Lần chạy dừng được.** Khi dừng, trạng thái là `cancelled` và nội dung cũ giữ nguyên; nếu đang dựng video ở `renderer` thì gửi tín hiệu hủy để giải phóng CPU ngay. Cách hoàn credit ở mục 5.
+9. **Mọi lần trừ credit đều có khóa dòng và tự hoàn khi lỗi.** Các lần chạy trên bài giảng đi qua `start_run` (`lecture_jobs`), kể cả lần chạy `outline` hay `narration` khi vượt hạn mức miễn phí ngày. Hai thao tác ngoài `lecture_jobs` khi vượt hạn mức ngày cũng đi qua cùng khóa dòng của `CreditService`: tách bảng chương trình thu ngay khi tạo, kèm `idempotency_key` để lỗi hệ thống thì hoàn đúng một lần; nghe thử chỉ thu sau khi đọc mới thành công và đã lưu được âm thanh, nên lỗi thì chưa thu gì và không có bước hoàn.
+10. **Lỗi tạm thời thì tự chạy lại đúng một lần.** Mất kết nối, hết giờ chờ một lệnh gọi, hoặc dịch vụ AI, GPU, kho file trả `429`, `502`, `503`, `504` thì lần chạy về `queued`, chờ khoảng 10 giây rồi tự chạy lại, không trừ thêm credit và dùng tiếp phần đã lưu. Lượt chạy lại cũng lỗi thì mới đặt `failed` và hoàn tiền. Lỗi khác, quá giờ cả lần chạy, bị dừng, hoặc lỗi khi đã dùng quá nửa thời hạn (15 phút) thì không chạy lại. Chi tiết ở [07](07-technical-challenges-and-solutions.md), mục 6.
+11. **Lần chạy dừng được.** Khi dừng, trạng thái là `cancelled` và nội dung cũ giữ nguyên; nếu đang dựng video ở `renderer` thì gửi tín hiệu hủy để giải phóng CPU ngay. Cách hoàn credit ở mục 5.
 
 ---
 
@@ -227,13 +228,13 @@ Nghe thử không tạo dòng trong `lecture_jobs` để không khóa bài giả
 
 Lấy một tiết 45 phút với 13 slide làm ví dụ. Bỏ ra 10 credit là có bài để dạy. Tạo thêm 3 hình AI thì thành 16. Làm cả video thì thành 31. Sau này sửa chữ ở 2 slide rồi cập nhật video sẽ tốn 2 + 2 = 4 credit.
 
-Giáo viên thấy tổng dự kiến ngay từ bước 1, và thấy số tiền chính xác trên nút trước khi bị trừ (kể cả khi chạm ngưỡng chuyển sang 1 credit cho lượt vượt hạn mức ngày). Lần chạy lỗi do hệ thống thì được hoàn đúng số tiền đã thu, tối đa một lần. Nếu giáo viên tự bấm **Dừng**: lần chạy còn nằm trong hàng đợi (`queued`), hoặc lần chạy `video` chưa phát sinh đọc giọng mới và vẫn đang xếp hàng chờ tới lượt ở dịch vụ `renderer`, sẽ được hoàn đủ; đã bắt đầu xử lý thì không hoàn. Số credit thực nhận lại được hiện rõ ngay trên nút **Dừng** trước khi họ xác nhận.
+Giáo viên thấy tổng dự kiến ngay từ bước 1, và thấy số tiền chính xác trên nút trước khi bị trừ (kể cả khi chạm ngưỡng chuyển sang 1 credit cho lượt vượt hạn mức ngày). Lần chạy lỗi do hệ thống thì được hoàn đúng số tiền đã thu, tối đa một lần; lỗi tạm thời thì tự chạy lại một lần trước, vẫn lỗi mới hoàn (mục 4.2, quy tắc 10). Nếu giáo viên tự bấm **Dừng**: lần chạy còn nằm trong hàng đợi hoặc đang chờ tự chạy lại (`queued`, kể cả khi lượt đầu đã làm được một phần), hoặc lần chạy `video` chưa phát sinh đọc giọng mới và vẫn đang xếp hàng chờ tới lượt ở dịch vụ `renderer`, sẽ được hoàn đủ; đã bắt đầu xử lý thì không hoàn. Số tiền hoàn chỉ chốt khi máy chủ xử lý lệnh dừng, nên hộp xác nhận nút **Dừng** chỉ ghi điều kiện hoàn; dừng xong màn hình báo số credit thực nhận lại. Xóa chương trình đang tách cũng theo cách này: còn trong hàng đợi thì được hoàn credit và trả lại lượt miễn phí, worker đã bắt đầu tách thì không.
 
 ---
 
 ## 6. Chờ đợi và khi có sự cố
 
-Mọi việc dài của AI (kể cả quét OCR nền cho PDF scan nhiều trang) đều chạy nền, và bài nháp đã được lưu trong cơ sở dữ liệu nên giáo viên cứ đóng trang; mở lại sẽ thấy đúng thông tin tiết dạy và tiến độ hiện tại. Màn hình chờ hiện thời gian dự kiến dựa trên các lần chạy cùng loại gần đây; khi chưa đủ dữ liệu thì không hiện con số nào thay vì đoán. Lần chạy nào cũng có nút **Dừng**, kèm số credit sẽ được hoàn tại thời điểm đó.
+Mọi việc dài của AI (kể cả quét OCR nền cho PDF scan nhiều trang) đều chạy nền, và bài nháp đã được lưu trong cơ sở dữ liệu nên giáo viên cứ đóng trang; mở lại sẽ thấy đúng thông tin tiết dạy và tiến độ hiện tại. Màn hình chờ hiện thời gian dự kiến dựa trên các lần chạy cùng loại gần đây; khi chưa đủ dữ liệu thì không hiện con số nào thay vì đoán. Lần chạy nào cũng có nút **Dừng**: hộp xác nhận ghi điều kiện hoàn, dừng xong báo số credit đã hoàn (mục 5).
 
 Bản đầu chỉ báo kết quả trong danh sách bài giảng, chưa gửi email.
 
@@ -246,6 +247,7 @@ Bản đầu chỉ báo kết quả trong danh sách bài giảng, chưa gửi e
 | Tài liệu thiếu phần môn học cần | Thiếu gì, ảnh hưởng hoạt động nào | Vẫn đi tiếp được |
 | Hết lượt miễn phí trong ngày (dàn ý, lời đọc, nghe thử, tách chương trình) | Báo đã hết lượt miễn phí hôm nay, hỏi xác nhận dùng tiếp với 1 credit | Không bị khóa cứng; đồng ý mới trừ 1 credit |
 | Thiếu credit | Số cần và số đang có | Bài giữ nguyên bước hiện tại |
+| AI, GPU hoặc kho file lỗi tạm thời | "Dịch vụ AI đang bận, sẽ tự thử lại sau ít giây"; chữ dàn ý đang hiện được xóa để viết lại | Tự chạy lại một lần, không trừ thêm credit; vẫn lỗi thì theo các dòng dưới |
 | Soạn slide (hoặc Tạo nhanh) lỗi | Nút "Thử lại" | Dàn ý/slide cũ còn, hoàn đủ tiền lần chạy |
 | Thông số hình khoa học không vẽ được | Lúc soạn: khung xám kèm gợi ý. Lúc sửa: báo ô nào sai | Không làm hỏng lần soạn slide; hình cũ còn nguyên, 0 credit |
 | Tạo hình lỗi | Khung xám còn nguyên, nút "Thử lại" | Hoàn đúng số hình lỗi; các slide khác không bị khóa |
@@ -280,7 +282,7 @@ Mấy con số dưới đây là mức cấu hình ban đầu để triển khai
 | Câu hỏi | Cấu hình ban đầu |
 | :--- | :--- |
 | Có miễn phí vài lần cập nhật video đầu không? | Không, vì phí theo phần thay đổi đã thấp (`2 + 1/slide`, trần `15`) |
-| Hạn mức miễn phí mỗi ngày cho một tài khoản (chỉ đếm lần thành công) | Tách bảng chương trình: **5** · Đề xuất dàn ý: **15** · Viết lời đọc: **10** · Nghe thử mới: **30** |
+| Hạn mức miễn phí mỗi ngày cho một tài khoản (lần đang chạy cũng tính; lần lỗi hoặc bị **Dừng** được trả lại lượt. Xóa bài giảng không lấy lại được lượt đã dùng. Nghe thử chỉ tính khi đọc mới thành công. Tách bảng: xóa chương trình khi worker đã bắt đầu thì vẫn mất lượt) | Tách bảng chương trình: **5** · Đề xuất dàn ý: **15** · Viết lời đọc: **10** · Nghe thử mới: **30** |
 | Khi vượt hạn mức miễn phí trong ngày | Vẫn cho chạy tiếp với **1 credit/lần** (có hỏi xác nhận trước; nghe lại đoạn đã có không tính lượt) |
 | Phí nhờ AI soạn lại một slide | **1 credit** |
 | Trần số slide của một bài | Số slide theo nội dung; trần an toàn `MAX_DECK_SLIDES` = **60**. Phí soạn vẫn 10 credit, xem lại sau khi đo chi phí thật ở `PR-AI-06` |

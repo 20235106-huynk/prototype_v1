@@ -1,8 +1,8 @@
 import json
 from functools import lru_cache
-from typing import Literal
+from typing import ClassVar, Literal, Self
 
-from pydantic import field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -13,15 +13,20 @@ class Settings(BaseSettings):
         env_file="../../.env",
         env_file_encoding="utf-8",
         extra="ignore",
+        # Lỗi cấu hình được in ra log, không được kèm giá trị của khóa và mật khẩu.
+        hide_input_in_errors=True,
     )
 
     APP_NAME: str = "AI Lecture Studio"
+    # "development" và "test" được dùng khóa mặc định; giá trị khác phải đặt khóa thật.
     APP_ENV: str = "development"
     DEBUG: bool = True
     API_V1_PREFIX: str = "/api/v1"
     CORS_ORIGINS: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
 
     SECRET_KEY: str = "change-me-to-a-long-random-secret-key-in-production"
+    # Ký cookie đăng nhập của trang /admin, tách khỏi khóa ký JWT.
+    ADMIN_SESSION_SECRET_KEY: str = "change-me-to-another-long-random-key-for-admin-sessions"
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
     REFRESH_TOKEN_EXPIRE_DAYS: int = 14
@@ -42,9 +47,16 @@ class Settings(BaseSettings):
     S3_ACCESS_KEY: str = "minioadmin"
     S3_SECRET_KEY: str = "minioadmin"
     S3_BUCKET_NAME: str = "lecture-assets"
-    # TODO(PR-FLOW-08): Thêm tên bucket riêng tư cho video, tài liệu gốc và hạn của URL ký.
     S3_REGION: str = "auto"
     LOCAL_STORAGE_DIR: str = "/tmp/lecture-storage"
+    # Kho riêng tư cho video và tài liệu gốc: chỉ mở được bằng URL có hạn.
+    S3_PRIVATE_BUCKET_NAME: str = "lecture-private"
+    LOCAL_PRIVATE_STORAGE_DIR: str = "/tmp/lecture-storage-private"
+    # Địa chỉ S3 mà trình duyệt mở được, dùng để ký URL có hạn. Để trống thì dùng S3_ENDPOINT_URL.
+    # Không dùng tên miền công khai của R2: URL ký chỉ chạy trên địa chỉ S3.
+    S3_PUBLIC_ENDPOINT_URL: str = ""
+    # Mặc định 3 giờ, đủ cho một buổi xem. R2 cho tối đa 7 ngày.
+    SIGNED_URL_EXPIRE_SECONDS: int = Field(default=3 * 60 * 60, ge=60, le=7 * 24 * 60 * 60)
 
     # Shared fallback API key across Runpod endpoints
     RUNPOD_API_KEY: str = ""
@@ -53,8 +65,8 @@ class Settings(BaseSettings):
     LLM_BASE_URL: str = "http://localhost:8001/v1"
     LLM_API_KEY: str = ""
     LLM_MODEL: str = "Qwen/Qwen4-35B-A3B"
-    # TODO(PR-PIPE-04): Thêm LLM_STRUCTURED_OUTPUT_MODE: "json_object" (mặc định) hoặc
-    # "json_schema".
+    # "json_schema" buộc AI trả đúng cấu trúc, chỉ dùng khi máy chủ LLM hỗ trợ (vLLM có XGrammar).
+    LLM_STRUCTURED_OUTPUT_MODE: Literal["json_object", "json_schema"] = "json_object"
     LLM_MOCK_MODE: bool = True
 
     # Slide illustration generator (FLUX.1-schnell)
@@ -79,6 +91,7 @@ class Settings(BaseSettings):
     OCR_MODEL: str = ""
     OCR_MOCK_MODE: bool = True
     OCR_MIN_CHARS_PER_PAGE: int = 50
+    # Đổi thì sửa cả MAX_PAGES ở apps/web/src/features/create-lecture/page-range.ts.
     OCR_MAX_PAGES: int = 30
 
     # Document section indexing & optional pgvector embeddings
@@ -86,7 +99,8 @@ class Settings(BaseSettings):
     EMBEDDING_BASE_URL: str = ""
     EMBEDDING_API_KEY: str = ""
     EMBEDDING_MODEL: str = "BAAI/bge-m3"
-    EMBEDDING_DIM: int = 1024
+    # Không đọc từ môi trường: số chiều phải khớp cột vector trong DB, muốn đổi thì viết migration.
+    EMBEDDING_DIM: ClassVar[int] = 1024
     ENABLE_SEMANTIC_SECTION_SUMMARY: bool = True
     ENABLE_GROUNDING_VERIFIER: bool = True
 
@@ -137,6 +151,38 @@ class Settings(BaseSettings):
     DAILY_FREE_NARRATION_PREVIEWS: int = 30
     COST_PACK_ASSISTANT: int = 0
 
+    # HS256 cần khóa ít nhất 32 byte (RFC 7518 mục 3.2). Mật khẩu 15 ký tự theo NIST SP 800-63B-4
+    # cho nơi chỉ đăng nhập bằng mật khẩu.
+    _SECRET_MIN_LENGTHS: ClassVar[dict[str, int]] = {
+        "SECRET_KEY": 32,
+        "ADMIN_SESSION_SECRET_KEY": 32,
+        "REMOTION_API_TOKEN": 32,
+        "FIRST_ADMIN_PASSWORD": 15,
+    }
+
+    @property
+    def is_local(self) -> bool:
+        return self.APP_ENV in {"development", "test"}
+
+    @model_validator(mode="after")
+    def require_real_secrets(self) -> Self:
+        if self.is_local:
+            return self
+        weak = [
+            f"{name} (ít nhất {length} ký tự)"
+            for name, length in self._SECRET_MIN_LENGTHS.items()
+            if getattr(self, name) == type(self).model_fields[name].default
+            or len(getattr(self, name).strip()) < length
+        ]
+        if weak:
+            raise ValueError(
+                f"Các biến sau còn để mặc định hoặc quá ngắn: {', '.join(weak)}. "
+                "Tạo giá trị mới bằng lệnh: openssl rand -hex 32"
+            )
+        if self.ADMIN_SESSION_SECRET_KEY == self.SECRET_KEY:
+            raise ValueError("ADMIN_SESSION_SECRET_KEY phải khác SECRET_KEY.")
+        return self
+
     @property
     def effective_llm_api_key(self) -> str:
         return self.LLM_API_KEY or self.RUNPOD_API_KEY or "not-needed"
@@ -170,6 +216,16 @@ class Settings(BaseSettings):
                 return json.loads(v)
             return [item.strip() for item in v.split(",") if item.strip()]
         return v
+
+
+    @model_validator(mode="after")
+    def check_private_bucket(self) -> Self:
+        if self.STORAGE_BACKEND == "s3" and self.S3_PRIVATE_BUCKET_NAME == self.S3_BUCKET_NAME:
+            raise ValueError(
+                "S3_PRIVATE_BUCKET_NAME phải khác S3_BUCKET_NAME, nếu không video và tài liệu gốc "
+                "sẽ nằm trong kho công khai."
+            )
+        return self
 
 
 @lru_cache

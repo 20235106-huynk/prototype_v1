@@ -8,7 +8,7 @@ Người dùng chính là **giáo viên**: slide để đứng lớp là kết q
 4. Giáo viên sửa slide trên web (xem trước khung 16:9 tức thì, chỉ khóa đúng slide đang tạo hình/viết lại lẻ), sau đó **trình chiếu hoặc tải PowerPoint** để đứng lớp.
 5. Nếu cần gửi học sinh: worker viết lời đọc từ chữ và thông số hình khoa học trên slide đã duyệt, giáo viên duyệt lời đọc, hệ thống đọc giọng (TTS), xuất **video MP4** qua Remotion và tạo link chia sẻ kèm mục lục từng phần.
 
-> Backend của bước 1–4 đã chạy. Bước 5 (lời đọc, video, link chia sẻ) chưa viết, API trả `501`: làm ở `PR-FLOW-06` → `PR-FLOW-08` trong [10-implementation-tasks.md](10-implementation-tasks.md). Quét OCR nền cho PDF scan dài làm ở `PR-PIPE-02`.
+> Backend của bước 1–4 đã chạy. Bước 5 đã có lời đọc, video và API link chia sẻ; trang xem cho học sinh làm ở `PR-FE-15` trong [10-implementation-tasks.md](10-implementation-tasks.md). Quét OCR nền cho PDF scan dài làm ở `PR-PIPE-02`.
 
 ---
 
@@ -87,6 +87,7 @@ Thay vì gom tất cả model vào một chỗ, tất cả router vào một ch�
 
 1. **Khóa số lượng Chromium chạy cùng lúc (`REMOTION_MAX_CONCURRENCY=1`)**:
    Remotion dùng trình duyệt Chromium ngầm để vẽ từng frame 1080p, mỗi lượt ngốn khoảng 1.2–2 GB RAM. Trong [server.ts](../apps/renderer/src/server.ts), chúng ta đặt hàng đợi nội bộ cho chạy tuần tự từng video (và truyền thẳng file MP4 từ ổ cứng qua stream thay vì nhét cả file vào RAM), nhờ vậy VPS 8 GB RAM không bao giờ bị sập vì hết bộ nhớ.
+   Khi giáo viên bấm **Dừng**, API gọi `DELETE /renders/:id` của renderer (`id` là mã lần chạy, cùng token với `POST /render-video`). Renderer bỏ video và trả `{"was_waiting": true}` nếu video còn xếp hàng, lúc đó API hoàn đủ credit nếu lần chạy chưa đọc giọng mới; đang dựng dở thì trả `false`. Không có video đó thì `404`.
 2. **Gọi tạo ảnh và đọc giọng song song có kiểm soát (`MAX_MEDIA_CONCURRENCY=3`)**:
    Trong [workers/runs/](../apps/api/app/workers/runs/), worker dùng `asyncio.Semaphore(3)` để tạo 3 ảnh hoặc 3 đoạn âm thanh cùng lúc thay vì chờ từng slide một, giúp thời gian chờ giảm hơn một nửa mà vẫn an toàn cho hạn mức Runpod.
 3. **Phương án dự phòng bằng FFmpeg**:

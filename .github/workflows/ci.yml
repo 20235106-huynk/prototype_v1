@@ -22,6 +22,7 @@ jobs:
     env:
       TECTONIC_CACHE_DIR: ${{ github.workspace }}/.tectonic-cache
       REQUIRE_TECTONIC: "1"  # test vẽ hình không được bỏ qua
+      REQUIRE_FFMPEG: "1"  # test âm thanh không được bỏ qua
     # Tài khoản khớp với DATABASE_URL mặc định trong app/core/config.py.
     services:
       postgres:
@@ -49,6 +50,8 @@ jobs:
           enable-cache: true
           cache-dependency-glob: apps/api/uv.lock
       - run: uv sync --frozen
+      - name: Cài ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       # Cùng phiên bản và mã kiểm tra với apps/api/Dockerfile.
       - name: Cài Tectonic
         run: |
@@ -81,6 +84,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
+      - run: pnpm --filter @lecture/design-system test
       - run: pnpm build:web
 
   compose-validate:

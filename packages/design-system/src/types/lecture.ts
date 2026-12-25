@@ -57,6 +57,21 @@ export interface LectureRun {
   updated_at: string;
 }
 
+/** Kết quả của nút Dừng. */
+export interface CancelledRun extends LectureRun {
+  /** Tổng số credit đã hoàn cho lần chạy này. */
+  refunded_credits: number;
+}
+
+/** Một mục tài liệu của bài. */
+export interface SourceSection {
+  section_code: string;
+  heading: string;
+  /** null: tài liệu không chia trang. */
+  page_start: number | null;
+  page_end: number | null;
+}
+
 /** Câu trả lời của mọi lệnh chạy AI (202). */
 export interface RunAccepted {
   job: LectureRun;
@@ -69,7 +84,9 @@ export interface ConflictDetail {
     | "content_locked"
     | "version_conflict"
     | "not_ready"
-    | "narration_not_ready";
+    | "narration_not_ready"
+    | "cost_changed"
+    | "material_in_use";
   message: string;
   slide_ids?: string[] | null;
 }
@@ -105,9 +122,14 @@ export interface Lecture extends LectureSummary {
   source_page_start: number | null;
   source_page_end: number | null;
   curriculum_item_id: string | null;
+  /** Chương trình chứa bài trên. Có mã không có nghĩa là còn quyền xem chương trình đó. */
+  curriculum_id: string | null;
   source_lecture_id: string | null;
   outline: OutlineSection[] | null;
   outline_outdated: boolean;
+  source_sections: SourceSection[];
+  /** Số giây lần đang chạy thường mất. null: không có lần chạy hoặc chưa đủ dữ liệu. */
+  active_run_typical_seconds: number | null;
   deck: SlideDeckSpec | null;
   slides_outdated: boolean;
   has_previous_deck: boolean;
@@ -117,6 +139,8 @@ export interface Lecture extends LectureSummary {
   video_outdated: boolean;
   missing_narration_slide_ids: string[];
   stale_narration_slide_ids: string[];
+  /** Lời đọc còn LaTeX, mũi tên hoặc Markdown nên máy đọc có thể sai. */
+  symbol_narration_slide_ids: string[];
   /** Số lượt nghe thử miễn phí còn lại hôm nay (UTC) của tài khoản. */
   narration_previews_left: number;
   share_token: string | null;
@@ -181,6 +205,7 @@ export interface SlideInput
     | "callout"
     | "image_prompt"
     | "image_hint"
+    | "elements"
     | "speaker_notes"
     | "narration_script"
     | "teacher_reviewed"
@@ -216,12 +241,18 @@ export interface AttachImagePayload {
   material_image_id?: string;
 }
 
+/** Phần chung của các lệnh AI có phí thay đổi được: dàn ý, lời đọc, nghe thử, video. */
+export interface RunPayload {
+  /** Số credit giáo viên vừa đồng ý; phí thật khác đi thì 409 cost_changed, không trừ tiền. */
+  expected_cost?: number;
+}
+
 /** POST /lectures/{id}/narration */
-export interface NarrationPayload {
+export interface NarrationPayload extends RunPayload {
   overwrite_slide_ids?: string[];
 }
 
-export interface NarrationPreviewPayload {
+export interface NarrationPreviewPayload extends RunPayload {
   slide_id: string;
   voice?: string;
   speech_rate?: number;
@@ -236,7 +267,7 @@ export interface NarrationPreview {
 export type NarrationSlide = Pick<SlideSpec, "slide_id" | "title" | "narration_script">;
 
 /** POST /lectures/{id}/videos */
-export type CreateVideoPayload = VideoCustomization;
+export interface CreateVideoPayload extends VideoCustomization, RunPayload {}
 
 export interface VideoUpdatePlan {
   rewrite_slide_ids: string[];

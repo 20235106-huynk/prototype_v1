@@ -11,7 +11,7 @@ from sqlalchemy import select
 from app.core.database import AsyncSessionLocal
 from app.domains.curricula import service as curricula
 from app.domains.curricula.models import Curriculum, CurriculumStatus
-from app.domains.lectures.models import LectureJob
+from app.domains.lectures.models import LectureJob, LectureJobStatus
 from app.domains.lectures.runs import FINISHED_STATUSES, queue_job_id, refund_failed_run
 
 logger = logging.getLogger(__name__)
@@ -24,8 +24,9 @@ STALE_AFTER = timedelta(minutes=25)
 async def _is_waiting_in_queue(redis: ArqRedis, queue_id: str) -> bool:
     """Job còn trong hàng đợi và chưa worker nào nhận.
 
-    Khóa in-progress không cho biết worker còn sống: worker bị SIGKILL thì khóa vẫn còn cho tới
-    hết job_timeout. Nó chỉ dùng để phân biệt job đang chờ với job đã có worker nhận.
+    Chỉ hỏi cho việc mà DB ghi là chưa bắt đầu hoặc chờ tự chạy lại (queued). Riêng Redis thì không
+    đủ để kết luận: worker bị SIGKILL thì khóa in-progress hết hạn sau job_timeout, từ đó job đã
+    chết trông y như đang chờ.
     """
     if await redis.zscore(default_queue_name, queue_id) is None:
         return False
@@ -36,15 +37,16 @@ async def reap_stale_jobs(ctx: dict[str, Any]) -> int:
     """Đặt failed và hoàn tiền cho việc bị treo. Trả về số việc đã thu hồi."""
     stale_before = datetime.now(UTC) - STALE_AFTER
     async with AsyncSessionLocal() as db:
-        query = select(LectureJob.id).where(
+        query = select(LectureJob.id, LectureJob.status).where(
             LectureJob.status.not_in(FINISHED_STATUSES), LectureJob.updated_at < stale_before
         )
-        stale_ids = (await db.scalars(query)).all()
+        stale_runs = (await db.execute(query)).all()
 
     reaped = 0
-    for job_id in stale_ids:
+    for job_id, status in stale_runs:
         try:
-            if await _is_waiting_in_queue(ctx["redis"], queue_job_id(job_id)):
+            not_started = status == LectureJobStatus.QUEUED
+            if not_started and await _is_waiting_in_queue(ctx["redis"], queue_job_id(job_id)):
                 continue
             async with AsyncSessionLocal() as db:
                 if await refund_failed_run(
@@ -65,15 +67,16 @@ async def reap_stale_curricula(ctx: dict[str, Any]) -> int:
     """Như trên, cho bảng chương trình kẹt ở extracting."""
     stale_before = datetime.now(UTC) - STALE_AFTER
     async with AsyncSessionLocal() as db:
-        query = select(Curriculum.id).where(
+        query = select(Curriculum.id, Curriculum.extraction_started_at).where(
             Curriculum.status == CurriculumStatus.EXTRACTING, Curriculum.updated_at < stale_before
         )
-        stale_ids = (await db.scalars(query)).all()
+        stale_curricula = (await db.execute(query)).all()
 
     reaped = 0
-    for curriculum_id in stale_ids:
+    for curriculum_id, started_at in stale_curricula:
         try:
-            if await _is_waiting_in_queue(ctx["redis"], curricula.queue_job_id(curriculum_id)):
+            queue_id = curricula.queue_job_id(curriculum_id)
+            if started_at is None and await _is_waiting_in_queue(ctx["redis"], queue_id):
                 continue
             async with AsyncSessionLocal() as db:
                 if await curricula.fail_extraction(

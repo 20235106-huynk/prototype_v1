@@ -8,7 +8,7 @@ cp .env.example .env
 make up
 ```
 
-Lệnh này dựng sẵn PostgreSQL (`pgvector`), Redis, MinIO (tạo sẵn bucket `lecture-assets`), FastAPI, ARQ Worker, dịch vụ Remotion và giao diện Next.js.
+Lệnh này dựng sẵn PostgreSQL (`pgvector`), Redis, MinIO (tạo sẵn bucket công khai `lecture-assets` và bucket riêng tư `lecture-private`), FastAPI, ARQ Worker, dịch vụ Remotion và giao diện Next.js.
 
 ### 1.2. Chạy từng phần trực tiếp trên máy để code cho nhanh
 Bạn có thể chỉ bật Postgres + Redis + MinIO bằng Docker (`docker compose up -d postgres redis minio minio-init`), sau đó mở các tab terminal chạy:
@@ -31,7 +31,7 @@ Bạn có thể chỉ bật Postgres + Redis + MinIO bằng Docker (`docker comp
 | **Thêm chương trình dạy của một môn, một lớp** | Không sửa code: người dùng nạp ở mục **Chương trình của tôi** (`PR-FLOW-12`). |
 | **Thêm hoặc chỉnh màu một giao diện Slide** | Sửa bảng màu tại [themes.json](../packages/design-system/src/tokens/themes.json) và thêm tên theme vào kiểu `SlideThemeName` ở [types/slide.ts](../packages/design-system/src/types/slide.ts) cùng [media/slide_spec.py](../apps/api/app/media/slide_spec.py). |
 | **Sửa bố cục hiển thị của một tờ Slide 16:9** | Sửa component [SlideCanvas.tsx](../packages/design-system/src/components/SlideCanvas.tsx) — thay đổi sẽ áp dụng cho cả khung xem trước trên Web lẫn video MP4 của Remotion. (Nếu muốn bản HTML5 độc lập cũng giống vậy thì cập nhật thêm template trong [media/slide_renderer.py](../apps/api/app/media/slide_renderer.py)). |
-| **Thêm khối thành phần chuyên môn (`SlideElement`) cho môn học** | Xem thiết kế tại [04-subject-design-and-element-library.md](04-subject-design-and-element-library.md): khai báo kiểu trong [types/slide.ts](../packages/design-system/src/types/slide.ts) & [media/slide_spec.py](../apps/api/app/media/slide_spec.py), dựng component React trong `packages/design-system/src/components/` và gắn vào `preferred_elements` của [domains/lectures/packs.py](../apps/api/app/domains/lectures/packs.py). |
+| **Thêm khối thành phần chuyên môn (`SlideElement`) cho môn học** | Xem thiết kế tại [04-subject-design-and-element-library.md](04-subject-design-and-element-library.md): khai báo kiểu trong [types/elements.ts](../packages/design-system/src/types/elements.ts) & [media/slide_spec.py](../apps/api/app/media/slide_spec.py), dựng component React trong `packages/design-system/src/components/` và gắn vào `preferred_elements` của [domains/lectures/packs.py](../apps/api/app/domains/lectures/packs.py). |
 | **Đổi màu sắc chế độ Sáng / Tối của trang Web** | Sửa các biến `--ds-*` trong [ui-tokens.css](../packages/design-system/src/tokens/ui-tokens.css). |
 | **Điều chỉnh prompt lên dàn ý hoặc chấm điểm kiểm tra chéo** | Sửa trong [domains/lectures/composer.py](../apps/api/app/domains/lectures/composer.py). |
 | **Hiểu hoặc đổi luồng sử dụng của giáo viên** | Bắt đầu từ [11-user-flow.md](11-user-flow.md), sửa tài liệu trước rồi mới sửa code. |
@@ -46,8 +46,8 @@ Bạn có thể chỉ bật Postgres + Redis + MinIO bằng Docker (`docker comp
 ### Bước 1: Tạo kho chứa file trên Cloudflare R2
 1. Tạo bucket `lecture-assets` trên Cloudflare R2.
 2. Nối một tên miền phụ công khai vào bucket (ví dụ `https://assets.tenmien.com`) và mở quyền CORS cho `https://tenmien.com`.
-3. Tạo thêm bucket **riêng tư** `lecture-private` cho video và tài liệu gốc (thẻ `PR-FLOW-08`). Không nối tên miền công khai vào bucket này: video được phát qua URL có hạn ký trên địa chỉ S3 của R2, nên tắt link chia sẻ mới có tác dụng.
-4. Tạo cặp khóa R2 S3 API Token có quyền Đọc & Ghi trên cả hai bucket.
+3. Tạo thêm bucket **riêng tư** `lecture-private` cho video và tài liệu gốc. Không nối tên miền công khai và không bật `r2.dev` cho bucket này: video được phát qua URL có hạn ký trên địa chỉ S3 của R2 (R2 không nhận URL ký trên tên miền riêng). Tắt link chia sẻ thì học sinh không xin được URL mới; URL đã cấp còn mở được tới khi hết `SIGNED_URL_EXPIRE_SECONDS` (mặc định 3 giờ). Mở CORS `GET` cho `https://tenmien.com` để nút **Tải video** chạy được.
+4. Tạo cặp khóa R2 S3 API Token có quyền Đọc & Ghi trên cả hai bucket. Ứng dụng không tự tạo bucket; hai tên bucket trùng nhau thì API và worker báo lỗi và không khởi động.
 
 ### Bước 2: Tạo 3 Endpoint GPU trên Runpod Serverless
 Làm theo hướng dẫn từng lệnh trong [infra/runpod/README.md](../infra/runpod/README.md):
@@ -59,13 +59,19 @@ Làm theo hướng dẫn từng lệnh trong [infra/runpod/README.md](../infra/r
 1. Trỏ DNS bản ghi `A` của `tenmien.com` về địa chỉ IP của VPS.
 2. Cài Docker & Docker Compose, kéo mã nguồn về và tạo file `.env` từ `.env.example`:
    - Đặt `APP_ENV="production"`, `DEBUG=false`, `APP_DOMAIN="tenmien.com"`, `NEXT_PUBLIC_API_URL="https://tenmien.com"`, `CORS_ORIGINS='["https://tenmien.com"]'`.
-   - Đổi toàn bộ mật khẩu và khóa bí mật (`SECRET_KEY`, `POSTGRES_PASSWORD`, `FIRST_ADMIN_PASSWORD`, `REMOTION_API_TOKEN`).
-   - Điền thông tin Cloudflare R2 (`S3_ENDPOINT_URL`, `S3_PUBLIC_URL="https://assets.tenmien.com"`, `S3_PUBLIC_URL_INCLUDE_BUCKET=false`).
+   - Đổi toàn bộ mật khẩu và khóa bí mật (`SECRET_KEY`, `ADMIN_SESSION_SECRET_KEY`, `POSTGRES_PASSWORD`, `FIRST_ADMIN_PASSWORD`, `REMOTION_API_TOKEN`). Tạo mỗi giá trị bằng một lần chạy `openssl rand -hex 32`. Trừ `POSTGRES_PASSWORD`, các biến này còn để mặc định hoặc quá ngắn (khóa dưới 32 ký tự, mật khẩu admin dưới 15 ký tự) thì API và worker không khởi động; log ghi tên biến cần sửa, không ghi giá trị.
+   - Server đã chạy từ trước: thêm `ADMIN_SESSION_SECRET_KEY` trước khi nâng cấp. Đổi `SECRET_KEY` thì mọi người phải đăng nhập lại. Đổi `FIRST_ADMIN_PASSWORD` **không** đổi mật khẩu của tài khoản admin đã tạo; nếu tài khoản đó còn dùng mật khẩu mặc định thì phải đổi trong trang `/admin`, mục Users.
+   - Điền thông tin Cloudflare R2 (`S3_ENDPOINT_URL`, `S3_PUBLIC_URL="https://assets.tenmien.com"`, `S3_PUBLIC_URL_INCLUDE_BUCKET=false`, `S3_PRIVATE_BUCKET_NAME="lecture-private"`; để trống `S3_PUBLIC_ENDPOINT_URL`).
    - Điền `RUNPOD_API_KEY`, đường dẫn 3 endpoint Runpod và đổi cả 4 cờ `*_MOCK_MODE=false`.
 3. Chạy lệnh khởi động (Caddy sẽ tự động lấy chứng chỉ HTTPS miễn phí):
    ```bash
    make prod-up
    ```
+
+### Bước 4: Việc phải làm khi đưa link chia sẻ video và chức năng xóa bài lên
+- [ ] **Chuyển và xóa file cũ ở bucket công khai**, nếu server đã có dữ liệu từ trước khi có bucket riêng tư. Chép `lectures/*/videos/`, `curricula/` và tài liệu gốc trong `materials/` sang `lecture-private` với đúng khóa cũ, mở thử vài file, rồi xóa bản ở `lecture-assets`. Giữ lại `materials/*/*/images/` vì slide đang dùng. Chưa chuyển thì video và tài liệu cũ không mở được; chưa xóa thì ai có URL cũ vẫn xem được.
+- [ ] **Chưa bật link chia sẻ cho người dùng trước khi xong `PR-FE-15`**: trang `/s/{token}` cho học sinh chưa có nên link mở ra báo lỗi.
+- [ ] **Thử xóa một file trên bucket thử**, cả R2 lẫn MinIO: tải lên `thu/xoa/a.txt` rồi gọi `delete_prefix("thu/xoa/")` ([core/storage.py](../apps/api/app/core/storage.py)) và xem file đã mất chưa. botocore gửi `DeleteObjects` kèm mã kiểm tra CRC32, chưa xác nhận được hai kho này có chấp nhận không. Nếu bị từ chối thì bài vẫn xóa được nhưng file còn nằm lại, và log ghi `Could not delete files under ...`.
 
 ---
 

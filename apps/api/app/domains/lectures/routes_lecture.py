@@ -1,24 +1,27 @@
 """Bài giảng: tạo, xem, sửa thông tin, xóa, nhân bản, theo dõi và dừng lần chạy."""
 
 import json
+import time
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, status
 from fastapi.responses import StreamingResponse
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal, get_db
-from app.core.not_implemented import not_implemented
 from app.core.redis import lecture_subscription
 from app.domains.auth.deps import get_current_user, get_current_user_sse
 from app.domains.auth.models import User
+from app.domains.cleanup import FileOwner, remove_files_twice
+from app.domains.credits.models import CreditTransaction, CreditTransactionType
 from app.domains.curricula.models import CurriculumStatus
+from app.domains.lectures import deletion
 from app.domains.lectures.access import (
     get_owned_lecture,
     get_viewable_lecture,
@@ -43,6 +46,7 @@ from app.domains.lectures.models import Lecture, LectureJob
 from app.domains.lectures.pricing import estimate_costs
 from app.domains.lectures.runs import FINISHED_STATUSES, cancel_run
 from app.domains.lectures.schemas import (
+    CancelledRun,
     CreateLectureRequest,
     LectureDetail,
     LectureEstimate,
@@ -51,13 +55,19 @@ from app.domains.lectures.schemas import (
     RenderOptions,
     UpdateLectureRequest,
 )
+from app.domains.lectures.video_update import plan_video_update
 from app.domains.materials.models import LearningMaterial
 
 router = APIRouter(prefix="/lectures", tags=["Lectures"])
 
+# Phải giống UNTITLED ở apps/web/src/features/create-lecture/draft-form.ts.
 DEFAULT_TITLE = "Bài giảng chưa đặt tên"
 # Chỉ các trường này được gửi null để xóa giá trị.
 NULLABLE_FIELDS = {"material_id", "curriculum_item_id", "source_page_start", "source_page_end"}
+# Sự kiện SSE báo lần chạy đã kết thúc.
+END_EVENTS = {"completed", "failed", "cancelled"}
+# Sự kiện của lần chạy khác có thể tới dồn dập: chỉ hỏi DB tối đa một lần mỗi khoảng này.
+FINISH_CHECK_SEC = 5.0
 
 
 @router.post("", response_model=LectureDetail, status_code=status.HTTP_201_CREATED)
@@ -237,21 +247,32 @@ def _updated_options(lecture: Lecture, sent: RenderOptions | None) -> RenderOpti
 
 @router.get("/{lecture_id}/estimate", response_model=LectureEstimate)
 async def estimate_lecture(
+    voice: str | None = Query(default=None, max_length=64),
+    speech_rate: float | None = Query(default=None, ge=0.75, le=1.35),
     lecture: Lecture = Depends(get_viewable_lecture),
     db: AsyncSession = Depends(get_db),
 ) -> LectureEstimate:
-    """Chi phí dự kiến. Web hỏi ở đây, không tự tính."""
-    return await estimate_costs(db, lecture)
+    """Chi phí dự kiến. Web hỏi ở đây, không tự tính.
+
+    Phí cập nhật video tùy vào giọng và tốc độ; không gửi thì tính theo lựa chọn đang lưu.
+    """
+    video = RenderOptions.model_validate(lecture.render_options or {}).video
+    video.voice = voice or video.voice
+    video.speech_rate = speech_rate or video.speech_rate
+    plan = await plan_video_update(db, lecture, video)
+    return await estimate_costs(db, lecture, video_update=plan)
 
 
 @router.delete("/{lecture_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_lecture(
+    background: BackgroundTasks,
     lecture: Lecture = Depends(get_owned_lecture),
     db: AsyncSession = Depends(get_db),
 ) -> None:
     """Xóa bài và file của bài. Sổ cái credit giữ nguyên."""
-    # TODO(PR-PIPE-09): Đang có lần chạy thì 409; xóa xong thì dọn file trên storage.
-    not_implemented("PR-PIPE-09", "xóa bài giảng")
+    lecture_id, user_id = lecture.id, lecture.user_id
+    await deletion.delete_lecture(db, lecture_id=lecture_id, user_id=user_id)
+    background.add_task(remove_files_twice, FileOwner.LECTURE, lecture_id, user_id)
 
 
 @router.post(
@@ -267,15 +288,22 @@ async def duplicate_lecture(
     return await to_lecture_detail(db, copy, owner=current_user)
 
 
-@router.post("/{lecture_id}/runs/{job_id}/cancel", response_model=LectureRun)
+@router.post("/{lecture_id}/runs/{job_id}/cancel", response_model=CancelledRun)
 async def cancel_lecture_run(
     job_id: UUID,
     lecture: Lecture = Depends(get_owned_lecture),
     db: AsyncSession = Depends(get_db),
-) -> LectureRun:
+) -> CancelledRun:
     """Dừng một lần chạy đang hoạt động."""
     job = await cancel_run(db, lecture_id=lecture.id, job_id=job_id)
-    return LectureRun.model_validate(job)
+    # Đọc từ sổ cái, để bấm Dừng lần hai vẫn báo đúng số đã hoàn.
+    refunded = await db.scalar(
+        select(func.coalesce(func.sum(CreditTransaction.amount), 0)).where(
+            CreditTransaction.lecture_job_id == job.id,
+            CreditTransaction.tx_type == CreditTransactionType.JOB_REFUND,
+        )
+    )
+    return CancelledRun(**LectureRun.model_validate(job).model_dump(), refunded_credits=refunded)
 
 
 @router.get("/{lecture_id}/stream")
@@ -324,13 +352,22 @@ async def _lecture_events(lecture_id: UUID, viewer_id: UUID) -> AsyncIterator[st
         if detail.active_run is None:
             return
         run_id = detail.active_run.id
+        checked_at = time.monotonic()
         async for event in events:
-            if event is not None:
+            if event is not None and event["data"].get("job_id") == str(run_id):
                 yield _sse(event["event"], event["data"])
-            elif not await _run_finished(run_id):
-                yield ": ping\n\n"
-            else:
+                if event["event"] in END_EVENTS:
+                    return
+                continue
+            # Lần chạy trước (vừa bị dừng) có thể còn phát sự kiện vào cùng kênh: không gửi đi,
+            # chỉ nhân dịp đó kiểm tra DB như lúc im lặng.
+            if event is not None and time.monotonic() - checked_at < FINISH_CHECK_SEC:
+                continue
+            checked_at = time.monotonic()
+            if await _run_finished(run_id):
                 # Sự kiện kết thúc đã lỡ vì Redis lỗi: không đóng thì luồng mở mãi.
                 if detail := await _snapshot(lecture_id, viewer_id):
                     yield _sse("snapshot", detail.model_dump(mode="json"))
                 return
+            if event is None:
+                yield ": ping\n\n"

@@ -7,19 +7,24 @@ import re
 from pathlib import Path
 from typing import Any, NamedTuple
 
-import fitz
 from fastapi import HTTPException, status
 from openai import AsyncOpenAI
 from openpyxl import load_workbook
 
 from app.core.config import settings
+from app.core.llm_json import extract_json
 from app.domains.curricula.schemas import MAX_ITEMS, CurriculumItem
-from app.domains.lectures.pack_assistant import PackAssistantService
 from app.domains.lectures.standards_check import LessonActivity
-from app.domains.materials.parser import _FITZ_LOCK, DocumentProcessor
+from app.domains.materials.parser import DocumentProcessor, check_office, pdf_page_count
 
 SOURCE_EXTENSIONS = {".xlsx", ".docx", ".pdf", ".txt", ".md"}
 MAX_SHEET_ROWS = 5000
+# Tính cả hàng trống: một ô ở hàng cuối của Excel làm openpyxl trả về hơn một triệu hàng.
+MAX_SCANNED_ROWS = 20_000
+# Kế hoạch cả năm chia theo 35 tuần, mỗi tuần vài cột, vẫn nằm trong mức này.
+MAX_SHEET_COLUMNS = 200
+# Nhiều ô có thể dùng chung một chuỗi dài, nên chữ đọc ra lớn hơn file rất nhiều.
+MAX_SHEET_CHARS = 5_000_000
 CHUNK_CHARS = 6000
 MAX_LINE_CHARS = 5000
 MAX_HEADER_CHARS = 500
@@ -70,16 +75,27 @@ def _cell_text(value: Any) -> str:
 
 
 def _read_xlsx(content: bytes) -> str:
+    check_office(content, "XLSX")
     book = load_workbook(io.BytesIO(content), read_only=True, data_only=True)
     lines: list[str] = []
-    row_count = 0
+    row_count = scanned = chars = 0
     try:
         for sheet in book.worksheets:
             # Vài phần mềm ghi sai kích thước sheet, làm openpyxl chỉ đọc được ô đầu.
             sheet.reset_dimensions()
             rows: list[str] = []
             for row in sheet.iter_rows(values_only=True):
-                cells = [_cell_text(value) for value in row]
+                scanned += 1
+                if scanned > MAX_SCANNED_ROWS:
+                    raise _unprocessable(
+                        f"File có hơn {MAX_SCANNED_ROWS} hàng tính cả hàng trống. "
+                        "Hãy chép phần phân phối bài học sang một file mới."
+                    )
+                if any(value is not None for value in row[MAX_SHEET_COLUMNS:]):
+                    raise _unprocessable(
+                        f"File có hơn {MAX_SHEET_COLUMNS} cột. Hãy giữ lại phần phân phối bài học."
+                    )
+                cells = [_cell_text(value) for value in row[:MAX_SHEET_COLUMNS]]
                 while cells and not cells[-1]:
                     cells.pop()
                 if not cells:
@@ -89,6 +105,11 @@ def _read_xlsx(content: bytes) -> str:
                     # Cắt bớt sẽ mất các bài cuối năm mà giáo viên không biết.
                     raise _unprocessable(
                         f"File có hơn {MAX_SHEET_ROWS} hàng. Hãy giữ lại phần phân phối bài học."
+                    )
+                chars += sum(map(len, cells))
+                if chars > MAX_SHEET_CHARS:
+                    raise _unprocessable(
+                        "File có quá nhiều chữ. Hãy giữ lại phần phân phối bài học."
                     )
                 rows.append("| " + " | ".join(cells) + " |")
             if rows:
@@ -112,24 +133,11 @@ async def read_source(
     return text.replace("\x00", "").replace("\ufeff", "").strip()
 
 
-def _open_pdf(content: bytes) -> int:
-    with _FITZ_LOCK, fitz.open(stream=content, filetype="pdf") as doc:
-        if doc.needs_pass:
-            raise _unprocessable("File PDF có mật khẩu. Hãy gỡ mật khẩu rồi tải lại.")
-        return len(doc)
-
-
 async def check_pdf(
     content: bytes, page_start: int | None, page_end: int | None
 ) -> tuple[int, int]:
     """Kiểm tra mở được và khoảng trang, chưa đọc chữ. Trả khoảng trang sẽ đọc."""
-    try:
-        total = await asyncio.to_thread(_open_pdf, content)
-    except HTTPException:
-        raise
-    except Exception as error:
-        raise _unprocessable("File PDF bị hỏng, không mở được.") from error
-
+    total = await asyncio.to_thread(pdf_page_count, content)
     limit = settings.OCR_MAX_PAGES
     if page_start is None and page_end is None:
         if total > limit:
@@ -247,7 +255,7 @@ async def _ask_llm(chunk: str, last_topic: str) -> dict[str, Any]:
             temperature=0,
             response_format={"type": "json_object"},
         )
-    raw = PackAssistantService._extract_json(response.choices[0].message.content or "")
+    raw = extract_json(response.choices[0].message.content or "")
     try:
         data = json.loads(raw)
     except json.JSONDecodeError as error:

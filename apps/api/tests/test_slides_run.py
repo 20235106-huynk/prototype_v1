@@ -71,7 +71,6 @@ async def _run(sessions: Sessions, lecture: Lecture, *, quick: bool = False) -> 
             db,
             lecture_id=lecture.id,
             kind=RunKind.SLIDES,
-            cost=10,
             run_input={"propose_outline": True} if quick else None,
         )
     return await slides_worker.run_slides({}, str(job.id))
@@ -130,6 +129,13 @@ async def _write(
         on_event=ignore,
     )
     return deck
+
+
+async def test_deck_takes_the_background_motif_of_the_pack(
+    db_session: AsyncSession, normal_user: User
+):
+    deck = await _write(db_session, normal_user, subject_pack="languages")
+    assert deck.background_motif == "clean_cards"
 
 
 # --- Route ---------------------------------------------------------------------------------------
@@ -397,7 +403,7 @@ async def test_review_error_marks_needs_review_without_redraft(
 
     deck = await _write(db_session, normal_user, include_images=False)
 
-    assert len(calls) == 2  # một lượt soạn, một lượt đối chiếu
+    assert len(calls) == 3  # một lượt soạn, một lượt đối chiếu và một lượt xin sửa JSON
     first = deck.slides[0]
     assert (first.grounding_status, first.grounding_issues) == (
         "needs_review",

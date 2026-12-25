@@ -6,6 +6,7 @@ from typing import Any
 
 import httpx
 import pytest
+from fastapi import HTTPException
 from PIL import Image, PngImagePlugin
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -14,7 +15,7 @@ from app.core.config import settings
 from app.core.storage import get_storage
 from app.domains.auth.models import User
 from app.domains.credits.models import CreditTransaction
-from app.domains.lectures import runs, slide_images
+from app.domains.lectures import routes_lecture, runs, slide_images
 from app.domains.lectures.editing import lock_for_edit
 from app.domains.lectures.models import (
     Lecture,
@@ -33,6 +34,13 @@ from tests.sample_files import make_image
 Sessions = async_sessionmaker[AsyncSession]
 LECTURES = "/api/v1/lectures"
 FIGURE = {"kind": "function_graph", "expression": "x^2"}
+
+
+def _gray_jpeg(size: tuple[int, int]) -> bytes:
+    """Ảnh rất nhiều điểm ảnh mà nhẹ: ảnh xám chỉ tốn 1 byte RAM mỗi điểm."""
+    buffer = io.BytesIO()
+    Image.new("L", size, 128).save(buffer, "JPEG")
+    return buffer.getvalue()
 
 
 class Events:
@@ -193,6 +201,42 @@ async def test_upload_is_free_and_replaces_figure(client, db_session, normal_use
     assert normal_user.credit_balance == 30
 
 
+async def test_upload_accepts_64_megapixel_phone_photo(
+    client, db_session, normal_user, user_headers
+):
+    lecture = await _lecture(db_session, normal_user)
+    photo = _gray_jpeg((9248, 6936))
+
+    image = await _saved_image(await _upload(client, user_headers, lecture, photo))
+
+    assert (image.format, image.mode, image.size) == ("JPEG", "RGB", (2400, 1800))
+
+
+@pytest.mark.parametrize("image_format", ["PNG", "WEBP"])
+def test_only_jpeg_may_exceed_40_megapixels(image_format: str):
+    buffer = io.BytesIO()
+    Image.new("L", (8000, 5001), 128).save(buffer, image_format)
+
+    with pytest.raises(HTTPException) as error:
+        slide_images.normalize_image(buffer.getvalue())
+
+    assert error.value.status_code == 422
+    assert "tối đa 40 triệu" in error.value.detail
+
+
+def test_palette_png_keeps_transparency():
+    source = Image.new("P", (3000, 1500), 1)
+    source.putpalette([0, 0, 0, 255, 0, 0])
+    png = io.BytesIO()
+    source.save(png, "PNG", transparency=1)
+
+    data, extension = slide_images.normalize_image(png.getvalue())
+
+    image = Image.open(io.BytesIO(data))
+    assert (extension, image.mode, image.size) == ("png", "RGBA", (2400, 1200))
+    assert image.getpixel((0, 0))[3] == 0
+
+
 async def test_upload_rotates_by_exif_and_drops_metadata(
     client, db_session, normal_user, user_headers
 ):
@@ -234,7 +278,7 @@ async def test_upload_png_drops_metadata_keeps_transparency(
         b"<html>not an image</html>",
         make_image(image_format="GIF"),
         make_image()[:60],
-        make_image((8000, 6000)),
+        _gray_jpeg((9400, 7000)),
         make_image() + b"0" * slide_images.MAX_UPLOAD_BYTES,
     ],
     ids=["fake", "gif", "truncated", "too-many-pixels", "too-many-bytes"],
@@ -318,6 +362,28 @@ async def test_material_image_of_another_user_is_404(
     )
 
     assert response.status_code == 404
+
+
+async def test_material_deleted_while_attaching_its_image_is_404(
+    client, db_session, normal_user, user_headers, monkeypatch
+):
+    lecture = await _lecture(db_session, normal_user)
+    image = await _material_image(db_session, normal_user)
+    storage = get_storage()
+    copy_key = storage.copy_key
+
+    async def delete_then_copy(source_key: str, target_key: str) -> str:
+        await storage.delete_key(source_key)
+        return await copy_key(source_key, target_key)
+
+    monkeypatch.setattr(storage, "copy_key", delete_then_copy)
+
+    response = await client.put(
+        _url(lecture), headers=user_headers, data={"material_image_id": str(image.id)}
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Không tìm thấy hình trong tài liệu."
 
 
 async def test_slide_id_cannot_escape_lecture_folder():
@@ -429,6 +495,19 @@ async def test_run_refunds_only_failed_images(sessions, committed_user, monkeypa
     # Chạy lại job đã xong không hoàn thêm.
     assert await image_worker.run_image({}, str(job.id)) == "skipped"
     assert (await _reload(sessions, lecture))[2] == 26
+
+
+async def test_stop_after_partial_refund_reports_it(sessions, committed_user, monkeypatch):
+    """Bấm Dừng khi lần chạy vừa xong: báo đúng phần đã hoàn cho hình lỗi, không hoàn thêm."""
+    lecture, job = await _start(sessions, committed_user, "s1", "s2", "s3")
+    _fail_prompts(monkeypatch, "Mặt trời")
+    await image_worker.run_image({}, str(job.id))
+
+    async with sessions() as db:
+        stopped = await routes_lecture.cancel_lecture_run(job.id, lecture=lecture, db=db)
+
+    assert (stopped.status, stopped.refunded_credits) == (LectureJobStatus.COMPLETED, 2)
+    assert (await _reload(sessions, lecture))[2] == 30 - 4
 
 
 async def test_run_with_all_images_failed_refunds_once(sessions, committed_user, monkeypatch):
