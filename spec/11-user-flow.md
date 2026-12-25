@@ -1,6 +1,6 @@
 # 11. Luồng Sử Dụng Của Giáo Viên
 
-> **Trạng thái** (2026-12-23): Backend đã chạy từ tạo bài, dàn ý, soạn và sửa slide, vẽ hình khoa học, tạo hình AI tới tải PowerPoint, viết lời đọc, dựng và cập nhật video. Link chia sẻ đã có API, trang xem cho học sinh làm ở `PR-FE-15`. Web mới có bản cơ bản của từng bước, hoàn thiện ở `PR-FE-10` → `PR-FE-17`. Mới kiểm thử với LLM giả; nghiệm thu với model thật ở `PR-AI-06`. Các thẻ nằm trong [10-implementation-tasks.md](10-implementation-tasks.md). Lý do chọn hướng này ghi ở [ADR 005](decisions/005-stepwise-lecture-flow.md).
+> **Trạng thái** (2026-12-23): Backend đã chạy từ tạo bài, dàn ý, soạn và sửa slide, vẽ hình khoa học, tạo hình AI tới tải PowerPoint, viết lời đọc, dựng và cập nhật video. Link chia sẻ đã có API và trang xem cho học sinh (chưa thử trên điện thoại thật). Web mới có bản cơ bản của từng bước, hoàn thiện ở `PR-FE-10` → `PR-FE-17`. Mới kiểm thử với LLM giả; nghiệm thu với model thật ở `PR-AI-06`. Các thẻ nằm trong [10-implementation-tasks.md](10-implementation-tasks.md). Lý do chọn hướng này ghi ở [ADR 005](decisions/005-stepwise-lecture-flow.md).
 >
 > Nếu tài liệu khác nói khác file này về luồng sử dụng thì theo file này.
 
@@ -253,7 +253,7 @@ Bản đầu chỉ báo kết quả trong danh sách bài giảng, chưa gửi e
 | Tạo hình lỗi | Khung xám còn nguyên, nút "Thử lại" | Hoàn đúng số hình lỗi; các slide khác không bị khóa |
 | Dựng video lỗi | Nút "Thử lại" | Slide, lời đọc và video cũ còn, hoàn tiền lần chạy |
 | Máy chủ dừng đột ngột | Báo lỗi trong khoảng nửa giờ | Tự thu hồi lần chạy và hoàn tiền (`PR-CORE-05`) |
-| Link chia sẻ đã tắt | Học sinh thấy "Link không còn hoạt động" | Video của giáo viên không bị xóa |
+| Link chia sẻ đã tắt | Học sinh thấy "Link không còn hoạt động" và lời nhắc hỏi lại thầy cô | Video của giáo viên không bị xóa |
 
 ---
 

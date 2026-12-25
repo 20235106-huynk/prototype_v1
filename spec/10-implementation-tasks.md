@@ -1187,10 +1187,10 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/web/src/app/s/[token]/page.tsx` *(mới)*
   - `apps/web/src/lib/api.ts`
 - **Checklist triển khai & Review PR**:
-  - [ ] Hiện tên bài, trình phát video có chọn tốc độ phát (`0.75x`–`1.5x`) và mục lục thời gian (`chapters`) để chuyển nhanh tới từng phần/slide; không tải mã đăng nhập, không đặt cookie theo dõi
-  - [ ] Link đã tắt hiện "Link không còn hoạt động"
-  - [ ] URL video hết hạn khi đang xem thì tự xin lại và phát tiếp đúng chỗ
-  - [ ] Đặt `noindex` để link không lên công cụ tìm kiếm, và `Referrer-Policy: no-referrer` để không lộ token
+  - [x] Hiện tên bài, trình phát video có chọn tốc độ phát (`0.75x`–`1.5x`) và mục lục thời gian (`chapters`) để chuyển nhanh tới từng phần/slide; không tải mã đăng nhập, không đặt cookie theo dõi
+  - [x] Link đã tắt hiện "Link không còn hoạt động"
+  - [x] URL video hết hạn khi đang xem thì tự xin lại và phát tiếp đúng chỗ
+  - [x] Đặt `noindex` để link không lên công cụ tìm kiếm, và `Referrer-Policy: no-referrer` để không lộ token
   - [ ] Review PR: Thử trên Safari iOS và Chrome Android
 
 ---
