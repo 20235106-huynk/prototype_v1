@@ -7,7 +7,6 @@ import re
 from pathlib import Path
 from typing import Any, NamedTuple
 
-import fitz
 from fastapi import HTTPException, status
 from openai import AsyncOpenAI
 from openpyxl import load_workbook
@@ -16,7 +15,7 @@ from app.core.config import settings
 from app.core.llm_json import extract_json
 from app.domains.curricula.schemas import MAX_ITEMS, CurriculumItem
 from app.domains.lectures.standards_check import LessonActivity
-from app.domains.materials.parser import _FITZ_LOCK, DocumentProcessor, _check_office
+from app.domains.materials.parser import DocumentProcessor, check_office, pdf_page_count
 
 SOURCE_EXTENSIONS = {".xlsx", ".docx", ".pdf", ".txt", ".md"}
 MAX_SHEET_ROWS = 5000
@@ -76,7 +75,7 @@ def _cell_text(value: Any) -> str:
 
 
 def _read_xlsx(content: bytes) -> str:
-    _check_office(content, "XLSX")
+    check_office(content, "XLSX")
     book = load_workbook(io.BytesIO(content), read_only=True, data_only=True)
     lines: list[str] = []
     row_count = scanned = chars = 0
@@ -134,24 +133,11 @@ async def read_source(
     return text.replace("\x00", "").replace("\ufeff", "").strip()
 
 
-def _open_pdf(content: bytes) -> int:
-    with _FITZ_LOCK, fitz.open(stream=content, filetype="pdf") as doc:
-        if doc.needs_pass:
-            raise _unprocessable("File PDF có mật khẩu. Hãy gỡ mật khẩu rồi tải lại.")
-        return len(doc)
-
-
 async def check_pdf(
     content: bytes, page_start: int | None, page_end: int | None
 ) -> tuple[int, int]:
     """Kiểm tra mở được và khoảng trang, chưa đọc chữ. Trả khoảng trang sẽ đọc."""
-    try:
-        total = await asyncio.to_thread(_open_pdf, content)
-    except HTTPException:
-        raise
-    except Exception as error:
-        raise _unprocessable("File PDF bị hỏng, không mở được.") from error
-
+    total = await asyncio.to_thread(pdf_page_count, content)
     limit = settings.OCR_MAX_PAGES
     if page_start is None and page_end is None:
         if total > limit:
