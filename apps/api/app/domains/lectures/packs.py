@@ -3,7 +3,7 @@ import re
 import secrets
 import unicodedata
 from dataclasses import dataclass, field
-from typing import Literal, get_args
+from typing import Any, Literal, get_args
 from uuid import UUID
 
 from pydantic import ValidationError
