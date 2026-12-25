@@ -579,6 +579,7 @@ async def test_outline_is_refused_when_another_tab_used_the_last_free_run(
     monkeypatch: pytest.MonkeyPatch,
 ):
     monkeypatch.setattr(settings, "DAILY_FREE_OUTLINE_RUNS", 1)
+    charges = select(CreditTransaction.amount).where(CreditTransaction.user_id == normal_user.id)
     material = await _material(db_session, normal_user)
     first, second = [
         await _create(client, user_headers, material_id=str(material.id)) for _ in range(2)
@@ -592,7 +593,6 @@ async def test_outline_is_refused_when_another_tab_used_the_last_free_run(
     refused = await propose(second, 0)
     assert (refused.status_code, refused.json()["detail"]["code"]) == (409, "cost_changed")
     assert events.jobs == ["run_outline"]
-    charges = select(CreditTransaction.amount).where(CreditTransaction.user_id == normal_user.id)
     assert (await db_session.scalars(charges)).all() == []
 
     assert (await propose(second, 1)).json()["job"]["credit_cost"] == 1
