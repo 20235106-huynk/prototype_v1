@@ -1,4 +1,3 @@
-import asyncio
 import base64
 import io
 import math
@@ -9,6 +8,7 @@ import httpx
 
 from app.core.config import settings
 from app.core.runpod import RunpodQueueClient
+from app.media.ffmpeg import run_ffmpeg
 from app.media.tts_normalizer import normalize_for_tts
 
 
@@ -30,16 +30,16 @@ async def audio_duration_sec(audio: bytes) -> float:
 async def _decoded_duration_sec(audio: bytes) -> float:
     """Giải mã hết rồi đếm mẫu. ffprobe nhanh hơn nhưng chỉ ước lượng với mp3 thiếu mục lục."""
     sample_rate = 8000
-    proc = await asyncio.create_subprocess_exec(
-        *("ffmpeg", "-v", "error", "-i", "pipe:0"),
-        *("-f", "s16le", "-ac", "1", "-ar", str(sample_rate), "pipe:1"),
-        stdin=asyncio.subprocess.PIPE,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-    )
-    pcm, stderr = await proc.communicate(audio)
-    if proc.returncode != 0 or not pcm:
-        raise RuntimeError(f"Cannot read narration audio: {stderr.decode(errors='ignore')[-500:]}")
+    try:
+        pcm = await run_ffmpeg(
+            *("-v", "error", "-i", "pipe:0"),
+            *("-f", "s16le", "-ac", "1", "-ar", str(sample_rate), "pipe:1"),
+            stdin=audio,
+        )
+    except RuntimeError as error:
+        raise RuntimeError(f"Cannot read narration audio: {error}") from error
+    if not pcm:
+        raise RuntimeError("Cannot read narration audio: no sound")
     return len(pcm) / (2 * sample_rate)  # mỗi mẫu 2 byte
 
 
