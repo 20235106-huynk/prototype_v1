@@ -30,7 +30,7 @@ dev-api:
 dev-worker:
 	cd apps/api && uv run arq --watch app app.workers.settings.WorkerSettings
 
-dev-renderer:
+dev-renderer: env
 	pnpm --filter @lecture/renderer dev
 
 dev-web:

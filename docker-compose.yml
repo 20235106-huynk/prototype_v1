@@ -133,8 +133,7 @@ services:
       PORT: "4000"
       REMOTION_API_TOKEN: ${REMOTION_API_TOKEN:-internal-renderer-token}
       REMOTION_MAX_CONCURRENCY: ${REMOTION_MAX_CONCURRENCY:-1}
-    ports:
-      - "4000:4000"
+    # Không mở cổng ra máy chủ: chỉ api và worker trong mạng của compose gọi renderer.
 
   web:
     build:

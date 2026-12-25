@@ -75,33 +75,14 @@ Các model TTS thế hệ mới (Flow-Matching như F5-TTS hay LLM-backed như V
 
 Theo tài liệu vận hành trên Linux/Docker của Remotion, có 3 nguyên nhân ngầm làm Chromium gây tràn RAM (OOM) trong container:
 1. Docker mặc định chỉ cấp **64 MB** cho `/dev/shm` khiến Chromium thiếu bộ nhớ chia sẻ và crash ngang.
-2. Tham số `mediaCacheSizeInBytes` của `renderMedia()` mặc định chiếm tới **50% tổng RAM máy chủ** (tức 4 GB trên VPS 8 GB!).
-3. Tham số `concurrency` mặc định mở nhiều tab song song theo số nhân CPU.
+2. Tham số `mediaCacheSizeInBytes` của `renderMedia()` mặc định chiếm tới **50% RAM còn trống** (tức khoảng 4 GB trên VPS 8 GB). Ngân sách này chỉ dùng cho `<Video>` và `<Audio>` của `@remotion/media`; `LectureComposition` hiện dùng `<Audio>` của `remotion` nên chưa bị ảnh hưởng, giới hạn là để sẵn.
+3. Tham số `concurrency` mặc định mở số tab bằng nửa số nhân CPU (tối đa 8).
 
 ### Cấu hình khắc phục trực tiếp
-1. **Trong [docker-compose.yml](../docker-compose.yml) và [docker-compose.prod.yml](../docker-compose.prod.yml)** (dịch vụ `renderer`):
-   ```yaml
-   renderer:
-     shm_size: "1gb"
-     mem_limit: "3500m"
-   ```
-2. **Trong [apps/renderer/src/server.ts](../apps/renderer/src/server.ts)** khi gọi `renderMedia()`:
-   ```typescript
-   await renderMedia({
-     composition,
-     serveUrl,
-     codec: "h264",
-     outputLocation: outPath,
-     inputProps,
-     concurrency: 2, // Khóa cứng 2 tab thay vì để tự nhân theo số vCPU
-     mediaCacheSizeInBytes: 256 * 1024 * 1024, // Giới hạn cache ảnh/audio ở mức 256 MB
-     chromiumOptions: {
-       disableWebSecurity: true,
-       gl: "swiftshader",
-       args: ["--disable-dev-shm-usage", "--no-zygote"],
-     },
-   });
-   ```
+1. **Trong [docker-compose.yml](../docker-compose.yml) và [docker-compose.prod.yml](../docker-compose.prod.yml)** (dịch vụ `renderer`): `shm_size: "1gb"`. Trần RAM của container (`mem_limit`) làm ở `PR-OPS-02`.
+2. **Trong [apps/renderer/src/server.ts](../apps/renderer/src/server.ts)**: `concurrency` tối đa 2 (máy 1 nhân thì 1, vì Remotion báo lỗi khi vượt số nhân), `mediaCacheSizeInBytes` 256 MB, `gl: "swiftshader"`. Remotion không có tùy chọn `args` để thêm cờ tùy ý; `--no-zygote` đã được Remotion tự thêm.
+
+Chromium bị hệ điều hành tắt vì hết RAM thì Remotion thử lại một lần rồi báo lỗi; renderer trả 500 và worker chuyển sang FFmpeg.
 
 ---
 
