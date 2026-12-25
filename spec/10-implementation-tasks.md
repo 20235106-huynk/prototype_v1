@@ -886,10 +886,10 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/web/src/lib/api.ts`
   - `apps/web/src/app/page.tsx`
 - **Checklist triển khai & Review PR**:
-  - [ ] Lưu và xóa đồng bộ `refresh_token` trong `localStorage` khi đăng nhập / đăng xuất
-  - [ ] Trong `apiFetch`, khi gặp mã `401` (ngoại trừ các route `/auth/login`, `/auth/refresh`), tự gọi `POST /api/v1/auth/refresh` lấy token mới và gửi lại request ban đầu trong suốt với người dùng
-  - [ ] Áp dụng khóa `refreshPromise` dùng chung (Single-Flight) để nếu nhiều request gặp `401` cùng lúc thì chỉ gọi `/auth/refresh` đúng 1 lần duy nhất
-  - [ ] Chỉ khi `/auth/refresh` cũng thất bại mới xóa token và đưa người dùng về màn hình đăng nhập
+  - [x] Lưu và xóa đồng bộ `refresh_token` trong `localStorage` khi đăng nhập / đăng xuất
+  - [x] Trong `apiFetch`, khi gặp mã `401` (ngoại trừ các route `/auth/login`, `/auth/refresh`), tự gọi `POST /api/v1/auth/refresh` lấy token mới và gửi lại request ban đầu trong suốt với người dùng
+  - [x] Áp dụng khóa `refreshPromise` dùng chung (Single-Flight) để nếu nhiều request gặp `401` cùng lúc thì chỉ gọi `/auth/refresh` đúng 1 lần duy nhất
+  - [x] Chỉ khi máy chủ từ chối refresh token (`401`/`403`) mới xóa token và đưa người dùng về màn hình đăng nhập; mất mạng, `429`, `5xx` thì giữ phiên để thử lại. Tab khác đã đăng xuất hoặc đổi tài khoản thì không gửi request
   - [ ] Review PR: Thử làm hỏng `access_token` trong DevTools `localStorage` và bấm thao tác bất kỳ để xác nhận trang tự phục hồi mượt không nháy về màn Login
 
 ---
@@ -905,7 +905,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/web/src/features/lecture-workspace/use-lecture.ts`
   - `apps/web/src/features/job-progress/JobProgressPanel.tsx`
 - **Checklist triển khai & Review PR**:
-  - [x] Khi `EventSource.onerror` xảy ra, đóng kết nối cũ và gọi `GET /api/v1/lectures/{lecture_id}` kiểm tra trạng thái thật của lần chạy; gặp `401` thì báo đăng nhập lại (tự làm mới token chờ `PR-FE-01`), `403` hoặc `404` thì báo không mở được bài và thôi thử
+  - [x] Khi `EventSource.onerror` xảy ra, đóng kết nối cũ và gọi `GET /api/v1/lectures/{lecture_id}` kiểm tra trạng thái thật của lần chạy; token hết hạn thì làm mới rồi mở lại, không làm mới được vì bị từ chối mới báo đăng nhập lại, `403` hoặc `404` thì báo không mở được bài và thôi thử
   - [x] Nếu lần chạy vẫn đang làm, hiển thị *"Mạng chập chờn, đang kết nối lại..."* và tự mở lại `EventSource` theo nhịp `2s → 4s → 8s → 8s` (tối đa 4 lần); hết lượt thì báo rõ và có nút *Thử lại*; có mạng trở lại (sự kiện `online`) thì nối ngay
   - [x] Đảm bảo dọn sạch cả `EventSource` lẫn `clearTimeout` trong hàm cleanup khi đổi bài giảng hoặc đóng component
   - [ ] Review PR: Bật chế độ *Offline* trong Chrome DevTools 3 giây lúc job đang chạy rồi bật *Online* lại → thanh tiến độ và dàn ý tiếp tục chạy đến `100%`

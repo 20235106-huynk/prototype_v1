@@ -1,4 +1,11 @@
 import type { ConflictDetail } from "@lecture/design-system";
+import {
+  clearSession,
+  getAccessToken,
+  getRefreshToken,
+  isSameSession,
+  saveSession,
+} from "./session";
 
 export const API_BASE =
   process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") || "http://localhost:8000";
@@ -31,21 +38,87 @@ export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "Đã xảy ra lỗi.";
 }
 
-// TODO(PR-FE-01): Gặp 401 (trừ /auth/login, /auth/refresh) thì gọi /auth/refresh rồi gửi lại. Dùng
-//   chung một refreshPromise để nhiều request chỉ refresh một lần.
-async function send(path: string, options: RequestInit, token?: string): Promise<Response> {
+export const SESSION_EXPIRED = "Phiên đăng nhập đã hết hạn. Bạn đăng nhập lại.";
+const SESSION_CHANGED =
+  "Bạn đã đăng xuất hoặc đổi tài khoản ở tab khác. Đăng nhập lại đúng tài khoản rồi thử lại.";
+const OFFLINE = "Không kết nối được máy chủ. Bạn kiểm tra mạng rồi thử lại.";
+/** Làm mới token quá chừng này (ms) thì coi như lỗi mạng, để các request đang chờ không treo. */
+const REFRESH_TIMEOUT = 10_000;
+
+let notifyRejected = () => {};
+/** Đăng ký việc cần làm khi máy chủ từ chối refresh token (token đã được xóa). */
+export function onSessionRejected(listener: () => void) {
+  notifyRejected = listener;
+}
+
+/** Một request, không tự làm mới token. */
+async function request(path: string, options: RequestInit, token?: string): Promise<Response> {
   const headers = new Headers(options.headers);
   if (token) headers.set("Authorization", `Bearer ${token}`);
   if (typeof options.body === "string") headers.set("Content-Type", "application/json");
 
   const res = await fetch(`${API_BASE}/api/v1${path}`, { ...options, headers }).catch(() => {
-    throw new ApiError("Không kết nối được máy chủ. Bạn kiểm tra mạng rồi thử lại.", 0);
+    throw new ApiError(OFFLINE, 0);
   });
   if (!res.ok) {
     const body = await res.json().catch(() => null);
     throw toApiError(res.status, body?.detail);
   }
   return res;
+}
+
+/**
+ * Đổi refresh token lấy cặp mới. Chỉ xóa phiên khi máy chủ từ chối (401/403); mất mạng, 429, 5xx
+ * thì giữ nguyên để thử lại. Trong lúc chờ, tab khác có thể đã đổi phiên: khi đó không đụng vào.
+ */
+async function requestNewTokens(): Promise<void> {
+  const used = getRefreshToken();
+  try {
+    // Phiên lưu từ trước khi có refresh token thì không làm mới được.
+    if (!used) throw new ApiError(SESSION_EXPIRED, 401);
+    const res = await request("/auth/refresh", {
+      ...json("POST", { refresh_token: used }),
+      signal: AbortSignal.timeout(REFRESH_TIMEOUT),
+    });
+    const tokens = await res.json().catch(() => {
+      throw new ApiError(OFFLINE, 0);
+    });
+    if (getRefreshToken() === used) saveSession(tokens);
+  } catch (err) {
+    if (!(err instanceof ApiError && (err.status === 401 || err.status === 403))) throw err;
+    if (getRefreshToken() !== used) return;
+    clearSession();
+    notifyRejected();
+    throw new ApiError(SESSION_EXPIRED, 401);
+  }
+}
+
+let refreshing: Promise<void> | null = null;
+
+/** Nhiều request cùng gặp 401 thì chỉ làm mới một lần. */
+function refreshSession(): Promise<void> {
+  refreshing ??= requestNewTokens().finally(() => (refreshing = null));
+  return refreshing;
+}
+
+/** Token để gửi thay cho `token` mà nơi gọi đang giữ; không bao giờ là của tài khoản khác. */
+function tokenFor(token: string): string {
+  if (!isSameSession(token)) throw new ApiError(SESSION_CHANGED, 401);
+  return getAccessToken() || token;
+}
+
+/** Request có đăng nhập: gặp 401 thì làm mới token rồi gửi lại đúng một lần. */
+async function send(path: string, options: RequestInit, token?: string): Promise<Response> {
+  if (!token) return request(path, options);
+  const used = tokenFor(token);
+  try {
+    return await request(path, options, used);
+  } catch (err) {
+    if (!(err instanceof ApiError && err.status === 401)) throw err;
+    // Token đã khác tức là request hoặc tab khác vừa làm mới: gửi lại luôn.
+    if (tokenFor(token) === used) await refreshSession();
+    return request(path, options, tokenFor(token));
+  }
 }
 
 export async function apiFetch<T>(

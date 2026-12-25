@@ -3,7 +3,18 @@
 /** Đăng nhập dùng chung cho các trang của giáo viên. Trang của học sinh không dùng file này. */
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import type { User } from "@lecture/design-system";
-import { errorMessage, getMe, login } from "@/lib/api";
+import {
+  ApiError,
+  clearSession,
+  endSession,
+  errorMessage,
+  getAccessToken,
+  getMe,
+  login,
+  onSessionRejected,
+  saveSession,
+  SESSION_EXPIRED,
+} from "@/lib/api";
 
 interface AuthContextValue {
   /** false khi còn đang đọc phiên đã lưu. */
@@ -11,6 +22,8 @@ interface AuthContextValue {
   token: string;
   user: User | null;
   error: string;
+  /** Có phiên đã lưu nhưng chưa kiểm tra được (mất mạng, máy chủ lỗi). */
+  restoreError: string;
   signIn: (email: string, password: string) => Promise<void>;
   signOut: () => void;
   /** Tải lại số credit. */
@@ -25,35 +38,46 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [error, setError] = useState("");
 
-  // TODO(PR-FE-01): Xóa cả refresh_token khi đăng xuất.
+  const [restoreError, setRestoreError] = useState("");
+
   const signOut = useCallback(() => {
-    localStorage.removeItem("access_token");
+    endSession(token);
     setToken("");
     setUser(null);
-  }, []);
+    setError("");
+  }, [token]);
 
   useEffect(() => {
-    // TODO(PR-FE-01): Đọc và kiểm tra cả refresh_token khi mở lại trang.
-    const saved = localStorage.getItem("access_token");
+    onSessionRejected(() => {
+      setToken("");
+      setUser(null);
+      setError(SESSION_EXPIRED);
+    });
+    const saved = getAccessToken();
     if (!saved) {
       setReady(true);
       return;
     }
     getMe(saved)
       .then((me) => {
-        setToken(saved);
+        // getMe có thể vừa làm mới token.
+        setToken(getAccessToken());
         setUser(me);
       })
-      .catch(signOut)
+      .catch((err) => {
+        // Chỉ bỏ phiên khi máy chủ từ chối; lỗi mạng hay máy chủ thì giữ để thử lại.
+        const rejected = err instanceof ApiError && (err.status === 401 || err.status === 403);
+        if (!rejected) setRestoreError(errorMessage(err));
+        else if (getAccessToken() === saved) clearSession();
+      })
       .finally(() => setReady(true));
-  }, [signOut]);
+  }, []);
 
   async function signIn(email: string, password: string) {
     setError("");
     try {
       const res = await login(email, password);
-      // TODO(PR-FE-01): Lưu thêm res.refresh_token.
-      localStorage.setItem("access_token", res.access_token);
+      saveSession(res);
       const me = await getMe(res.access_token);
       setToken(res.access_token);
       setUser(me);
@@ -67,7 +91,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [token]);
 
   return (
-    <AuthContext.Provider value={{ ready, token, user, error, signIn, signOut, refreshUser }}>
+    <AuthContext.Provider value={{ ready, token, user, error, restoreError, signIn, signOut, refreshUser }}>
       {children}
     </AuthContext.Provider>
   );
