@@ -71,6 +71,8 @@ def video_input_hash(deck: SlideDeckSpec, options: RenderOptions, language: str)
     Không gồm ghi chú đứng lớp, kết quả đối chiếu và gợi ý hình. Thêm thứ mới vào SlideCanvas thì
     thêm cả ở đây.
     """
+    # TODO(PR-DS-03, PR-DS-04): Thêm background_motif và slide.elements, chỉ khi khác mặc định để
+    # video cũ không bị báo là đã cũ.
     slides = [
         {
             "text": [slide.title, slide.subtitle or "", slide.formula_latex or ""]

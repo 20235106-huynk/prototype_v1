@@ -169,6 +169,7 @@ flowchart TD
   - `background_motif`: `"none" | "blueprint_grid" | "terminal_dots" | "editorial_lines" | "clean_cards"`.
 - **Trên `SlideSpec` (`packages/design-system/src/types/slide.ts` & `apps/api/app/media/slide_spec.py`)**:
   - `elements?: SlideElement[]` — mảng các khối thành phần chuyên môn đặt trong vùng nội dung chính của slide (tương thích ngược 100%: nếu `elements` rỗng hoặc không truyền, `SlideCanvas` vẽ theo `bullets` / `left_column` / `formula_latex` như hiện tại).
+  - Khối AI trả sai hoặc lạ thì máy chủ bỏ riêng khối đó (tối đa 6 khối một slide). Giáo viên gửi khối sai thì nhận `422`; web không gửi `elements` thì máy chủ giữ các khối đang có.
   - `visual_element_id?: string | null` — tham chiếu tới bản ghi `visual_elements.id` nếu hình trên slide lấy từ kho tái sử dụng.
 
 ---

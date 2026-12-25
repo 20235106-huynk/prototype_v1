@@ -131,6 +131,13 @@ async def _write(
     return deck
 
 
+async def test_deck_takes_the_background_motif_of_the_pack(
+    db_session: AsyncSession, normal_user: User
+):
+    deck = await _write(db_session, normal_user, subject_pack="languages")
+    assert deck.background_motif == "clean_cards"
+
+
 # --- Route ---------------------------------------------------------------------------------------
 
 

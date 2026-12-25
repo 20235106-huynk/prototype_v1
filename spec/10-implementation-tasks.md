@@ -43,8 +43,8 @@ Dự án có **8 thẻ sinh file migration mới** nối tiếp `0002_custom_sub
 ```mermaid
 flowchart LR
     T0["Track 0: PR-FLOW-01..13\n(Luồng sử dụng của giáo viên)"]
-    T1["Track 1: PR-TEST-01..05 & PR-CORE-01..06\n(Test & Gia cố lõi Backend)"]
-    T2["Track 2: PR-PIPE-01..14\n(PDF 2 cột, hình gốc, hình khoa học, OCR nền, PPTX, Cache TTS)"]
+    T1["Track 1: PR-TEST-01..05 & PR-CORE-01..07\n(Test & Gia cố lõi Backend)"]
+    T2["Track 2: PR-PIPE-01..15\n(PDF 2 cột, hình gốc, hình khoa học, OCR nền, PPTX, Cache TTS)"]
     T3["Track 3: PR-FE-01..17\n(Web UX & Trình sửa SlideStudio)"]
     T4["Track 4: PR-DS-01..09\n(Design System 3 tầng theo môn)"]
     T5["Track 5: PR-LIB-01..07\n(Kho Visual Element AI tái sử dụng)"]
@@ -375,7 +375,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 
 ---
 
-## Track 1: Kiểm Thử Tự Động, Bảo Mật API & Độ Bền Dữ Liệu Lõi (11 Thẻ)
+## Track 1: Kiểm Thử Tự Động, Bảo Mật API & Độ Bền Dữ Liệu Lõi (12 Thẻ)
 
 ### `[PR-TEST-01]` Dựng khung chạy `pytest-asyncio` và DB Rollback Fixture ✅
 - **Labels**: `backend`, `testing`, `P0`, `Size-S` (1.5h · ~120 dòng)
@@ -453,13 +453,13 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 - **Blocked by**: `PR-TEST-02`
 - **Nhánh Git**: `test/pr-test-05-subject-packs`
 - **Giải thích bối cảnh & Lý do**:
-  Giáo viên có thể tự tạo gói môn học riêng (`is_public=False`) qua `PackAssistantService` (`pack_assistant.py`), còn Admin có thể mở công khai (`is_public=True`). Phải đảm bảo người dùng khác không thể đọc, ghi đè, xóa hoặc mượn `slug` gói riêng tư của người khác, và không ai xóa được 7 gói mặc định của hệ thống.
+  Giáo viên có thể tự tạo gói môn học riêng (`is_public=False`) qua `PackAssistantService` (`pack_assistant.py`), còn Admin có thể công khai một bản sao của gói đó (gói gốc giữ nguyên). Phải đảm bảo người dùng khác không thể đọc, ghi đè, xóa hoặc mượn `slug` gói riêng tư của người khác, và không ai xóa được 7 gói mặc định của hệ thống.
 - **File chạm tới**:
   - `apps/api/tests/test_subject_packs.py` *(mới)*
 - **Checklist triển khai & Review PR**:
   - [x] Test `POST /api/v1/packs/generate-draft` (chế độ Mock) sinh đủ bản nháp `SubjectPackDraft` hợp lệ mà không trừ credit (`COST_PACK_ASSISTANT=0`)
   - [x] Test cô lập quyền riêng tư: User A lưu gói `is_public=False` → User B gọi `GET /packs` không thấy, gọi `PUT` hoặc `DELETE` vào `slug` của A bị từ chối, truyền `slug` của A vào `resolve_subject_pack` tự fallback về `general`
-  - [x] Test chia sẻ công khai: Admin bật `is_public=True` → mọi user đều thấy trong `GET /packs`
+  - [x] Test chia sẻ công khai: Admin bật `is_public=True` cho gói của giáo viên → mọi user đều thấy bản sao trong `GET /packs`, gói gốc vẫn riêng tư
   - [x] Test bảo vệ gói hệ thống: gọi `DELETE /api/v1/packs/general` hoặc một trong 7 gói mặc định bị từ chối `400`/`404`
   - [x] Review PR: Đảm bảo kiểm tra đủ cả 3 quyền: chủ sở hữu, người dùng khác và Admin
 
@@ -580,22 +580,44 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 
 ---
 
-## Track 2: Nâng Cấp Pipeline Tài Liệu, Xuất File & Quản Lý Media (14 Thẻ)
+### `[PR-CORE-07]` Đổi mật khẩu thì hủy mọi phiên đăng nhập cũ
+- **Labels**: `backend`, `frontend`, `P1`, `Size-M` (2h · ~150 dòng)
+- **Blocked by**: `PR-FE-01`
+- **Nhánh Git**: `feat/pr-core-07-revoke-sessions`
+- **Giải thích bối cảnh & Lý do**:
+  Token đăng nhập chỉ được kiểm tra chữ ký và hạn dùng. Đổi mật khẩu không vô hiệu token đã cấp, và mỗi lần làm mới lại được thêm 14 ngày, nên ai lấy được token vẫn vào được mãi, trừ khi Admin khóa tài khoản.
+- **File chạm tới**:
+  - `apps/api/app/domains/auth/` (`models.py`, `service.py`, `deps.py`, `router.py`) & `apps/api/app/core/security.py`
+  - `apps/api/app/admin/views.py`
+  - `apps/api/alembic/versions/` *(migration mới, lấy số kế tiếp lúc bắt đầu làm)*
+  - `apps/api/tests/test_auth.py` & `apps/web/src/lib/auth.tsx`
+- **Checklist triển khai & Review PR**:
+  - [ ] Thêm số phiên bản phiên vào `users` và vào cả access token lẫn refresh token; số trong token khác số của user thì trả `401`
+  - [ ] Mọi đường đổi mật khẩu (API Admin, trang `/admin`) đều tăng số này; phiên đang mở ở `/admin` của tài khoản đó cũng bị thoát
+  - [ ] Thêm nút **Đăng xuất khỏi mọi thiết bị**; đăng xuất thường chỉ thoát máy đang dùng
+  - [ ] Token cấp trước khi có thẻ này: chọn cách xử lý và ghi rõ trong PR (mọi người có thể phải đăng nhập lại một lần)
+  - [ ] Viết test: đổi mật khẩu thì access token và refresh token cũ đều nhận `401`, token mới dùng được, tài khoản khác không bị ảnh hưởng
+
+---
+
+## Track 2: Nâng Cấp Pipeline Tài Liệu, Xuất File & Quản Lý Media (15 Thẻ)
 
 ### `[PR-PIPE-01]` Bộ định tuyến độ phức tạp trang PDF (`Page Complexity Router`) cho PDF 2 cột & Công thức
 - **Labels**: `backend`, `P1`, `Size-M` (2h · ~140 dòng)
 - **Blocked by**: `PR-TEST-04`
 - **Nhánh Git**: `feat/pr-pipe-01-pdf-complexity-router`
 - **Giải thích bối cảnh & Lý do**:
-  Hàm `_parse_pdf_hybrid` trong `app/domains/materials/parser.py` hiện chỉ gửi trang PDF đi quét Vision OCR khi trang có `< 50 ký tự`. Với bài báo khoa học 2 cột (IEEE/ACM) hoặc giáo trình Toán bị vỡ bảng mã font (`\ufffd`), PyMuPDF vẫn bóc ra hàng nghìn ký tự nhưng dòng cột trái bị nối nhầm sang cột phải và công thức biến thành ký tự rác.
+  Hàm `_parse_pdf_hybrid` trong `app/domains/materials/parser.py` trước đây chỉ gửi trang PDF đi quét Vision OCR khi trang có `< 50 ký tự`. Với bài báo khoa học 2 cột (IEEE/ACM) hoặc giáo trình Toán bị vỡ bảng mã font (`\ufffd`), PyMuPDF vẫn bóc ra hàng nghìn ký tự nhưng dòng cột trái bị nối nhầm sang cột phải và công thức biến thành ký tự rác.
 - **File chạm tới**:
   - `apps/api/app/domains/materials/parser.py`
-  - `apps/api/tests/test_materials.py`
+  - `apps/api/tests/test_pdf_ocr_routing.py`
 - **Checklist triển khai & Review PR**:
-  - [ ] Viết hàm `_needs_vision_ocr(page: fitz.Page, text: str) -> bool` phát hiện 3 trường hợp: (1) ít hơn `OCR_MIN_CHARS_PER_PAGE` ký tự, (2) xuất hiện ký tự vỡ font `\ufffd` / mật độ ký tự lạ cao, (3) bố cục 2 cột chữ song song qua tọa độ `x0, x1` của `page.get_text("blocks")`
-  - [ ] Khi phát hiện trang phức tạp (và tổng số trang quét chưa vượt trần `settings.OCR_MAX_PAGES`), kết xuất trang đó ra PNG 150 DPI gửi qua `OCRService` để lấy Markdown + LaTeX chuẩn
-  - [ ] Bổ sung unit test cho cả 3 trường hợp: PDF 1 cột sạch (không gọi OCR), PDF 2 cột song song (gọi OCR) và PDF chứa `\ufffd` (gọi OCR)
-  - [ ] Review PR: Giữ nguyên chặn trần `OCR_MAX_PAGES` để bảo vệ chi phí GPU khi người dùng upload sách dài hàng trăm trang
+  - [x] Viết hàm `_needs_vision_ocr(page: fitz.Page, text: str) -> bool` phát hiện 3 trường hợp: (1) ít hơn `OCR_MIN_CHARS_PER_PAGE` ký tự, (2) xuất hiện ký tự vỡ font `\ufffd` / mật độ ký tự lạ cao, (3) hai cột bị trộn dòng: xét từng dòng của `page.get_text("dict")` theo thứ tự đọc. Chỉ gửi trang hai cột khi dòng bị trộn, trang đọc đúng thứ tự thì giữ lớp chữ
+  - [x] Khi phát hiện trang phức tạp (và tổng số trang quét chưa vượt trần `settings.OCR_MAX_PAGES`), kết xuất trang đó ra PNG 150 DPI gửi qua `OCRService` để lấy Markdown + LaTeX chuẩn
+  - [x] Bổ sung unit test cho cả 3 trường hợp: PDF 1 cột sạch (không gọi OCR), PDF 2 cột bị trộn dòng (gọi OCR) và PDF chứa `\ufffd` (gọi OCR)
+  - [x] Review PR: Giữ nguyên chặn trần `OCR_MAX_PAGES` để bảo vệ chi phí GPU khi người dùng upload sách dài hàng trăm trang
+  - [ ] Thử ngưỡng nhận diện (đầu `materials/parser.py`) trên sách thật, bài báo hai cột thật
+- **Giới hạn đã biết**: vị trí hình gốc trong trang tính theo lớp chữ, còn mục của trang gửi OCR lấy từ kết quả OCR, nên hình ở trang đó có thể gắn vào mục khác của cùng trang. Trang đã đủ chữ chỉ chờ OCR tối đa 60 giây, nên lúc GPU khởi động lâu trang bị trộn có thể vẫn giữ chữ gốc. Đoạn hai cột quá ngắn (dưới 8 câu bị cắt) không được nhận ra.
 
 ---
 
@@ -874,6 +896,27 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 
 ---
 
+### `[PR-PIPE-15]` Chuyển hình trong bài và file lời đọc sang kho riêng tư
+- **Labels**: `backend`, `frontend`, `P1`, `Size-L` (3h · ~250 dòng)
+- **Blocked by**: `PR-FLOW-08`, `PR-PIPE-09`
+- **Nhánh Git**: `feat/pr-pipe-15-private-lecture-media`
+- **Giải thích bối cảnh & Lý do**:
+  `PR-FLOW-08` đã đưa video và tài liệu gốc vào bucket riêng tư. Hình cắt từ tài liệu, hình trên slide và file lời đọc vẫn ở bucket công khai: ai có địa chỉ là mở được, kể cả khi giáo viên không chia sẻ bài. Cần xong trước khi có người dùng thật.
+- **File chạm tới**:
+  - `apps/api/app/media/slide_urls.py` & `apps/api/app/domains/lectures/` (`narration.py`, `slide_images.py`, `source_images.py`, `routes_slides.py`)
+  - `apps/api/app/domains/materials/router.py` & `apps/api/app/workers/runs/video.py`
+  - `apps/web/src/features/slide-studio/` & `apps/web/src/features/video-branch/`
+  - `spec/08-local-dev-and-deployment.md`
+- **Checklist triển khai & Review PR**:
+  - [ ] Ghi và đọc `materials/*/*/images/`, `lectures/*/visuals/`, `lectures/*/audio/` ở kho riêng tư; API trả URL ký có hạn
+  - [ ] Mở bài lâu hơn hạn của URL thì hình và lời đọc vẫn dùng được, không làm mất chữ chưa lưu
+  - [ ] URL ký đổi mỗi lần gọi: không làm giáo viên tải lại toàn bộ hình sau mỗi lần lưu, và không bị lưu vào `deck_json`
+  - [ ] Renderer, FFmpeg, PowerPoint, nhân bản bài và xóa bài đọc đúng kho mới
+  - [ ] Thêm bước chép file cũ sang bucket riêng tư vào danh sách việc khi triển khai (`spec/08`)
+  - [ ] Viết test: địa chỉ công khai của hình và lời đọc không mở được, URL ký mở được, hết hạn thì bị từ chối
+
+---
+
 ## Track 3: Hoàn Thiện Giao Diện Web & Trình Sửa `SlideStudio` (17 Thẻ)
 
 ### `[PR-FE-01]` Tự động làm mới JWT (`refresh_token`) ngầm trên trình duyệt khi hết hạn 60 phút
@@ -886,10 +929,10 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/web/src/lib/api.ts`
   - `apps/web/src/app/page.tsx`
 - **Checklist triển khai & Review PR**:
-  - [ ] Lưu và xóa đồng bộ `refresh_token` trong `localStorage` khi đăng nhập / đăng xuất
-  - [ ] Trong `apiFetch`, khi gặp mã `401` (ngoại trừ các route `/auth/login`, `/auth/refresh`), tự gọi `POST /api/v1/auth/refresh` lấy token mới và gửi lại request ban đầu trong suốt với người dùng
-  - [ ] Áp dụng khóa `refreshPromise` dùng chung (Single-Flight) để nếu nhiều request gặp `401` cùng lúc thì chỉ gọi `/auth/refresh` đúng 1 lần duy nhất
-  - [ ] Chỉ khi `/auth/refresh` cũng thất bại mới xóa token và đưa người dùng về màn hình đăng nhập
+  - [x] Lưu và xóa đồng bộ `refresh_token` trong `localStorage` khi đăng nhập / đăng xuất
+  - [x] Trong `apiFetch`, khi gặp mã `401` (ngoại trừ các route `/auth/login`, `/auth/refresh`), tự gọi `POST /api/v1/auth/refresh` lấy token mới và gửi lại request ban đầu trong suốt với người dùng
+  - [x] Áp dụng khóa `refreshPromise` dùng chung (Single-Flight) để nếu nhiều request gặp `401` cùng lúc thì chỉ gọi `/auth/refresh` đúng 1 lần duy nhất
+  - [x] Chỉ khi máy chủ từ chối refresh token (`401`/`403`) mới xóa token và đưa người dùng về màn hình đăng nhập; mất mạng, `429`, `5xx` thì giữ phiên để thử lại. Tab khác đã đăng xuất hoặc đổi tài khoản thì không gửi request
   - [ ] Review PR: Thử làm hỏng `access_token` trong DevTools `localStorage` và bấm thao tác bất kỳ để xác nhận trang tự phục hồi mượt không nháy về màn Login
 
 ---
@@ -905,7 +948,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/web/src/features/lecture-workspace/use-lecture.ts`
   - `apps/web/src/features/job-progress/JobProgressPanel.tsx`
 - **Checklist triển khai & Review PR**:
-  - [x] Khi `EventSource.onerror` xảy ra, đóng kết nối cũ và gọi `GET /api/v1/lectures/{lecture_id}` kiểm tra trạng thái thật của lần chạy; gặp `401` thì báo đăng nhập lại (tự làm mới token chờ `PR-FE-01`), `403` hoặc `404` thì báo không mở được bài và thôi thử
+  - [x] Khi `EventSource.onerror` xảy ra, đóng kết nối cũ và gọi `GET /api/v1/lectures/{lecture_id}` kiểm tra trạng thái thật của lần chạy; token hết hạn thì làm mới rồi mở lại, không làm mới được vì bị từ chối mới báo đăng nhập lại, `403` hoặc `404` thì báo không mở được bài và thôi thử
   - [x] Nếu lần chạy vẫn đang làm, hiển thị *"Mạng chập chờn, đang kết nối lại..."* và tự mở lại `EventSource` theo nhịp `2s → 4s → 8s → 8s` (tối đa 4 lần); hết lượt thì báo rõ và có nút *Thử lại*; có mạng trở lại (sự kiện `online`) thì nối ngay
   - [x] Đảm bảo dọn sạch cả `EventSource` lẫn `clearTimeout` trong hàm cleanup khi đổi bài giảng hoặc đóng component
   - [ ] Review PR: Bật chế độ *Offline* trong Chrome DevTools 3 giây lúc job đang chạy rồi bật *Online* lại → thanh tiến độ và dàn ý tiếp tục chạy đến `100%`
@@ -1211,7 +1254,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 
 ---
 
-### `[PR-DS-02]` Đồng bộ Pydantic Schema `SlideElement` & Migration mở rộng bảng `subject_packs`
+### `[PR-DS-02]` Đồng bộ Pydantic Schema `SlideElement` & Migration mở rộng bảng `subject_packs` ✅
 - **Labels**: `backend`, `design-system`, `P1`, `Size-M` (2h · ~195 dòng)
 - **Blocked by**: `PR-DS-01`, `PR-CORE-01`
 - **Nhánh Git**: `feat/pr-ds-02-python-element-schema-and-packs`
@@ -1220,13 +1263,13 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 - **File chạm tới**:
   - `apps/api/app/media/slide_spec.py`
   - `apps/api/app/domains/lectures/models.py` & `schemas.py` & `packs.py` & `composer.py`
-  - `apps/api/alembic/versions/0008_extend_subject_packs_design_preset.py` *(mới)*
+  - `apps/api/alembic/versions/0008_subject_pack_design_preset.py` *(mới)*
   - `apps/api/tests/test_subject_packs.py`
 - **Checklist triển khai & Review PR**:
-  - [ ] Khai báo đủ 19 model Pydantic ghép thành Discriminated Union `SlideElement = Annotated[Union[...], Field(discriminator="type")]` trong `app/media/slide_spec.py`; gắn `elements: list[SlideElement] = Field(default_factory=list)` vào `SlideSpec` và `background_motif: str = "none"` vào `SlideDeckSpec` (do `LectureComposer` tự gán từ `pack.background_motif`); tên trường và quy ước công thức `$...$` giống hệt `types/elements.ts` (`spec/04` mục 2)
-  - [ ] Tạo migration thêm 3 cột `preferred_elements` (`JSONB`, default `[]`), `visual_style_prompt` (`Text`, default `""`) và `background_motif` (`String(32)`, default `"none"`) vào bảng `subject_packs`
-  - [ ] Điền cấu hình chuẩn của 3 trường này cho cả 7 gói mặc định trong `BUILTIN_SUBJECT_PACKS` (`packs.py`)
-  - [ ] Review PR: Kiểm tra cả bài giảng JSON cũ (không có khóa `elements` / `background_motif`) lẫn JSON mới đều parse qua `SlideDeckSpec.model_validate` thành công
+  - [x] Khai báo đủ 19 model Pydantic ghép thành Discriminated Union `SlideElement = Annotated[Union[...], Field(discriminator="type")]` trong `app/media/slide_spec.py`; gắn `elements: list[SlideElement] = Field(default_factory=list)` vào `SlideSpec` và `background_motif: str = "none"` vào `SlideDeckSpec` (do `LectureComposer` tự gán từ `pack.background_motif`); tên trường và quy ước công thức `$...$` giống hệt `types/elements.ts` (`spec/04` mục 2)
+  - [x] Tạo migration thêm 3 cột `preferred_elements` (`JSONB`, default `[]`), `visual_style_prompt` (`Text`, default `""`) và `background_motif` (`String(32)`, default `"none"`) vào bảng `subject_packs`
+  - [x] Điền cấu hình chuẩn của 3 trường này cho cả 7 gói mặc định trong `BUILTIN_SUBJECT_PACKS` (`packs.py`)
+  - [x] Review PR: Kiểm tra cả bài giảng JSON cũ (không có khóa `elements` / `background_motif`) lẫn JSON mới đều parse qua `SlideDeckSpec.model_validate` thành công
 
 ---
 
@@ -1242,6 +1285,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 - **Checklist triển khai & Review PR**:
   - [ ] Tạo component `<SlideBackdropMotif motif={...} theme={...} scale={...} />` vẽ họa tiết bằng SVG/CSS thuần nhẹ với độ mờ rất tinh tế (`opacity: 0.05..0.09` dựa trên `theme.is_dark`)
   - [ ] Mở rộng `SlideCanvasProps["deck"]` nhận thêm `"background_motif"` và đặt lớp `<SlideBackdropMotif motif={deck.background_motif ?? "none"} ... />` nằm ngay dưới lớp nội dung (`pointerEvents: "none"`) trong `<SlideCanvas />`
+  - [ ] Thêm `background_motif` vào `video_input_hash` (chỉ khi khác `"none"`, để video cũ không bị báo là đã cũ)
   - [ ] Review PR: Đính kèm ảnh chụp 4 họa tiết trên cả nền `stem_blueprint` (Tối) và `modern_light` (Sáng), đảm bảo họa tiết không làm rối mắt hay giảm độ rõ của chữ nhỏ
 
 ---
@@ -1262,6 +1306,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - [ ] Hiện thực `StepDerivation` (chuỗi `Bước 1 → Bước 2 → Bước 3` kèm ghi chú phép biến đổi) và `PitfallAlert` (hộp cảnh báo lỗi thường mắc)
   - [ ] Một hàm dùng chung vẽ câu chữ xen công thức `$...$` (`\$` là dấu đô la thật) cho các trường ghi trong `spec/04` mục 2; DS-07 dùng lại
   - [ ] Tạo `ElementRenderer.tsx` điều phối theo `element.type` và tích hợp vào `<SlideCanvas />`
+  - [ ] Thêm `elements` vào `video_input_hash` và `visible_text` (chỉ khi có khối, để video và lời đọc cũ không bị báo là đã cũ)
   - [ ] Review PR: Mọi cỡ chữ, bo góc, padding đều nhân qua hàm `px(...)` và hiển thị đẹp ở cả `1080p` lẫn `720p`
 
 ---
@@ -1348,6 +1393,8 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/web/src/features/slide-studio/SlideStudio.tsx`
 - **Checklist triển khai & Review PR**:
   - [ ] Đưa danh sách `pack.preferred_elements` kèm ví dụ JSON ngắn gọn và quy ước công thức (`spec/04` mục 2) vào prompt soạn chương của `LectureComposer` (và cập nhật Mock Mode sinh thử ít nhất 1 `SlideElement` mẫu đúng môn học để dễ test local)
+  - [ ] Thêm `elements` vào `SlideDraft` với cùng bộ lọc `keep_valid_elements` (một khối sai chỉ mất khối đó); mã `source_section_id` AI bịa thì bỏ; `bloom_level` lạ ở một mục tiêu thì bỏ riêng nhãn đó
+  - [ ] Ô bắt buộc của khối để trống khi giáo viên sửa: chỉ rõ ô nào, không để cả lần lưu bị `422` với câu lỗi chung
   - [ ] Cập nhật `PackAssistantService` để khi giáo viên tạo môn mới, LLM tự chọn luôn `preferred_elements`, `background_motif` và `visual_style_prompt` phù hợp
   - [ ] Trong `SlideStudio.tsx`, hiển thị khung chỉnh sửa các trường văn bản của `activeSlide.elements` (và nút xóa/thêm nhanh element mẫu)
   - [ ] Bổ sung khối render HTML/text tương ứng trong `slide_renderer.py` để bản trình chiếu HTML5 độc lập cũng hiển thị đầy đủ dữ liệu trong `elements`, kể cả công thức `$...$`
@@ -1559,26 +1606,23 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 
 ---
 
-### `[PR-AI-05]` Đánh thức sớm GPU (`Pre-warm Ping` chạy ngầm) ngay lúc người dùng tải Học liệu lên
-- **Labels**: `backend`, `ai-runpod`, `P2`, `Size-S` (1h · ~75 dòng)
+### `[PR-AI-05]` Giữ LLM còn nóng bằng cấu hình endpoint Runpod, không ping GPU
+- **Labels**: `ai-runpod`, `docs`, `P2`, `Size-S` (1h)
 - **Blocked by**: Không
-- **Nhánh Git**: `perf/pr-ai-05-runpod-prewarm-ping`
+- **Nhánh Git**: `fix/owner-decisions-packs-admin-limits`
 - **Giải thích bối cảnh & Lý do**:
-  Giữa lúc người dùng upload xong tài liệu và lúc họ chọn xong cấu hình yêu cầu dàn ý thường cách nhau 10–25 giây. Bắn ngầm một tín hiệu kiểm tra sức khỏe không chặn (`fire-and-forget`) sang endpoint Runpod ngay lúc upload giúp FlashBoot khởi động trước card GPU, xóa gần hết cảm giác chờ Cold Start.
-- **Chưa làm phần đánh thức (kiểm tra ngày 2026-12-23), chờ quyết định**:
-  - `GET /health` chỉ trả số liệu job và worker ([operation reference](https://docs.runpod.io/serverless/endpoints/operation-reference)). Runpod bật worker khi có request cần xử lý ([overview](https://docs.runpod.io/serverless/overview)), nên ping như mô tả ở trên nhiều khả năng không đánh thức được gì.
-  - Sau khi tải tài liệu chỉ LLM là có ích (dàn ý không dùng hình hay giọng đọc), và lúc tải lên LLM đã được gọi để tóm tắt từng mục dài từ 120 ký tự (`ENABLE_SEMANTIC_SECTION_SUMMARY=true` là mặc định).
-  - Worker tự tắt sau idle timeout, mặc định 5 giây nếu tạo endpoint trên console, 10 giây nếu tạo qua REST v2 ([endpoint settings](https://docs.runpod.io/serverless/endpoints/endpoint-configurations#idle-timeout)), không đủ cho 10–25 giây người dùng cần để bấm tiếp. Muốn LLM còn nóng thì tăng idle timeout của endpoint LLM, không cần code. Đổi lại, mỗi lần worker chờ đều [tính tiền](https://docs.runpod.io/serverless/pricing).
-  - Đánh thức bằng job thật thì mỗi lần tải lên tốn thêm (thời gian khởi động + chạy + idle timeout) × giá GPU mỗi giây.
-  - Phần đã làm cùng nhánh: job Runpod bị bỏ dở được hủy, lỗi tạm thời khi hỏi trạng thái được thử lại, và mỗi job gửi kèm `policy.executionTimeout`, `policy.ttl` để Runpod tự dừng nó (`core/runpod.py`).
+  Từ lúc tải xong tài liệu tới lúc bấm soạn dàn ý thường cách nhau 10–25 giây. Lúc tải lên LLM đã chạy để tóm tắt mục, nên chỉ cần worker đừng tắt quá sớm là lần gọi sau không phải khởi động lại.
+- **Quyết định (2026-12-25)**: bỏ hẳn việc ping GPU.
+  - `GET /health` chỉ trả số liệu job và worker ([operation reference](https://docs.runpod.io/serverless/endpoints/operation-reference)); Runpod bật worker khi có request cần xử lý ([overview](https://docs.runpod.io/serverless/overview)). Ping vì vậy nhiều khả năng không đánh thức được gì, còn gửi job thật thì tốn tiền mỗi lần tải lên.
+  - Endpoint LLM đặt [idle timeout](https://docs.runpod.io/serverless/endpoints/endpoint-configurations#idle-timeout) **60 giây**, bật FlashBoot và Cached Models, workers min 0. 60 giây là ước tính, đo lại ở `PR-AI-06`. Worker chờ vẫn bị [tính tiền](https://docs.runpod.io/serverless/pricing).
+  - Lúc demo tạm đặt 1 worker luôn bật, xong thì trả về 0.
 - **File chạm tới**:
-  - `apps/api/app/core/runpod.py`
-  - `apps/api/app/domains/materials/router.py`
+  - `apps/api/app/core/runpod.py`, `apps/api/app/domains/materials/router.py` (xóa TODO)
+  - `infra/runpod/README.md`, `spec/07-technical-challenges-and-solutions.md`
 - **Checklist triển khai & Review PR**:
-  - [ ] Thêm hàm `prewarm_endpoints_background()` trong `app/core/runpod.py`: chỉ kích hoạt khi các cờ `*_MOCK_MODE` bằng `False`, kèm khóa chống gọi lặp trong vòng 3 phút trên Redis để không bắn ping thừa khi hệ thống đang nóng sẵn
-  - [ ] Gắn vào `BackgroundTasks` của FastAPI ở cuối route `POST /api/v1/materials/upload`
-  - [ ] Bọc toàn bộ trong `try...except` im lặng (ghi `logger.debug`) để lỗi mạng tới Runpod không bao giờ ảnh hưởng tới kết quả upload tài liệu
-  - [ ] Review PR: Kiểm tra ở chế độ `*_MOCK_MODE=true` hàm thoát ngay lập tức không tạo bất kỳ request HTTP nào
+  - [x] Job Runpod bị bỏ dở được hủy, lỗi tạm thời khi hỏi trạng thái được thử lại, mỗi job gửi kèm `policy.executionTimeout` và `policy.ttl` (`core/runpod.py`)
+  - [x] Bỏ kế hoạch viết hàm ping, ghi cấu hình endpoint LLM vào `infra/runpod/README.md`
+  - [ ] Đặt cấu hình trên cho endpoint LLM thật (làm tay trên Runpod)
 
 ---
 
@@ -1594,6 +1638,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/api/app/core/config.py` & `.env.example`
 - **Checklist triển khai & Review PR**:
   - [ ] Chạy bản FP8 trên L40S 48 GB với `MAX_MODEL_LEN=32768`, ghi lại VRAM và RAM thực tế; tràn thì chuyển sang H100. Đổi giá trị mặc định của `LLM_MODEL` theo bản đã chạy được
+  - [ ] Đo cold start và khoảng cách thật giữa các lần gọi LLM trong một buổi soạn bài, rồi chỉnh idle timeout 60 giây đang ước tính ở `PR-AI-05`
   - [ ] Viết script kiểm tra tự động `apps/api/scripts/verify_live_llm.py` (chỉ chạy thủ công khi cấu hình `.env` thật, không chạy trong CI): gửi thử 1 ảnh công thức Toán qua `OCRService` và 1 tài liệu ngắn 3 mục `sec_01..sec_03` qua `LectureComposer`
   - [ ] Tinh chỉnh lại câu chữ trong system prompt (nếu cần) để điểm `PedagogicalCritic` ổn định và trích dẫn `[sec_XX]` khớp 100%
   - [ ] Review PR: Đính kèm kết quả JSON `SlideDeckSpec` sinh ra từ endpoint thật vào mô tả PR để cả nhóm cùng đánh giá chất lượng câu chữ tiếng Việt
