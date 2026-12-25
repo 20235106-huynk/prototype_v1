@@ -7,6 +7,7 @@ from collections.abc import Iterable
 from datetime import UTC, datetime, time
 from uuid import UUID
 
+from fastapi import HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,7 +15,12 @@ from app.core.config import settings
 from app.domains.auth.models import User
 from app.domains.credits.daily_quota import used_today
 from app.domains.lectures.models import Lecture, LectureJob, LectureJobStatus, RunKind
-from app.domains.lectures.schemas import DailyFreeQuota, LectureEstimate, VideoUpdatePlan
+from app.domains.lectures.schemas import (
+    ConflictDetail,
+    DailyFreeQuota,
+    LectureEstimate,
+    VideoUpdatePlan,
+)
 from app.media.slide_spec import SlideDeckSpec
 
 
@@ -96,6 +102,22 @@ def cost_within_quota(free_left: int) -> int:
     return 0 if free_left > 0 else settings.COST_OVER_QUOTA_RUN
 
 
+def check_expected_cost(cost: int, expected_cost: int | None) -> None:
+    """Ném 409 nếu phí thật khác số giáo viên vừa đồng ý. Không gửi số nào thì không kiểm tra."""
+    if expected_cost is None or expected_cost == cost:
+        return
+    detail = ConflictDetail(
+        code="cost_changed",
+        message=f"Phí vừa đổi thành {cost} credit. Bạn xem lại rồi bấm lần nữa nhé.",
+    )
+    raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=detail.model_dump())
+
+
+def video_cost(plan: VideoUpdatePlan | None) -> int:
+    """Phí dựng video: lần đầu thu COST_VIDEO_EXPORT, các lần sau thu phí cập nhật."""
+    return plan.cost if plan else settings.COST_VIDEO_EXPORT
+
+
 def _missing_image_slide_ids(lecture: Lecture) -> list[str]:
     """Các slide đang để khung chờ hình: có gợi ý hình nhưng chưa có hình nào."""
     if not lecture.deck_json:
@@ -108,11 +130,11 @@ def _missing_image_slide_ids(lecture: Lecture) -> list[str]:
 
 
 async def estimate_costs(
-    db: AsyncSession, lecture: Lecture, *, video_cost: int, video_update: VideoUpdatePlan | None
+    db: AsyncSession, lecture: Lecture, *, video_update: VideoUpdatePlan | None
 ) -> LectureEstimate:
     """Chi phí nếu bấm chạy bây giờ, tính theo hạn mức của chủ bài (kể cả khi Admin xem).
 
-    Phần video do video_update.py tính.
+    `video_update` lấy từ plan_video_update.
     """
     outline_left = await free_runs_left(db, user_id=lecture.user_id, kind=RunKind.OUTLINE)
     narration_left = await free_runs_left(db, user_id=lecture.user_id, kind=RunKind.NARRATION)
@@ -131,6 +153,6 @@ async def estimate_costs(
             narration_previews=previews_left,
         ),
         missing_image_slide_ids=_missing_image_slide_ids(lecture),
-        video_cost=video_cost,
+        video_cost=video_cost(video_update),
         video_update=video_update,
     )

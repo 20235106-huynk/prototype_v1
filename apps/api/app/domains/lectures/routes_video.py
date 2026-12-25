@@ -1,6 +1,8 @@
 """Bước gửi học sinh: lời đọc, nghe thử, dựng video và tải video."""
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from functools import partial
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -44,19 +46,16 @@ async def create_narration(
         db,
         lecture_id=lecture.id,
         kind=RunKind.NARRATION,
-        cost=None,
         run_input={"overwrite_slide_ids": body.overwrite_slide_ids},
+        expected_cost=body.expected_cost,
     )
     return RunAccepted(job=LectureRun.model_validate(job))
 
 
-@router.post(
-    "/{lecture_id}/narration/preview",
-    response_model=NarrationPreviewResponse,
-    dependencies=[Depends(limit_ai_run)],
-)
+@router.post("/{lecture_id}/narration/preview", response_model=NarrationPreviewResponse)
 async def preview_narration(
     body: NarrationPreviewRequest,
+    request: Request,
     lecture: Lecture = Depends(get_owned_lecture),
     db: AsyncSession = Depends(get_db),
 ) -> NarrationPreviewResponse:
@@ -64,7 +63,16 @@ async def preview_narration(
     slide = find_slide(deck_of(lecture), body.slide_id)
     if not slide.narration_script:
         raise conflict("narration_not_ready", "Slide này chưa có lời đọc.", [slide.slide_id])
-    url = await preview(db, lecture, slide, voice=body.voice, speech_rate=body.speech_rate)
+    # Nghe lại đoạn đã lưu không tốn gì, nên chỉ lượt đọc mới tính vào giới hạn mỗi phút.
+    url = await preview(
+        db,
+        lecture,
+        slide,
+        voice=body.voice,
+        speech_rate=body.speech_rate,
+        expected_cost=body.expected_cost,
+        before_tts=partial(limit_ai_run, request),
+    )
     return NarrationPreviewResponse(slide_id=body.slide_id, audio_url=url)
 
 
@@ -84,7 +92,6 @@ async def create_video(
         db,
         lecture_id=lecture.id,
         kind=RunKind.VIDEO,
-        cost=None,
         run_input={"video": body.model_dump(mode="json", exclude={"expected_cost"})},
         expected_cost=body.expected_cost,
     )

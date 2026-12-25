@@ -27,7 +27,11 @@ from app.domains.curricula.schemas import (
     ExtractionQuota,
     UpdateCurriculumRequest,
 )
-from app.domains.lectures.pricing import cost_within_quota, free_extractions_left
+from app.domains.lectures.pricing import (
+    check_expected_cost,
+    cost_within_quota,
+    free_extractions_left,
+)
 from app.domains.lectures.schemas import ConflictDetail
 from app.domains.materials.router import MAX_UPLOAD_BYTES
 
@@ -206,10 +210,7 @@ async def _add_and_charge(
         .execution_options(populate_existing=True)
     )
     cost = cost_within_quota(await free_extractions_left(db, user_id=user.id))
-    if expected_cost is not None and expected_cost != cost:
-        raise _conflict(
-            "cost_changed", f"Phí vừa đổi thành {cost} credit. Bạn xem lại rồi bấm lần nữa nhé."
-        )
+    check_expected_cost(cost, expected_cost)
     # Tính lượt ngay khi tạo, để gửi nhiều file cùng lúc không vượt được hạn mức.
     user.daily_extraction_count, user.extraction_quota_date = add_use(
         user.daily_extraction_count, user.extraction_quota_date

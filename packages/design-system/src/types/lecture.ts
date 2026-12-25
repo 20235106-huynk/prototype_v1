@@ -222,12 +222,18 @@ export interface AttachImagePayload {
   material_image_id?: string;
 }
 
+/** Phần chung của các lệnh AI có phí thay đổi được: dàn ý, lời đọc, nghe thử, video. */
+export interface RunPayload {
+  /** Số credit giáo viên vừa đồng ý; phí thật khác đi thì 409 cost_changed, không trừ tiền. */
+  expected_cost?: number;
+}
+
 /** POST /lectures/{id}/narration */
-export interface NarrationPayload {
+export interface NarrationPayload extends RunPayload {
   overwrite_slide_ids?: string[];
 }
 
-export interface NarrationPreviewPayload {
+export interface NarrationPreviewPayload extends RunPayload {
   slide_id: string;
   voice?: string;
   speech_rate?: number;
@@ -242,10 +248,7 @@ export interface NarrationPreview {
 export type NarrationSlide = Pick<SlideSpec, "slide_id" | "title" | "narration_script">;
 
 /** POST /lectures/{id}/videos */
-export interface CreateVideoPayload extends VideoCustomization {
-  /** Số credit giáo viên vừa đồng ý; phí thật khác đi thì 409 cost_changed. */
-  expected_cost?: number;
-}
+export interface CreateVideoPayload extends VideoCustomization, RunPayload {}
 
 export interface VideoUpdatePlan {
   rewrite_slide_ids: string[];
