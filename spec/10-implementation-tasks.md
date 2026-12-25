@@ -943,9 +943,9 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/web/src/app/globals.css`
   - `apps/web/src/features/slide-studio/SlideStudio.tsx`
 - **Checklist triển khai & Review PR**:
-  - [ ] Cài đặt `katex` và `@types/katex` cho gói `@lecture/web`, nhúng `katex/dist/katex.min.css`
-  - [ ] Truyền callback `renderFormulaHtml` (dùng `katex.renderToString` với `displayMode: true, throwOnError: false`) vào `<ResponsiveSlideViewport />`
-  - [ ] Thêm dòng cảnh báo nhẹ dưới ô nhập LaTeX nếu phát hiện ngoặc `{...}` chưa đóng khít để giáo viên dễ phát hiện lỗi gõ
+  - [x] Cài đặt `katex` và `@types/katex` cho gói `@lecture/web`, nhúng `katex/dist/katex.min.css`
+  - [x] Truyền callback `renderFormulaHtml` (dùng `katex.renderToString` với `displayMode: true, throwOnError: false`) vào `<ResponsiveSlideViewport />`
+  - [x] Thêm dòng cảnh báo nhẹ dưới ô nhập LaTeX nếu phát hiện ngoặc `{...}` chưa đóng khít để giáo viên dễ phát hiện lỗi gõ
   - [ ] Review PR: Chạy `pnpm build:web` xanh và đính kèm ảnh chụp màn hình công thức phân số/tích phân hiển thị sắc nét trên khung 16:9
 
 ---
