@@ -34,8 +34,8 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
-    # Web đọc tên file tải về từ header này.
-    expose_headers=["Content-Disposition"],
+    # Web đọc tên file tải về và số giây phải chờ khi bị giới hạn từ hai header này.
+    expose_headers=["Content-Disposition", "Retry-After"],
 )
 
 hide_secret_paths()

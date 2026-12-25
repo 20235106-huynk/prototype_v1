@@ -70,7 +70,7 @@ Làm theo hướng dẫn từng lệnh trong [infra/runpod/README.md](../infra/r
 
 ### Bước 4: Việc phải làm khi đưa link chia sẻ video lên
 - [ ] **Chuyển và xóa file cũ ở bucket công khai**, nếu server đã có dữ liệu từ trước khi có bucket riêng tư. Chép `lectures/*/videos/`, `curricula/` và tài liệu gốc trong `materials/` sang `lecture-private` với đúng khóa cũ, mở thử vài file, rồi xóa bản ở `lecture-assets`. Giữ lại `materials/*/*/images/` vì slide đang dùng. Chưa chuyển thì video và tài liệu cũ không mở được; chưa xóa thì ai có URL cũ vẫn xem được.
-- [ ] **Chưa bật link chia sẻ cho người dùng trước khi xong `PR-FE-15`**: trang `/s/{token}` cho học sinh chưa có nên link mở ra báo lỗi.
+- [ ] **Mở thử một link chia sẻ trên Safari iOS và Chrome Android** trước khi bật cho người dùng: trang `/s/{token}` đã có nhưng chưa được thử trên điện thoại thật.
 
 ---
 

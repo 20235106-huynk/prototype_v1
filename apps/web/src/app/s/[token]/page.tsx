@@ -1,11 +1,22 @@
 /** Trang học sinh mở bằng link chia sẻ để xem video, không cần đăng nhập. */
+import type { Metadata } from "next";
 import React from "react";
+import { SharedVideoView } from "@/features/student-video/SharedVideoView";
 
-export default function SharedVideoPage(_props: { params: Promise<{ token: string }> }) {
-  // TODO(PR-FE-15): Lấy GET /share/{token}, hiện tên bài, video, mục lục thời gian `chapters` và
-  //   chọn tốc độ phát 0.75x–1.5x; không đọc token đăng nhập. Link đã tắt thì hiện "Link không còn
-  //   hoạt động".
-  // TODO(PR-FE-15): Đặt noindex và Referrer-Policy: no-referrer để không lộ token.
-  // TODO(PR-FE-15): URL video hết hạn khi đang xem thì xin lại và phát tiếp đúng chỗ.
-  return <main className="p-8 text-center text-fg-muted">Tính năng đang được xây dựng.</main>;
+// Token nằm trong đường dẫn: không cho lập chỉ mục, không gửi Referer. Header tương ứng ở
+// next.config.ts.
+export const metadata: Metadata = {
+  title: "Video bài học",
+  description: "Video bài học thầy cô gửi cho bạn.",
+  robots: { index: false, follow: false },
+  referrer: "no-referrer",
+};
+
+export default async function SharedVideoPage({
+  params,
+}: {
+  params: Promise<{ token: string }>;
+}) {
+  const { token } = await params;
+  return <SharedVideoView token={token} />;
 }
