@@ -9,6 +9,7 @@ from pydantic import (
     BeforeValidator,
     ConfigDict,
     Field,
+    StringConstraints,
     TypeAdapter,
     ValidationError,
     model_validator,
@@ -82,16 +83,26 @@ BackgroundMotif = Literal[
 # Bản TypeScript: packages/design-system/src/types/elements.ts. Tên trường và trường bắt buộc phải
 # giống hệt (test_slide_elements.py so hai file). Cách ghi công thức: spec/04 mục 2.
 
+# Hạ các giới hạn dưới đây thì khối đã lưu mà vượt mức sẽ mất khi mở lại bài (keep_valid_elements).
 MAX_SLIDE_ELEMENTS = 6
 
-Label = Annotated[str, Field(max_length=160)]
-Sentence = Annotated[str, Field(max_length=600)]
+Label = Annotated[str, StringConstraints(strip_whitespace=True, max_length=160)]
+Sentence = Annotated[str, StringConstraints(strip_whitespace=True, max_length=600)]
+Quote = Annotated[str, StringConstraints(strip_whitespace=True, max_length=1200)]
 Code = Annotated[str, Field(max_length=4000)]
 
 
 class ElementPart(BaseModel):
     # AI hay ghi năm, số liệu thành số (1986) thay vì chữ.
     model_config = ConfigDict(coerce_numbers_to_str=True)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _null_means_missing(cls, data: Any) -> Any:
+        """AI hay ghi null cho ô trống: coi như không gửi, để không mất cả khối."""
+        if isinstance(data, dict):
+            return {key: value for key, value in data.items() if value is not None}
+        return data
 
 
 class ElementBase(ElementPart):
@@ -171,6 +182,12 @@ class ComplexityChipsElement(ElementBase):
     advantages: list[Sentence] = Field(default_factory=list, max_length=6)
     trade_offs: list[Sentence] = Field(default_factory=list, max_length=6)
 
+    @model_validator(mode="after")
+    def _has_content(self) -> Self:
+        if not (self.time_complexity or self.space_complexity or self.advantages or self.trade_offs):
+            raise ValueError("Cần ít nhất một nội dung.")
+        return self
+
 
 # Kinh tế, Xã hội, Pháp luật, Lịch sử
 
@@ -210,7 +227,7 @@ class CauseEffectMatrixElement(ElementBase):
 
 class SourceQuoteElement(ElementBase):
     type: Literal["source_quote"]
-    quote: str = Field(min_length=1, max_length=1200)
+    quote: Quote = Field(min_length=1)
     attribution: Label | None = None
     source_section_id: Label | None = None
 

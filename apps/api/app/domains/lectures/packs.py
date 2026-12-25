@@ -299,6 +299,13 @@ def _record_standards(record: CustomSubjectPack) -> SubjectStandards:
         return SubjectStandards()
 
 
+def _known_elements(raw: Any) -> list[str]:
+    """Bỏ giá trị lạ. Form ở /admin ghi null khi ô bị xóa trắng."""
+    if not isinstance(raw, list):
+        return []
+    return [kind for kind in raw if isinstance(kind, str) and kind in SLIDE_ELEMENT_MODELS]
+
+
 def custom_record_to_pack(record: CustomSubjectPack) -> SubjectPack:
     return SubjectPack(
         id=record.slug,
@@ -312,7 +319,7 @@ def custom_record_to_pack(record: CustomSubjectPack) -> SubjectPack:
         critic_rubric=list(record.critic_rubric or []),
         default_theme=resolve_theme(record.default_theme_name),
         # Giá trị lạ thì bỏ, để một gói hỏng không làm sập danh sách gói.
-        preferred_elements=[e for e in record.preferred_elements if e in SLIDE_ELEMENT_MODELS],
+        preferred_elements=_known_elements(record.preferred_elements),
         visual_style_prompt=record.visual_style_prompt,
         background_motif=(
             record.background_motif

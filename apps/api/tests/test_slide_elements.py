@@ -131,6 +131,8 @@ def test_old_and_new_decks_are_readable():
         _element("mini_quiz", correct_index=3),
         _element("flow_diagram", nodes=[{"label": "A"}]),
         _element("pitfall_alert", message="x" * 601),
+        _element("pitfall_alert", message="  "),
+        {"type": "complexity_chips", "title": "Trống"},
     ],
 )
 def test_a_bad_element_is_dropped_alone(bad: Any):
@@ -142,6 +144,19 @@ def test_a_bad_element_is_dropped_alone(bad: Any):
     # Giáo viên gửi khối sai thì báo lỗi, không lặng lẽ bỏ.
     with pytest.raises(ValidationError):
         SlideInput(title="Slide", elements=[bad])
+
+
+@pytest.mark.parametrize(
+    ("kind", "optional"),
+    [
+        ("code_spotlight", "highlight_lines"),
+        ("flow_diagram", "is_cycle"),
+        ("complexity_chips", "advantages"),
+    ],
+)
+def test_null_in_an_optional_field_keeps_the_element(kind: str, optional: str):
+    slide = SlideSpec.model_validate(_slide(elements=[_element(kind, **{optional: None})]))
+    assert [e.type for e in slide.elements] == [kind]
 
 
 @pytest.mark.parametrize("raw", [None, "chữ", {"type": "pitfall_alert"}])

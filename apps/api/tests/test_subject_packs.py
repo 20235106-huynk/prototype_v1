@@ -145,19 +145,28 @@ async def test_design_fields_are_saved_copied_and_kept(
         assert response.status_code == 422
 
 
+@pytest.mark.parametrize(
+    ("stored", "shown"),
+    [(["hologram", "mini_quiz", ["a"]], ["mini_quiz"]), (None, []), (5, [])],
+    ids=["unknown", "null", "number"],
+)
 async def test_unknown_design_values_do_not_break_the_pack_list(
-    client: httpx.AsyncClient, db_session: AsyncSession, normal_user: User
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    normal_user: User,
+    stored: object,
+    shown: list[str],
 ) -> None:
     slug = (await _create_pack(client, normal_user, **DESIGN))["id"]
     record = await db_session.scalar(
         select(CustomSubjectPack).where(CustomSubjectPack.slug == slug)
     )
-    record.preferred_elements = ["hologram", "mini_quiz"]
+    record.preferred_elements = stored
     record.background_motif = "stars"
     await db_session.commit()
 
     pack = await _listed_pack(client, slug, normal_user)
-    assert (pack["preferred_elements"], pack["background_motif"]) == (["mini_quiz"], "none")
+    assert (pack["preferred_elements"], pack["background_motif"]) == (shown, "none")
 
 
 @pytest.mark.parametrize("published", [False, True], ids=["private", "public"])
