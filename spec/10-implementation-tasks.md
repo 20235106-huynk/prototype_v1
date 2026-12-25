@@ -1211,7 +1211,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 
 ---
 
-### `[PR-DS-02]` Đồng bộ Pydantic Schema `SlideElement` & Migration mở rộng bảng `subject_packs`
+### `[PR-DS-02]` Đồng bộ Pydantic Schema `SlideElement` & Migration mở rộng bảng `subject_packs` ✅
 - **Labels**: `backend`, `design-system`, `P1`, `Size-M` (2h · ~195 dòng)
 - **Blocked by**: `PR-DS-01`, `PR-CORE-01`
 - **Nhánh Git**: `feat/pr-ds-02-python-element-schema-and-packs`
@@ -1220,13 +1220,13 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 - **File chạm tới**:
   - `apps/api/app/media/slide_spec.py`
   - `apps/api/app/domains/lectures/models.py` & `schemas.py` & `packs.py` & `composer.py`
-  - `apps/api/alembic/versions/0008_extend_subject_packs_design_preset.py` *(mới)*
+  - `apps/api/alembic/versions/0008_subject_pack_design_preset.py` *(mới)*
   - `apps/api/tests/test_subject_packs.py`
 - **Checklist triển khai & Review PR**:
-  - [ ] Khai báo đủ 19 model Pydantic ghép thành Discriminated Union `SlideElement = Annotated[Union[...], Field(discriminator="type")]` trong `app/media/slide_spec.py`; gắn `elements: list[SlideElement] = Field(default_factory=list)` vào `SlideSpec` và `background_motif: str = "none"` vào `SlideDeckSpec` (do `LectureComposer` tự gán từ `pack.background_motif`); tên trường và quy ước công thức `$...$` giống hệt `types/elements.ts` (`spec/04` mục 2)
-  - [ ] Tạo migration thêm 3 cột `preferred_elements` (`JSONB`, default `[]`), `visual_style_prompt` (`Text`, default `""`) và `background_motif` (`String(32)`, default `"none"`) vào bảng `subject_packs`
-  - [ ] Điền cấu hình chuẩn của 3 trường này cho cả 7 gói mặc định trong `BUILTIN_SUBJECT_PACKS` (`packs.py`)
-  - [ ] Review PR: Kiểm tra cả bài giảng JSON cũ (không có khóa `elements` / `background_motif`) lẫn JSON mới đều parse qua `SlideDeckSpec.model_validate` thành công
+  - [x] Khai báo đủ 19 model Pydantic ghép thành Discriminated Union `SlideElement = Annotated[Union[...], Field(discriminator="type")]` trong `app/media/slide_spec.py`; gắn `elements: list[SlideElement] = Field(default_factory=list)` vào `SlideSpec` và `background_motif: str = "none"` vào `SlideDeckSpec` (do `LectureComposer` tự gán từ `pack.background_motif`); tên trường và quy ước công thức `$...$` giống hệt `types/elements.ts` (`spec/04` mục 2)
+  - [x] Tạo migration thêm 3 cột `preferred_elements` (`JSONB`, default `[]`), `visual_style_prompt` (`Text`, default `""`) và `background_motif` (`String(32)`, default `"none"`) vào bảng `subject_packs`
+  - [x] Điền cấu hình chuẩn của 3 trường này cho cả 7 gói mặc định trong `BUILTIN_SUBJECT_PACKS` (`packs.py`)
+  - [x] Review PR: Kiểm tra cả bài giảng JSON cũ (không có khóa `elements` / `background_motif`) lẫn JSON mới đều parse qua `SlideDeckSpec.model_validate` thành công
 
 ---
 
@@ -1242,6 +1242,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 - **Checklist triển khai & Review PR**:
   - [ ] Tạo component `<SlideBackdropMotif motif={...} theme={...} scale={...} />` vẽ họa tiết bằng SVG/CSS thuần nhẹ với độ mờ rất tinh tế (`opacity: 0.05..0.09` dựa trên `theme.is_dark`)
   - [ ] Mở rộng `SlideCanvasProps["deck"]` nhận thêm `"background_motif"` và đặt lớp `<SlideBackdropMotif motif={deck.background_motif ?? "none"} ... />` nằm ngay dưới lớp nội dung (`pointerEvents: "none"`) trong `<SlideCanvas />`
+  - [ ] Thêm `background_motif` vào `video_input_hash` (chỉ khi khác `"none"`, để video cũ không bị báo là đã cũ)
   - [ ] Review PR: Đính kèm ảnh chụp 4 họa tiết trên cả nền `stem_blueprint` (Tối) và `modern_light` (Sáng), đảm bảo họa tiết không làm rối mắt hay giảm độ rõ của chữ nhỏ
 
 ---
@@ -1262,6 +1263,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - [ ] Hiện thực `StepDerivation` (chuỗi `Bước 1 → Bước 2 → Bước 3` kèm ghi chú phép biến đổi) và `PitfallAlert` (hộp cảnh báo lỗi thường mắc)
   - [ ] Một hàm dùng chung vẽ câu chữ xen công thức `$...$` (`\$` là dấu đô la thật) cho các trường ghi trong `spec/04` mục 2; DS-07 dùng lại
   - [ ] Tạo `ElementRenderer.tsx` điều phối theo `element.type` và tích hợp vào `<SlideCanvas />`
+  - [ ] Thêm `elements` vào `video_input_hash` và `visible_text` (chỉ khi có khối, để video và lời đọc cũ không bị báo là đã cũ)
   - [ ] Review PR: Mọi cỡ chữ, bo góc, padding đều nhân qua hàm `px(...)` và hiển thị đẹp ở cả `1080p` lẫn `720p`
 
 ---
@@ -1348,6 +1350,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/web/src/features/slide-studio/SlideStudio.tsx`
 - **Checklist triển khai & Review PR**:
   - [ ] Đưa danh sách `pack.preferred_elements` kèm ví dụ JSON ngắn gọn và quy ước công thức (`spec/04` mục 2) vào prompt soạn chương của `LectureComposer` (và cập nhật Mock Mode sinh thử ít nhất 1 `SlideElement` mẫu đúng môn học để dễ test local)
+  - [ ] Thêm `elements` vào `SlideDraft` với cùng bộ lọc `keep_valid_elements` (một khối sai chỉ mất khối đó); mã `source_section_id` AI bịa thì bỏ
   - [ ] Cập nhật `PackAssistantService` để khi giáo viên tạo môn mới, LLM tự chọn luôn `preferred_elements`, `background_motif` và `visual_style_prompt` phù hợp
   - [ ] Trong `SlideStudio.tsx`, hiển thị khung chỉnh sửa các trường văn bản của `activeSlide.elements` (và nút xóa/thêm nhanh element mẫu)
   - [ ] Bổ sung khối render HTML/text tương ứng trong `slide_renderer.py` để bản trình chiếu HTML5 độc lập cũng hiển thị đầy đủ dữ liệu trong `elements`, kể cả công thức `$...$`

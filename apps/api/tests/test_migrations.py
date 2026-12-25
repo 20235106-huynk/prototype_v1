@@ -16,6 +16,7 @@ from app.core.config import settings
 API_DIR = Path(__file__).resolve().parents[1]
 BEFORE_SPLIT = "0003_credit_tx_idempotency_key"
 VECTOR_INDEX = "0007_add_material_sections_hnsw"
+PACK_DESIGN = "0008_subject_pack_design_preset"
 
 
 async def _alembic(run: Callable[..., None], *args: str) -> None:
@@ -175,6 +176,36 @@ async def test_vector_index_can_be_removed_and_added_back(empty_database_url: st
     assert await index_definition(db) == definition
     assert await db.fetchval("SELECT count(embedding) FROM material_sections") == 1
     await db.close()
+
+
+async def test_pack_design_columns_both_ways(empty_database_url: str):
+    await _alembic(command.upgrade, VECTOR_INDEX)
+    db = await _connect(empty_database_url)
+    await db.execute(
+        "INSERT INTO subject_packs (id, slug, name, pedagogical_framework, slide_blueprint_rules,"
+        " teacher_style_guidelines, created_at, updated_at)"
+        " VALUES ($1, 'custom-duoc-ly', 'Dược lý', 'Ca', 'Mở đầu', 'Ngắn gọn', now(), now())",
+        uuid.uuid4(),
+    )
+    await db.close()
+
+    async def pack() -> dict:
+        db = await _connect(empty_database_url)
+        row = await db.fetchrow("SELECT * FROM subject_packs")
+        await db.close()
+        return dict(row)
+
+    before = await pack()
+    await _alembic(command.upgrade, PACK_DESIGN)
+    added = {"preferred_elements": "[]", "visual_style_prompt": "", "background_motif": "none"}
+    assert await pack() == before | added
+
+    await _alembic(command.downgrade, "-1")
+    assert await pack() == before
+
+    await _alembic(command.upgrade, "head")
+    await _alembic(command.check)
+    assert await pack() == before | added
 
 
 async def test_database_password_may_contain_percent_sign(

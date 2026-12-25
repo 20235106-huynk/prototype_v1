@@ -1,7 +1,5 @@
 """Test quyền riêng tư và bản nháp AI của gói môn học."""
 
-# TODO(PR-DS-02): Deck JSON cũ (không có elements, background_motif) và JSON mới đều validate được.
-
 import uuid
 
 import httpx
@@ -12,11 +10,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.domains.auth.models import User
 from app.domains.credits.models import CreditTransaction
+from app.domains.lectures.models import CustomSubjectPack
 from app.domains.lectures.packs import BUILTIN_SUBJECT_PACKS, resolve_subject_pack
 from app.domains.lectures.schemas import SubjectPackDraft
 from tests.conftest import auth_headers
 
 PACKS = "/api/v1/packs"
+DESIGN = {
+    "preferred_elements": ["vocab_card", "mini_quiz"],
+    "visual_style_prompt": "flat vector, no text",
+    "background_motif": "clean_cards",
+}
 
 
 def _pack_body(**fields: object) -> dict:
@@ -115,6 +119,45 @@ async def test_owner_can_update_and_delete(client: httpx.AsyncClient, normal_use
 
     assert (await client.delete(url, headers=headers)).status_code == 204
     assert await _listed_pack(client, slug, normal_user) is None
+
+
+async def test_design_fields_are_saved_copied_and_kept(
+    client: httpx.AsyncClient, normal_user: User
+) -> None:
+    def design(pack: dict) -> dict:
+        return {name: pack[name] for name in DESIGN}
+
+    created = await _create_pack(client, normal_user, **DESIGN)
+    assert design(created) == DESIGN
+    url, headers = f"{PACKS}/{created['id']}", auth_headers(normal_user)
+
+    copied = await client.post(f"{url}/copy", headers=headers)
+    assert design(copied.json()) == DESIGN
+
+    # Web bản cũ không gửi ba trường này thì giữ nguyên.
+    kept = await client.put(url, json=_pack_body(name="Tên mới"), headers=headers)
+    assert design(kept.json()) == DESIGN
+    changed = await client.put(url, json=_pack_body(background_motif="none"), headers=headers)
+    assert design(changed.json()) == DESIGN | {"background_motif": "none"}
+
+    for bad in ({"preferred_elements": ["hologram"]}, {"background_motif": "stars"}):
+        response = await client.put(url, json=_pack_body(**bad), headers=headers)
+        assert response.status_code == 422
+
+
+async def test_unknown_design_values_do_not_break_the_pack_list(
+    client: httpx.AsyncClient, db_session: AsyncSession, normal_user: User
+) -> None:
+    slug = (await _create_pack(client, normal_user, **DESIGN))["id"]
+    record = await db_session.scalar(
+        select(CustomSubjectPack).where(CustomSubjectPack.slug == slug)
+    )
+    record.preferred_elements = ["hologram", "mini_quiz"]
+    record.background_motif = "stars"
+    await db_session.commit()
+
+    pack = await _listed_pack(client, slug, normal_user)
+    assert (pack["preferred_elements"], pack["background_motif"]) == (["mini_quiz"], "none")
 
 
 @pytest.mark.parametrize("published", [False, True], ids=["private", "public"])

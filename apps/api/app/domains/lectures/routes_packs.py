@@ -48,6 +48,9 @@ def _pack_to_response(pack: SubjectPack, current_user: User | None) -> SubjectPa
         preferred_layouts=pack.preferred_layouts,
         critic_rubric=pack.critic_rubric,
         default_theme_name=pack.default_theme.name,
+        preferred_elements=pack.preferred_elements,
+        visual_style_prompt=pack.visual_style_prompt,
+        background_motif=pack.background_motif,
         standards=pack.standards,
         source=pack.source,
         is_public=pack.is_public,
@@ -111,6 +114,9 @@ async def create_custom_pack(
         preferred_layouts=list(body.preferred_layouts),
         critic_rubric=[r.strip() for r in body.critic_rubric if r.strip()],
         default_theme_name=body.default_theme_name,
+        preferred_elements=body.preferred_elements,
+        visual_style_prompt=body.visual_style_prompt,
+        background_motif=body.background_motif,
         standards_json=body.standards.model_dump(mode="json") if body.standards else None,
         is_public=allow_public,
     )
@@ -149,6 +155,9 @@ async def copy_pack(
         preferred_layouts=list(pack.preferred_layouts),
         critic_rubric=list(pack.critic_rubric),
         default_theme_name=pack.default_theme.name,
+        preferred_elements=list(pack.preferred_elements),
+        visual_style_prompt=pack.visual_style_prompt,
+        background_motif=pack.background_motif,
         standards_json=pack.standards.model_dump(mode="json"),
         is_public=False,
     )
@@ -184,6 +193,9 @@ async def update_custom_pack(
     record.teacher_style_guidelines = body.teacher_style_guidelines.strip()
     record.preferred_layouts = list(body.preferred_layouts)
     record.critic_rubric = [r.strip() for r in body.critic_rubric if r.strip()]
+    for name in ("preferred_elements", "visual_style_prompt", "background_motif"):
+        if name in body.model_fields_set:
+            setattr(record, name, getattr(body, name))
     record.default_theme_name = body.default_theme_name
     if body.standards is not None:
         record.standards_json = body.standards.model_dump(mode="json")

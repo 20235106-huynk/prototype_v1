@@ -186,6 +186,7 @@ export interface SlideInput
     | "callout"
     | "image_prompt"
     | "image_hint"
+    | "elements"
     | "speaker_notes"
     | "narration_script"
     | "teacher_reviewed"

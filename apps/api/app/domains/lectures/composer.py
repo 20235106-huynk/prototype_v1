@@ -453,6 +453,7 @@ class LectureComposer:
             pedagogical_framework=pack.pedagogical_framework,
             target_audience=lecture.grade_level or "Sinh viên / Người học",
             learning_objectives=lecture.objectives,
+            background_motif=pack.background_motif,
             theme=resolve_theme(options.theme_name, fallback=pack.default_theme),
             slides=all_slides,
         )
