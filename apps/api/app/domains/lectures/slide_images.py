@@ -18,7 +18,6 @@ from PIL import Image, ImageOps
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import settings
 from app.core.storage import get_storage
 from app.domains.lectures.editing import ensure_slides_unlocked, invalid, lock_for_edit
 from app.domains.lectures.models import Lecture, LectureJob, RunKind
@@ -113,7 +112,6 @@ async def request_images(
         db,
         lecture_id=lecture.id,
         kind=RunKind.IMAGE,
-        cost=settings.COST_IMAGE_PER_SLIDE * len(prompts),
         target_slide_ids=list(prompts),
         run_input={"prompts": prompts},
     )

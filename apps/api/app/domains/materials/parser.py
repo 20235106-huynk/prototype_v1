@@ -183,7 +183,7 @@ def _reading(kind: str) -> Iterator[None]:
         ) from exc
 
 
-def _check_office(content: bytes, kind: str) -> None:
+def check_office(content: bytes, kind: str) -> None:
     # Office đặt mật khẩu (và định dạng .doc/.ppt cũ) là file OLE, không phải zip.
     if content.startswith(_OLE_MAGIC):
         raise _unreadable(
@@ -199,7 +199,8 @@ def _check_office(content: bytes, kind: str) -> None:
         ) from exc
 
 
-def _pdf_page_count(content: bytes) -> int:
+def pdf_page_count(content: bytes) -> int:
+    """Số trang của PDF. File hỏng, có mật khẩu hoặc không có trang nào thì ném 422."""
     with _reading("PDF"), _FITZ_LOCK, fitz.open(stream=content, filetype="pdf") as doc:
         if doc.needs_pass:
             raise _unreadable("File PDF đang đặt mật khẩu. Vui lòng bỏ mật khẩu rồi tải lại.")
@@ -210,7 +211,7 @@ def _pdf_page_count(content: bytes) -> int:
 
 def _read_docx(content: bytes) -> tuple[str, list[ExtractedImage]]:
     with _reading("DOCX"):
-        _check_office(content, "DOCX")
+        check_office(content, "DOCX")
         doc = Document(io.BytesIO(content))
         text, raws = DocumentProcessor._extract_docx(doc), docx_images(doc)
     return text, select_images(raws)
@@ -220,7 +221,7 @@ def _read_pptx(
     content: bytes, page_range: tuple[int, int] | None
 ) -> tuple[list[str], list[ExtractedImage]]:
     with _reading("PPTX"):
-        _check_office(content, "PPTX")
+        check_office(content, "PPTX")
         prs = Presentation(io.BytesIO(content))
         slides, raws = DocumentProcessor._extract_pptx(prs), pptx_images(prs)
     if not slides:
@@ -449,7 +450,7 @@ class DocumentProcessor:
             )
             return replace(result, images=images)
 
-        total = await asyncio.to_thread(_pdf_page_count, content)
+        total = await asyncio.to_thread(pdf_page_count, content)
         if page_range is None and total > settings.OCR_MAX_PAGES:
             return ProcessedMaterial(
                 text="",

@@ -71,7 +71,6 @@ async def _run(sessions: Sessions, lecture: Lecture, *, quick: bool = False) -> 
             db,
             lecture_id=lecture.id,
             kind=RunKind.SLIDES,
-            cost=10,
             run_input={"propose_outline": True} if quick else None,
         )
     return await slides_worker.run_slides({}, str(job.id))
