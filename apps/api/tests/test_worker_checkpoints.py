@@ -21,7 +21,7 @@ from app.core.storage import get_storage
 from app.domains.auth.models import User
 from app.domains.credits.models import CreditTransaction
 from app.domains.curricula.models import Curriculum, CurriculumItem, CurriculumStatus
-from app.domains.lectures import runs
+from app.domains.lectures import narration, runs
 from app.domains.lectures.composer import LectureComposer
 from app.domains.lectures.models import (
     CustomSubjectPack,
@@ -140,7 +140,7 @@ async def test_run_goes_on_when_the_checkpoint_cannot_be_saved(
     monkeypatch: pytest.MonkeyPatch, sessions: Sessions, committed_user: User, error: Exception
 ):
     lecture = await _committed_lecture(sessions, committed_user, outline_json=OUTLINE)
-    slides_id = await _start(sessions, lecture, RunKind.SLIDES, cost=10)
+    slides_id = await _start(sessions, lecture, RunKind.SLIDES)
     tried = _break_db_while_saving(monkeypatch, slides_worker, error)
     assert await slides_worker.run_slides({}, str(slides_id)) == "completed"
     assert tried == [slides_id]
@@ -152,7 +152,7 @@ async def test_run_goes_on_when_the_checkpoint_cannot_be_saved(
     lecture, _, amounts = await _reload(sessions, slides_id)
     slide_id = lecture.deck_json["slides"][0]["slide_id"]
     image_id = await _start(
-        sessions, lecture, RunKind.IMAGE, cost=2, run_input={"prompts": {slide_id: "lá cây"}}
+        sessions, lecture, RunKind.IMAGE, run_input={"prompts": {slide_id: "lá cây"}}
     )
     tried = _break_db_while_saving(monkeypatch, image_worker, error)
     assert await image_worker.run_image({}, str(image_id)) == "completed"
@@ -209,7 +209,7 @@ async def _shut_down_after_writing(
     if prepare:
         await _apply(sessions, lecture.id, prepare)
     job_id = await _start(
-        sessions, lecture, RunKind.SLIDES, cost=10, run_input={"propose_outline": quick}
+        sessions, lecture, RunKind.SLIDES, run_input={"propose_outline": quick}
     )
     reached = asyncio.Event()
 
@@ -507,7 +507,7 @@ async def test_arq_reruns_an_interrupted_run_and_skips_drawn_images(
     lecture = await _lecture_with(sessions, committed_user, _deck(3))
     prompts = {"s1": "một", "s2": "hai", "s3": "ba"}
     job_id = await _start(
-        sessions, lecture, RunKind.IMAGE, cost=6, run_input={"prompts": prompts}
+        sessions, lecture, RunKind.IMAGE, run_input={"prompts": prompts}
     )
     two_saved = asyncio.Event()
     drawn: Counter[str] = Counter()
@@ -555,7 +555,7 @@ async def test_ended_video_run_keeps_its_snapshot(
 ):
     lecture = await _lecture_with(sessions, committed_user, _deck(1, narration_script="Lời"))
     job_id = await _start(
-        sessions, lecture, RunKind.VIDEO, cost=None, run_input={"video": {"voice": "vi-male-1"}}
+        sessions, lecture, RunKind.VIDEO, run_input={"video": {"voice": "vi-male-1"}}
     )
     async with sessions() as db:
         if stopped:
@@ -582,7 +582,7 @@ async def test_video_rerun_does_not_voice_again(
         slide.narration_script = f"Lời {slide.slide_id}"
     lecture = await _lecture_with(sessions, committed_user, deck)
     job_id = await _start(
-        sessions, lecture, RunKind.VIDEO, cost=None, run_input={"video": {"voice": "vi-male-1"}}
+        sessions, lecture, RunKind.VIDEO, run_input={"video": {"voice": "vi-male-1"}}
     )
     voiced: list[str] = []
     synthesize = TTSService.synthesize
@@ -622,3 +622,43 @@ async def test_video_rerun_does_not_voice_again(
     _, job, amounts = await _reload(sessions, job_id)
     assert (job.status, bool(job.video_key)) == (LectureJobStatus.COMPLETED, True)
     assert amounts == [-15]
+
+
+async def test_stop_is_not_refunded_when_the_first_try_already_paid_for_the_voice(
+    monkeypatch: pytest.MonkeyPatch, sessions: Sessions, committed_user: User
+):
+    """Worker tắt ngay sau khi lưu âm thanh; lượt chạy lại không đọc gì mới rồi bị dừng."""
+    lecture = await _lecture_with(sessions, committed_user, _deck(1, narration_script="Lời"))
+    job_id = await _start(
+        sessions, lecture, RunKind.VIDEO, run_input={"video": {"voice": "vi-male-1"}}
+    )
+    saved = asyncio.Event()
+    save_voice = narration._save_voice
+
+    async def save_then_hang(*args: Any) -> str:
+        await save_voice(*args)
+        saved.set()
+        await asyncio.Event().wait()
+        return ""
+
+    with monkeypatch.context() as patch:
+        patch.setattr(narration, "_save_voice", save_then_hang)
+        await _shut_down_at(saved, video_worker.run_video, job_id)
+
+    async def read_again(self: TTSService, **_options: Any) -> tuple[bytes, str]:
+        raise AssertionError("Đoạn đã lưu thì không đọc lại")
+
+    async def still_waiting(self: RemotionClient) -> bool:
+        return True
+
+    async def render(self: RemotionClient, deck: SlideDeckSpec, render_options: dict) -> bytes:
+        async with sessions() as db:
+            await runs.cancel_run(db, lecture_id=lecture.id, job_id=job_id)
+        raise httpx.HTTPError("409 Render cancelled")
+
+    monkeypatch.setattr(TTSService, "synthesize", read_again)
+    monkeypatch.setattr(RemotionClient, "cancel", still_waiting)
+    monkeypatch.setattr(RemotionClient, "render_video", render)
+
+    assert await video_worker.run_video({}, str(job_id)) == "stopped"
+    assert (await _reload(sessions, job_id))[2] == [-15]

@@ -6,6 +6,7 @@ import type {
   LectureEstimate,
   LectureSummary,
   RunAccepted,
+  RunPayload,
   SaveOutlinePayload,
   UpdateLecturePayload,
   VideoCustomization,
@@ -40,8 +41,8 @@ export function getEstimate(
   return apiFetch<LectureEstimate>(`/lectures/${id}/estimate${query}`, {}, token);
 }
 
-export function proposeOutline(token: string, id: string) {
-  return apiFetch<RunAccepted>(`/lectures/${id}/outline`, { method: "POST" }, token);
+export function proposeOutline(token: string, id: string, payload: RunPayload = {}) {
+  return apiFetch<RunAccepted>(`/lectures/${id}/outline`, json("POST", payload), token);
 }
 
 export function saveOutline(token: string, id: string, payload: SaveOutlinePayload) {

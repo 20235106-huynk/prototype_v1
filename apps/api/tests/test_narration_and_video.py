@@ -122,12 +122,10 @@ async def _lecture(db: AsyncSession, user: User, deck: dict) -> Lecture:
 
 
 async def _start(
-    sessions: Sessions, lecture: Lecture, kind: RunKind, run_input: dict, cost: int = 0
+    sessions: Sessions, lecture: Lecture, kind: RunKind, run_input: dict
 ) -> LectureJob:
     async with sessions() as db:
-        return await runs.start_run(
-            db, lecture_id=lecture.id, kind=kind, cost=cost, run_input=run_input
-        )
+        return await runs.start_run(db, lecture_id=lecture.id, kind=kind, run_input=run_input)
 
 
 async def _get[T](sessions: Sessions, item: T) -> T:
@@ -229,7 +227,56 @@ async def test_narration_endpoint(
     assert queue == ["run_narration"]
 
 
+async def test_narration_is_refused_when_the_price_changed(
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    normal_user: User,
+    user_headers: dict,
+    queue: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+):
+    monkeypatch.setattr(settings, "DAILY_FREE_NARRATION_RUNS", 0)
+    lecture = await _lecture(db_session, normal_user, _deck("Một", ""))
+    url = f"{LECTURES}/{lecture.id}/narration"
+
+    refused = await client.post(url, headers=user_headers, json={"expected_cost": 0})
+    assert (refused.status_code, refused.json()["detail"]["code"]) == (409, "cost_changed")
+    assert queue == []
+
+    accepted = await client.post(url, headers=user_headers, json={"expected_cost": 1})
+    assert accepted.json()["job"]["credit_cost"] == 1
+
+
 # --- Nghe thử ---
+
+
+async def test_preview_is_refused_when_the_price_changed(
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    normal_user: User,
+    user_headers: dict,
+    spoken: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+):
+    monkeypatch.setattr(settings, "DAILY_FREE_NARRATION_PREVIEWS", 1)
+    lecture = await _lecture(db_session, normal_user, _deck("Một", "Hai"))
+
+    async def listen(slide_id: str, expected_cost: int) -> httpx.Response:
+        return await client.post(
+            f"{LECTURES}/{lecture.id}/narration/preview",
+            headers=user_headers,
+            json={"slide_id": slide_id, "expected_cost": expected_cost},
+        )
+
+    assert (await listen("s1", 0)).status_code == 200
+    refused = await listen("s2", 0)
+    assert (refused.status_code, refused.json()["detail"]["code"]) == (409, "cost_changed")
+    assert (spoken, normal_user.credit_balance) == (["Một"], 30)
+    # Nghe lại đoạn đã lưu luôn miễn phí nên không xét số credit gửi kèm.
+    assert (await listen("s1", 1)).status_code == 200
+
+    assert (await listen("s2", 1)).status_code == 200
+    assert (spoken, normal_user.credit_balance) == (["Một", "Hai"], 29)
 
 
 async def test_replaying_a_preview_is_free(
@@ -265,6 +312,29 @@ async def test_replaying_a_preview_is_free(
     assert (spoken, normal_user.daily_preview_count) == (["Một", "Hai"], 2)
     empty = await listen("s3")
     assert empty.json()["detail"]["code"] == "narration_not_ready"
+
+
+async def test_only_new_readings_count_towards_the_minute_limit(
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    normal_user: User,
+    user_headers: dict,
+    spoken: list[str],
+):
+    lecture = await _lecture(db_session, normal_user, _deck(*(f"Lời {n}" for n in range(1, 12))))
+
+    async def listen(slide_id: str) -> int:
+        url = f"{LECTURES}/{lecture.id}/narration/preview"
+        body = {"slide_id": slide_id}
+        return (await client.post(url, headers=user_headers, json=body)).status_code
+
+    # Nghe lại nhiều lần không ăn vào 10 lượt đọc mới.
+    assert [await listen("s1") for _ in range(12)] == [200] * 12
+    assert [await listen(f"s{n}") for n in range(2, 11)] == [200] * 9
+
+    assert await listen("s11") == 429
+    assert (len(spoken), normal_user.daily_preview_count) == (10, 10)
+    assert await listen("s1") == 200
 
 
 @pytest.fixture
@@ -359,14 +429,23 @@ async def test_preview_is_not_charged_when_saving_fails(
     assert await _charges(real_sessions, committed_user) == (1, 29, [-1])
 
 
+@pytest.mark.parametrize(
+    ("free_previews", "expected_cost", "refused", "charges"),
+    [(0, None, 402, (1, 0, [-1])), (1, 0, 409, (1, 1, []))],
+    ids=["one-credit-left", "one-free-preview-left"],
+)
 async def test_simultaneous_previews_cannot_overspend(
     api: httpx.AsyncClient,
     real_sessions: Sessions,
     committed_user: User,
     monkeypatch: pytest.MonkeyPatch,
+    free_previews: int,
+    expected_cost: int | None,
+    refused: int,
+    charges: tuple[int, int, list[int]],
 ):
-    """Còn 1 credit, nghe hai đoạn khác nhau cùng lúc: chỉ một đoạn được đọc và lưu."""
-    monkeypatch.setattr(settings, "DAILY_FREE_NARRATION_PREVIEWS", 0)
+    """Chỉ còn đủ cho một lượt mà nghe hai đoạn khác nhau cùng lúc: chỉ một đoạn được lưu."""
+    monkeypatch.setattr(settings, "DAILY_FREE_NARRATION_PREVIEWS", free_previews)
     async with real_sessions() as db:
         (await db.get_one(User, committed_user.id)).credit_balance = 1
         lecture = await _lecture(db, committed_user, _deck("Một", "Hai"))
@@ -383,14 +462,17 @@ async def test_simultaneous_previews_cannot_overspend(
     url = f"{LECTURES}/{lecture.id}/narration/preview"
 
     responses = await asyncio.gather(
-        *(api.post(url, json={"slide_id": slide_id}) for slide_id in ("s1", "s2"))
+        *(
+            api.post(url, json={"slide_id": slide_id, "expected_cost": expected_cost})
+            for slide_id in ("s1", "s2")
+        )
     )
 
-    assert sorted(r.status_code for r in responses) == [200, 402], [r.text for r in responses]
+    assert sorted(r.status_code for r in responses) == [200, refused], [r.text for r in responses]
     paid = next(r for r in responses if r.status_code == 200)
     saved = list((get_storage().root / f"lectures/{lecture.id}/audio").iterdir())
     assert [file.name for file in saved] == [paid.json()["audio_url"].rsplit("/", 1)[-1]]
-    assert await _charges(real_sessions, committed_user) == (1, 0, [-1])
+    assert await _charges(real_sessions, committed_user) == charges
 
 
 def _s3_error(code: str) -> ClientError:
@@ -563,7 +645,7 @@ async def test_video_voice_is_read_again_when_storage_refuses(
 
     monkeypatch.setattr(LocalStorageProvider, "download_bytes", refuse)
 
-    assert (await voice_slide(lecture_id, slide, **options)).is_new
+    await voice_slide(lecture_id, slide, **options)
     assert spoken == ["Một", "Một"]
 
 
@@ -629,7 +711,7 @@ async def test_failed_video_is_refunded(
     monkeypatch.setattr(TTSService, "synthesize", broken)
     async with sessions() as db:
         lecture = await _lecture(db, committed_user, _deck("Một", "Hai"))
-    job = await _start(sessions, lecture, RunKind.VIDEO, {"video": VIDEO}, cost=15)
+    job = await _start(sessions, lecture, RunKind.VIDEO, {"video": VIDEO})
 
     with pytest.raises(RuntimeError, match="TTS is down"):
         await video_worker.run_video({}, str(job.id))

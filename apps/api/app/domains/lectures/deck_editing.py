@@ -4,7 +4,6 @@ from uuid import UUID, uuid4
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import settings
 from app.domains.lectures.editing import ensure_slides_unlocked, invalid, lock_for_edit
 from app.domains.lectures.models import Lecture, LectureJob, RunKind
 from app.domains.lectures.runs import FINISHED_STATUSES, conflict, start_run
@@ -150,6 +149,5 @@ async def request_rewrite(db: AsyncSession, lecture: Lecture, slide_id: str) -> 
         db,
         lecture_id=lecture.id,
         kind=RunKind.SLIDE_REWRITE,
-        cost=settings.COST_SLIDE_REWRITE,
         target_slide_ids=[slide_id],
     )

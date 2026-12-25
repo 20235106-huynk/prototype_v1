@@ -102,10 +102,10 @@ async def _lecture(sessions: Sessions, user: User) -> Lecture:
     return lecture
 
 
-async def _start(sessions: Sessions, lecture: Lecture, cost: int = 10) -> LectureJob:
+async def _start(sessions: Sessions, lecture: Lecture) -> LectureJob:
     async with sessions() as db:
         # SLIDES chỉ cần dàn ý; test worker vẫn chạy được run_outline với lần chạy này.
-        return await runs.start_run(db, lecture_id=lecture.id, kind=RunKind.SLIDES, cost=cost)
+        return await runs.start_run(db, lecture_id=lecture.id, kind=RunKind.SLIDES)
 
 
 async def _set_status(sessions: Sessions, job: LectureJob, status: LectureJobStatus) -> None:

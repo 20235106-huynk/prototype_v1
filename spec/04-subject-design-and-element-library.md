@@ -50,11 +50,21 @@ Mỗi tờ slide (`SlideSpec`) giữ nguyên một trong 8 bố cục nền (`la
 - `literature_history` (Ngữ văn – Lịch sử) và `humanities_business` (Kinh tế – Xã hội – Pháp luật – Quản trị) dùng chung bộ khối trích dẫn văn bản, trục thời gian, nhân – quả và số liệu (mục 2.3).
 - `languages` dùng bộ khối Ngoại ngữ (mục 2.4).
 
+**Tên trường** của từng khối nằm ở [`types/elements.ts`](../packages/design-system/src/types/elements.ts); bản Python dùng đúng các tên đó.
+
+**Quy ước công thức trong các khối:**
+
+| Loại trường | Gồm | Cách ghi |
+| :--- | :--- | :--- |
+| Chỉ có công thức | `formula_latex`, `quantities[].symbol_latex` | LaTeX thuần, không có dấu `$`: `F = ma`, `\vec{F}` |
+| Câu chữ có thể xen công thức | `theorem_box` (`hypothesis`, `conclusion`), `quantities[].meaning`, `step_derivation` (`content`, `note`), `pitfall_alert.message`, `objective_list` (`objectives[].text`), `key_takeaways` (`items`), `mini_quiz` (`question`, `options`, `explanation`) | Công thức đặt giữa `$...$`, dấu đô la thật viết `\$`: `Khi $a = 0$ thì vật đứng yên hoặc chuyển động thẳng đều` |
+| Còn lại | code, phiên âm, đơn vị, số liệu, ngày tháng và mọi trường khác | Chữ thường, không đọc `$`: `m/s^2`, `$5` |
+
 ### 2.1. Toán – Lý – Hóa – Kỹ thuật (`stem_math_physics`)
 - **Họa tiết nền & Font**: Lưới tọa độ kỹ thuật mờ (`blueprint_grid`), font chữ không chân kết hợp **KaTeX** và `JetBrains Mono` cho đơn vị đo.
 - **Các Element đặc trưng**:
   1. `theorem_box` *(Khung Định lý / Định luật)*: Header gắn nhãn màu (`Định lý`, `Định nghĩa`, `Hệ quả`), tách rõ hai phần **Giả thiết** và **Kết luận**.
-  2. `formula_legend` *(Giải phẫu công thức)*: Khung công thức KaTeX đặt nổi bật phía trên + lưới thẻ giải thích ý nghĩa và **đơn vị chuẩn SI** của từng đại lượng bên dưới (ví dụ: $F$ — Lực tác dụng $[\text{N}]$). *Trên video: làm sáng lần lượt từng đại lượng khớp với lời giảng.*
+  2. `formula_legend` *(Giải phẫu công thức)*: Khung công thức KaTeX đặt nổi bật phía trên + lưới thẻ giải thích ý nghĩa và **đơn vị chuẩn SI** của từng đại lượng bên dưới (ví dụ: ký hiệu `symbol_latex = "F"`, nghĩa `Lực tác dụng`, đơn vị `unit = "N"`). *Trên video: làm sáng lần lượt từng đại lượng khớp với lời giảng.*
   3. `step_derivation` *(Biến đổi / Giải mẫu từng bước)*: Chuỗi `Bước 1 → Bước 2 → Bước 3` kèm ghi chú phép biến đổi ngắn ở mũi tên. *Trên video: xuất hiện tuần tự từng bước để người học kịp theo dõi.*
   4. `pitfall_alert` *(Cảnh báo lỗi thường gặp)*: Hộp cảnh báo màu hổ phách/đỏ nhấn mạnh lỗi sai dấu, quên đổi đơn vị hoặc thiếu điều kiện xác định.
 

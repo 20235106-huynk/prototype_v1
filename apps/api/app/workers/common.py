@@ -32,7 +32,8 @@ RUN_TIMEOUT_SEC = 1800
 # LLM nhận ra mình đã bị dừng.
 HEARTBEAT_SEC = 15
 
-# DB chớp. Lỗi lúc mở kết nối không được SQLAlchemy bọc lại nên phải kể cả lỗi mạng và lỗi asyncpg.
+# DB chớp. SQLAlchemy bọc lỗi asyncpg, kể cả lúc mở kết nối, trừ hai trường hợp nên phải kể riêng:
+# lỗi mạng (OSError) và lỗi asyncpg ở bước cài codec ngay sau khi kết nối.
 DB_ERRORS = (SQLAlchemyError, asyncpg.PostgresError, asyncpg.InterfaceError, OSError)
 
 RunFunction = Callable[[dict[str, Any], str], Awaitable[str]]
