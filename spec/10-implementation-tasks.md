@@ -538,6 +538,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - [x] Trong lần chạy `image`, lưu checkpoint sau từng hình và bỏ qua hình đã tạo xong trong chính lần chạy đó
   - [x] Trong vòng tạo giọng đọc (`voice_all_slides`), bỏ qua những slide có âm thanh khớp `audio_hash` hiện tại. Âm thanh đã nằm trong kho theo `audio_hash` nên không cần ghi thêm `deck_snapshot` trước khi gọi Remotion
   - [x] Viết test giả lập worker tắt lúc Remotion đang dựng ở lượt 1 và thành công ở lượt 2: xác nhận TTS chỉ chạy đúng 1 lần; làm tương tự với ImageGen trong lần chạy `image`
+  - [x] Lỗi tạm thời thì tự chạy lại đúng một lần trước khi hoàn tiền, dùng tiếp phần đã lưu (quyết định 2026-12-25)
   - [x] Review PR: Khi bỏ qua bước sinh ảnh mới ở lần retry, đảm bảo vẫn tải lại byte ảnh qua `load_slide_images` để `render_slide_png` không bị thiếu hình
 
 ---

@@ -204,7 +204,8 @@ Nghe thử không tạo dòng trong `lecture_jobs` để không khóa bài giả
 7. **Phát hiện video cũ.** `input_hash` tính từ phần nhìn thấy, hình, lời đọc, giọng và tùy chọn video. Khác đi thì hiện "Video đang là bản cũ". Chỉ sửa ghi chú đứng lớp thì video không bị coi là cũ. Hệ thống không tự dựng lại.
 8. **Mỗi slide có `slide_id` cố định**, sắp xếp lại cũng không đổi. Hình, âm thanh, bản lưu `previous_slide` và mọi phép so sánh cũ/mới đều dựa vào mã này thay vì số thứ tự. Slide giáo viên tự thêm mới có `grounding_status = "manual"`.
 9. **Mọi lần trừ credit đều có khóa dòng và tự hoàn khi lỗi.** Các lần chạy trên bài giảng đi qua `start_run` (`lecture_jobs`), kể cả lần chạy `outline` hay `narration` khi vượt hạn mức miễn phí ngày. Hai thao tác ngoài `lecture_jobs` khi vượt hạn mức ngày cũng đi qua cùng khóa dòng của `CreditService`: tách bảng chương trình thu ngay khi tạo, kèm `idempotency_key` để lỗi hệ thống thì hoàn đúng một lần; nghe thử chỉ thu sau khi đọc mới thành công và đã lưu được âm thanh, nên lỗi thì chưa thu gì và không có bước hoàn.
-10. **Lần chạy dừng được.** Khi dừng, trạng thái là `cancelled` và nội dung cũ giữ nguyên; nếu đang dựng video ở `renderer` thì gửi tín hiệu hủy để giải phóng CPU ngay. Cách hoàn credit ở mục 5.
+10. **Lỗi tạm thời thì tự chạy lại đúng một lần.** Mất kết nối, hết giờ chờ một lệnh gọi, hoặc dịch vụ AI, GPU, kho file trả `429`, `502`, `503`, `504` thì lần chạy về `queued`, chờ khoảng 10 giây rồi tự chạy lại, không trừ thêm credit và dùng tiếp phần đã lưu. Lượt chạy lại cũng lỗi thì mới đặt `failed` và hoàn tiền. Lỗi khác, quá giờ cả lần chạy, bị dừng, hoặc lỗi khi đã dùng quá nửa thời hạn (15 phút) thì không chạy lại. Chi tiết ở [07](07-technical-challenges-and-solutions.md), mục 6.
+11. **Lần chạy dừng được.** Khi dừng, trạng thái là `cancelled` và nội dung cũ giữ nguyên; nếu đang dựng video ở `renderer` thì gửi tín hiệu hủy để giải phóng CPU ngay. Cách hoàn credit ở mục 5.
 
 ---
 
@@ -227,7 +228,7 @@ Nghe thử không tạo dòng trong `lecture_jobs` để không khóa bài giả
 
 Lấy một tiết 45 phút với 13 slide làm ví dụ. Bỏ ra 10 credit là có bài để dạy. Tạo thêm 3 hình AI thì thành 16. Làm cả video thì thành 31. Sau này sửa chữ ở 2 slide rồi cập nhật video sẽ tốn 2 + 2 = 4 credit.
 
-Giáo viên thấy tổng dự kiến ngay từ bước 1, và thấy số tiền chính xác trên nút trước khi bị trừ (kể cả khi chạm ngưỡng chuyển sang 1 credit cho lượt vượt hạn mức ngày). Lần chạy lỗi do hệ thống thì được hoàn đúng số tiền đã thu, tối đa một lần. Nếu giáo viên tự bấm **Dừng**: lần chạy còn nằm trong hàng đợi (`queued`), hoặc lần chạy `video` chưa phát sinh đọc giọng mới và vẫn đang xếp hàng chờ tới lượt ở dịch vụ `renderer`, sẽ được hoàn đủ; đã bắt đầu xử lý thì không hoàn. Số tiền hoàn chỉ chốt khi máy chủ xử lý lệnh dừng, nên hộp xác nhận nút **Dừng** chỉ ghi điều kiện hoàn; dừng xong màn hình báo số credit thực nhận lại. Xóa chương trình đang tách cũng theo cách này: còn trong hàng đợi thì được hoàn credit và trả lại lượt miễn phí, worker đã bắt đầu tách thì không.
+Giáo viên thấy tổng dự kiến ngay từ bước 1, và thấy số tiền chính xác trên nút trước khi bị trừ (kể cả khi chạm ngưỡng chuyển sang 1 credit cho lượt vượt hạn mức ngày). Lần chạy lỗi do hệ thống thì được hoàn đúng số tiền đã thu, tối đa một lần; lỗi tạm thời thì tự chạy lại một lần trước, vẫn lỗi mới hoàn (mục 4.2, quy tắc 10). Nếu giáo viên tự bấm **Dừng**: lần chạy còn nằm trong hàng đợi hoặc đang chờ tự chạy lại (`queued`, kể cả khi lượt đầu đã làm được một phần), hoặc lần chạy `video` chưa phát sinh đọc giọng mới và vẫn đang xếp hàng chờ tới lượt ở dịch vụ `renderer`, sẽ được hoàn đủ; đã bắt đầu xử lý thì không hoàn. Số tiền hoàn chỉ chốt khi máy chủ xử lý lệnh dừng, nên hộp xác nhận nút **Dừng** chỉ ghi điều kiện hoàn; dừng xong màn hình báo số credit thực nhận lại. Xóa chương trình đang tách cũng theo cách này: còn trong hàng đợi thì được hoàn credit và trả lại lượt miễn phí, worker đã bắt đầu tách thì không.
 
 ---
 
@@ -246,6 +247,7 @@ Bản đầu chỉ báo kết quả trong danh sách bài giảng, chưa gửi e
 | Tài liệu thiếu phần môn học cần | Thiếu gì, ảnh hưởng hoạt động nào | Vẫn đi tiếp được |
 | Hết lượt miễn phí trong ngày (dàn ý, lời đọc, nghe thử, tách chương trình) | Báo đã hết lượt miễn phí hôm nay, hỏi xác nhận dùng tiếp với 1 credit | Không bị khóa cứng; đồng ý mới trừ 1 credit |
 | Thiếu credit | Số cần và số đang có | Bài giữ nguyên bước hiện tại |
+| AI, GPU hoặc kho file lỗi tạm thời | "Dịch vụ AI đang bận, sẽ tự thử lại sau ít giây"; chữ dàn ý đang hiện được xóa để viết lại | Tự chạy lại một lần, không trừ thêm credit; vẫn lỗi thì theo các dòng dưới |
 | Soạn slide (hoặc Tạo nhanh) lỗi | Nút "Thử lại" | Dàn ý/slide cũ còn, hoàn đủ tiền lần chạy |
 | Thông số hình khoa học không vẽ được | Lúc soạn: khung xám kèm gợi ý. Lúc sửa: báo ô nào sai | Không làm hỏng lần soạn slide; hình cũ còn nguyên, 0 credit |
 | Tạo hình lỗi | Khung xám còn nguyên, nút "Thử lại" | Hoàn đúng số hình lỗi; các slide khác không bị khóa |

@@ -194,7 +194,7 @@ Ngay khi trình duyệt mở kết nối `EventSource`, máy chủ gửi bản c
 | `snapshot` | Toàn bộ đối tượng bài giảng như `GET /lectures/{lecture_id}` | Đồng bộ lúc mở trang hoặc nối lại mạng |
 | `plan_chunk` | `{"job_id": "...", "delta": "..."}` | Từng cụm chữ của dàn ý đang được viết ra |
 | `agent_event` | `{"job_id": "...", "agent": "PedagogicalCritic", "action": "review_result", "detail": "...", "score": 9.2}` | Từng bước soạn và điểm kiểm tra chéo |
-| `progress` | `{"job_id": "...", "kind": "image", "status": "generating_images", "progress": 52, "message": "..."}` | Phần trăm **của lần chạy này** và dòng mô tả |
+| `progress` | `{"job_id": "...", "kind": "image", "status": "generating_images", "progress": 52, "message": "..."}` | Phần trăm **của lần chạy này** và dòng mô tả. `status` là `queued` (chờ tự chạy lại sau lỗi tạm thời) hoặc `analyzing` (làm lại từ đầu) thì trình duyệt xóa chữ dàn ý và các bước đã nhận |
 | `completed` | `{"job_id": "...", "kind": "slides", "status": "completed", "progress": 100}` | Lần chạy xong; trình duyệt tải lại bài giảng |
 | `failed` | `{"job_id": "...", "kind": "video", "status": "failed", "error": "..."}` | Lần chạy lỗi, credit của lần chạy đã hoàn; nội dung bài giảng giữ nguyên |
 | `cancelled` | `{"job_id": "...", "kind": "slides", "status": "cancelled", "refunded": 10}` | Giáo viên đã dừng; nội dung bài giảng giữ nguyên |

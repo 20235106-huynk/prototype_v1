@@ -130,7 +130,14 @@ Khác với lỗi Python thông thường (vào được khối `except` để h
      - `slides`: soạn xong chữ thì lưu bản nháp vào `lecture_jobs.deck_snapshot`, kèm dấu vết của dàn ý, tài liệu và tùy chọn đã đưa cho AI. Đầu vào đổi thì bỏ bản nháp và soạn lại. Lần chạy xong, lỗi hay bị dừng thì xóa bản nháp.
      - `image`: vẽ xong hình nào thì ghi khóa hình đó vào `run_input.image_keys`.
      - `video`: âm thanh lưu theo `audio_hash`, nên đoạn đã đọc được lấy lại từ kho.
-   - Lần chạy chỉ được **chạy lại** khi worker dừng giữa chừng: worker nhận `SIGTERM` (deploy) thì ARQ hủy job và giữ nó trong hàng đợi; worker bị `SIGKILL` thì ARQ chạy lại khi khóa `arq:in-progress` hết hạn, nếu lần chạy chưa bị thu hồi. Chạy lại không trừ thêm credit. Lần chạy **gặp lỗi** thì chuyển `failed` và hoàn tiền ngay, không tự chạy lại.
+   - **Worker dừng giữa chừng** thì ARQ chạy lại lần chạy: worker nhận `SIGTERM` (deploy) thì ARQ hủy job và giữ nó trong hàng đợi; worker bị `SIGKILL` thì ARQ chạy lại khi khóa `arq:in-progress` hết hạn, nếu lần chạy chưa bị thu hồi. Chạy lại không trừ thêm credit.
+   - **Lỗi tạm thời** thì `@lecture_run` tự chạy lại đúng một lần, trong cùng job ARQ, sau 10 giây (`RETRY_DELAY_SEC`):
+     - Lỗi nào là tạm thời được định nghĩa ở một chỗ, [core/temporary_errors.py](../apps/api/app/core/temporary_errors.py): mất kết nối, hết giờ chờ một lệnh gọi, `429`, `502`, `503`, `504`. Lỗi khác thì chuyển `failed` và hoàn tiền ngay.
+     - Trước khi chờ, worker ghi `run_input.retried = true` và đưa `status` về `queued` trong một giao dịch. Worker chết lúc nào thì lượt sau cũng thấy là đã dùng lượt chạy lại. Đang chờ mà giáo viên bấm Dừng thì hoàn đủ như khi còn trong hàng đợi.
+     - Hai lượt và lúc chờ dùng chung thời hạn `RUN_TIMEOUT_SEC`, nên `job_timeout` và mốc 25 phút của reaper không đổi.
+     - `image`: còn hình lỗi tạm thời thì chạy lại, chỉ vẽ hình còn thiếu; sau đó vẫn thiếu mới hoàn phần hình lỗi. `narration`: chỉ chạy lại khi không viết được slide nào, vì chạy lại là viết lại tất cả.
+     - `outline`, `narration` và phần `slides` chưa soạn xong chữ không có bản lưu dở, nên lượt chạy lại gọi LLM lại từ đầu.
+     - `video`: renderer lỗi thì ghép ảnh tĩnh bằng FFmpeg ngay trong lượt đó, không chạy lại.
    - Không ghi được checkpoint vì DB lỗi thì worker chỉ ghi log và làm tiếp; nếu phải chạy lại thì phần đó làm lại từ đầu.
    - Mỗi lần chạy có tối đa **5 lượt** (`max_tries` mặc định của ARQ), tính cả các lượt bị `SIGTERM` hay `SIGKILL` cắt ngang. Tới lượt thứ 6, ARQ bỏ việc khỏi hàng đợi mà không gọi hàm `run_<kind>`, nên `@lecture_run` không hoàn tiền được. `reap_stale_jobs` ở dưới sẽ đặt `failed` và hoàn tiền sau khi lần chạy im lặng quá 25 phút (quét mỗi 5 phút); trong lúc đó bài vẫn hiện là đang chạy.
 2. **Tạo Cron quét Job mồ côi (`reap_stale_jobs`)** ngay trong `WorkerSettings` ([workers/settings.py](../apps/api/app/workers/settings.py)):

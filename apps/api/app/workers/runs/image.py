@@ -14,6 +14,7 @@ from app.domains.lectures.slide_images import normalize_image, save_slide_image
 from app.media import ImageGenService, SlideDeckSpec
 from app.workers.common import (
     MAX_MEDIA_CONCURRENCY,
+    can_retry,
     finish_run,
     lecture_run,
     run_all,
@@ -35,14 +36,15 @@ async def _keep_image(job_id: UUID, slide_id: str, key: str) -> None:
 # TODO(PR-LIB-04): Hình mới vẽ được lưu vào kho; ghi DB bằng session riêng hoặc ghi lần lượt.
 async def generate_slide_images(
     job_id: UUID, lecture_id: UUID, prompts: dict[str, str]
-) -> dict[str, str]:
+) -> tuple[dict[str, str], list[Exception]]:
     """Vẽ song song, lưu file và ghi checkpoint sau từng hình.
 
-    Trả slide_id → image_key của các hình thành công.
+    Trả slide_id → image_key của các hình thành công, và lỗi của các hình còn lại.
     """
     image_gen = ImageGenService()
     sem = asyncio.Semaphore(MAX_MEDIA_CONCURRENCY)
     keys: dict[str, str] = {}
+    errors: list[Exception] = []
 
     async def generate_one(slide_id: str, prompt: str) -> None:
         async with sem:
@@ -51,14 +53,15 @@ async def generate_slide_images(
                 raw = await image_gen.generate_image(prompt=prompt)
                 data, extension = await asyncio.to_thread(normalize_image, raw, as_png=True)
                 key = await save_slide_image(lecture_id, slide_id, data, extension)
-            except Exception:
+            except Exception as error:
                 logger.warning("Image of slide %s failed", slide_id, exc_info=True)
+                errors.append(error)
                 return
             await _keep_image(job_id, slide_id, key)
             keys[slide_id] = key
 
     await run_all(generate_one(*item) for item in prompts.items())
-    return keys
+    return keys, errors
 
 
 @lecture_run
@@ -73,7 +76,12 @@ async def run_image(ctx: dict[str, Any], job_id: str) -> str:
         drawn = job.run_input.get("image_keys", {})
         await update_progress(db, job, LectureJobStatus.GENERATING_IMAGES, 10, "Đang vẽ hình...")
     missing = {slide_id: prompt for slide_id, prompt in prompts.items() if slide_id not in drawn}
-    keys = drawn | await generate_slide_images(job.id, lecture_id, missing)
+    new_keys, errors = await generate_slide_images(job.id, lecture_id, missing)
+    for error in errors:
+        if can_retry(ctx, job, error):
+            # lecture_run chạy lại và vẽ mọi hình còn thiếu, kể cả hình lỗi vì lý do khác.
+            raise error
+    keys = drawn | new_keys
 
     async def save(db: AsyncSession, job: LectureJob, lecture: Lecture) -> None:
         # Đọc deck mới nhất: giáo viên có thể đã sửa slide khác trong lúc vẽ.
