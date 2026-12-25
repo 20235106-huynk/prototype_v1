@@ -14,6 +14,7 @@ from sqlalchemy.orm import selectinload
 from app.core.redis import get_arq_pool
 from app.core.storage import get_private_storage
 from app.domains.auth.models import User, UserRole
+from app.domains.cleanup import FileOwner, remove_files
 from app.domains.credits.daily_quota import add_use
 from app.domains.credits.models import CreditTransaction, CreditTransactionType
 from app.domains.credits.service import CreditService
@@ -163,7 +164,7 @@ async def create_curriculum(
     extension, content, page_range = await _read_source_form(form)
     curriculum.status = CurriculumStatus.EXTRACTING
     curriculum.storage_key = f"curricula/{user.id}/{curriculum.id}/source{extension}"
-    # TODO(PR-PIPE-09): Xóa file này nếu bước tính phí bên dưới thất bại.
+    curriculum_id, user_id = curriculum.id, user.id
     await get_private_storage().upload_bytes(curriculum.storage_key, content)
 
     try:
@@ -171,6 +172,7 @@ async def create_curriculum(
         await db.commit()
     except Exception:
         await db.rollback()
+        await remove_files(FileOwner.CURRICULUM, curriculum_id, user_id)
         raise
 
     try:
@@ -331,8 +333,8 @@ async def update_curriculum(
     return CurriculumDetailResponse.model_validate(curriculum)
 
 
-async def delete_curriculum(db: AsyncSession, user: User, curriculum_id: UUID) -> None:
-    """Xóa chương trình; bài giảng đã tạo không bị ảnh hưởng.
+async def delete_curriculum(db: AsyncSession, user: User, curriculum_id: UUID) -> UUID:
+    """Xóa chương trình; bài giảng đã tạo không bị ảnh hưởng. Trả ID chủ sở hữu để dọn file gốc.
 
     Bảng còn trong hàng đợi thì hoàn credit và trả lại lượt miễn phí. Worker đã bắt đầu tách thì
     không hoàn credit (như cancel_run) và cũng mất lượt; còn dừng dàn ý hay lời đọc bằng cancel_run
@@ -344,6 +346,7 @@ async def delete_curriculum(db: AsyncSession, user: User, curriculum_id: UUID) -
         and curriculum.extraction_started_at is None
     ):
         await _refund_extraction(db, curriculum, "Xóa chương trình khi còn chờ tách bảng.")
-    # TODO(PR-PIPE-09): Xóa file gốc trong kho.
+    owner_id = curriculum.user_id
     await db.delete(curriculum)
     await db.commit()
+    return owner_id

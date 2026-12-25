@@ -354,6 +354,7 @@ class ConflictDetail(BaseModel):
         "not_ready",  # chưa đủ điều kiện cho bước này
         "narration_not_ready",  # còn slide thiếu lời đọc hoặc lời đọc đã cũ
         "cost_changed",  # phí thật khác số giáo viên đã đồng ý
+        "material_in_use",  # tài liệu còn bài giảng dùng nên chưa xóa được
     ]
     message: str
     slide_ids: list[str] | None = None

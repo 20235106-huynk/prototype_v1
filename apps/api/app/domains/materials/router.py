@@ -4,8 +4,17 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
-from sqlalchemy import select
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    File,
+    HTTPException,
+    Response,
+    UploadFile,
+    status,
+)
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -14,6 +23,9 @@ from app.core.not_implemented import not_implemented
 from app.core.storage import get_private_storage, get_storage
 from app.domains.auth.deps import get_current_user
 from app.domains.auth.models import User
+from app.domains.cleanup import FileOwner, remove_files_twice
+from app.domains.lectures.models import Lecture
+from app.domains.lectures.schemas import ConflictDetail
 from app.domains.materials import images as material_images
 from app.domains.materials.images import ExtractedImage, nearest_section
 from app.domains.materials.indexer import MaterialIndexer
@@ -441,9 +453,24 @@ async def get_material(
 @materials_router.delete("/{material_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_material(
     material_id: uuid.UUID,
+    background: BackgroundTasks,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> None:
     """Xóa tài liệu không còn bài giảng nào dùng."""
-    # TODO(PR-PIPE-09): Còn bài giảng tham chiếu thì 409; không thì xóa bản ghi và file gốc.
-    not_implemented("PR-PIPE-09", "xóa tài liệu")
+    # Khóa rồi mới đếm: bài đang được tạo với tài liệu này cũng giữ khóa (get_own_material).
+    await _get_owned(db, material_id, current_user.id, lock=True)
+    lectures = await db.scalar(
+        select(func.count()).select_from(Lecture).where(Lecture.material_id == material_id)
+    )
+    if lectures:
+        detail = ConflictDetail(
+            code="material_in_use",
+            message=f"Còn {lectures} bài giảng dùng tài liệu này. Hãy xóa hoặc đổi tài liệu của "
+            "các bài đó trước.",
+        )
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=detail.model_dump())
+    user_id = current_user.id
+    await db.execute(delete(LearningMaterial).where(LearningMaterial.id == material_id))
+    await db.commit()
+    background.add_task(remove_files_twice, FileOwner.MATERIAL, material_id, user_id)

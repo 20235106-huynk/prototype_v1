@@ -35,7 +35,7 @@ class CustomSubjectPack(TimestampMixin, Base):
     # Khung tiết, đầu vào nên có, đầu ra phải có. Cấu trúc: SubjectStandards (standards_check.py).
     standards_json: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     # TODO(PR-DS-02): Thêm 3 cột preferred_elements, visual_style_prompt, background_motif.
-    # Migration 0008_extend_subject_packs_design_preset.
+    # Migration 0009_extend_subject_packs_design_preset.
     default_theme_name: Mapped[str] = mapped_column(
         String(32), nullable=False, default="academic_dark"
     )

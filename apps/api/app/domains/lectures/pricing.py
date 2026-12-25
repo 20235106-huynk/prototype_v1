@@ -3,6 +3,7 @@
 Hạn mức tính theo tài khoản, theo ngày UTC, đếm lần thành công và lần đang chạy (spec/02, mục 4).
 """
 
+from collections.abc import Iterable
 from datetime import UTC, datetime, time
 from uuid import UUID
 
@@ -44,6 +45,12 @@ async def free_runs_left(db: AsyncSession, *, user_id: UUID, kind: RunKind) -> i
     Để trừ tiền thì phải gọi khi đang khóa dòng user, như start_run.
     """
     limit = _daily_free_limit(kind)
+    deleted_count = (
+        User.deleted_outline_runs if kind == RunKind.OUTLINE else User.deleted_narration_runs
+    )
+    deleted = await db.execute(
+        select(deleted_count, User.deleted_runs_date).where(User.id == user_id)
+    )
     used = await db.scalar(
         select(func.count())
         .select_from(LectureJob)
@@ -55,7 +62,25 @@ async def free_runs_left(db: AsyncSession, *, user_id: UUID, kind: RunKind) -> i
             LectureJob.created_at >= _start_of_day(),
         )
     )
-    return max(0, limit - (used or 0))
+    return max(0, limit - (used or 0) - used_today(*deleted.one()))
+
+
+def keep_quota_of_deleted_runs(user: User, runs: Iterable[LectureJob]) -> None:
+    """Chuyển lượt miễn phí đã dùng hôm nay sang bộ đếm ở user, để xóa bài không lấy lại được lượt.
+
+    Gọi khi đang khóa dòng user, trong cùng giao dịch với việc xóa.
+    """
+    today = datetime.now(UTC).date()
+    if user.deleted_runs_date != today:
+        user.deleted_outline_runs = user.deleted_narration_runs = 0
+        user.deleted_runs_date = today
+    for run in runs:
+        if run.status != LectureJobStatus.COMPLETED or run.created_at < _start_of_day():
+            continue
+        if run.kind == RunKind.OUTLINE:
+            user.deleted_outline_runs += 1
+        elif run.kind == RunKind.NARRATION:
+            user.deleted_narration_runs += 1
 
 
 def free_previews_left(owner: User | None) -> int:

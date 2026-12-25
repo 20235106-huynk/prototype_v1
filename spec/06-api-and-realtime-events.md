@@ -58,7 +58,7 @@
 | `GET` | `/materials/{material_id}/images` | Đã đăng nhập | Hình gốc lấy từ PDF, DOCX, PPTX kèm mục `sec_XX` gần nhất, sắp theo trang; chỉ chủ tài liệu xem được (`PR-PIPE-10`) |
 | `GET` | `/materials` | Đã đăng nhập | Liệt kê các tài liệu đã tải lên của tài khoản |
 | `GET` | `/materials/{material_id}` | Đã đăng nhập | Tra cứu chi tiết và trạng thái quét OCR nền `indexing_status` của tài liệu (thẻ `PR-PIPE-02`) |
-| `DELETE` | `/materials/{material_id}` | Đã đăng nhập | Xóa tài liệu không còn bài giảng tham chiếu và dọn file gốc trên R2/MinIO (thẻ `PR-PIPE-09`) |
+| `DELETE` | `/materials/{material_id}` | Đã đăng nhập | Xóa tài liệu (`204`), rồi dọn file gốc và hình đã tách. Còn bài giảng dùng thì `409 material_in_use`; hình đã đưa lên slide là bản chép riêng nên không mất (`PR-PIPE-09`) |
 
 ### 1.6. Bài giảng theo từng bước (`/api/v1/lectures`)
 Thiết kế theo [11-user-flow.md](11-user-flow.md), làm ở các thẻ `PR-FLOW-*`. Mọi đường dẫn yêu cầu đăng nhập và quyền sở hữu bài giảng. Các lệnh chạy AI trả `202 Accepted` kèm `job` vừa tạo, và trả `409` nếu bài đang có lần chạy khác.
@@ -90,7 +90,7 @@ Thiết kế theo [11-user-flow.md](11-user-flow.md), làm ở các thẻ `PR-FL
 | `GET` | `/lectures/{lecture_id}/video.mp4` | 0 | Tải video mới nhất: `307` sang URL có hạn |
 | `PUT` / `DELETE` | `/lectures/{lecture_id}/share` | 0 | Bật hoặc tắt link chia sẻ video. Bật khi chưa có video trả `409 not_ready`; đang bật thì giữ link cũ, tắt rồi bật lại thì ra link mới |
 | `POST` | `/lectures/{lecture_id}/duplicate` | 0 | Nhân bản thông tin, dàn ý, slide và file hình thành bài mới (`201`); không chép âm thanh, video, lần chạy, link chia sẻ. Mất file hình thì slide đó về khung chờ |
-| `DELETE` | `/lectures/{lecture_id}` | 0 | Xóa bài không có lần chạy đang hoạt động, dọn media, giữ sổ cái Credit (`PR-PIPE-09`) |
+| `DELETE` | `/lectures/{lecture_id}` | 0 | Xóa bài cùng các lần chạy (`204`), rồi dọn hình, lời đọc và video. Đang có lần chạy thì `409 run_active`. Chỉ chủ bài xóa được, link chia sẻ thành `404`; sổ cái credit giữ nguyên, lượt miễn phí đã dùng trong ngày không được trả lại (`PR-PIPE-09`) |
 | `GET` | `/lectures/{lecture_id}/stream` | 0 | Luồng **SSE** của lần chạy đang hoạt động (nhận JWT qua header hoặc `?token=`) |
 
 **Dành cho học sinh, không cần đăng nhập:**
@@ -100,7 +100,7 @@ Thiết kế theo [11-user-flow.md](11-user-flow.md), làm ở các thẻ `PR-FL
 | `GET` | `/share/{token}` | Tên bài, mục lục mốc thời gian các phần/slide (`chapters`) và URL video có hạn (trang xem tự gọi lại để gia hạn nếu hết hạn giữa lúc đang học). Link đã tắt trả `404`. Không trả nội dung chữ của slide, ghi chú hay thông tin giáo viên |
 
 **Trạng thái trong code:** mọi đường dẫn ở mục 1.4, 1.5 và 1.6 đã khai báo đủ kiểu dữ liệu vào, ra. Các đường dẫn sau còn trả `501` kèm mã thẻ, còn lại đã chạy thật:
-- `GET /materials/{material_id}` (`PR-PIPE-02`), xóa bài giảng và xóa học liệu (`PR-PIPE-09`).
+- `GET /materials/{material_id}` (`PR-PIPE-02`).
 
 ### 1.7. Kho Visual Element tái sử dụng (`/api/v1/elements`) — Lộ trình mở rộng (thẻ `PR-LIB-05` theo thiết kế tại [spec/04](04-subject-design-and-element-library.md))
 | Method | Đường dẫn | Quyền | Chức năng |

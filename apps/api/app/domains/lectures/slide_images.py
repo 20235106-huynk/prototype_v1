@@ -1,7 +1,7 @@
 """Hình của slide: tạo bằng AI, tải lên, hình trong tài liệu, hình vẽ từ thông số, gỡ hình.
 
-File ảnh cũ không xóa ở đây vì bản slide trước và previous_slide có thể còn dùng; PR-PIPE-09
-dọn theo thư mục của bài.
+File ảnh cũ không xóa ở đây vì bản slide trước và previous_slide có thể còn dùng; xóa bài thì cả
+thư mục của bài được dọn (app/domains/cleanup.py).
 """
 
 import asyncio

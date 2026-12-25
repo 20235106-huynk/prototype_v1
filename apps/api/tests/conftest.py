@@ -44,6 +44,7 @@ from app.core import rate_limit
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.security import create_access_token, hash_password
+from app.domains import cleanup
 from app.domains.auth.models import User, UserRole
 from app.main import app
 
@@ -72,6 +73,25 @@ def memory_rate_limit(monkeypatch: pytest.MonkeyPatch) -> None:
 
     rate_limit._memory.clear()
     monkeypatch.setattr(rate_limit, "_hit", hit)
+
+
+@pytest.fixture(autouse=True)
+def cleanup_queue(monkeypatch: pytest.MonkeyPatch) -> list[tuple]:
+    """Bước dọn file mở kết nối riêng cho từng test và không đụng Redis. Trả các việc đã hẹn."""
+    jobs: list[tuple] = []
+
+    class Queue:
+        async def enqueue_job(self, *args: object, **options: object) -> None:
+            jobs.append((args, options))
+
+    async def get_pool() -> Queue:
+        return Queue()
+
+    engine = create_async_engine(settings.DATABASE_URL, poolclass=NullPool)
+    sessions = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
+    monkeypatch.setattr(cleanup, "AsyncSessionLocal", sessions)
+    monkeypatch.setattr(cleanup, "get_arq_pool", get_pool)
+    return jobs
 
 
 @pytest.fixture

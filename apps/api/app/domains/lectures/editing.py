@@ -70,8 +70,14 @@ def invalid(message: str) -> HTTPException:
 
 
 async def get_own_material(db: AsyncSession, material_id: UUID, user_id: UUID) -> LearningMaterial:
-    material = await db.get(LearningMaterial, material_id)
-    if material is None or material.user_id != user_id:
+    """Lấy tài liệu để gắn vào bài, và giữ nó tới lúc commit để không bị xóa giữa chừng."""
+    material = await db.scalar(
+        select(LearningMaterial)
+        .where(LearningMaterial.id == material_id, LearningMaterial.user_id == user_id)
+        .with_for_update(read=True, key_share=True)
+        .execution_options(populate_existing=True)
+    )
+    if material is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy học liệu."
         )
