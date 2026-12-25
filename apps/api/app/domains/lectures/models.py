@@ -46,8 +46,10 @@ class CustomSubjectPack(TimestampMixin, Base):
     critic_rubric: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
     # Khung tiết, đầu vào nên có, đầu ra phải có. Cấu trúc: SubjectStandards (standards_check.py).
     standards_json: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
-    # TODO(PR-DS-02): Thêm 3 cột preferred_elements, visual_style_prompt, background_motif.
-    # Migration 0008_extend_subject_packs_design_preset.
+    # Thiết kế riêng của môn (spec/04 mục 4.2): khối slide ưu tiên, phong cách vẽ hình, họa tiết nền.
+    preferred_elements: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
+    visual_style_prompt: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    background_motif: Mapped[str] = mapped_column(String(32), nullable=False, default="none")
     default_theme_name: Mapped[str] = mapped_column(
         String(32), nullable=False, default="academic_dark"
     )

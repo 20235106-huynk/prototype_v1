@@ -38,6 +38,15 @@ const EMPTY_DRAFT: SaveCustomPackPayload = {
   is_public: false,
 };
 
+/** Ba trường thiết kế chưa có ô chỉnh, phải mang theo để lưu gói không làm mất. */
+function designFields(pack: SubjectPackInfo | SaveCustomPackPayload) {
+  return {
+    preferred_elements: pack.preferred_elements,
+    visual_style_prompt: pack.visual_style_prompt,
+    background_motif: pack.background_motif,
+  };
+}
+
 export function PackBuilderModal({
   open,
   token,
@@ -83,6 +92,7 @@ export function PackBuilderModal({
             : ["title", "bullets", "summary"],
         critic_rubric: initialPack.critic_rubric || [],
         default_theme_name: initialPack.default_theme_name || "academic_dark",
+        ...designFields(initialPack),
         is_public: Boolean(initialPack.is_public),
       });
       setHasDraft(true);
@@ -119,6 +129,8 @@ export function PackBuilderModal({
       });
       setDraft({
         ...generated,
+        // TODO(PR-DS-09): AI chọn được ba trường này thì lấy theo bản nháp mới.
+        ...designFields(draft),
         is_public: draft.is_public,
       });
       setHasDraft(true);
