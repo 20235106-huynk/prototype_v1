@@ -413,6 +413,8 @@ class LectureDetail(LectureSummary):
     source_page_start: int | None = None
     source_page_end: int | None = None
     curriculum_item_id: UUID | None = None
+    # Chương trình chứa bài trên. Có mã không có nghĩa là còn quyền xem chương trình đó.
+    curriculum_id: UUID | None = None
     source_lecture_id: UUID | None = None
     outline: list[OutlineSection] | None = None
     outline_outdated: bool = False

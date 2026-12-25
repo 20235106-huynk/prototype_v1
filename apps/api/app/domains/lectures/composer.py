@@ -29,7 +29,7 @@ from app.domains.lectures.outline_rules import (
 )
 from app.domains.lectures.packs import SubjectPack, resolve_subject_pack
 from app.domains.lectures.schemas import OutlineSection, RenderOptions
-from app.domains.lectures.source import lesson_sections
+from app.domains.lectures.source import lesson_sections, unsectioned_text
 from app.domains.lectures.source_images import (
     LAYOUTS_WITHOUT_IMAGE,
     SourceImage,
@@ -40,7 +40,6 @@ from app.domains.lectures.source_images import (
 )
 from app.domains.lectures.standards_check import LessonActivity, mark_ai_questions
 from app.domains.materials.indexer import MaterialIndexer
-from app.domains.materials.models import LearningMaterial
 from app.media.figures import FigureKind
 from app.media.slide_spec import (
     BloomLevel,
@@ -541,10 +540,8 @@ class LectureComposer:
             page_start=lecture.source_page_start,
             page_end=lecture.source_page_end,
         )
-        # Tài liệu chưa chia mục thì dùng cả văn bản, trừ khi bài chỉ chọn vài trang.
-        if not text and lecture.source_page_start is None:
-            material = await db.get(LearningMaterial, lecture.material_id)
-            text = material.extracted_text[:12000] if material else ""
+        if not text:
+            text = await unsectioned_text(db, lecture)
         # Mỗi trích dẫn có dạng "sec_01 (Trang 1): Tên mục".
         return SectionSource(text, {re.split(r"[ :]", c, maxsplit=1)[0]: c for c in citations})
 

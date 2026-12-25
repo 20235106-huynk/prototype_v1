@@ -284,6 +284,12 @@ async def _stop_render(job: LectureJob) -> bool:
         return False
 
 
+def _drop_draft(job: LectureJob) -> None:
+    """Bản nháp slide chỉ để chạy lại. Bản chụp của video thì giữ, vì là đầu vào của lần chạy."""
+    if job.kind == RunKind.SLIDES:
+        job.deck_snapshot = None
+
+
 async def cancel_run(db: AsyncSession, *, lecture_id: UUID, job_id: UUID) -> LectureJob:
     """Dừng một lần chạy. Hàm này commit `db`. Lần chạy đã kết thúc thì trả nguyên.
 
@@ -311,6 +317,7 @@ async def cancel_run(db: AsyncSession, *, lecture_id: UUID, job_id: UUID) -> Lec
     refundable = job.status == LectureJobStatus.QUEUED or refund_waiting_video
     refunded = job.credit_cost if refundable else 0
     job.status = LectureJobStatus.CANCELLED
+    _drop_draft(job)
     if refunded > 0:
         await CreditService.refund_for_job(
             db,
@@ -361,6 +368,7 @@ async def refund_failed_run(
         return False
 
     job.status = LectureJobStatus.FAILED
+    _drop_draft(job)
     job.error_message = reason
     if job.credit_cost > 0:
         await CreditService.refund_for_job(

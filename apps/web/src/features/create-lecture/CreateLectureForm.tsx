@@ -2,8 +2,9 @@
 
 /** Form bước Chuẩn bị: chọn tài liệu, khoảng trang và thông tin tiết dạy. */
 import React, { FormEvent } from "react";
-import type { Material, SubjectPackInfo } from "@lecture/design-system";
+import type { CurriculumItem, Material, SubjectPackInfo } from "@lecture/design-system";
 import { Button } from "@/ui";
+import { CurriculumPicker } from "./CurriculumPicker";
 import { LessonFields } from "./LessonFields";
 import type { LessonValues } from "./lesson-values";
 import { MaterialSource } from "./MaterialSource";
@@ -17,6 +18,8 @@ export function CreateLectureForm({
   material,
   pages,
   onPagesChange,
+  onLessonChange,
+  lostItemId,
   onFilesChange,
   onCancelUpload,
   onChooseMaterial,
@@ -32,6 +35,8 @@ export function CreateLectureForm({
   material: Material | null;
   pages: PageSelection;
   onPagesChange: (pages: PageSelection) => void;
+  onLessonChange: (item: CurriculumItem | null) => void;
+  lostItemId: string | null;
   onFilesChange: (files: File[]) => void;
   onCancelUpload: () => void;
   onChooseMaterial: (material: Material) => void;
@@ -67,6 +72,16 @@ export function CreateLectureForm({
         />
 
         {paged && <PageRangePicker material={material} pages={pages} onChange={onPagesChange} />}
+
+        <CurriculumPicker
+          values={values}
+          onChange={onChange}
+          material={material}
+          pages={pages}
+          onPagesChange={onPagesChange}
+          onLessonChange={onLessonChange}
+          lostItemId={lostItemId}
+        />
 
         <LessonFields values={values} packs={packs} onChange={onChange} />
 

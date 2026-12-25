@@ -3,9 +3,14 @@
 /** Dựng, xem, tải và chia sẻ video của bài giảng. */
 import React from "react";
 import { Alert, Button, Card, CardContent, CardHeader, CardTitle } from "@/ui";
+import { VideoPlayer } from "./VideoPlayer";
 
 export interface VideoPanelProps {
+  videoId: string | null;
+  /** URL có hạn, đổi mỗi lần tải lại bài. */
   videoUrl: string | null;
+  /** Xin URL mới khi URL đang phát hết hạn. */
+  getFreshVideoUrl: () => Promise<string | null>;
   videoOutdated: boolean;
   /** null nghĩa là link chia sẻ đang tắt. */
   shareToken: string | null;
@@ -18,7 +23,9 @@ export interface VideoPanelProps {
 }
 
 export function VideoPanel({
+  videoId,
   videoUrl,
+  getFreshVideoUrl,
   videoOutdated,
   shareToken,
   buildCost,
@@ -36,7 +43,9 @@ export function VideoPanel({
       </CardHeader>
       <CardContent className="space-y-3">
         {videoOutdated && <Alert variant="warning">Video đang là bản cũ.</Alert>}
-        {videoUrl && <video src={videoUrl} controls className="aspect-video w-full rounded-xl" />}
+        {videoUrl && (
+          <VideoPlayer key={videoId} initialUrl={videoUrl} getFreshUrl={getFreshVideoUrl} />
+        )}
         {shareToken && (
           // TODO(PR-FE-14): Thêm nút sao chép link chia sẻ.
           <p className="break-all text-sm">

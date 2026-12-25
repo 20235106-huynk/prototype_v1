@@ -22,6 +22,8 @@ async def audio_duration_sec(audio: bytes) -> float:
                 return len(frames) / (wav.getframerate() * wav.getnchannels() * wav.getsampwidth())
     except (wave.Error, EOFError):
         pass  # không phải WAV PCM, ví dụ mp3
+    except ZeroDivisionError as error:
+        raise RuntimeError("Cannot read narration audio: WAV sample rate is 0") from error
     return await _decoded_duration_sec(audio)
 
 

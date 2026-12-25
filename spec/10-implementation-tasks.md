@@ -221,7 +221,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - [x] Lời đọc giáo viên tự sửa còn LaTeX hoặc mũi tên thì báo "lời đọc còn ký hiệu"; giáo viên có thể nhờ AI viết lại thành lời rồi xem lại, không tự thay
   - [x] Lưu `narration_source_hash` trên từng slide, tính từ phần chữ nhìn thấy + thông số `figure` (cùng dấu hiệu đổi/gỡ hình ở bố cục `visual_focus`, `image_split`), không gồm ghi chú, màu, số thứ tự
   - [x] Mặc định chỉ viết cho slide chưa có hoặc đã cũ; lời đọc giáo viên tự sửa chỉ bị thay khi được yêu cầu rõ trong `overwrite_slide_ids`; có thao tác xác nhận "Vẫn khớp" để cập nhật dấu vết
-  - [x] `POST /lectures/{id}/narration/preview` đọc thử một slide, lưu theo `audio_hash` để dùng lại khi dựng; nghe lại đoạn đã có không tính lượt; áp dụng hạn mức miễn phí ngày theo tài khoản (`DAILY_FREE_NARRATION_RUNS`, `DAILY_FREE_NARRATION_PREVIEWS`), vượt ngưỡng thu `1 credit` (lỗi tự hoàn)
+  - [x] `POST /lectures/{id}/narration/preview` đọc thử một slide, lưu theo `audio_hash` để dùng lại khi dựng; nghe lại đoạn đã có không tính lượt; áp dụng hạn mức miễn phí ngày theo tài khoản (`DAILY_FREE_NARRATION_RUNS`, `DAILY_FREE_NARRATION_PREVIEWS`), vượt ngưỡng thu `1 credit` (chỉ thu khi đọc xong và lưu được âm thanh, nên lỗi thì chưa thu gì và không có bước hoàn)
   - [x] Viết test: sửa chữ hoặc sửa thông số `figure` ở slide 3 thì slide 3 báo cần xem lại; đổi thứ tự hoặc sửa ghi chú thì không slide nào báo; lời đọc sửa tay không bị mất
   - [ ] Review PR: Lời đọc không chứa ký hiệu LaTeX hoặc Markdown
 
@@ -250,7 +250,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 
 ---
 
-### `[PR-FLOW-08]` Link chia sẻ video cho học sinh và kho lưu trữ riêng tư
+### `[PR-FLOW-08]` Link chia sẻ video cho học sinh và kho lưu trữ riêng tư ✅
 - **Labels**: `backend`, `devops`, `P1`, `Size-M` (2h · ~180 dòng)
 - **Blocked by**: `PR-FLOW-07`
 - **Nhánh Git**: `feat/pr-flow-08-share-link`
@@ -263,12 +263,12 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `docker-compose.yml` & `.env.example`
   - `apps/api/tests/test_share_link.py` *(mới)*
 - **Checklist triển khai & Review PR**:
-  - [ ] Thêm bucket riêng tư cho video và tài liệu gốc; `StorageProvider` cấp URL có hạn
-  - [ ] `PUT` và `DELETE /lectures/{id}/share` tạo hoặc xóa `share_token` ngẫu nhiên khó đoán; bật lại thì tạo token mới
-  - [ ] `GET /share/{token}` trả tên bài, danh sách mốc thời gian `chapters` và URL video có hạn (đủ cho một buổi xem và cho phép trang học sinh xin lại khi hết hạn); giới hạn tần suất theo IP
-  - [ ] Link luôn trả video thành công mới nhất; thêm `GET /lectures/{id}/video.mp4` cho giáo viên tải
-  - [ ] Viết test: tắt link thì trả `404`; response không chứa ghi chú, email hay slide; URL trực tiếp vào bucket riêng bị từ chối
-  - [ ] Review PR: Ghi rõ URL đã cấp còn dùng được tới khi hết hạn, nên đặt hạn ngắn nhưng đủ để xem hết video
+  - [x] Thêm bucket riêng tư cho video và tài liệu gốc; `StorageProvider` cấp URL có hạn
+  - [x] `PUT` và `DELETE /lectures/{id}/share` tạo hoặc xóa `share_token` ngẫu nhiên khó đoán; bật lại thì tạo token mới
+  - [x] `GET /share/{token}` trả tên bài, danh sách mốc thời gian `chapters` và URL video có hạn (đủ cho một buổi xem và cho phép trang học sinh xin lại khi hết hạn); giới hạn tần suất theo IP
+  - [x] Link luôn trả video thành công mới nhất; thêm `GET /lectures/{id}/video.mp4` cho giáo viên tải
+  - [x] Viết test: tắt link thì trả `404`; response không chứa ghi chú, email hay slide; URL trực tiếp vào bucket riêng bị từ chối
+  - [x] Review PR: Ghi rõ URL đã cấp còn dùng được tới khi hết hạn, nên đặt hạn ngắn nhưng đủ để xem hết video
 
 ---
 
@@ -524,7 +524,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 
 ---
 
-### `[PR-CORE-04]` Lưu Checkpoint bên trong từng lần chạy (`slides`, `video`) để Retry không gọi lại GPU
+### `[PR-CORE-04]` Lưu Checkpoint bên trong từng lần chạy (`slides`, `video`) để Retry không gọi lại GPU ✅
 - **Labels**: `backend`, `P1`, `Size-M` (2h · ~140 dòng)
 - **Blocked by**: `PR-FLOW-07`
 - **Nhánh Git**: `feat/pr-core-04-worker-step-checkpoints`
@@ -534,11 +534,11 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/api/app/workers/lecture_jobs.py`
   - `apps/api/tests/test_worker_checkpoints.py` *(mới)*
 - **Checklist triển khai & Review PR**:
-  - [ ] Trong lần chạy `slides`, lưu bản nháp vào `lecture_jobs.deck_snapshot` ngay khi soạn xong chữ; nếu chạy lại mà đã có bản nháp hợp lệ thì bỏ qua gọi LLM. Chỉ ghi sang `lectures.deck_json` khi cả lần chạy thành công
-  - [ ] Trong lần chạy `image`, lưu checkpoint sau từng hình và bỏ qua hình đã tạo xong trong chính lần chạy đó
-  - [ ] Trong vòng tạo giọng đọc (`_synthesize_all_slides`), bỏ qua những slide có âm thanh khớp `audio_hash` hiện tại và lưu checkpoint `deck_snapshot` trước khi gọi Remotion
-  - [ ] Viết test giả lập Remotion lỗi ở lượt 1 và thành công ở lượt 2: xác nhận TTS chỉ chạy đúng 1 lần; làm tương tự với ImageGen trong lần chạy `image`
-  - [ ] Review PR: Khi bỏ qua bước sinh ảnh mới ở lần retry, đảm bảo vẫn tải lại byte ảnh qua `_download_existing_images` để `render_slide_png` không bị thiếu hình
+  - [x] Trong lần chạy `slides`, lưu bản nháp vào `lecture_jobs.deck_snapshot` ngay khi soạn xong chữ; nếu chạy lại mà đã có bản nháp hợp lệ thì bỏ qua gọi LLM. Chỉ ghi sang `lectures.deck_json` khi cả lần chạy thành công
+  - [x] Trong lần chạy `image`, lưu checkpoint sau từng hình và bỏ qua hình đã tạo xong trong chính lần chạy đó
+  - [x] Trong vòng tạo giọng đọc (`voice_all_slides`), bỏ qua những slide có âm thanh khớp `audio_hash` hiện tại. Âm thanh đã nằm trong kho theo `audio_hash` nên không cần ghi thêm `deck_snapshot` trước khi gọi Remotion
+  - [x] Viết test giả lập worker tắt lúc Remotion đang dựng ở lượt 1 và thành công ở lượt 2: xác nhận TTS chỉ chạy đúng 1 lần; làm tương tự với ImageGen trong lần chạy `image`
+  - [x] Review PR: Khi bỏ qua bước sinh ảnh mới ở lần retry, đảm bảo vẫn tải lại byte ảnh qua `load_slide_images` để `render_slide_png` không bị thiếu hình
 
 ---
 
@@ -761,8 +761,8 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/api/tests/test_cleanup_delete.py` *(mới)*
 - **Checklist triển khai & Review PR**:
   - [ ] Bổ sung `delete_key(key)` và `delete_prefix(prefix)` vào `StorageProvider` (`S3StorageProvider` xóa theo lô S3; `LocalStorageProvider` xóa thư mục con an toàn chống `..` path traversal)
-  - [ ] Thêm `DELETE /api/v1/lectures/{lecture_id}`: chặn `409 Conflict` nếu bài có lần chạy đang hoạt động; nếu không thì xóa `Lecture` cùng các lần chạy và gọi `delete_prefix(f"lectures/{lecture_id}/")` trên cả hai bucket
-  - [ ] Thêm `DELETE /api/v1/materials/{material_id}`: chặn `409` nếu vẫn còn bài giảng tham chiếu tới học liệu đó; nếu không còn thì xóa bản ghi và file gốc trên storage
+  - [ ] Thêm `DELETE /api/v1/lectures/{lecture_id}`: chặn `409 Conflict` nếu bài có lần chạy đang hoạt động; nếu không thì xóa `Lecture` cùng các lần chạy và gọi `delete_prefix(f"lectures/{lecture_id}/")` ở kho công khai và `delete_prefix(video_folder(lecture_id))` (`lectures/video_files.py`) ở kho riêng tư
+  - [ ] Thêm `DELETE /api/v1/materials/{material_id}`: chặn `409` nếu vẫn còn bài giảng tham chiếu tới học liệu đó; nếu không còn thì xóa bản ghi, file gốc ở kho riêng tư và hình lấy từ tài liệu ở kho công khai
   - [ ] Viết test xác nhận sau khi xóa bài giảng, file trên storage biến mất nhưng dòng lịch sử giao dịch trong `credit_transactions` vẫn giữ nguyên (`lecture_job_id = NULL`)
   - [ ] Review PR: Kiểm tra khóa ngoại `credit_transactions.lecture_job_id` dùng `ondelete="SET NULL"` để sổ cái tài chính không bao giờ bị xóa mất dòng lịch sử
 
@@ -1151,7 +1151,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 
 ---
 
-### `[PR-FE-16]` Màn hình Chương trình của tôi
+### `[PR-FE-16]` Màn hình Chương trình của tôi ✅
 - **Labels**: `frontend`, `P1`, `Size-L` (2.5h · ~250 dòng)
 - **Blocked by**: `PR-FLOW-12`, `PR-FE-10`
 - **Nhánh Git**: `feat/pr-fe-16-my-curricula`
@@ -1162,11 +1162,11 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/web/src/features/create-lecture/CreateLectureForm.tsx`
   - `apps/web/src/lib/api.ts`
 - **Checklist triển khai & Review PR**:
-  - [ ] Nạp bằng file (`.xlsx`, `.docx`, `.pdf`, `.txt`, `.md`), dán chữ hoặc nhập tay; bảng sửa được chủ đề, tên bài, số tiết, trang nguồn và yêu cầu cần đạt
-  - [ ] Ô AI không tìm thấy hiện trống và được đánh dấu; phải bấm **Dùng chương trình này** thì mới chọn được khi tạo bài
-  - [ ] Bước Chuẩn bị có ô chọn chương trình và bài, chọn xong điền sẵn cả lớp, tên bài, thời lượng (từ số tiết), yêu cầu cần đạt và khoảng trang gợi ý; vẫn cho nhập tay hoàn toàn
-  - [ ] Hết lượt tách bảng miễn phí trong ngày thì hỏi xác nhận `1 credit` trước khi gửi file hoặc chữ dán (spec/11, mục 6). Hiện chưa có API lấy số lượt còn lại khi chưa có bài: `daily_free_remaining` chỉ có trong `GET /lectures/{id}/estimate`, nên cần thêm API trước
-  - [ ] Review PR: Tách bảng lỗi thì vẫn nhập tay được trên cùng màn hình
+  - [x] Nạp bằng file (`.xlsx`, `.docx`, `.pdf`, `.txt`, `.md`), dán chữ hoặc nhập tay; bảng sửa được chủ đề, tên bài, số tiết, trang nguồn và yêu cầu cần đạt
+  - [x] Ô AI không tìm thấy hiện trống và được đánh dấu; phải bấm **Dùng chương trình này** thì mới chọn được khi tạo bài
+  - [x] Bước Chuẩn bị có ô chọn chương trình và bài, chọn xong điền sẵn cả lớp, tên bài, thời lượng (từ số tiết), yêu cầu cần đạt và khoảng trang gợi ý; vẫn cho nhập tay hoàn toàn
+  - [x] Hết lượt tách bảng miễn phí trong ngày thì hỏi xác nhận `1 credit` trước khi gửi file hoặc chữ dán (spec/11, mục 6). Số lượt còn lại và phí lấy từ `GET /curricula/quota`; web gửi `expected_cost` để không bị trừ ngoài ý muốn
+  - [x] Review PR: Tách bảng lỗi thì vẫn nhập tay được trên cùng màn hình
 
 ---
 

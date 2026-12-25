@@ -36,9 +36,10 @@ export function useNewLesson() {
   const [saveError, setSaveError] = useState("");
   /** Đang lưu, đọc trang hoặc gọi AI: khóa cả form. */
   const submission = useAction();
+  const draft = useDraft();
   const { saved, missingInputs, conflict, save, overwrite, markSaved, recheckMissingInputs } =
-    useDraft();
-  const pagesFor = useRememberedPages(material, pages);
+    draft;
+  const { pagesFor, setLesson } = useRememberedPages(material, pages);
   const switchMaterial = (next: Material) => {
     setMaterial(next);
     setPages(pagesFor(next));
@@ -141,6 +142,7 @@ export function useNewLesson() {
     setValues,
     setMaterial,
     setPages,
+    setLesson,
     upload,
     cancelUpload: uploader.cancel,
     chooseMaterial,
@@ -160,6 +162,7 @@ export function useNewLesson() {
     missingInputs,
     recheckMissingInputs,
     conflict,
+    lostItemId: draft.lostItemId,
     takeServerVersion,
     keepMine,
   };

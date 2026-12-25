@@ -22,6 +22,7 @@ const UNTITLED = "Bài giảng chưa đặt tên";
 /** Giáo viên đã điền gì đáng giữ lại chưa. */
 export function worthSaving({ values, material }: DraftForm): boolean {
   const typed = [values.title, values.gradeLevel, values.objectives];
+  if (values.curriculumItemId !== null) return true;
   return material !== null || typed.some((text) => text.trim() !== "");
 }
 
