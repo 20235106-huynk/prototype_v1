@@ -372,7 +372,11 @@ async def test_picture_too_large_to_draw_keeps_the_pdf_text(monkeypatch: pytest.
     # Trang không vẽ được không được chiếm lượt OCR duy nhất.
     monkeypatch.setattr(settings, "OCR_MAX_PAGES", 1)
     ocr = FakeOCR()
-    result = await read(ocr, with_picture, mixed_columns)
+    # Chọn sẵn khoảng trang, vì file dài hơn OCR_MAX_PAGES thì không được đọc ngay.
+    content = make_pages(with_picture, mixed_columns)
+    result = await DocumentProcessor(ocr).process(
+        filename="bai.pdf", content=content, page_range=(1, 2)
+    )
 
     assert ocr.calls == ["Page 2"]
     assert "net force" in result.text
