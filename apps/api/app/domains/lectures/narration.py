@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import json
 import logging
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -159,8 +160,12 @@ async def preview(
     voice: str,
     speech_rate: float,
     expected_cost: int | None,
+    before_reading: Callable[[], Awaitable[None]],
 ) -> str:
-    """Nghe thử một slide, trả URL âm thanh. Đoạn đã có thì luôn miễn phí. Có commit."""
+    """Nghe thử một slide, trả URL âm thanh. Đoạn đã có thì luôn miễn phí. Có commit.
+
+    `before_reading` chỉ được gọi khi phải đọc mới, để bên gọi chặn được trước khi gọi TTS.
+    """
     storage, user_id = get_storage(), lecture.user_id
     options = {"voice": voice, "language": lecture.language, "speech_rate": speech_rate}
     base = _audio_base(lecture.id, slide, **options)
@@ -170,6 +175,7 @@ async def preview(
     try:
         if stored := await _stored_voice(storage, base):
             return storage.get_public_url(f"{base}.{stored.ext}")
+        await before_reading()
         _preview_cost(user, expected_cost)  # phí đổi, thiếu credit thì báo trước khi gọi TTS
         spoken = await _read_aloud(slide, **options)
         audio_key = await _charge_and_save(db, user_id, base, spoken, expected_cost)

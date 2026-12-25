@@ -314,6 +314,29 @@ async def test_replaying_a_preview_is_free(
     assert empty.json()["detail"]["code"] == "narration_not_ready"
 
 
+async def test_only_new_readings_count_towards_the_minute_limit(
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    normal_user: User,
+    user_headers: dict,
+    spoken: list[str],
+):
+    lecture = await _lecture(db_session, normal_user, _deck(*(f"Lời {n}" for n in range(1, 12))))
+
+    async def listen(slide_id: str) -> int:
+        url = f"{LECTURES}/{lecture.id}/narration/preview"
+        body = {"slide_id": slide_id}
+        return (await client.post(url, headers=user_headers, json=body)).status_code
+
+    # Nghe lại nhiều lần không ăn vào 10 lượt đọc mới.
+    assert [await listen("s1") for _ in range(12)] == [200] * 12
+    assert [await listen(f"s{n}") for n in range(2, 11)] == [200] * 9
+
+    assert await listen("s11") == 429
+    assert (len(spoken), normal_user.daily_preview_count) == (10, 10)
+    assert await listen("s1") == 200
+
+
 @pytest.fixture
 async def api(real_sessions: Sessions, committed_user: User) -> AsyncGenerator[httpx.AsyncClient]:
     """API với phiên DB thật, để các yêu cầu đồng thời khóa dòng của nhau."""
