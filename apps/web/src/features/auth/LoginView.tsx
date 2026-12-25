@@ -13,6 +13,13 @@ import {
   Input,
 } from "@/ui";
 
+// Tài khoản mặc định trong .env.example, chỉ điền sẵn khi chạy `next dev` trên máy phát triển.
+// Bản build không chứa hai giá trị này.
+const DEV_LOGIN =
+  process.env.NODE_ENV === "development"
+    ? { email: "admin@example.com", password: "AdminPassword123!" }
+    : { email: "", password: "" };
+
 export function LoginView({
   onSubmit,
   error,
@@ -20,8 +27,8 @@ export function LoginView({
   onSubmit: (email: string, password: string) => Promise<void>;
   error: string;
 }) {
-  const [email, setEmail] = useState("admin@example.com");
-  const [password, setPassword] = useState("AdminPassword123!");
+  const [email, setEmail] = useState(DEV_LOGIN.email);
+  const [password, setPassword] = useState(DEV_LOGIN.password);
   const [submitting, setSubmitting] = useState(false);
 
   async function handleSubmit(e: FormEvent) {
@@ -75,6 +82,7 @@ export function LoginView({
               <Input
                 id="login-email"
                 type="email"
+                autoComplete="username"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
@@ -85,6 +93,7 @@ export function LoginView({
               <Input
                 id="login-password"
                 type="password"
+                autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
