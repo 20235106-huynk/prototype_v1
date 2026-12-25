@@ -429,14 +429,23 @@ async def test_preview_is_not_charged_when_saving_fails(
     assert await _charges(real_sessions, committed_user) == (1, 29, [-1])
 
 
+@pytest.mark.parametrize(
+    ("free_previews", "expected_cost", "refused", "charges"),
+    [(0, None, 402, (1, 0, [-1])), (1, 0, 409, (1, 1, []))],
+    ids=["one-credit-left", "one-free-preview-left"],
+)
 async def test_simultaneous_previews_cannot_overspend(
     api: httpx.AsyncClient,
     real_sessions: Sessions,
     committed_user: User,
     monkeypatch: pytest.MonkeyPatch,
+    free_previews: int,
+    expected_cost: int | None,
+    refused: int,
+    charges: tuple[int, int, list[int]],
 ):
-    """Còn 1 credit, nghe hai đoạn khác nhau cùng lúc: chỉ một đoạn được đọc và lưu."""
-    monkeypatch.setattr(settings, "DAILY_FREE_NARRATION_PREVIEWS", 0)
+    """Chỉ còn đủ cho một lượt mà nghe hai đoạn khác nhau cùng lúc: chỉ một đoạn được lưu."""
+    monkeypatch.setattr(settings, "DAILY_FREE_NARRATION_PREVIEWS", free_previews)
     async with real_sessions() as db:
         (await db.get_one(User, committed_user.id)).credit_balance = 1
         lecture = await _lecture(db, committed_user, _deck("Một", "Hai"))
@@ -453,14 +462,17 @@ async def test_simultaneous_previews_cannot_overspend(
     url = f"{LECTURES}/{lecture.id}/narration/preview"
 
     responses = await asyncio.gather(
-        *(api.post(url, json={"slide_id": slide_id}) for slide_id in ("s1", "s2"))
+        *(
+            api.post(url, json={"slide_id": slide_id, "expected_cost": expected_cost})
+            for slide_id in ("s1", "s2")
+        )
     )
 
-    assert sorted(r.status_code for r in responses) == [200, 402], [r.text for r in responses]
+    assert sorted(r.status_code for r in responses) == [200, refused], [r.text for r in responses]
     paid = next(r for r in responses if r.status_code == 200)
     saved = list((get_storage().root / f"lectures/{lecture.id}/audio").iterdir())
     assert [file.name for file in saved] == [paid.json()["audio_url"].rsplit("/", 1)[-1]]
-    assert await _charges(real_sessions, committed_user) == (1, 0, [-1])
+    assert await _charges(real_sessions, committed_user) == charges
 
 
 def _s3_error(code: str) -> ClientError:

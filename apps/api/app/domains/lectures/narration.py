@@ -135,11 +135,11 @@ async def voice_slide(
     voice: str,
     language: str,
     speech_rate: float,
-    before_reading: Callable[[], Awaitable[None]] | None = None,
+    before_tts: Callable[[], Awaitable[None]] | None = None,
 ) -> Voice:
     """Đọc lời của một slide. Đoạn đã đọc thì lấy lại, không gọi TTS.
 
-    `before_reading` được gọi ngay trước khi gọi TTS, không gọi khi lấy lại đoạn đã lưu.
+    `before_tts` được gọi ngay trước khi gọi TTS, không gọi khi lấy lại đoạn đã lưu.
 
     Ghi audio_key và audio_hash vào `slide`. TTS trả âm thanh hỏng thì ném lỗi và không lưu.
     """
@@ -154,8 +154,8 @@ async def voice_slide(
     if stored:
         slide.audio_key = f"{base}.{stored.ext}"
         return stored
-    if before_reading:
-        await before_reading()
+    if before_tts:
+        await before_tts()
     spoken = await _read_aloud(slide, voice=voice, language=language, speech_rate=speech_rate)
     slide.audio_key = await _save_voice(storage, base, spoken)
     return spoken
@@ -169,11 +169,11 @@ async def preview(
     voice: str,
     speech_rate: float,
     expected_cost: int | None,
-    before_reading: Callable[[], Awaitable[None]],
+    before_tts: Callable[[], Awaitable[None]],
 ) -> str:
     """Nghe thử một slide, trả URL âm thanh. Đoạn đã có thì luôn miễn phí. Có commit.
 
-    `before_reading` chỉ được gọi khi phải đọc mới, để bên gọi chặn được trước khi gọi TTS.
+    `before_tts` chỉ được gọi khi phải đọc mới, để bên gọi chặn được trước khi gọi TTS.
     """
     storage, user_id = get_storage(), lecture.user_id
     options = {"voice": voice, "language": lecture.language, "speech_rate": speech_rate}
@@ -184,7 +184,7 @@ async def preview(
     try:
         if stored := await _stored_voice(storage, base):
             return storage.get_public_url(f"{base}.{stored.ext}")
-        await before_reading()
+        await before_tts()
         _preview_cost(user, expected_cost)  # phí đổi, thiếu credit thì báo trước khi gọi TTS
         spoken = await _read_aloud(slide, **options)
         audio_key = await _charge_and_save(db, user_id, base, spoken, expected_cost)
@@ -231,6 +231,7 @@ async def _charge_and_save(
     async with asyncio.timeout(SAVE_PREVIEW_TIMEOUT_SEC):
         if stored := await _stored_voice(storage, base):
             return f"{base}.{stored.ext}"
+        # Lượt nghe khác vừa dùng hết phần miễn phí thì báo giá mới, chịu bỏ đoạn vừa đọc.
         cost = _preview_cost(user, expected_cost)
         if cost > 0:
             await CreditService.adjust_credits(

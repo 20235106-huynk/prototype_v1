@@ -71,7 +71,7 @@ async def preview_narration(
         voice=body.voice,
         speech_rate=body.speech_rate,
         expected_cost=body.expected_cost,
-        before_reading=partial(limit_ai_run, request),
+        before_tts=partial(limit_ai_run, request),
     )
     return NarrationPreviewResponse(slide_id=body.slide_id, audio_url=url)
 
