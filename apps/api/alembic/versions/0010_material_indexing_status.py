@@ -1,7 +1,7 @@
 """Thêm trạng thái đọc nền cho tài liệu (PR-PIPE-02).
 
 Revision ID: 0010_material_indexing_status
-Revises: 0007_add_material_sections_hnsw
+Revises: 0008_subject_pack_design_preset
 Create Date: 2026-12-25 00:00:00.000000
 """
 
@@ -12,7 +12,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "0010_material_indexing_status"
-down_revision: str | None = "0007_add_material_sections_hnsw"
+down_revision: str | None = "0008_subject_pack_design_preset"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
