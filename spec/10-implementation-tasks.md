@@ -43,8 +43,8 @@ Dự án có **8 thẻ sinh file migration mới** nối tiếp `0002_custom_sub
 ```mermaid
 flowchart LR
     T0["Track 0: PR-FLOW-01..13\n(Luồng sử dụng của giáo viên)"]
-    T1["Track 1: PR-TEST-01..05 & PR-CORE-01..06\n(Test & Gia cố lõi Backend)"]
-    T2["Track 2: PR-PIPE-01..14\n(PDF 2 cột, hình gốc, hình khoa học, OCR nền, PPTX, Cache TTS)"]
+    T1["Track 1: PR-TEST-01..05 & PR-CORE-01..07\n(Test & Gia cố lõi Backend)"]
+    T2["Track 2: PR-PIPE-01..15\n(PDF 2 cột, hình gốc, hình khoa học, OCR nền, PPTX, Cache TTS)"]
     T3["Track 3: PR-FE-01..17\n(Web UX & Trình sửa SlideStudio)"]
     T4["Track 4: PR-DS-01..09\n(Design System 3 tầng theo môn)"]
     T5["Track 5: PR-LIB-01..07\n(Kho Visual Element AI tái sử dụng)"]
@@ -375,7 +375,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 
 ---
 
-## Track 1: Kiểm Thử Tự Động, Bảo Mật API & Độ Bền Dữ Liệu Lõi (11 Thẻ)
+## Track 1: Kiểm Thử Tự Động, Bảo Mật API & Độ Bền Dữ Liệu Lõi (12 Thẻ)
 
 ### `[PR-TEST-01]` Dựng khung chạy `pytest-asyncio` và DB Rollback Fixture ✅
 - **Labels**: `backend`, `testing`, `P0`, `Size-S` (1.5h · ~120 dòng)
@@ -580,7 +580,27 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 
 ---
 
-## Track 2: Nâng Cấp Pipeline Tài Liệu, Xuất File & Quản Lý Media (14 Thẻ)
+### `[PR-CORE-07]` Đổi mật khẩu thì hủy mọi phiên đăng nhập cũ
+- **Labels**: `backend`, `frontend`, `P1`, `Size-M` (2h · ~150 dòng)
+- **Blocked by**: `PR-FE-01`
+- **Nhánh Git**: `feat/pr-core-07-revoke-sessions`
+- **Giải thích bối cảnh & Lý do**:
+  Token đăng nhập chỉ được kiểm tra chữ ký và hạn dùng. Đổi mật khẩu không vô hiệu token đã cấp, và mỗi lần làm mới lại được thêm 14 ngày, nên ai lấy được token vẫn vào được mãi, trừ khi Admin khóa tài khoản.
+- **File chạm tới**:
+  - `apps/api/app/domains/auth/` (`models.py`, `service.py`, `deps.py`, `router.py`) & `apps/api/app/core/security.py`
+  - `apps/api/app/admin/views.py`
+  - `apps/api/alembic/versions/` *(migration mới, lấy số kế tiếp lúc bắt đầu làm)*
+  - `apps/api/tests/test_auth.py` & `apps/web/src/lib/auth.tsx`
+- **Checklist triển khai & Review PR**:
+  - [ ] Thêm số phiên bản phiên vào `users` và vào cả access token lẫn refresh token; số trong token khác số của user thì trả `401`
+  - [ ] Mọi đường đổi mật khẩu (API Admin, trang `/admin`) đều tăng số này; phiên đang mở ở `/admin` của tài khoản đó cũng bị thoát
+  - [ ] Thêm nút **Đăng xuất khỏi mọi thiết bị**; đăng xuất thường chỉ thoát máy đang dùng
+  - [ ] Token cấp trước khi có thẻ này: chọn cách xử lý và ghi rõ trong PR (mọi người có thể phải đăng nhập lại một lần)
+  - [ ] Viết test: đổi mật khẩu thì access token và refresh token cũ đều nhận `401`, token mới dùng được, tài khoản khác không bị ảnh hưởng
+
+---
+
+## Track 2: Nâng Cấp Pipeline Tài Liệu, Xuất File & Quản Lý Media (15 Thẻ)
 
 ### `[PR-PIPE-01]` Bộ định tuyến độ phức tạp trang PDF (`Page Complexity Router`) cho PDF 2 cột & Công thức
 - **Labels**: `backend`, `P1`, `Size-M` (2h · ~140 dòng)
@@ -871,6 +891,27 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - [x] Thay bằng hình khác hoặc gỡ hình thì xóa `figure`; đổi bảng màu slide thì không vẽ lại
   - [x] Viết test: tài liệu có hình phù hợp thì không vẽ thêm; sửa góc 30 thành 45 thì hình đổi, số dư không đổi và lời đọc của slide đó được đánh dấu cần xem lại
   - [ ] Review PR: Soạn thử một bài Toán, một bài Lý, một bài Hóa bằng model thật và ghi tỷ lệ thông số đúng
+
+---
+
+### `[PR-PIPE-15]` Chuyển hình trong bài và file lời đọc sang kho riêng tư
+- **Labels**: `backend`, `frontend`, `P1`, `Size-L` (3h · ~250 dòng)
+- **Blocked by**: `PR-FLOW-08`, `PR-PIPE-09`
+- **Nhánh Git**: `feat/pr-pipe-15-private-lecture-media`
+- **Giải thích bối cảnh & Lý do**:
+  `PR-FLOW-08` đã đưa video và tài liệu gốc vào bucket riêng tư. Hình cắt từ tài liệu, hình trên slide và file lời đọc vẫn ở bucket công khai: ai có địa chỉ là mở được, kể cả khi giáo viên không chia sẻ bài. Cần xong trước khi có người dùng thật.
+- **File chạm tới**:
+  - `apps/api/app/media/slide_urls.py` & `apps/api/app/domains/lectures/` (`narration.py`, `slide_images.py`, `source_images.py`, `routes_slides.py`)
+  - `apps/api/app/domains/materials/router.py` & `apps/api/app/workers/runs/video.py`
+  - `apps/web/src/features/slide-studio/` & `apps/web/src/features/video-branch/`
+  - `spec/08-local-dev-and-deployment.md`
+- **Checklist triển khai & Review PR**:
+  - [ ] Ghi và đọc `materials/*/*/images/`, `lectures/*/visuals/`, `lectures/*/audio/` ở kho riêng tư; API trả URL ký có hạn
+  - [ ] Mở bài lâu hơn hạn của URL thì hình và lời đọc vẫn dùng được, không làm mất chữ chưa lưu
+  - [ ] URL ký đổi mỗi lần gọi: không làm giáo viên tải lại toàn bộ hình sau mỗi lần lưu, và không bị lưu vào `deck_json`
+  - [ ] Renderer, FFmpeg, PowerPoint, nhân bản bài và xóa bài đọc đúng kho mới
+  - [ ] Thêm bước chép file cũ sang bucket riêng tư vào danh sách việc khi triển khai (`spec/08`)
+  - [ ] Viết test: địa chỉ công khai của hình và lời đọc không mở được, URL ký mở được, hết hạn thì bị từ chối
 
 ---
 
