@@ -71,12 +71,16 @@ export function SlideStudio({
   const slide = slides[safeIdx];
   if (!slide) return null;
   const currentLocked = isSlideLocked(slide.slide_id);
-  const { tooDense } = fitSlide(slide, {
-    deckTitle: deck.deck_title,
-    showCitations,
-    showImagePlaceholder: true,
-    hasSubtitleBar: false,
-  });
+  // Xét cả bản chiếu lẫn bản video có phụ đề. Khung chờ hình chỉ hiện khi soạn nên không tính.
+  const tooDense = [false, true].some(
+    (reserveSubtitleSpace) =>
+      fitSlide(slide, {
+        deckTitle: deck.deck_title,
+        showCitations,
+        showImagePlaceholder: false,
+        reserveSubtitleSpace,
+      }).tooDense
+  );
 
   function confirmReload() {
     if (!dirty || window.confirm("Tải bản mới có thể làm mất chỗ bạn chưa lưu. Tiếp tục?")) {

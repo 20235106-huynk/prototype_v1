@@ -47,10 +47,8 @@ Thay vì chỉ dùng `response_format={"type": "json_object"}` rồi cắt thẻ
    Đã có trong `_call_structured_llm`, bật bằng `LLM_STRUCTURED_OUTPUT_MODE=json_schema` (mặc định `json_object`). XGrammar cấm mọi trường không có trong schema, nên trường nào giấu khỏi prompt (như `figure`) phải được thêm lại vào schema gửi đi. Chưa thử với model thật (`PR-AI-06`).
 3. **Sửa JSON một lần**: câu trả lời vẫn sai cấu trúc thì gửi lại đúng một yêu cầu kèm lỗi của Pydantic ở `temperature=0`; vẫn sai thì báo lỗi.
 
-### Giải pháp B: Tự động co cỡ chữ bằng `@remotion/layout-utils` trên `<SlideCanvas />`
-Thư viện `@remotion/layout-utils` là các hàm đo khung chữ thuần JS/DOM nên chạy được **trên cả trình duyệt Next.js lẫn Remotion**:
-- Dùng `fitTextOnNLines({ text: slide.title, maxBoxWidth: 1760, maxLines: 2, maxFontSize: 50 })` trong [SlideCanvas.tsx](../packages/design-system/src/components/SlideCanvas.tsx) để tiêu đề dài tự hạ cỡ chữ từ `50px` xuống `36px` vừa khít 2 dòng.
-- Với hộp mã nguồn `code_block`, tự giảm `fontSize` theo số dòng (`lines > 12 ? 19 : 23`) và giới hạn chiều cao kèm `overflow: hidden` để không bao giờ đẩy bật phần chân trang trích dẫn ra ngoài khung 16:9.
+### Giải pháp B: Tự động co cỡ chữ trên `<SlideCanvas />`
+Đã làm bằng cách ước lượng từ nội dung, không đo DOM: xem [fit-slide.ts](../packages/design-system/src/components/fit-slide.ts).
 
 ---
 
