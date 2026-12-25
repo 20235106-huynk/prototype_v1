@@ -69,7 +69,7 @@ Phí của `outline`, `narration`, `narration/preview` và `videos` có thể đ
 | :--- | :--- | :---: | :--- |
 | `POST` | `/lectures` | 0 | Tạo bài nháp (`201`), cho phép tạo sớm ngay cả khi `material_id` chưa gắn hoặc đang chờ đọc OCR |
 | `GET` | `/lectures` | 0 | Danh sách 50 bài gần nhất, kèm lần chạy đang hoạt động hoặc lần lỗi gần nhất |
-| `GET` | `/lectures/{lecture_id}` | 0 | Thông tin bài, dàn ý, slide, lần chạy hiện tại, video mới nhất cùng các cờ `outline_outdated`, `slides_outdated`, `video_outdated` |
+| `GET` | `/lectures/{lecture_id}` | 0 | Thông tin bài, dàn ý, slide, lần chạy hiện tại, video mới nhất cùng các cờ `outline_outdated`, `slides_outdated`, `video_outdated`. Slide cần giáo viên xem lại lời đọc nằm ở `missing_narration_slide_ids` (chưa có lời), `stale_narration_slide_ids` (slide đã đổi sau khi có lời) và `symbol_narration_slide_ids` (lời còn ký hiệu mà máy không đọc thành tiếng được: LaTeX, mũi tên, Markdown) |
 | `PATCH` | `/lectures/{lecture_id}` | 0 | Sửa thông tin tiết dạy, đổi học liệu hoặc khoảng trang; nếu đã có dàn ý thì đánh dấu `outline_outdated` |
 | `GET` | `/lectures/{lecture_id}/estimate` | 0 | Chi phí thực tế lúc này (gồm cả `0` hoặc `1` theo hạn mức miễn phí ngày còn lại), phí slide/hình/video và danh sách slide bị ảnh hưởng nếu cập nhật video. Phí cập nhật tùy vào giọng: gửi `?voice=&speech_rate=` đang chọn, không gửi thì tính theo lựa chọn đang lưu |
 | `POST` | `/lectures/{lecture_id}/outline` | 0 (hoặc 1*) | AI đề xuất dàn ý (*1 credit nếu vượt hạn mức miễn phí ngày) |

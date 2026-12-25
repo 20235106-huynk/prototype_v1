@@ -128,7 +128,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - [x] Nếu đưa vào hàng đợi thất bại: đánh dấu lần chạy `failed` và hoàn tiền ngay
   - [x] Hoàn đúng `credit_cost` của lần chạy bị lỗi cho mọi `kind`, kể cả khi quá thời gian (`CancelledError`); worker tắt chủ động để ARQ chạy lại thì không hoàn
   - [x] Thay `COST_VIDEO_GENERATION` bằng `COST_VIDEO_EXPORT=15`; bỏ `estimate_upgrade_delta`; thêm `COST_OVER_QUOTA_RUN=1` và các biến hạn mức miễn phí theo ngày (`DAILY_FREE_*`) theo bảng cuối [02](02-database-and-billing.md)
-  - [x] Viết hàm kiểm tra hạn mức miễn phí ngày theo `user_id` (chỉ đếm lần thành công trong ngày UTC): còn lượt thì `cost = 0`, hết lượt thì `cost = COST_OVER_QUOTA_RUN`; thêm `GET /lectures/{id}/estimate` trả rõ phí thực tế và số lượt miễn phí còn lại hôm nay
+  - [x] Viết hàm kiểm tra hạn mức miễn phí ngày theo `user_id` (đếm lần thành công và lần đang chạy trong ngày UTC, xem [02](02-database-and-billing.md)): còn lượt thì `cost = 0`, hết lượt thì `cost = COST_OVER_QUOTA_RUN`; thêm `GET /lectures/{id}/estimate` trả rõ phí thực tế và số lượt miễn phí còn lại hôm nay
   - [x] Viết test: bấm đúp chỉ trừ một lần và lần sau nhận `409`; thiếu credit nhận `402` và không tạo lần chạy; vượt hạn mức ngày chuyển sang thu `1 credit` và lỗi vẫn được hoàn; Redis lỗi thì số dư không đổi
   - [x] Review PR: Mọi khoản trừ credit đều khóa dòng qua `CreditService` kèm `idempotency_key` hoàn tiền khi lỗi
 
