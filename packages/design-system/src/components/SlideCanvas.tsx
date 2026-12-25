@@ -1,6 +1,12 @@
 import React, { useEffect, useRef, useState } from "react";
 import type { SlideDeckSpec, SlideSpec } from "../types/slide";
 import { BLOOM_LEVEL_META, resolveSlideTheme } from "../tokens/slide-themes";
+import {
+  fitSlide,
+  hasImageSlot as slideHasImageSlot,
+  SLIDE_SIZES,
+  SUBTITLE_ZONE,
+} from "./fit-slide";
 
 // TODO(PR-DS-08): Thêm progressRatio và getStepProgress(step, total), mặc định 1 khi xem trên web.
 export interface SlideMotionState {
@@ -26,6 +32,8 @@ export interface SlideCanvasProps {
   /** Chỉ màn soạn bật: trình chiếu và video không được lộ khung trống cho học sinh. */
   showImagePlaceholder?: boolean;
   subtitleText?: string | null;
+  /** Video bật phụ đề thì truyền true cho mọi khung hình để cỡ chữ không nhảy giữa chừng. */
+  reserveSubtitleSpace?: boolean;
   motion?: SlideMotionState;
   renderImage?: (
     src: string,
@@ -44,6 +52,7 @@ export function SlideCanvas({
   showCitations = true,
   showImagePlaceholder = false,
   subtitleText = null,
+  reserveSubtitleSpace = Boolean(subtitleText),
   motion,
   renderImage,
   renderFormulaHtml,
@@ -51,6 +60,20 @@ export function SlideCanvas({
   const theme = resolveSlideTheme(deck.theme);
   const scale = width / 1920;
   const px = (val: number) => Math.round(val * scale);
+  /** Cỡ chữ không làm tròn, để 720p và 1080p ngắt dòng giống nhau. */
+  const textPx = (val: number) => val * scale;
+  const fit = fitSlide(slide, {
+    deckTitle: deck.deck_title,
+    showCitations,
+    showImagePlaceholder,
+    reserveSubtitleSpace,
+  });
+  /** Như px và textPx nhưng cho vùng nội dung: thu nhỏ thêm khi nhiều chữ. */
+  const bodyPx = (val: number) => px(val * fit.bodyScale);
+  const bodyTextPx = (val: number) => textPx(val * fit.bodyScale);
+  const { page, subtitle, callout, footer, stage, bullet: bulletSizes } = SLIDE_SIZES;
+  const formulaBox = SLIDE_SIZES.formula;
+  const codeBox = SLIDE_SIZES.code;
 
   const headerOpacity = motion?.headerOpacity ?? 1;
   const headerY = motion?.headerTranslateY ?? 0;
@@ -68,14 +91,7 @@ export function SlideCanvas({
   const isTitleSlide = slide.layout === "title";
   const isVisualFocus = slide.layout === "visual_focus";
 
-  // Bố cục chữ thường chỉ chờ hình khi bài soạn có gợi ý hình.
-  const awaitsImage =
-    showImagePlaceholder &&
-    !slide.image_url &&
-    (isVisualFocus ||
-      slide.layout === "image_split" ||
-      Boolean(slide.image_hint || slide.image_prompt));
-  const hasImageSlot = Boolean(slide.image_url) || awaitsImage;
+  const hasImageSlot = slideHasImageSlot(slide, showImagePlaceholder);
   // Không có hình thì thẻ là nội dung chính nên hiện đủ mọi ý, không cắt còn 3.
   const cards = hasImageSlot ? slide.bullets.slice(0, 3) : slide.bullets;
   const cardColumns = cards.length === 4 ? 2 : Math.min(3, cards.length);
@@ -104,9 +120,9 @@ export function SlideCanvas({
             overflow: "hidden",
           }}
         >
-          <span style={{ fontSize: px(28), fontWeight: 700 }}>Chưa có hình</span>
+          <span style={{ fontSize: textPx(28), fontWeight: 700 }}>Chưa có hình</span>
           {slide.image_hint && (
-            <span style={{ fontSize: px(23), lineHeight: 1.4 }}>{slide.image_hint}</span>
+            <span style={{ fontSize: textPx(23), lineHeight: 1.4 }}>{slide.image_hint}</span>
           )}
         </div>
       );
@@ -134,7 +150,9 @@ export function SlideCanvas({
         backgroundColor: theme.background_color,
         color: theme.text_color,
         fontFamily: theme.font_family,
-        padding: `${px(60)}px ${px(80)}px ${px(48)}px`,
+        padding: `${px(page.paddingTop)}px ${px(page.paddingX)}px ${px(
+          reserveSubtitleSpace ? SUBTITLE_ZONE : page.paddingBottom
+        )}px`,
         display: "flex",
         flexDirection: "column",
         justifyContent: "space-between",
@@ -169,7 +187,7 @@ export function SlideCanvas({
             display: "inline-flex",
             alignItems: "center",
             gap: px(10),
-            fontSize: px(18),
+            fontSize: textPx(18),
             fontWeight: 600,
             textTransform: "uppercase",
             letterSpacing: 1.8,
@@ -185,7 +203,7 @@ export function SlideCanvas({
                 borderRadius: 999,
                 backgroundColor: theme.surface_color,
                 border: `1px solid ${theme.border_color || "rgba(148,163,184,0.25)"}`,
-                fontSize: px(15),
+                fontSize: textPx(15),
               }}
             >
               Bloom · {bloomLabel}
@@ -195,10 +213,10 @@ export function SlideCanvas({
 
         <h1
           style={{
-            // TODO(PR-FE-05): Hạ cỡ tiêu đề theo độ dài (52 → 44 → 38px), tối đa 2 dòng.
-            fontSize: px(isTitleSlide ? 68 : 50),
+            fontSize: textPx(fit.titleSize),
+            overflowWrap: "anywhere",
             fontWeight: 700,
-            lineHeight: 1.18,
+            lineHeight: SLIDE_SIZES.title.lineHeight,
             color: theme.primary_color,
             margin: 0,
           }}
@@ -209,11 +227,11 @@ export function SlideCanvas({
         {slide.subtitle && (
           <p
             style={{
-              fontSize: px(isTitleSlide ? 30 : 25),
+              fontSize: textPx(isTitleSlide ? 30 : subtitle.fontSize),
               color: theme.muted_text_color,
-              marginTop: px(12),
+              marginTop: px(subtitle.marginTop),
               marginBottom: 0,
-              lineHeight: 1.4,
+              lineHeight: subtitle.lineHeight,
             }}
           >
             {slide.subtitle}
@@ -228,11 +246,12 @@ export function SlideCanvas({
             flex: 1,
             display: "flex",
             flexDirection: isVisualFocus ? "column" : "row",
-            gap: px(42),
+            gap: px(stage.columnGap),
             alignItems: "center",
             opacity: contentOpacity,
-            margin: `${px(24)}px 0`,
+            margin: `${px(stage.marginY)}px 0`,
             minHeight: 0,
+            overflowWrap: "anywhere",
           }}
         >
           {slide.layout === "two_column" ? (
@@ -245,10 +264,10 @@ export function SlideCanvas({
                     alignSelf: "stretch",
                     backgroundColor: theme.surface_color,
                     border: `1px solid ${theme.border_color || "rgba(148,163,184,0.22)"}`,
-                    padding: px(36),
+                    padding: bodyPx(fit.column.padding),
                     borderRadius: px(20),
-                    fontSize: px(27),
-                    lineHeight: 1.55,
+                    fontSize: bodyTextPx(fit.column.fontSize),
+                    lineHeight: fit.column.lineHeight,
                     display: "flex",
                     flexDirection: "column",
                     justifyContent: "center",
@@ -259,9 +278,9 @@ export function SlideCanvas({
                       key={i}
                       style={{
                         opacity: getItemOpacity(i + colIdx * 2),
-                        marginBottom: i < colItems.length - 1 ? px(18) : 0,
+                        marginBottom: i < colItems.length - 1 ? bodyPx(fit.column.gap) : 0,
                         display: "flex",
-                        gap: px(12),
+                        gap: bodyPx(SLIDE_SIZES.columnMarkerGap),
                       }}
                     >
                       <span style={{ color: theme.primary_color, fontWeight: 700 }}>▸</span>
@@ -284,7 +303,7 @@ export function SlideCanvas({
                     justifyContent: "center",
                   }}
                 >
-                  {imageElement(460)}
+                  {imageElement(fit.imageMaxHeight)}
                 </div>
               )}
               {cards.length > 0 && (
@@ -294,7 +313,7 @@ export function SlideCanvas({
                     ...(hasImageSlot ? {} : { alignSelf: "stretch", alignContent: "center" }),
                     display: "grid",
                     gridTemplateColumns: `repeat(${cardColumns}, 1fr)`,
-                    gap: px(20),
+                    gap: bodyPx(fit.card.gap),
                   }}
                 >
                   {cards.map((b, i) => (
@@ -303,20 +322,18 @@ export function SlideCanvas({
                       style={{
                         opacity: getItemOpacity(i),
                         backgroundColor: theme.surface_color,
-                        padding: `${px(16)}px ${px(22)}px`,
+                        padding: `${bodyPx(fit.card.padY)}px ${bodyPx(fit.card.padX)}px`,
                         borderRadius: px(14),
-                        fontSize: px(22),
+                        fontSize: bodyTextPx(fit.card.fontSize),
+                        lineHeight: fit.card.lineHeight,
                         border: `1px solid ${theme.border_color || "rgba(148,163,184,0.2)"}`,
                         ...(hasImageSlot
                           ? {}
                           : {
-                              minHeight: px(200),
+                              minHeight: bodyPx(fit.card.minHeight),
                               display: "flex",
                               alignItems: "center",
-                              gap: px(14),
-                              padding: `${px(28)}px ${px(32)}px`,
-                              fontSize: px(29),
-                              lineHeight: 1.45,
+                              gap: bodyPx(bulletSizes.markerGap),
                             }),
                       }}
                     >
@@ -344,11 +361,11 @@ export function SlideCanvas({
                   <div
                     style={{
                       backgroundColor: theme.surface_color,
-                      padding: `${px(24)}px ${px(32)}px`,
+                      padding: `${px(formulaBox.padY)}px ${px(formulaBox.padX)}px`,
                       borderRadius: px(16),
-                      borderLeft: `${Math.max(4, px(6))}px solid ${theme.primary_color}`,
-                      fontSize: px(34),
-                      marginBottom: px(24),
+                      borderLeft: `${Math.max(4, px(formulaBox.border))}px solid ${theme.primary_color}`,
+                      fontSize: bodyTextPx(fit.formulaSize),
+                      marginBottom: bodyPx(SLIDE_SIZES.blockGap),
                       overflowX: "hidden",
                     }}
                   >
@@ -367,7 +384,6 @@ export function SlideCanvas({
                   </div>
                 )}
 
-                {/* TODO(PR-FE-05): Code trên 10 dòng thì hạ cỡ chữ và khoảng cách dòng. */}
                 {/* Code Block (Computer Science) */}
                 {slide.code_block && (
                   <div
@@ -375,15 +391,15 @@ export function SlideCanvas({
                       backgroundColor: theme.code_background || "#020617",
                       borderRadius: px(16),
                       border: `1px solid ${theme.border_color || "rgba(148,163,184,0.28)"}`,
-                      marginBottom: px(24),
+                      marginBottom: bodyPx(SLIDE_SIZES.blockGap),
                       overflow: "hidden",
                     }}
                   >
                     {slide.code_language && (
                       <div
                         style={{
-                          padding: `${px(8)}px ${px(20)}px`,
-                          fontSize: px(16),
+                          padding: `${bodyPx(codeBox.barPadY)}px ${bodyPx(codeBox.barPadX)}px`,
+                          fontSize: bodyTextPx(codeBox.barFontSize),
                           textTransform: "uppercase",
                           letterSpacing: 1.2,
                           color: "#94a3b8",
@@ -397,35 +413,41 @@ export function SlideCanvas({
                     <pre
                       style={{
                         margin: 0,
-                        padding: px(24),
-                        fontSize: px(23),
-                        lineHeight: 1.48,
+                        padding: bodyPx(codeBox.padding),
+                        fontSize: bodyTextPx(fit.code.fontSize),
+                        lineHeight: fit.code.lineHeight,
                         color: "#e2e8f0",
                         fontFamily: theme.mono_font_family || "monospace",
                         whiteSpace: "pre-wrap",
+                        tabSize: 4,
                       }}
                     >
-                      <code>{slide.code_block}</code>
+                      {/* Trình duyệt đặt phông riêng cho thẻ code; phải theo phông của <pre> như lúc ước cỡ chữ. */}
+                      <code style={{ fontFamily: "inherit" }}>{slide.code_block}</code>
                     </pre>
                   </div>
                 )}
 
-                {/* TODO(PR-FE-05): Từ 6 ý trở lên thì hạ cỡ chữ và khoảng cách giữa các ý. */}
                 {/* Bullets / Summary Cards */}
                 {slide.bullets.length > 0 && (
-                  <div style={{ fontSize: px(29), lineHeight: 1.52 }}>
+                  <div
+                    style={{
+                      fontSize: bodyTextPx(fit.bullet.fontSize),
+                      lineHeight: fit.bullet.lineHeight,
+                    }}
+                  >
                     {slide.bullets.map((b, i) => (
                       <div
                         key={i}
                         style={{
                           opacity: getItemOpacity(i),
-                          marginBottom: i < slide.bullets.length - 1 ? px(16) : 0,
+                          marginBottom: i < slide.bullets.length - 1 ? bodyPx(fit.bullet.gap) : 0,
                           display: "flex",
-                          gap: px(14),
+                          gap: bodyPx(bulletSizes.markerGap),
                           ...(slide.layout === "summary"
                             ? {
                                 backgroundColor: theme.surface_color,
-                                padding: `${px(14)}px ${px(22)}px`,
+                                padding: `${bodyPx(bulletSizes.summaryPadY)}px ${bodyPx(bulletSizes.summaryPadX)}px`,
                                 borderRadius: px(14),
                                 border: `1px solid ${theme.border_color || "rgba(148,163,184,0.2)"}`,
                               }
@@ -445,7 +467,7 @@ export function SlideCanvas({
               {hasImageSlot && (
                 <div
                   style={{
-                    flex: 0.88,
+                    flex: SLIDE_SIZES.image.flex,
                     alignSelf: "stretch",
                     minWidth: 0,
                     display: "flex",
@@ -453,7 +475,7 @@ export function SlideCanvas({
                     alignItems: "center",
                   }}
                 >
-                  {imageElement(520)}
+                  {imageElement(fit.imageMaxHeight)}
                 </div>
               )}
             </>
@@ -461,16 +483,14 @@ export function SlideCanvas({
         </div>
       )}
 
-      {/* TODO(PR-FE-05): Khi có phụ đề thì chừa vùng an toàn ở đáy, không để phụ đề đè lên chữ.
-          */}
-      {/* Subtitle Overlay (Broadcast-grade caption bar when enabled) */}
+      {/* Phụ đề nằm trong vùng SUBTITLE_ZONE đã chừa ở đáy, dưới chân trang. */}
       {subtitleText && (
         <div
           style={{
             position: "absolute",
             left: "10%",
             right: "10%",
-            bottom: px(108),
+            bottom: px(20),
             display: "flex",
             justifyContent: "center",
             pointerEvents: "none",
@@ -482,7 +502,7 @@ export function SlideCanvas({
               color: "#f8fafc",
               padding: `${px(10)}px ${px(24)}px`,
               borderRadius: px(12),
-              fontSize: px(24),
+              fontSize: textPx(24),
               lineHeight: 1.4,
               textAlign: "center",
               maxWidth: "100%",
@@ -500,11 +520,11 @@ export function SlideCanvas({
           <div
             style={{
               backgroundColor: theme.surface_color,
-              borderLeft: `${Math.max(4, px(5))}px solid ${theme.primary_color}`,
-              padding: `${px(15)}px ${px(24)}px`,
+              borderLeft: `${Math.max(4, px(callout.border))}px solid ${theme.primary_color}`,
+              padding: `${px(callout.padY)}px ${px(callout.padX)}px`,
               borderRadius: px(12),
-              fontSize: px(23),
-              marginBottom: px(18),
+              fontSize: textPx(callout.fontSize),
+              marginBottom: px(callout.marginBottom),
               textAlign: isTitleSlide ? "center" : "left",
             }}
           >
@@ -518,8 +538,8 @@ export function SlideCanvas({
             justifyContent: "space-between",
             alignItems: "center",
             borderTop: `1px solid ${theme.border_color || "rgba(148,163,184,0.24)"}`,
-            paddingTop: px(14),
-            fontSize: px(19),
+            paddingTop: px(footer.paddingTop),
+            fontSize: textPx(footer.fontSize),
             color: theme.muted_text_color,
           }}
         >

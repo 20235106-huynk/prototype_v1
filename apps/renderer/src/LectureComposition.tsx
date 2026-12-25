@@ -140,6 +140,7 @@ function SlideScene({
         height={height}
         showCitations={options.slide.show_citations}
         subtitleText={activeSubtitle}
+        reserveSubtitleSpace={options.video.include_subtitles}
         motion={motion}
         renderImage={renderImage}
         renderFormulaHtml={renderFormulaHtml}

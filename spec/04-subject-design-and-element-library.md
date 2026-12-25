@@ -8,6 +8,8 @@ Tài liệu này mô tả kiến trúc mở rộng giúp mỗi môn học có b�
 
 ## 1. Kiến trúc Design System 3 tầng (1 Core + N Subject Presets)
 
+**Chống tràn khung** (`packages/design-system/src/components/fit-slide.ts`): cỡ chữ tính từ độ dài nội dung, không đo DOM, nên web và video giống nhau. Tiêu đề `52 → 44 → 38px` để gọn trong hai dòng; code trên 10 dòng và danh sách từ 6 ý dùng cỡ nhỏ hơn; còn chật thì thu nhỏ cả vùng nội dung. Không cắt chữ. Màn soạn nhắc giáo viên tách bớt ý khi, trên khung 1920, có chữ trong vùng nội dung (ý, thẻ, công thức) nhỏ hơn 21,75px, hoặc code nhỏ hơn 14px; lời nhắc xét cả bản chiếu lẫn bản video có phụ đề. Ngưỡng code thấp hơn vì code dài vốn bắt đầu ở 19px. Hai ngưỡng này là mức 75% của cỡ đang thiết kế, chưa phải chuẩn đọc được trong lớp học. Video bật phụ đề chừa 120px ở đáy mọi khung hình.
+
 Thay vì tách mỗi môn học thành một Design System độc lập hoàn toàn (dễ vỡ bố cục, khó bảo trì và không tương thích với các môn học do giáo viên tự tạo), hệ thống chia làm **3 tầng rõ ràng**:
 
 ```mermaid
