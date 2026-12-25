@@ -210,7 +210,8 @@ class LectureJob(TimestampMixin, Base):
     # Các slide cần làm (slide_rewrite, image, narration).
     target_slide_ids: Mapped[list[str] | None] = mapped_column(JSONB, nullable=True)
     # Đầu vào riêng của từng loại: gợi ý hình giáo viên đã sửa, cờ "Tạo nhanh",
-    # các slide cho phép viết đè lời đọc. Worker ghi thêm phần đã làm xong: image_keys, voiced.
+    # các slide cho phép viết đè lời đọc. Worker ghi thêm phần đã làm xong: image_keys, voiced;
+    # và retried khi đã dùng lượt tự chạy lại vì lỗi tạm thời.
     run_input: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     # Video: bản chụp slide lúc bấm nút. Slides: bản nháp SlidesDraft để ARQ chạy lại đi tiếp, chưa
     # phải slide của bài nên không trả ra API; lần chạy xong, lỗi hay bị dừng thì xóa.

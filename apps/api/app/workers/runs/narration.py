@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal
+from app.core.temporary_errors import is_temporary
 from app.domains.lectures.composer import LectureComposer
 from app.domains.lectures.models import Lecture, LectureJob, LectureJobStatus
 from app.domains.lectures.narration import slides_to_narrate
@@ -35,6 +36,7 @@ async def run_narration(ctx: dict[str, Any], job_id: str) -> str:
     sem = asyncio.Semaphore(settings.AGENT_CHAPTER_BATCH_SIZE)
     # slide_id → (lời đọc, dấu vết của slide lúc viết)
     written: dict[str, tuple[str, str]] = {}
+    errors: list[Exception] = []
     progress_lock = asyncio.Lock()
     done = 0
 
@@ -45,8 +47,9 @@ async def run_narration(ctx: dict[str, Any], job_id: str) -> str:
             try:
                 script = await composer.write_narration(lecture=lecture, deck=deck, slide=slide)
                 written[slide.slide_id] = (script, narration_source_hash(slide))
-            except Exception:
+            except Exception as error:
                 logger.warning("Narration of slide %s failed", slide.slide_id, exc_info=True)
+                errors.append(error)
         async with progress_lock, AsyncSessionLocal() as db:
             done += 1
             await update_progress(
@@ -59,7 +62,10 @@ async def run_narration(ctx: dict[str, Any], job_id: str) -> str:
 
     await run_all(write(slide) for slide in targets)
     if targets and not written:
-        raise RuntimeError("No narration was written.")  # lecture_run đặt failed và hoàn tiền
+        # Ném lỗi tạm thời nếu có, để lecture_run chạy lại. Viết được vài slide thì không chạy lại,
+        # vì phần đã viết chưa lưu nên phải viết lại tất cả.
+        temporary = next((error for error in errors if is_temporary(error)), None)
+        raise temporary or RuntimeError("No narration was written.")
 
     async def save(_: AsyncSession, job: LectureJob, lecture: Lecture) -> None:
         # Đọc deck mới nhất: giáo viên có thể đã sửa chữ trên slide; hash lúc viết sẽ báo lời cũ.

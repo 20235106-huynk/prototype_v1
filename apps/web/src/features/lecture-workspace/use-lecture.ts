@@ -42,6 +42,11 @@ export function useLecture(lectureId: string) {
       onPlanChunk: ({ delta }) => setPlanText((prev) => prev + delta),
       onAgentEvent: (event) => setAgentEvents((prev) => [...prev, event]),
       onProgress: ({ status, progress, message: text }) => {
+        // Hai trạng thái này là làm lại từ đầu: bỏ chữ của lượt trước để không bị lặp.
+        if (status === "queued" || status === "analyzing") {
+          setPlanText("");
+          setAgentEvents([]);
+        }
         setMessage(text ?? "");
         setLecture((prev) =>
           prev?.active_run
