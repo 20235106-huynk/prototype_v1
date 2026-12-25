@@ -198,8 +198,6 @@ async def upload_material(
 
     await db.commit()
     await db.refresh(material)
-    # TODO(PR-AI-05): Đánh thức sớm GPU bằng BackgroundTasks (prewarm_endpoints_background),
-    # để lỗi ping không ảnh hưởng tới việc tải lên.
     return _to_response(material)
 
 

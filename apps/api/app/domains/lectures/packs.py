@@ -6,10 +6,13 @@ from dataclasses import dataclass, field
 from typing import Literal
 from uuid import UUID
 
+from fastapi import HTTPException, status
 from pydantic import ValidationError
 from sqlalchemy import or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.domains.auth.models import User, UserRole
 from app.domains.lectures.models import CustomSubjectPack
 from app.domains.lectures.standards_check import SubjectStandards, load_default_standards
 from app.media.slide_spec import ThemeTokens, resolve_theme
@@ -276,6 +279,39 @@ def build_pack_slug(name: str) -> str:
     ascii_text = normalized.encode("ascii", "ignore").decode("ascii").lower()
     base = re.sub(r"[^a-z0-9]+", "-", ascii_text).strip("-")[:42] or "subject"
     return f"custom-{base}-{secrets.token_hex(3)}"
+
+
+async def publish_pack(db: AsyncSession, pack: CustomSubjectPack) -> CustomSubjectPack:
+    """Công khai gói và trả về gói công khai. Không commit.
+
+    Gói của Admin thì bật thẳng. Gói của giáo viên thì tạo bản sao, gói gốc không đổi. Bản sao
+    không gắn với tài khoản nào, để xóa tài khoản Admin không làm mất nó; mọi Admin đều sửa được.
+    Đã có bản sao thì 409, để không ghi đè những gì Admin đã sửa trên bản sao.
+    """
+    owner = await db.get(User, pack.user_id) if pack.user_id else None
+    if pack.is_public or owner is None or owner.role == UserRole.ADMIN:
+        pack.is_public = True
+        return pack
+
+    own_columns = {"id", "user_id", "slug", "is_public", "created_at", "updated_at"}
+    content = {
+        column.key: getattr(pack, column.key)
+        for column in CustomSubjectPack.__table__.columns
+        if column.key not in own_columns
+    }
+    # Slug suy ra từ gói gốc và là duy nhất trong DB, nên mỗi gói chỉ có một bản sao.
+    slug = f"public-{pack.slug.removeprefix('custom-')}"
+    copy = CustomSubjectPack(**content, user_id=None, slug=slug, is_public=True)
+    try:
+        async with db.begin_nested():
+            db.add(copy)
+    except IntegrityError as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Gói này đã có bản sao ({slug}). Hãy sửa bản đó, hoặc xóa nó rồi "
+            "công khai lại.",
+        ) from error
+    return copy
 
 
 def list_builtin_packs() -> list[SubjectPack]:

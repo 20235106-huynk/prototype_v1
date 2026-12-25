@@ -114,8 +114,8 @@ Theo tài liệu vận hành trên Linux/Docker của Remotion, có 3 nguyên nh
    Dùng `FROM runpod/pytorch:3.1.1-cu1281-torch280-ubuntu2404`. Máy nào đã có sẵn các layer PyTorch + CUDA thì chỉ phải tải phần code Python mỏng bên trên; tag này có sẵn trên bao nhiêu máy Runpod thì chưa kiểm chứng, nên `PR-AI-01` phải đo cold start thật. Chọn máy hỗ trợ CUDA 12.8 trở lên.
 2. **Bật tính năng `Cached Models` trên Runpod Endpoint**:
    Khai báo sẵn `Qwen/Qwen4-35B-A3B-FP8` và `black-forest-labs/FLUX.2-klein-4B` trong mục *Cached Models* khi tạo Serverless Endpoint. Runpod sẽ ưu tiên điều phối job vào các máy vật lý đã có sẵn trọng số model trên ổ NVMe nội bộ (`/runpod-volume/huggingface-cache`), bỏ qua hoàn toàn bước tải hàng chục GB qua mạng.
-3. **Đánh thức sớm GPU (`Pre-warm Ping`)**:
-   Ngay khoảnh khắc người dùng chọn xong file và bắt đầu upload ở Bước 1, Backend có thể bắn ngầm một request kiểm tra sức khỏe nhẹ tới endpoint Runpod để FlashBoot đánh thức worker trước ~5–10 giây trong lúc chờ đọc PDF.
+3. **Giữ LLM còn nóng giữa các bước bằng idle timeout (`PR-AI-05`)**:
+   Endpoint LLM đặt idle timeout **60 giây**, bật FlashBoot và workers min 0. Lúc tải tài liệu lên LLM đã được gọi để tóm tắt mục, nên worker thường còn sống khi giáo viên bấm soạn dàn ý sau đó 10–25 giây. 60 giây là ước tính, đo lại ở `PR-AI-06`; thời gian worker chờ vẫn bị tính tiền. Lúc demo thì tạm đặt 1 worker luôn bật, xong trả về 0. Không ping GPU: `GET /health` của Runpod chỉ trả số liệu, không bật worker.
 
 ---
 

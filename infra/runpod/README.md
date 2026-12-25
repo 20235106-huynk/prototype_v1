@@ -21,6 +21,8 @@ Kiến trúc chuẩn tách 3 model AI thành **3 Runpod Serverless Endpoint** đ
     - `REASONING_PARSER=qwen4`
   - Cần vLLM `0.36.0` trở lên. Kiểm tra phiên bản vLLM trong template trước khi tạo endpoint.
   - Bật **Cached Models** để giảm cold start: điền `Qwen/Qwen4-35B-A3B-FP8` vào ô **Model** khi tạo endpoint. Chỉ đặt `MODEL_NAME` thì chưa bật cache. Mỗi endpoint chỉ gắn được một model.
+  - Bật **FlashBoot**, đặt **Idle timeout = 60 giây** và **workers min = 0**. Worker còn sống thêm 60 giây sau mỗi lần gọi (vẫn tính tiền), đủ cho giáo viên chuyển từ bước tải tài liệu sang soạn dàn ý mà không gặp cold start. 60 giây là ước tính, đo lại ở `PR-AI-06`. Backend không ping GPU.
+  - **Lúc demo**: tạm đặt **workers min = 1** để có 1 worker luôn bật, demo xong trả về **0** ngay vì worker này tính tiền liên tục.
   - Điền vào `.env` trên VPS:
     ```env
     LLM_MOCK_MODE=false

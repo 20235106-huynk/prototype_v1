@@ -453,13 +453,13 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 - **Blocked by**: `PR-TEST-02`
 - **Nhánh Git**: `test/pr-test-05-subject-packs`
 - **Giải thích bối cảnh & Lý do**:
-  Giáo viên có thể tự tạo gói môn học riêng (`is_public=False`) qua `PackAssistantService` (`pack_assistant.py`), còn Admin có thể mở công khai (`is_public=True`). Phải đảm bảo người dùng khác không thể đọc, ghi đè, xóa hoặc mượn `slug` gói riêng tư của người khác, và không ai xóa được 7 gói mặc định của hệ thống.
+  Giáo viên có thể tự tạo gói môn học riêng (`is_public=False`) qua `PackAssistantService` (`pack_assistant.py`), còn Admin có thể công khai một bản sao của gói đó (gói gốc giữ nguyên). Phải đảm bảo người dùng khác không thể đọc, ghi đè, xóa hoặc mượn `slug` gói riêng tư của người khác, và không ai xóa được 7 gói mặc định của hệ thống.
 - **File chạm tới**:
   - `apps/api/tests/test_subject_packs.py` *(mới)*
 - **Checklist triển khai & Review PR**:
   - [x] Test `POST /api/v1/packs/generate-draft` (chế độ Mock) sinh đủ bản nháp `SubjectPackDraft` hợp lệ mà không trừ credit (`COST_PACK_ASSISTANT=0`)
   - [x] Test cô lập quyền riêng tư: User A lưu gói `is_public=False` → User B gọi `GET /packs` không thấy, gọi `PUT` hoặc `DELETE` vào `slug` của A bị từ chối, truyền `slug` của A vào `resolve_subject_pack` tự fallback về `general`
-  - [x] Test chia sẻ công khai: Admin bật `is_public=True` → mọi user đều thấy trong `GET /packs`
+  - [x] Test chia sẻ công khai: Admin bật `is_public=True` cho gói của giáo viên → mọi user đều thấy bản sao trong `GET /packs`, gói gốc vẫn riêng tư
   - [x] Test bảo vệ gói hệ thống: gọi `DELETE /api/v1/packs/general` hoặc một trong 7 gói mặc định bị từ chối `400`/`404`
   - [x] Review PR: Đảm bảo kiểm tra đủ cả 3 quyền: chủ sở hữu, người dùng khác và Admin
 
@@ -1602,26 +1602,23 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 
 ---
 
-### `[PR-AI-05]` Đánh thức sớm GPU (`Pre-warm Ping` chạy ngầm) ngay lúc người dùng tải Học liệu lên
-- **Labels**: `backend`, `ai-runpod`, `P2`, `Size-S` (1h · ~75 dòng)
+### `[PR-AI-05]` Giữ LLM còn nóng bằng cấu hình endpoint Runpod, không ping GPU
+- **Labels**: `ai-runpod`, `docs`, `P2`, `Size-S` (1h)
 - **Blocked by**: Không
-- **Nhánh Git**: `perf/pr-ai-05-runpod-prewarm-ping`
+- **Nhánh Git**: `fix/owner-decisions-packs-admin-limits`
 - **Giải thích bối cảnh & Lý do**:
-  Giữa lúc người dùng upload xong tài liệu và lúc họ chọn xong cấu hình yêu cầu dàn ý thường cách nhau 10–25 giây. Bắn ngầm một tín hiệu kiểm tra sức khỏe không chặn (`fire-and-forget`) sang endpoint Runpod ngay lúc upload giúp FlashBoot khởi động trước card GPU, xóa gần hết cảm giác chờ Cold Start.
-- **Chưa làm phần đánh thức (kiểm tra ngày 2026-12-23), chờ quyết định**:
-  - `GET /health` chỉ trả số liệu job và worker ([operation reference](https://docs.runpod.io/serverless/endpoints/operation-reference)). Runpod bật worker khi có request cần xử lý ([overview](https://docs.runpod.io/serverless/overview)), nên ping như mô tả ở trên nhiều khả năng không đánh thức được gì.
-  - Sau khi tải tài liệu chỉ LLM là có ích (dàn ý không dùng hình hay giọng đọc), và lúc tải lên LLM đã được gọi để tóm tắt từng mục dài từ 120 ký tự (`ENABLE_SEMANTIC_SECTION_SUMMARY=true` là mặc định).
-  - Worker tự tắt sau idle timeout, mặc định 5 giây nếu tạo endpoint trên console, 10 giây nếu tạo qua REST v2 ([endpoint settings](https://docs.runpod.io/serverless/endpoints/endpoint-configurations#idle-timeout)), không đủ cho 10–25 giây người dùng cần để bấm tiếp. Muốn LLM còn nóng thì tăng idle timeout của endpoint LLM, không cần code. Đổi lại, mỗi lần worker chờ đều [tính tiền](https://docs.runpod.io/serverless/pricing).
-  - Đánh thức bằng job thật thì mỗi lần tải lên tốn thêm (thời gian khởi động + chạy + idle timeout) × giá GPU mỗi giây.
-  - Phần đã làm cùng nhánh: job Runpod bị bỏ dở được hủy, lỗi tạm thời khi hỏi trạng thái được thử lại, và mỗi job gửi kèm `policy.executionTimeout`, `policy.ttl` để Runpod tự dừng nó (`core/runpod.py`).
+  Từ lúc tải xong tài liệu tới lúc bấm soạn dàn ý thường cách nhau 10–25 giây. Lúc tải lên LLM đã chạy để tóm tắt mục, nên chỉ cần worker đừng tắt quá sớm là lần gọi sau không phải khởi động lại.
+- **Quyết định (2026-12-25)**: bỏ hẳn việc ping GPU.
+  - `GET /health` chỉ trả số liệu job và worker ([operation reference](https://docs.runpod.io/serverless/endpoints/operation-reference)); Runpod bật worker khi có request cần xử lý ([overview](https://docs.runpod.io/serverless/overview)). Ping vì vậy nhiều khả năng không đánh thức được gì, còn gửi job thật thì tốn tiền mỗi lần tải lên.
+  - Endpoint LLM đặt [idle timeout](https://docs.runpod.io/serverless/endpoints/endpoint-configurations#idle-timeout) **60 giây**, bật FlashBoot và Cached Models, workers min 0. 60 giây là ước tính, đo lại ở `PR-AI-06`. Worker chờ vẫn bị [tính tiền](https://docs.runpod.io/serverless/pricing).
+  - Lúc demo tạm đặt 1 worker luôn bật, xong thì trả về 0.
 - **File chạm tới**:
-  - `apps/api/app/core/runpod.py`
-  - `apps/api/app/domains/materials/router.py`
+  - `apps/api/app/core/runpod.py`, `apps/api/app/domains/materials/router.py` (xóa TODO)
+  - `infra/runpod/README.md`, `spec/07-technical-challenges-and-solutions.md`
 - **Checklist triển khai & Review PR**:
-  - [ ] Thêm hàm `prewarm_endpoints_background()` trong `app/core/runpod.py`: chỉ kích hoạt khi các cờ `*_MOCK_MODE` bằng `False`, kèm khóa chống gọi lặp trong vòng 3 phút trên Redis để không bắn ping thừa khi hệ thống đang nóng sẵn
-  - [ ] Gắn vào `BackgroundTasks` của FastAPI ở cuối route `POST /api/v1/materials/upload`
-  - [ ] Bọc toàn bộ trong `try...except` im lặng (ghi `logger.debug`) để lỗi mạng tới Runpod không bao giờ ảnh hưởng tới kết quả upload tài liệu
-  - [ ] Review PR: Kiểm tra ở chế độ `*_MOCK_MODE=true` hàm thoát ngay lập tức không tạo bất kỳ request HTTP nào
+  - [x] Job Runpod bị bỏ dở được hủy, lỗi tạm thời khi hỏi trạng thái được thử lại, mỗi job gửi kèm `policy.executionTimeout` và `policy.ttl` (`core/runpod.py`)
+  - [x] Bỏ kế hoạch viết hàm ping, ghi cấu hình endpoint LLM vào `infra/runpod/README.md`
+  - [ ] Đặt cấu hình trên cho endpoint LLM thật (làm tay trên Runpod)
 
 ---
 
@@ -1637,6 +1634,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/api/app/core/config.py` & `.env.example`
 - **Checklist triển khai & Review PR**:
   - [ ] Chạy bản FP8 trên L40S 48 GB với `MAX_MODEL_LEN=32768`, ghi lại VRAM và RAM thực tế; tràn thì chuyển sang H100. Đổi giá trị mặc định của `LLM_MODEL` theo bản đã chạy được
+  - [ ] Đo cold start và khoảng cách thật giữa các lần gọi LLM trong một buổi soạn bài, rồi chỉnh idle timeout 60 giây đang ước tính ở `PR-AI-05`
   - [ ] Viết script kiểm tra tự động `apps/api/scripts/verify_live_llm.py` (chỉ chạy thủ công khi cấu hình `.env` thật, không chạy trong CI): gửi thử 1 ảnh công thức Toán qua `OCRService` và 1 tài liệu ngắn 3 mục `sec_01..sec_03` qua `LectureComposer`
   - [ ] Tinh chỉnh lại câu chữ trong system prompt (nếu cần) để điểm `PedagogicalCritic` ổn định và trích dẫn `[sec_XX]` khớp 100%
   - [ ] Review PR: Đính kèm kết quả JSON `SlideDeckSpec` sinh ra từ endpoint thật vào mô tả PR để cả nhóm cùng đánh giá chất lượng câu chữ tiếng Việt
