@@ -2,8 +2,20 @@ import enum
 import uuid
 from typing import Any
 
-from sqlalchemy import Boolean, Enum, ForeignKey, Index, Integer, String, Text, text
+from sqlalchemy import (
+    Boolean,
+    ColumnElement,
+    Enum,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    and_,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base, TimestampMixin
@@ -219,6 +231,25 @@ class LectureJob(TimestampMixin, Base):
     user = relationship("User", back_populates="lecture_jobs")
     lecture = relationship("Lecture", back_populates="jobs")
     credit_transactions = relationship("CreditTransaction", back_populates="lecture_job")
+
+    # Một điều kiện viết hai lần, cho bản ghi đã nạp và cho câu truy vấn: sửa thì sửa cả hai.
+    @hybrid_property
+    def has_video(self) -> bool:
+        """Lần dựng video đã thành công. Video hiện tại của bài là lần mới nhất như vậy."""
+        return (
+            self.kind == RunKind.VIDEO
+            and self.status == LectureJobStatus.COMPLETED
+            and self.video_key is not None
+        )
+
+    @has_video.inplace.expression
+    @classmethod
+    def _has_video_sql(cls) -> ColumnElement[bool]:
+        return and_(
+            cls.kind == RunKind.VIDEO,
+            cls.status == LectureJobStatus.COMPLETED,
+            cls.video_key.is_not(None),
+        )
 
     def __str__(self) -> str:
         return f"{self.kind.value} [{self.status.value}]"

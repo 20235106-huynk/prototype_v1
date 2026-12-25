@@ -12,6 +12,7 @@ from pydantic.json_schema import SkipJsonSchema
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.llm_json import extract_json
 from app.domains.lectures.curriculum_fill import lesson_structure_for
 from app.domains.lectures.figure_slides import (
     FIGURE_GUIDE,
@@ -600,7 +601,7 @@ class LectureComposer:
             )
             answer = resp.choices[0].message.content or "{}"
             try:
-                script = str(json.loads(self._extract_json(answer))["narration"]).strip()
+                script = str(json.loads(extract_json(answer))["narration"]).strip()
             except (ValueError, KeyError, TypeError):
                 script = ""
             if script and not UNREADABLE_MARKS.search(script):
@@ -933,7 +934,7 @@ class LectureComposer:
                 temperature=0.2,
                 response_format={"type": "json_object"},
             )
-            raw = self._extract_json(resp.choices[0].message.content or "{}")
+            raw = extract_json(resp.choices[0].message.content or "{}")
             items = json.loads(raw)["edits"]
         except Exception:
             logger.warning("Rereading the deck failed", exc_info=True)
@@ -1085,7 +1086,7 @@ class LectureComposer:
                 temperature=0.0,
                 response_format={"type": "json_object"},
             )
-            raw = self._extract_json(resp.choices[0].message.content or "{}")
+            raw = extract_json(resp.choices[0].message.content or "{}")
             return {item["index"]: item["figure"] for item in json.loads(raw)["figures"]}
         except Exception:
             logger.warning("Figure repair failed", exc_info=True)
@@ -1437,7 +1438,7 @@ class LectureComposer:
                 temperature=temperature,
                 response_format=_response_format(schema),
             )
-            return self._extract_json(resp.choices[0].message.content or "")
+            return extract_json(resp.choices[0].message.content or "")
 
         answer = await ask(temperature)
         try:
@@ -1480,23 +1481,6 @@ class LectureComposer:
             entry.update(extra)
         trace.append(entry)
         await on_event("agent_event", entry)
-
-    @staticmethod
-    def _extract_json(text: str) -> str:
-        text = text.strip()
-        # Đã là JSON thì giữ nguyên: "</think>" nằm trong đó là nội dung bài, không phải thẻ.
-        if text.startswith("{"):
-            try:
-                json.loads(text)
-                return text
-            except json.JSONDecodeError:
-                pass
-        # Có model chỉ trả thẻ đóng, vì thẻ mở đã nằm sẵn trong prompt.
-        text = text.rpartition("</think>")[2].strip()
-        if text.startswith("{"):  # khung ``` nằm sau đó là nội dung bài
-            return text
-        fence = re.search(r"```(?:json)?\s*(\{.*\})\s*```", text, flags=re.DOTALL)
-        return fence.group(1) if fence else text
 
     @staticmethod
     # TODO(PR-DS-09): Mock sinh ít nhất 1 SlideElement mẫu đúng môn.

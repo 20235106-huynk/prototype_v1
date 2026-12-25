@@ -1,10 +1,10 @@
 import json
-import re
 
 from openai import AsyncOpenAI
 from pydantic import ValidationError
 
 from app.core.config import settings
+from app.core.llm_json import extract_json
 from app.domains.lectures.packs import BUILTIN_SUBJECT_PACKS
 from app.domains.lectures.schemas import GeneratePackDraftRequest, SubjectPackDraft
 from app.domains.lectures.standards_check import SubjectStandards
@@ -68,7 +68,7 @@ class PackAssistantService:
             temperature=0.3,
             response_format={"type": "json_object"},
         )
-        raw = self._extract_json(resp.choices[0].message.content or "{}")
+        raw = extract_json(resp.choices[0].message.content or "{}")
         return self._parse_draft(raw)
 
     @staticmethod
@@ -80,12 +80,6 @@ class PackAssistantService:
             # Tiêu chuẩn sai cấu trúc thì bỏ riêng phần đó, giáo viên vẫn nhận được bản nháp.
             data.pop("standards")
         return SubjectPackDraft.model_validate(data)
-
-    @staticmethod
-    def _extract_json(text: str) -> str:
-        without_think = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL).strip()
-        fence = re.search(r"```(?:json)?\s*(\{.*\})\s*```", without_think, flags=re.DOTALL)
-        return fence.group(1) if fence else without_think
 
     @staticmethod
     def _build_mock_draft(req: GeneratePackDraftRequest) -> SubjectPackDraft:

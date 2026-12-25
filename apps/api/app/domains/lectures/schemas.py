@@ -257,14 +257,22 @@ class UpdateFigureRequest(BaseModel):
     figure: Figure
 
 
-class NarrationRequest(BaseModel):
+class RunRequest(BaseModel):
+    """Phần chung của các lệnh AI có phí thay đổi được (hạn mức ngày, phần video phải làm lại)."""
+
+    # Số credit giáo viên vừa đồng ý. Phí thật khác đi (tab khác vừa dùng hết lượt miễn phí, slide
+    # vừa đổi) thì 409 cost_changed, không trừ tiền.
+    expected_cost: int | None = None
+
+
+class NarrationRequest(RunRequest):
     """Viết lời đọc cho slide còn thiếu hoặc đã cũ."""
 
     # Slide có lời đọc giáo viên sửa tay mà giáo viên cho phép AI viết đè.
     overwrite_slide_ids: list[str] = Field(default_factory=list)
 
 
-class NarrationPreviewRequest(BaseModel):
+class NarrationPreviewRequest(RunRequest):
     slide_id: str = Field(max_length=64)
     voice: str = Field(default="vi-female-1", max_length=64)
     speech_rate: float = Field(default=1.0, ge=0.75, le=1.35)
@@ -275,11 +283,8 @@ class NarrationPreviewResponse(BaseModel):
     audio_url: str
 
 
-class CreateVideoRequest(VideoCustomization):
+class CreateVideoRequest(VideoCustomization, RunRequest):
     """Giọng đọc và tùy chọn video lúc bấm dựng."""
-
-    # Số credit giáo viên vừa đồng ý. Phí thật khác đi (slide vừa đổi ở tab khác) thì 409.
-    expected_cost: int | None = None
 
 
 class VideoUpdatePlan(BaseModel):

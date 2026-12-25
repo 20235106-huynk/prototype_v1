@@ -534,9 +534,9 @@ async def _committed_lecture(sessions: Sessions, user: User, **fields: Any) -> L
     return lecture
 
 
-async def _start(sessions: Sessions, lecture: Lecture, cost: int = 0) -> LectureJob:
+async def _start(sessions: Sessions, lecture: Lecture) -> LectureJob:
     async with sessions() as db:
-        return await runs.start_run(db, lecture_id=lecture.id, kind=RunKind.OUTLINE, cost=cost)
+        return await runs.start_run(db, lecture_id=lecture.id, kind=RunKind.OUTLINE)
 
 
 async def _reload(sessions: Sessions, lecture: Lecture) -> tuple[Lecture, LectureJob, int]:
@@ -568,6 +568,34 @@ async def test_outline_endpoint_charges_only_over_quota(
         select(CreditTransaction.amount).where(CreditTransaction.user_id == normal_user.id)
     )
     assert charged == -1
+
+
+async def test_outline_is_refused_when_another_tab_used_the_last_free_run(
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    normal_user: User,
+    user_headers: dict,
+    events: Events,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    monkeypatch.setattr(settings, "DAILY_FREE_OUTLINE_RUNS", 1)
+    charges = select(CreditTransaction.amount).where(CreditTransaction.user_id == normal_user.id)
+    material = await _material(db_session, normal_user)
+    first, second = [
+        await _create(client, user_headers, material_id=str(material.id)) for _ in range(2)
+    ]
+
+    async def propose(lecture: dict, expected_cost: int) -> httpx.Response:
+        url = f"{LECTURES}/{lecture['id']}/outline"
+        return await client.post(url, headers=user_headers, json={"expected_cost": expected_cost})
+
+    assert (await propose(first, 0)).status_code == 202
+    refused = await propose(second, 0)
+    assert (refused.status_code, refused.json()["detail"]["code"]) == (409, "cost_changed")
+    assert events.jobs == ["run_outline"]
+    assert (await db_session.scalars(charges)).all() == []
+
+    assert (await propose(second, 1)).json()["job"]["credit_cost"] == 1
 
 
 @pytest.mark.parametrize(
@@ -604,7 +632,6 @@ async def test_outline_needs_read_pages(
             db_session,
             lecture_id=lecture.id,
             kind=RunKind.SLIDES if quick else RunKind.OUTLINE,
-            cost=1,
             run_input={"propose_outline": quick},
         )
 
@@ -635,7 +662,7 @@ async def test_outline_accepts_fully_read_range(
     db_session.add(lecture)
     await db_session.commit()
 
-    await runs.start_run(db_session, lecture_id=lecture.id, kind=RunKind.OUTLINE, cost=0)
+    await runs.start_run(db_session, lecture_id=lecture.id, kind=RunKind.OUTLINE)
 
     assert events.jobs == ["run_outline"]
 
@@ -689,6 +716,7 @@ async def test_redis_failure_does_not_fail_the_run(
 async def test_failed_run_keeps_old_outline_and_refunds(
     sessions: Sessions, committed_user: User, events: Events, monkeypatch: pytest.MonkeyPatch
 ):
+    monkeypatch.setattr(settings, "DAILY_FREE_OUTLINE_RUNS", 0)
     old = [_section(title="Cũ")]
     lecture = await _committed_lecture(
         sessions,
@@ -697,7 +725,7 @@ async def test_failed_run_keeps_old_outline_and_refunds(
         outline_json=old,
         outline_source_hash="cu",
     )
-    job = await _start(sessions, lecture, cost=1)
+    job = await _start(sessions, lecture)
 
     async def broken(self: LectureComposer, **kwargs: Any) -> None:
         await kwargs["on_event"]("plan_chunk", {"delta": "nửa chừng"})
@@ -715,8 +743,9 @@ async def test_failed_run_keeps_old_outline_and_refunds(
 async def test_refunded_run_writes_nothing(
     sessions: Sessions, committed_user: User, events: Events, monkeypatch: pytest.MonkeyPatch
 ):
+    monkeypatch.setattr(settings, "DAILY_FREE_OUTLINE_RUNS", 0)
     lecture = await _committed_lecture(sessions, committed_user)
-    job = await _start(sessions, lecture, cost=1)
+    job = await _start(sessions, lecture)
     plan = LectureComposer._plan_curriculum
 
     async def reaped_meanwhile(self: LectureComposer, **kwargs: Any):
