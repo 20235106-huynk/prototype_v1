@@ -24,7 +24,12 @@ from app.domains.lectures.models import (
     LectureStatus,
     RunKind,
 )
-from app.domains.lectures.pricing import cost_within_quota, free_runs_left, video_cost
+from app.domains.lectures.pricing import (
+    check_expected_cost,
+    cost_within_quota,
+    free_runs_left,
+    video_cost,
+)
 from app.domains.lectures.schemas import ConflictDetail, RenderOptions, VideoCustomization
 from app.domains.lectures.source import lesson_sections, video_input_hash
 from app.domains.lectures.video_update import plan_video_update, slides_without_fresh_narration
@@ -53,7 +58,6 @@ def conflict(
         "version_conflict",
         "not_ready",
         "narration_not_ready",
-        "cost_changed",
     ],
     message: str,
     slide_ids: list[str] | None = None,
@@ -225,10 +229,7 @@ async def _charge_and_add(db: AsyncSession, job: LectureJob, expected_cost: int 
     job.credit_cost = cost = await _run_cost(db, lecture, job)
     if job.kind == RunKind.VIDEO:
         _snapshot_video_input(job, lecture)
-    if expected_cost is not None and expected_cost != cost:
-        raise conflict(
-            "cost_changed", f"Phí vừa đổi thành {cost} credit. Bạn xem lại rồi bấm lần nữa nhé."
-        )
+    check_expected_cost(cost, expected_cost)
     db.add(job)
     await db.flush()
     if cost > 0:

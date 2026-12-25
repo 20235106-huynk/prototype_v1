@@ -570,6 +570,34 @@ async def test_outline_endpoint_charges_only_over_quota(
     assert charged == -1
 
 
+async def test_outline_is_refused_when_another_tab_used_the_last_free_run(
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    normal_user: User,
+    user_headers: dict,
+    events: Events,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    monkeypatch.setattr(settings, "DAILY_FREE_OUTLINE_RUNS", 1)
+    material = await _material(db_session, normal_user)
+    first, second = [
+        await _create(client, user_headers, material_id=str(material.id)) for _ in range(2)
+    ]
+
+    async def propose(lecture: dict, expected_cost: int) -> httpx.Response:
+        url = f"{LECTURES}/{lecture['id']}/outline"
+        return await client.post(url, headers=user_headers, json={"expected_cost": expected_cost})
+
+    assert (await propose(first, 0)).status_code == 202
+    refused = await propose(second, 0)
+    assert (refused.status_code, refused.json()["detail"]["code"]) == (409, "cost_changed")
+    assert events.jobs == ["run_outline"]
+    charges = select(CreditTransaction.amount).where(CreditTransaction.user_id == normal_user.id)
+    assert (await db_session.scalars(charges)).all() == []
+
+    assert (await propose(second, 1)).json()["job"]["credit_cost"] == 1
+
+
 @pytest.mark.parametrize(
     ("read", "pages", "message"),
     [

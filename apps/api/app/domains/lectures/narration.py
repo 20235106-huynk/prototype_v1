@@ -19,7 +19,11 @@ from app.domains.credits.daily_quota import add_use
 from app.domains.credits.models import CreditTransactionType
 from app.domains.credits.service import CreditService
 from app.domains.lectures.models import Lecture
-from app.domains.lectures.pricing import cost_within_quota, free_previews_left
+from app.domains.lectures.pricing import (
+    check_expected_cost,
+    cost_within_quota,
+    free_previews_left,
+)
 from app.domains.lectures.source import narration_source_hash
 from app.media.slide_spec import SlideDeckSpec, SlideSpec
 from app.media.tts import TTSService, audio_duration_sec
@@ -148,7 +152,13 @@ async def voice_slide(
 
 
 async def preview(
-    db: AsyncSession, lecture: Lecture, slide: SlideSpec, *, voice: str, speech_rate: float
+    db: AsyncSession,
+    lecture: Lecture,
+    slide: SlideSpec,
+    *,
+    voice: str,
+    speech_rate: float,
+    expected_cost: int | None,
 ) -> str:
     """Nghe thử một slide, trả URL âm thanh. Đoạn đã có thì luôn miễn phí. Có commit."""
     storage, user_id = get_storage(), lecture.user_id
@@ -160,9 +170,9 @@ async def preview(
     try:
         if stored := await _stored_voice(storage, base):
             return storage.get_public_url(f"{base}.{stored.ext}")
-        _preview_cost(user)  # không đủ credit thì báo trước khi gọi TTS
+        _preview_cost(user, expected_cost)  # phí đổi, thiếu credit thì báo trước khi gọi TTS
         spoken = await _read_aloud(slide, **options)
-        audio_key = await _charge_and_save(db, user_id, base, spoken)
+        audio_key = await _charge_and_save(db, user_id, base, spoken, expected_cost)
     except HTTPException:
         raise
     except Exception as error:
@@ -176,9 +186,10 @@ async def preview(
     return storage.get_public_url(audio_key)
 
 
-def _preview_cost(user: User) -> int:
-    """Phí của một lượt đọc mới. Không đủ credit thì ném 402."""
+def _preview_cost(user: User, expected_cost: int | None) -> int:
+    """Phí của một lượt đọc mới. Khác số giáo viên đã đồng ý thì ném 409, thiếu credit thì 402."""
     cost = cost_within_quota(free_previews_left(user))
+    check_expected_cost(cost, expected_cost)
     if user.credit_balance < cost:
         raise HTTPException(
             status_code=status.HTTP_402_PAYMENT_REQUIRED,
@@ -187,7 +198,9 @@ def _preview_cost(user: User) -> int:
     return cost
 
 
-async def _charge_and_save(db: AsyncSession, user_id: UUID, base: str, spoken: Voice) -> str:
+async def _charge_and_save(
+    db: AsyncSession, user_id: UUID, base: str, spoken: Voice, expected_cost: int | None
+) -> str:
     """Tính một lượt rồi lưu đoạn vừa đọc, trả key. Bên gọi commit.
 
     File đã lưu chính là dấu "đã tính". Khóa dòng user rồi mới xem lại kho, nên hai yêu cầu cùng
@@ -203,7 +216,7 @@ async def _charge_and_save(db: AsyncSession, user_id: UUID, base: str, spoken: V
     async with asyncio.timeout(SAVE_PREVIEW_TIMEOUT_SEC):
         if stored := await _stored_voice(storage, base):
             return f"{base}.{stored.ext}"
-        cost = _preview_cost(user)
+        cost = _preview_cost(user, expected_cost)
         if cost > 0:
             await CreditService.adjust_credits(
                 db,

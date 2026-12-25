@@ -45,6 +45,7 @@ async def create_narration(
         lecture_id=lecture.id,
         kind=RunKind.NARRATION,
         run_input={"overwrite_slide_ids": body.overwrite_slide_ids},
+        expected_cost=body.expected_cost,
     )
     return RunAccepted(job=LectureRun.model_validate(job))
 
@@ -63,7 +64,14 @@ async def preview_narration(
     slide = find_slide(deck_of(lecture), body.slide_id)
     if not slide.narration_script:
         raise conflict("narration_not_ready", "Slide này chưa có lời đọc.", [slide.slide_id])
-    url = await preview(db, lecture, slide, voice=body.voice, speech_rate=body.speech_rate)
+    url = await preview(
+        db,
+        lecture,
+        slide,
+        voice=body.voice,
+        speech_rate=body.speech_rate,
+        expected_cost=body.expected_cost,
+    )
     return NarrationPreviewResponse(slide_id=body.slide_id, audio_url=url)
 
 

@@ -227,7 +227,56 @@ async def test_narration_endpoint(
     assert queue == ["run_narration"]
 
 
+async def test_narration_is_refused_when_the_price_changed(
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    normal_user: User,
+    user_headers: dict,
+    queue: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+):
+    monkeypatch.setattr(settings, "DAILY_FREE_NARRATION_RUNS", 0)
+    lecture = await _lecture(db_session, normal_user, _deck("Một", ""))
+    url = f"{LECTURES}/{lecture.id}/narration"
+
+    refused = await client.post(url, headers=user_headers, json={"expected_cost": 0})
+    assert (refused.status_code, refused.json()["detail"]["code"]) == (409, "cost_changed")
+    assert queue == []
+
+    accepted = await client.post(url, headers=user_headers, json={"expected_cost": 1})
+    assert accepted.json()["job"]["credit_cost"] == 1
+
+
 # --- Nghe thử ---
+
+
+async def test_preview_is_refused_when_the_price_changed(
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    normal_user: User,
+    user_headers: dict,
+    spoken: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+):
+    monkeypatch.setattr(settings, "DAILY_FREE_NARRATION_PREVIEWS", 1)
+    lecture = await _lecture(db_session, normal_user, _deck("Một", "Hai"))
+
+    async def listen(slide_id: str, expected_cost: int) -> httpx.Response:
+        return await client.post(
+            f"{LECTURES}/{lecture.id}/narration/preview",
+            headers=user_headers,
+            json={"slide_id": slide_id, "expected_cost": expected_cost},
+        )
+
+    assert (await listen("s1", 0)).status_code == 200
+    refused = await listen("s2", 0)
+    assert (refused.status_code, refused.json()["detail"]["code"]) == (409, "cost_changed")
+    assert (spoken, normal_user.credit_balance) == (["Một"], 30)
+    # Nghe lại đoạn đã lưu luôn miễn phí nên không xét số credit gửi kèm.
+    assert (await listen("s1", 1)).status_code == 200
+
+    assert (await listen("s2", 1)).status_code == 200
+    assert (spoken, normal_user.credit_balance) == (["Một", "Hai"], 29)
 
 
 async def test_replaying_a_preview_is_free(

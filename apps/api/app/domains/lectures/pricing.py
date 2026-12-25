@@ -6,6 +6,7 @@ Hạn mức tính theo tài khoản, theo ngày UTC, đếm lần thành công v
 from datetime import UTC, datetime, time
 from uuid import UUID
 
+from fastapi import HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,7 +14,12 @@ from app.core.config import settings
 from app.domains.auth.models import User
 from app.domains.credits.daily_quota import used_today
 from app.domains.lectures.models import Lecture, LectureJob, LectureJobStatus, RunKind
-from app.domains.lectures.schemas import DailyFreeQuota, LectureEstimate, VideoUpdatePlan
+from app.domains.lectures.schemas import (
+    ConflictDetail,
+    DailyFreeQuota,
+    LectureEstimate,
+    VideoUpdatePlan,
+)
 from app.media.slide_spec import SlideDeckSpec
 
 
@@ -69,6 +75,17 @@ def free_previews_left(owner: User | None) -> int:
 def cost_within_quota(free_left: int) -> int:
     """Còn lượt miễn phí thì 0 credit, hết lượt thì COST_OVER_QUOTA_RUN."""
     return 0 if free_left > 0 else settings.COST_OVER_QUOTA_RUN
+
+
+def check_expected_cost(cost: int, expected_cost: int | None) -> None:
+    """Ném 409 nếu phí thật khác số giáo viên vừa đồng ý. Không gửi số nào thì không kiểm tra."""
+    if expected_cost is None or expected_cost == cost:
+        return
+    detail = ConflictDetail(
+        code="cost_changed",
+        message=f"Phí vừa đổi thành {cost} credit. Bạn xem lại rồi bấm lần nữa nhé.",
+    )
+    raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=detail.model_dump())
 
 
 def video_cost(plan: VideoUpdatePlan | None) -> int:
