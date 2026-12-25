@@ -538,6 +538,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - [x] Trong lần chạy `image`, lưu checkpoint sau từng hình và bỏ qua hình đã tạo xong trong chính lần chạy đó
   - [x] Trong vòng tạo giọng đọc (`voice_all_slides`), bỏ qua những slide có âm thanh khớp `audio_hash` hiện tại. Âm thanh đã nằm trong kho theo `audio_hash` nên không cần ghi thêm `deck_snapshot` trước khi gọi Remotion
   - [x] Viết test giả lập worker tắt lúc Remotion đang dựng ở lượt 1 và thành công ở lượt 2: xác nhận TTS chỉ chạy đúng 1 lần; làm tương tự với ImageGen trong lần chạy `image`
+  - [x] Lỗi tạm thời thì tự chạy lại đúng một lần trước khi hoàn tiền, dùng tiếp phần đã lưu (quyết định 2026-12-25)
   - [x] Review PR: Khi bỏ qua bước sinh ảnh mới ở lần retry, đảm bảo vẫn tải lại byte ảnh qua `load_slide_images` để `render_slide_png` không bị thiếu hình
 
 ---
@@ -1113,10 +1114,10 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/web/src/features/job-progress/JobProgressPanel.tsx`
   - `apps/web/src/app/page.tsx`
 - **Checklist triển khai & Review PR**:
-  - [ ] Sửa, thêm, xóa, đổi thứ tự các phần (kể cả tự viết dàn ý từ trống khi chưa chạy AI); cộng tổng số phút và cảnh báo khi lệch thời lượng tiết; hiện nhắc `outline_outdated` nếu thông tin Bước 1 vừa đổi
-  - [ ] Hiện trang nguồn của từng phần và yêu cầu cần đạt chưa có phần nào phụ trách
-  - [ ] Nút **Duyệt và soạn slide** ghi rõ số credit; nếu bài đã có slide thì cảnh báo slide sẽ được thay; nút **Đề xuất lại** hiện số lượt miễn phí ngày còn lại (hết lượt thì hỏi xác nhận `1 credit`)
-  - [ ] `JobProgressPanel` dùng chung cho mọi `kind`: tiến độ, thời gian dự kiến khi có đủ dữ liệu, nút **Dừng** kèm số credit được hoàn
+  - [x] Sửa, thêm, xóa, đổi thứ tự các phần (kể cả tự viết dàn ý từ trống khi chưa chạy AI); cộng tổng số phút và cảnh báo khi lệch thời lượng tiết; hiện nhắc `outline_outdated` nếu thông tin Bước 1 vừa đổi
+  - [x] Hiện trang nguồn của từng phần và yêu cầu cần đạt chưa có phần nào phụ trách
+  - [x] Nút **Duyệt và soạn slide** ghi rõ số credit; nếu bài đã có slide thì cảnh báo slide sẽ được thay; nút **Đề xuất lại** hiện số lượt miễn phí ngày còn lại (hết lượt thì hỏi xác nhận `1 credit`)
+  - [x] `JobProgressPanel` dùng chung cho mọi `kind`: tiến độ, thời gian dự kiến khi có đủ dữ liệu, nút **Dừng** (hộp xác nhận ghi điều kiện hoàn, dừng xong báo số credit đã hoàn)
   - [ ] Review PR: Đóng trang rồi mở lại lúc đang chạy thì thấy đúng tiến độ
 
 ---
@@ -1256,7 +1257,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 
 ---
 
-### `[PR-DS-02]` Đồng bộ Pydantic Schema `SlideElement` & Migration mở rộng bảng `subject_packs`
+### `[PR-DS-02]` Đồng bộ Pydantic Schema `SlideElement` & Migration mở rộng bảng `subject_packs` ✅
 - **Labels**: `backend`, `design-system`, `P1`, `Size-M` (2h · ~195 dòng)
 - **Blocked by**: `PR-DS-01`, `PR-CORE-01`
 - **Nhánh Git**: `feat/pr-ds-02-python-element-schema-and-packs`
@@ -1265,13 +1266,13 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 - **File chạm tới**:
   - `apps/api/app/media/slide_spec.py`
   - `apps/api/app/domains/lectures/models.py` & `schemas.py` & `packs.py` & `composer.py`
-  - `apps/api/alembic/versions/0008_extend_subject_packs_design_preset.py` *(mới)*
+  - `apps/api/alembic/versions/0008_subject_pack_design_preset.py` *(mới)*
   - `apps/api/tests/test_subject_packs.py`
 - **Checklist triển khai & Review PR**:
-  - [ ] Khai báo đủ 19 model Pydantic ghép thành Discriminated Union `SlideElement = Annotated[Union[...], Field(discriminator="type")]` trong `app/media/slide_spec.py`; gắn `elements: list[SlideElement] = Field(default_factory=list)` vào `SlideSpec` và `background_motif: str = "none"` vào `SlideDeckSpec` (do `LectureComposer` tự gán từ `pack.background_motif`); tên trường và quy ước công thức `$...$` giống hệt `types/elements.ts` (`spec/04` mục 2)
-  - [ ] Tạo migration thêm 3 cột `preferred_elements` (`JSONB`, default `[]`), `visual_style_prompt` (`Text`, default `""`) và `background_motif` (`String(32)`, default `"none"`) vào bảng `subject_packs`
-  - [ ] Điền cấu hình chuẩn của 3 trường này cho cả 7 gói mặc định trong `BUILTIN_SUBJECT_PACKS` (`packs.py`)
-  - [ ] Review PR: Kiểm tra cả bài giảng JSON cũ (không có khóa `elements` / `background_motif`) lẫn JSON mới đều parse qua `SlideDeckSpec.model_validate` thành công
+  - [x] Khai báo đủ 19 model Pydantic ghép thành Discriminated Union `SlideElement = Annotated[Union[...], Field(discriminator="type")]` trong `app/media/slide_spec.py`; gắn `elements: list[SlideElement] = Field(default_factory=list)` vào `SlideSpec` và `background_motif: str = "none"` vào `SlideDeckSpec` (do `LectureComposer` tự gán từ `pack.background_motif`); tên trường và quy ước công thức `$...$` giống hệt `types/elements.ts` (`spec/04` mục 2)
+  - [x] Tạo migration thêm 3 cột `preferred_elements` (`JSONB`, default `[]`), `visual_style_prompt` (`Text`, default `""`) và `background_motif` (`String(32)`, default `"none"`) vào bảng `subject_packs`
+  - [x] Điền cấu hình chuẩn của 3 trường này cho cả 7 gói mặc định trong `BUILTIN_SUBJECT_PACKS` (`packs.py`)
+  - [x] Review PR: Kiểm tra cả bài giảng JSON cũ (không có khóa `elements` / `background_motif`) lẫn JSON mới đều parse qua `SlideDeckSpec.model_validate` thành công
 
 ---
 
@@ -1287,6 +1288,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 - **Checklist triển khai & Review PR**:
   - [ ] Tạo component `<SlideBackdropMotif motif={...} theme={...} scale={...} />` vẽ họa tiết bằng SVG/CSS thuần nhẹ với độ mờ rất tinh tế (`opacity: 0.05..0.09` dựa trên `theme.is_dark`)
   - [ ] Mở rộng `SlideCanvasProps["deck"]` nhận thêm `"background_motif"` và đặt lớp `<SlideBackdropMotif motif={deck.background_motif ?? "none"} ... />` nằm ngay dưới lớp nội dung (`pointerEvents: "none"`) trong `<SlideCanvas />`
+  - [ ] Thêm `background_motif` vào `video_input_hash` (chỉ khi khác `"none"`, để video cũ không bị báo là đã cũ)
   - [ ] Review PR: Đính kèm ảnh chụp 4 họa tiết trên cả nền `stem_blueprint` (Tối) và `modern_light` (Sáng), đảm bảo họa tiết không làm rối mắt hay giảm độ rõ của chữ nhỏ
 
 ---
@@ -1307,6 +1309,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - [ ] Hiện thực `StepDerivation` (chuỗi `Bước 1 → Bước 2 → Bước 3` kèm ghi chú phép biến đổi) và `PitfallAlert` (hộp cảnh báo lỗi thường mắc)
   - [ ] Một hàm dùng chung vẽ câu chữ xen công thức `$...$` (`\$` là dấu đô la thật) cho các trường ghi trong `spec/04` mục 2; DS-07 dùng lại
   - [ ] Tạo `ElementRenderer.tsx` điều phối theo `element.type` và tích hợp vào `<SlideCanvas />`
+  - [ ] Thêm `elements` vào `video_input_hash` và `visible_text` (chỉ khi có khối, để video và lời đọc cũ không bị báo là đã cũ)
   - [ ] Review PR: Mọi cỡ chữ, bo góc, padding đều nhân qua hàm `px(...)` và hiển thị đẹp ở cả `1080p` lẫn `720p`
 
 ---
@@ -1393,6 +1396,8 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/web/src/features/slide-studio/SlideStudio.tsx`
 - **Checklist triển khai & Review PR**:
   - [ ] Đưa danh sách `pack.preferred_elements` kèm ví dụ JSON ngắn gọn và quy ước công thức (`spec/04` mục 2) vào prompt soạn chương của `LectureComposer` (và cập nhật Mock Mode sinh thử ít nhất 1 `SlideElement` mẫu đúng môn học để dễ test local)
+  - [ ] Thêm `elements` vào `SlideDraft` với cùng bộ lọc `keep_valid_elements` (một khối sai chỉ mất khối đó); mã `source_section_id` AI bịa thì bỏ; `bloom_level` lạ ở một mục tiêu thì bỏ riêng nhãn đó
+  - [ ] Ô bắt buộc của khối để trống khi giáo viên sửa: chỉ rõ ô nào, không để cả lần lưu bị `422` với câu lỗi chung
   - [ ] Cập nhật `PackAssistantService` để khi giáo viên tạo môn mới, LLM tự chọn luôn `preferred_elements`, `background_motif` và `visual_style_prompt` phù hợp
   - [ ] Trong `SlideStudio.tsx`, hiển thị khung chỉnh sửa các trường văn bản của `activeSlide.elements` (và nút xóa/thêm nhanh element mẫu)
   - [ ] Bổ sung khối render HTML/text tương ứng trong `slide_renderer.py` để bản trình chiếu HTML5 độc lập cũng hiển thị đầy đủ dữ liệu trong `elements`, kể cả công thức `$...$`

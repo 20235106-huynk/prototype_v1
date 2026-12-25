@@ -46,8 +46,10 @@ class CustomSubjectPack(TimestampMixin, Base):
     critic_rubric: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
     # Khung tiết, đầu vào nên có, đầu ra phải có. Cấu trúc: SubjectStandards (standards_check.py).
     standards_json: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
-    # TODO(PR-DS-02): Thêm 3 cột preferred_elements, visual_style_prompt, background_motif.
-    # Migration 0008_extend_subject_packs_design_preset.
+    # Thiết kế riêng của môn (spec/04 mục 4.2): khối slide ưu tiên, phong cách vẽ hình, họa tiết nền.
+    preferred_elements: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
+    visual_style_prompt: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    background_motif: Mapped[str] = mapped_column(String(32), nullable=False, default="none")
     default_theme_name: Mapped[str] = mapped_column(
         String(32), nullable=False, default="academic_dark"
     )
@@ -210,7 +212,8 @@ class LectureJob(TimestampMixin, Base):
     # Các slide cần làm (slide_rewrite, image, narration).
     target_slide_ids: Mapped[list[str] | None] = mapped_column(JSONB, nullable=True)
     # Đầu vào riêng của từng loại: gợi ý hình giáo viên đã sửa, cờ "Tạo nhanh",
-    # các slide cho phép viết đè lời đọc. Worker ghi thêm phần đã làm xong: image_keys, voiced.
+    # các slide cho phép viết đè lời đọc. Worker ghi thêm phần đã làm xong: image_keys, voiced;
+    # và retried khi đã dùng lượt tự chạy lại vì lỗi tạm thời.
     run_input: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     # Video: bản chụp slide lúc bấm nút. Slides: bản nháp SlidesDraft để ARQ chạy lại đi tiếp, chưa
     # phải slide của bài nên không trả ra API; lần chạy xong, lỗi hay bị dừng thì xóa.

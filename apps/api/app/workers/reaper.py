@@ -26,8 +26,9 @@ STALE_AFTER = timedelta(minutes=25)
 async def _is_waiting_in_queue(redis: ArqRedis, queue_id: str) -> bool:
     """Job còn trong hàng đợi và chưa worker nào nhận.
 
-    Chỉ hỏi cho việc mà DB ghi là chưa bắt đầu. Riêng Redis thì không đủ để kết luận: worker bị
-    SIGKILL thì khóa in-progress hết hạn sau job_timeout, từ đó job đã chết trông y như đang chờ.
+    Chỉ hỏi cho việc mà DB ghi là chưa bắt đầu hoặc chờ tự chạy lại (queued). Riêng Redis thì không
+    đủ để kết luận: worker bị SIGKILL thì khóa in-progress hết hạn sau job_timeout, từ đó job đã
+    chết trông y như đang chờ.
     """
     if await redis.zscore(default_queue_name, queue_id) is None:
         return False

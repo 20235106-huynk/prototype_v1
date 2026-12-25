@@ -24,6 +24,7 @@ function toSlideInput(slide: SlideSpec): SlideInput {
     callout: slide.callout,
     image_prompt: slide.image_prompt,
     image_hint: slide.image_hint,
+    elements: slide.elements,
     speaker_notes: slide.speaker_notes,
     narration_script: slide.narration_script,
     teacher_reviewed: slide.teacher_reviewed,

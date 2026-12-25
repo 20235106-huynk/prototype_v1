@@ -1,9 +1,9 @@
 /** Bài giảng, dàn ý và các lần AI chạy (spec/06 mục 1.6). */
 import type {
+  CancelledRun,
   CreateLecturePayload,
   Lecture,
   LectureEstimate,
-  LectureRun,
   LectureSummary,
   RunAccepted,
   RunPayload,
@@ -58,7 +58,7 @@ export function quickCreate(token: string, id: string) {
 }
 
 export function cancelRun(token: string, id: string, jobId: string) {
-  return apiFetch<LectureRun>(`/lectures/${id}/runs/${jobId}/cancel`, { method: "POST" }, token);
+  return apiFetch<CancelledRun>(`/lectures/${id}/runs/${jobId}/cancel`, { method: "POST" }, token);
 }
 
 export function duplicateLecture(token: string, id: string) {

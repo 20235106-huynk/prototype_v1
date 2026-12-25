@@ -294,8 +294,9 @@ def _drop_draft(job: LectureJob) -> None:
 async def cancel_run(db: AsyncSession, *, lecture_id: UUID, job_id: UUID) -> LectureJob:
     """Dừng một lần chạy. Hàm này commit `db`. Lần chạy đã kết thúc thì trả nguyên.
 
-    Còn trong hàng đợi thì hoàn đủ, đã bắt đầu thì không hoàn. Riêng video chưa đọc giọng mới và
-    còn chờ tới lượt ở renderer thì vẫn hoàn đủ; không hỏi được renderer thì không hoàn.
+    Còn trong hàng đợi, hoặc đang chờ tự chạy lại sau lỗi tạm thời (cũng là queued), thì hoàn đủ;
+    đã bắt đầu thì không hoàn. Riêng video chưa đọc giọng mới và còn chờ tới lượt ở renderer thì
+    vẫn hoàn đủ; không hỏi được renderer thì không hoàn.
     """
     job = await _lock_run(db, lecture_id=lecture_id, job_id=job_id)
     was_waiting = False
