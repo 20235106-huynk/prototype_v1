@@ -78,8 +78,9 @@ async def run_image(ctx: dict[str, Any], job_id: str) -> str:
     missing = {slide_id: prompt for slide_id, prompt in prompts.items() if slide_id not in drawn}
     new_keys, errors = await generate_slide_images(job.id, lecture_id, missing)
     for error in errors:
-        if can_retry(job, error):
-            raise error  # lecture_run chạy lại, chỉ vẽ các hình còn thiếu
+        if can_retry(ctx, job, error):
+            # lecture_run chạy lại và vẽ mọi hình còn thiếu, kể cả hình lỗi vì lý do khác.
+            raise error
     keys = drawn | new_keys
 
     async def save(db: AsyncSession, job: LectureJob, lecture: Lecture) -> None:

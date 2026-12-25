@@ -155,7 +155,3 @@ class RunpodQueueClient:
                 response.raise_for_status()
         except Exception:
             logger.warning("Could not cancel Runpod job %s", job_id, exc_info=True)
-
-
-# TODO(PR-AI-05): Thêm prewarm_endpoints_background(): ping endpoint Runpod, không chờ kết quả.
-# Chỉ chạy khi tắt mock, khóa 3 phút trên Redis; lỗi chỉ ghi logger.debug.

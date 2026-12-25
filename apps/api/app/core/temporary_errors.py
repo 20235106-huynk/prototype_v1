@@ -44,4 +44,8 @@ def _status_code(error: BaseException) -> int | None:
 
 
 def is_temporary(error: BaseException) -> bool:
-    return isinstance(error, _CONNECTION_ERRORS) or _status_code(error) in TEMPORARY_STATUS_CODES
+    """Xét cả lỗi gốc của `raise ... from`: lượt xin LLM sửa JSON gặp mất mạng thì composer ném lại
+    lỗi JSON, còn lỗi mạng nằm ở __cause__."""
+    if isinstance(error, _CONNECTION_ERRORS) or _status_code(error) in TEMPORARY_STATUS_CODES:
+        return True
+    return error.__cause__ is not None and is_temporary(error.__cause__)

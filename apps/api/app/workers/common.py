@@ -37,6 +37,10 @@ HEARTBEAT_SEC = 15
 # Chờ trước khi chạy lại vì lỗi tạm thời, để dịch vụ kịp hồi.
 RETRY_DELAY_SEC = 10
 
+# Lượt đầu lỗi muộn hơn mốc này thì không chạy lại: lượt sau dễ hết giờ, giáo viên chờ lâu hơn mà
+# mất cả phần lượt đầu đã làm được (ví dụ các hình đã vẽ xong).
+RETRY_BEFORE_SEC = RUN_TIMEOUT_SEC / 2
+
 # DB chớp. SQLAlchemy bọc lỗi asyncpg, kể cả lúc mở kết nối, trừ hai trường hợp nên phải kể riêng:
 # lỗi mạng (OSError) và lỗi asyncpg ở bước cài codec ngay sau khi kết nối.
 DB_ERRORS = (SQLAlchemyError, asyncpg.PostgresError, asyncpg.InterfaceError, OSError)
@@ -85,12 +89,13 @@ async def _heartbeat(job_id: UUID, stop: asyncio.Timeout) -> None:
             logger.warning("Heartbeat failed for run %s", job_id, exc_info=True)
 
 
-def can_retry(job: LectureJob, error: Exception) -> bool:
-    """Lỗi tạm thời, và lần chạy chưa dùng lượt chạy lại duy nhất của nó."""
-    return is_temporary(error) and not (job.run_input or {}).get("retried")
+def can_retry(ctx: dict[str, Any], job: LectureJob, error: Exception) -> bool:
+    """Lỗi tạm thời, còn đủ giờ, và lần chạy chưa dùng lượt chạy lại duy nhất của nó."""
+    in_time = asyncio.get_running_loop().time() < ctx["retry_before"]
+    return in_time and is_temporary(error) and not (job.run_input or {}).get("retried")
 
 
-async def _prepare_retry(job_id: UUID, error: Exception) -> bool:
+async def _prepare_retry(ctx: dict[str, Any], job_id: UUID, error: Exception) -> bool:
     """Dùng lượt chạy lại của lần chạy. Trả False nếu không được chạy lại.
 
     Ghi trước khi chờ, để worker chết lúc nào thì cũng không có lượt thứ ba vì lỗi tạm thời.
@@ -102,7 +107,7 @@ async def _prepare_retry(job_id: UUID, error: Exception) -> bool:
         job = await db.scalar(select(LectureJob).where(LectureJob.id == job_id).with_for_update())
         if job is None or job.status in FINISHED_STATUSES:
             raise RunStopped
-        if not can_retry(job, error):
+        if not can_retry(ctx, job, error):
             return False
         job.run_input = (job.run_input or {}) | {"retried": True}
         job.status = LectureJobStatus.QUEUED
@@ -119,7 +124,9 @@ async def _run_with_one_retry(run: RunFunction, ctx: dict[str, Any], job_id: str
         return await run(ctx, job_id)
     except Exception as error:
         # Đang bị hủy (quá giờ, bị dừng, worker tắt) mà một việc con kịp báo lỗi thì không chạy lại.
-        if asyncio.current_task().cancelling() or not await _prepare_retry(UUID(job_id), error):
+        if asyncio.current_task().cancelling():
+            raise
+        if not await _prepare_retry(ctx, UUID(job_id), error):
             raise
         logger.warning("Run %s hit a temporary error, retrying once", job_id, exc_info=True)
     await asyncio.sleep(RETRY_DELAY_SEC)
@@ -149,6 +156,7 @@ def lecture_run(run: RunFunction) -> RunFunction:
         # Hai thời hạn riêng để phân biệt bị dừng, quá giờ và worker tắt.
         stop = asyncio.timeout(None)
         deadline = asyncio.timeout(RUN_TIMEOUT_SEC)
+        ctx = ctx | {"retry_before": asyncio.get_running_loop().time() + RETRY_BEFORE_SEC}
         try:
             async with stop, deadline:
                 heartbeat = asyncio.create_task(_heartbeat(UUID(job_id), stop))

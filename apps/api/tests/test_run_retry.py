@@ -290,6 +290,43 @@ async def test_run_reaped_while_waiting_is_refunded_once(
     assert await _outcome(sessions, job_id) == (LectureJobStatus.FAILED, [-10, 10])
 
 
+async def test_stop_before_the_retry_does_anything_is_refunded(
+    sessions: Sessions, committed_user: User
+):
+    job_id = await _slides_job(sessions, committed_user)
+    tries = 0
+
+    @common.lecture_run
+    async def stopped_at_retry(_ctx: dict, _job_id: str) -> str:
+        nonlocal tries
+        tries += 1
+        if tries == 1:
+            raise BUSY
+        await _cancel(sessions, job_id)
+        async with sessions() as db:
+            job = await db.get_one(LectureJob, job_id)
+            await common.update_progress(db, job, LectureJobStatus.GENERATING_DECK, 40, "...")
+        raise AssertionError("Lần chạy phải dừng trước khi gọi AI")
+
+    assert await stopped_at_retry({}, str(job_id)) == "stopped"
+    assert tries == 2
+    assert await _outcome(sessions, job_id) == (LectureJobStatus.CANCELLED, [-10, 10])
+
+
+async def test_late_error_is_not_retried(
+    monkeypatch: pytest.MonkeyPatch, sessions: Sessions, committed_user: User
+):
+    monkeypatch.setattr(common, "RETRY_BEFORE_SEC", 0)
+    job_id = await _slides_job(sessions, committed_user)
+    run = FakeRun(BUSY, "completed")
+
+    with pytest.raises(httpx.ConnectError):
+        await run(job_id)
+
+    assert run.tries == 1
+    assert await _outcome(sessions, job_id) == (LectureJobStatus.FAILED, [-10, 10])
+
+
 @pytest.mark.parametrize("delay", [0, 60], ids=["rerunning", "waiting"])
 async def test_both_tries_share_one_deadline(
     monkeypatch: pytest.MonkeyPatch, sessions: Sessions, committed_user: User, delay: float
@@ -414,6 +451,29 @@ async def test_image_retry_draws_only_missing_images(
     sources = [slide["image_source"] for slide in saved.deck_json["slides"]]
     assert sources == ["ai", "ai", "ai" if recovers else None]
     assert sorted(amounts) == ([-6] if recovers else [-6, 2])
+
+
+async def test_late_image_error_keeps_the_drawn_images(
+    monkeypatch: pytest.MonkeyPatch, sessions: Sessions, committed_user: User
+):
+    """Không còn giờ để chạy lại: giữ hình đã vẽ, hoàn tiền hình lỗi."""
+    monkeypatch.setattr(common, "RETRY_BEFORE_SEC", 0)
+    lecture = await _lecture_with(sessions, committed_user, _deck(2))
+    prompts = {"s1": "một", "s2": "hai"}
+    job_id = await _start(sessions, lecture, RunKind.IMAGE, run_input={"prompts": prompts})
+
+    async def generate(self: ImageGenService, *, prompt: str, size: str = "") -> bytes:
+        if prompt == "hai":
+            raise BUSY
+        return make_image()
+
+    monkeypatch.setattr(ImageGenService, "generate_image", generate)
+
+    assert await image_worker.run_image({}, str(job_id)) == "completed"
+
+    saved, _, amounts = await _reload(sessions, job_id)
+    assert [slide["image_source"] for slide in saved.deck_json["slides"]] == ["ai", None]
+    assert sorted(amounts) == [-4, 2]
 
 
 @pytest.mark.parametrize(

@@ -9,14 +9,19 @@ from uuid import UUID
 
 from fastapi import UploadFile
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic.json_schema import SkipJsonSchema
 
 from app.core.config import settings
 from app.domains.lectures.models import LectureJobStatus, LectureStatus, RunKind
 from app.domains.lectures.standards_check import SubjectStandards
 from app.media.figures import Figure
 from app.media.slide_spec import (
+    MAX_SLIDE_ELEMENTS,
+    SLIDE_ELEMENT_MODELS,
+    BackgroundMotif,
     BloomLevel,
     SlideDeckSpec,
+    SlideElement,
     SlideLayout,
     SlideThemeName,
 )
@@ -67,11 +72,21 @@ class SubjectPackDraft(BaseModel):
     teacher_style_guidelines: str = Field(min_length=10, max_length=1500)
     preferred_layouts: list[SlideLayout] = Field(min_length=1, max_length=8)
     critic_rubric: list[str] = Field(min_length=1, max_length=8)
-    # TODO(PR-DS-02): Thêm preferred_elements, visual_style_prompt, background_motif (cả ở
-    # response).
     default_theme_name: SlideThemeName = "academic_dark"
+    # Khi sửa gói, trường nào không gửi thì giữ giá trị đang có. Ẩn khỏi JSON schema vì schema này
+    # nằm trong prompt của trợ lý AI, mà AI chưa được hướng dẫn chọn (PR-DS-09).
+    preferred_elements: SkipJsonSchema[list[str]] = Field(default_factory=list, max_length=19)
+    visual_style_prompt: SkipJsonSchema[str] = Field(default="", max_length=1000)
+    background_motif: SkipJsonSchema[BackgroundMotif] = "none"
     # None khi sửa gói nghĩa là giữ tiêu chuẩn đang có.
     standards: SubjectStandards | None = None
+
+    @field_validator("preferred_elements")
+    @classmethod
+    def _known_elements(cls, names: list[str]) -> list[str]:
+        if unknown := set(names) - SLIDE_ELEMENT_MODELS.keys():
+            raise ValueError(f"Không có loại khối: {', '.join(sorted(unknown))}.")
+        return names
 
 
 class SaveCustomPackRequest(SubjectPackDraft):
@@ -89,6 +104,9 @@ class SubjectPackResponse(BaseModel):
     preferred_layouts: list[str]
     critic_rubric: list[str]
     default_theme_name: SlideThemeName
+    preferred_elements: list[str]
+    visual_style_prompt: str
+    background_motif: BackgroundMotif
     standards: SubjectStandards
     source: Literal["builtin", "custom"] = "builtin"
     is_public: bool = True
@@ -184,6 +202,8 @@ class SlideInput(BaseModel):
     callout: str | None = Field(default=None, max_length=280)
     image_prompt: str | None = None
     image_hint: str | None = None
+    # Không gửi (web bản cũ) thì giữ các khối đang có; muốn xóa hết thì gửi danh sách rỗng.
+    elements: list[SlideElement] | None = Field(default=None, max_length=MAX_SLIDE_ELEMENTS)
     speaker_notes: str = ""
     narration_script: str = ""
     teacher_reviewed: bool = False  # nút "Tôi đã kiểm tra"
@@ -392,6 +412,23 @@ class LectureVideo(BaseModel):
     created_at: datetime
 
 
+class SourceSection(BaseModel):
+    """Một mục tài liệu của bài, để hiện trang nguồn của từng phần trong dàn ý."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    section_code: str
+    heading: str
+    page_start: int | None = None  # None: tài liệu không chia trang
+    page_end: int | None = None
+
+
+class CancelledRun(LectureRun):
+    """Kết quả của nút Dừng."""
+
+    refunded_credits: int  # tổng số credit đã hoàn cho lần chạy này
+
+
 class LectureDetail(LectureSummary):
     """Toàn bộ một bài giảng: GET /lectures/{id} và sự kiện SSE "snapshot"."""
 
@@ -406,6 +443,9 @@ class LectureDetail(LectureSummary):
     source_lecture_id: UUID | None = None
     outline: list[OutlineSection] | None = None
     outline_outdated: bool = False
+    source_sections: list[SourceSection] = Field(default_factory=list)
+    # Thời gian thường mất của lần đang chạy. None: không có lần chạy hoặc chưa đủ dữ liệu.
+    active_run_typical_seconds: int | None = None
     deck: SlideDeckSpec | None = None
     slides_outdated: bool = False
     has_previous_deck: bool = False

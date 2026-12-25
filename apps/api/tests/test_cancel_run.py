@@ -141,6 +141,8 @@ async def test_cancel_queued_twice_at_once_refunds_once(
 
     assert [r.status_code for r in responses] == [200, 200]
     assert {r.json()["status"] for r in responses} == {"cancelled"}
+    # Cả hai lần bấm đều báo đúng số đã hoàn, không phải lần sau báo 0.
+    assert [r.json()["refunded_credits"] for r in responses] == [10, 10]
     assert await _state(sessions, job) == (LectureJobStatus.CANCELLED, 30, [-10, 10])
     assert events.named("cancelled") == [
         {"job_id": str(job.id), "kind": "slides", "status": "cancelled", "refunded": 10}
@@ -157,6 +159,7 @@ async def test_cancel_started_run_keeps_charge(
     response = await _cancel(api, lecture, job)
 
     assert response.status_code == 200, response.text
+    assert response.json()["refunded_credits"] == 0
     assert await _state(sessions, job) == (LectureJobStatus.CANCELLED, 20, [-10])
     assert events.named("cancelled")[0]["refunded"] == 0
 

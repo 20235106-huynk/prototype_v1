@@ -23,8 +23,8 @@ flowchart TD
     Check -->|1 hoặc nhiều .png / .jpg / .webp| OCR["OCRService: Gom theo thứ tự trang, gửi ảnh sang Vision LLM đọc thành Markdown + LaTeX"]
     Check -->|.pdf| PDF["PyMuPDF: Kiểm tra từng trang (tối đa OCR_MAX_PAGES trong khoảng chọn)"]
 
-    PDF -->|">= 50 ký tự & 1 cột sạch"| FastPDF["Lấy chữ trực tiếp bằng CPU (không tốn GPU)"]
-    PDF -->|"< 50 ký tự / 2 cột / lỗi font"| Img["Xuất trang đó ra ảnh PNG 150 DPI"] --> OCR
+    PDF -->|">= 50 ký tự & đọc đúng thứ tự"| FastPDF["Lấy chữ trực tiếp bằng CPU (không tốn GPU)"]
+    PDF -->|"< 50 ký tự / vỡ font / trộn dòng 2 cột"| Img["Xuất trang đó ra ảnh PNG 150 DPI"] --> OCR
 
     Text --> Split["Tách thành các mục sec_01, sec_02... (<= 3000 ký tự/mục)"]
     Xlsx --> Split
@@ -36,6 +36,7 @@ flowchart TD
 
 - **Mẹo tiết kiệm GPU cho OCR**: Thay vì phải nuôi thêm một máy chủ GPU thứ 4 chuyên chạy OCR, mặc định `OCR_PROVIDER="vlm_openai"` gửi thẳng ảnh trang sách sang chính model `Qwen/Qwen4-35B-A3B-FP8` (vốn đọc được cả ảnh, chữ tiếng Việt lẫn công thức toán LaTeX). Khi nào lượng sách scan lên tới hàng nghìn trang mỗi ngày, bạn chỉ cần đổi biến môi trường sang `runpod_queue` để trỏ về worker MinerU/PaddleOCR riêng.
 
+- **Trang đủ chữ nhưng vẫn OCR** (`PR-PIPE-01`): trang vỡ font hoặc trang hai cột **bị trộn dòng** (nhiều câu ở cột này bị dòng của cột kia chen ngang). Trang hai cột đọc đúng thứ tự, đề thi, giáo án GV/HS, song ngữ, bảng đọc từng ô thì không gửi. Trang loại này chỉ được gửi khi còn chỗ trong `OCR_MAX_PAGES`; trang scan được ưu tiên và đọc trước. Không vẽ được ảnh, OCR lỗi, trả rỗng, hoặc ngắn hơn nửa chữ gốc (trừ trang vỡ font) thì giữ chữ PyMuPDF đã đọc; sau lỗi OCR đầu tiên không gửi thêm trang loại này trong lần đọc đó. `OCR_MOCK_MODE=true` thì không gửi, để không mất chữ thật. Trang scan mà OCR lỗi thì cả lần đọc báo lỗi. Ngưỡng nhận diện nằm ở đầu `materials/parser.py`, mới là phỏng đoán, chưa thử trên sách thật.
 - **Giới hạn cần báo cho giáo viên**: mỗi bài đọc tối đa `OCR_MAX_PAGES` trang (mặc định 30) **trong khoảng trang giáo viên chọn** (với bộ nhiều ảnh chụp trang sách, tối đa 30 ảnh được gộp thành một học liệu nhiều trang theo đúng thứ tự chọn). PDF dài hơn giới hạn thì lúc tải lên chỉ đếm trang, chờ giáo viên chọn khoảng. Bộ ảnh chụp được lưu thành một PDF ghép. Mục của PDF và ảnh được tách theo từng trang (riêng đường sidecar, mỗi mục mang cả khoảng đã gửi). Khoảng đọc thêm sau được nối vào cùng học liệu, mã `sec_XX` đã có không đổi; khi đọc khoảng trang mới nối tiếp hoặc giao nhau với khoảng cũ, bộ tách mục lấy tiêu đề mục cuối cùng của trang liền trước làm ngữ cảnh để đầu khoảng mới không bị mất tiêu đề cha, và mục lục luôn sắp theo số trang.
 - **Hình trong tài liệu** (`PR-PIPE-10`): hình gốc trong PDF, DOCX, PPTX được lưu vào bảng `material_images` (PNG, cạnh dài tối đa 2000px, tối đa 60 hình mỗi tài liệu). Bỏ hình quá nhỏ hoặc quá dài, hình một màu, logo lặp từ 3 trang và trang scan; ảnh chụp trang sách không tách hình. Lúc soạn slide, AI được chọn hình của các mục nguồn (trong khoảng trang của bài, học liệu của chính chủ bài) theo id `img_N`, mỗi hình một lần trong bài và chỉ ở bố cục vẽ được hình (không phải `title`, `two_column`). Hình chọn được chép sang `lectures/{lecture_id}/visuals/` (`image_source = "material"`); chép lỗi hoặc không có hình hợp thì slide giữ khung chờ.
 - **Chặn file bung ra chiếm hết RAM** (kiểm tra trước khi giải mã, trả `422` kèm lý do): ảnh chụp JPG tối đa 65 triệu điểm ảnh (điện thoại 50 MP và 64 MP vẫn dùng được), định dạng khác 40 triệu; trang PDF cần vẽ ra ảnh không được chứa hình trên 100 triệu điểm (40 triệu nếu PDF có hình nén JPEG 2000); DOCX, PPTX, XLSX sau giải nén tối đa 150 MB, riêng phần XML 30 MB, 1 triệu thẻ và 1 triệu thuộc tính, chỉ nhận XML mã hóa UTF-8 hoặc UTF-16; XLSX tối đa 5.000 hàng có chữ, 20.000 hàng kể cả hàng trống, 200 cột và 5 triệu ký tự. Hình nằm trong tài liệu quá 40 triệu điểm (kể cả mặt nạ trong suốt) thì chỉ bỏ hình, vẫn đọc chữ.
@@ -79,11 +80,12 @@ flowchart LR
     Input["Giáo viên nhập ngắn gọn:\n• Tên môn học\n• Đối tượng học\n• Mong muốn cách dạy"] --> DraftAPI["POST /api/v1/packs/generate-draft\n(Gọi LLM tự host Qwen4-35B-A3B)"]
     DraftAPI --> Review["AI trả về bản nháp SubjectPackDraft:\n• Khung phương pháp & Chuẩn đầu ra\n• Trình tự chia slide & Bố cục ưu tiên\n• Bảng màu gợi ý & Tiêu chí chống bịa nguồn"]
     Review --> Edit["Giáo viên xem lại, tinh chỉnh\nvà bấm Lưu (POST /api/v1/packs)"]
-    Edit --> DB[("Bảng subject_packs\n(Gắn với user_id hoặc Admin mở công khai)")]
+    Edit --> DB[("Bảng subject_packs\n(Gắn với user_id; Admin công khai\ngói của giáo viên bằng một bản sao)")]
     DB --> Compose["LectureComposer tự nạp gói này\nkhi tạo bài giảng mới"]
 ```
 
 - Khi tạo bài giảng, hàm `resolve_subject_pack(db, pack_id, user_id)` kiểm tra trong danh sách 7 gói mặc định trước; nếu không phải gói mặc định sẽ tự tải cấu hình `CustomSubjectPack` từ PostgreSQL theo `slug` (đảm bảo chỉ chủ sở hữu hoặc gói được Admin đánh dấu `is_public=true` mới được phép dùng).
+- Admin công khai gói của giáo viên là công khai một **bản sao**. Gói gốc vẫn riêng tư; giáo viên sửa hay xóa nó không ảnh hưởng bản sao, và bài giảng đang dùng gói gốc vẫn dùng gói gốc. Admin làm việc này bằng nút **Công khai bản sao** ở trang chi tiết gói trong `/admin`, hoặc qua `PUT /packs/{slug}`.
 
 ### 3.3. Tiêu chuẩn đầu vào, đầu ra và chương trình dạy (`PR-FLOW-12`, `PR-FLOW-13`)
 

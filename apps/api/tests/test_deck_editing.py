@@ -43,8 +43,8 @@ from tests.test_outline_flow import (  # noqa: F401 (events, sessions là fixtur
 OUTLINE = [{"title": "Phần", "minutes": 10, "slide_count": 3}]
 CLIENT_FIELDS = (
     "slide_id layout title subtitle bloom_level bullets left_column right_column formula_latex "
-    "code_block code_language callout image_prompt image_hint speaker_notes narration_script "
-    "teacher_reviewed"
+    "code_block code_language callout image_prompt image_hint elements speaker_notes "
+    "narration_script teacher_reviewed"
 ).split()
 FIGURE = {"kind": "function_graph", "expression": "x^2", "x_min": -3, "x_max": 3}
 
@@ -196,6 +196,34 @@ async def test_save_keeps_server_fields_and_ignores_client_media(
 
     themed = await _saved(client, user_headers, saved, _payload(saved, theme_name="modern_light"))
     assert themed["deck"]["theme"]["name"] == "modern_light"
+
+
+async def test_saving_keeps_elements_and_motif(
+    client: httpx.AsyncClient, db_session: AsyncSession, normal_user: User, user_headers: dict
+):
+    alert = {"type": "pitfall_alert", "message": "Quên đổi đơn vị"}
+    deck = _deck(_slide(1, elements=[alert]), _slide(2, elements=[alert]))
+    deck["background_motif"] = "blueprint_grid"
+    lecture = await _lecture(db_session, normal_user, deck)
+    detail = await _get(client, user_headers, lecture.id)
+    stored = detail["deck"]["slides"][0]["elements"]
+    assert stored[0]["message"] == alert["message"]
+
+    # Web gửi lại nguyên các khối; web bản cũ không gửi trường này.
+    payload = _payload(detail)
+    del payload["slides"][1]["elements"]
+    saved = await _saved(client, user_headers, detail, payload)
+    assert saved["deck"]["background_motif"] == "blueprint_grid"
+    assert [s["elements"] for s in saved["deck"]["slides"]] == [stored, stored]
+    assert [s["teacher_edited"] for s in saved["deck"]["slides"]] == [False, False]
+
+    payload = _payload(saved)
+    payload["slides"][0]["elements"] = [alert | {"message": "Quên điều kiện xác định"}]
+    payload["slides"][1]["elements"] = []
+    edited = (await _saved(client, user_headers, saved, payload))["deck"]["slides"]
+    assert edited[0]["elements"][0]["message"] == "Quên điều kiện xác định"
+    assert edited[1]["elements"] == []
+    assert [s["teacher_edited"] for s in edited] == [True, True]
 
 
 async def test_editing_marks_teacher_edited_but_keeps_warning(
