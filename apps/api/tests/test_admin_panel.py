@@ -5,9 +5,11 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.admin import views
 from app.admin.views import AdminAuth, CreditTransactionAdmin, LectureJobAdmin, UserAdmin
 from app.domains.auth.models import User
 from app.domains.credits.models import CreditTransaction
+from app.main import app
 
 Sessions = async_sessionmaker[AsyncSession]
 
@@ -21,6 +23,27 @@ def signed_in(monkeypatch: pytest.MonkeyPatch, real_sessions: Sessions) -> None:
     # Engine của app gắn với event loop khác, nên dùng session riêng của test.
     for view in (UserAdmin, CreditTransactionAdmin, LectureJobAdmin):
         monkeypatch.setattr(view, "session_maker", real_sessions)
+
+
+async def test_login_is_limited_per_ip(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch, real_sessions: Sessions
+):
+    monkeypatch.setattr(views, "AsyncSessionLocal", real_sessions)
+    wrong = {"username": "nobody@example.com", "password": "wrong-password"}
+
+    # Mở trang đăng nhập không tính vào số lần thử.
+    for _ in range(11):
+        assert (await client.get("/admin/login")).status_code == 200
+    for _ in range(10):
+        assert (await client.post("/admin/login", data=wrong)).status_code == 400
+
+    blocked = await client.post("/admin/login", data=wrong)
+    assert blocked.status_code == 429
+    assert "thử lại sau" in blocked.text
+
+    other_ip = httpx.ASGITransport(app=app, client=("203.0.113.2", 1234))
+    async with httpx.AsyncClient(transport=other_ip, base_url="http://test") as http:
+        assert (await http.post("/admin/login", data=wrong)).status_code == 400
 
 
 @pytest.mark.usefixtures("signed_in")
