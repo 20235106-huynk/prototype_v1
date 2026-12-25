@@ -4,7 +4,7 @@
 import React from "react";
 import type { Lecture, OutlineSection } from "@lecture/design-system";
 import { Alert, Button, Card, CardContent, CardHeader, CardTitle } from "@/ui";
-import { moveButtonId, OutlineSectionCard } from "./OutlineSectionCard";
+import { moveButtonId, OutlineSectionCard, titleInputId } from "./OutlineSectionCard";
 
 export interface OutlineReviewProps {
   lecture: Lecture;
@@ -54,6 +54,13 @@ export function OutlineReview({
     setTimeout(() => document.getElementById(moveButtonId(to, direction))?.focus());
   };
 
+  const remove = (index: number) => {
+    onChange(sections.filter((_, i) => i !== index));
+    // Để con trỏ ở nút Xóa của phần kế thì bấm Enter lần nữa là xóa nhầm.
+    const neighbour = Math.min(index, sections.length - 2);
+    setTimeout(() => document.getElementById(titleInputId(neighbour))?.focus());
+  };
+
   return (
     <Card>
       <CardHeader>
@@ -71,7 +78,7 @@ export function OutlineReview({
               sources={lecture.source_sections}
               onChange={(changes) => update(index, changes)}
               onMove={(to) => move(index, to)}
-              onRemove={() => onChange(sections.filter((_, i) => i !== index))}
+              onRemove={() => remove(index)}
             />
           ))}
         </ol>

@@ -227,13 +227,13 @@ Nghe thử không tạo dòng trong `lecture_jobs` để không khóa bài giả
 
 Lấy một tiết 45 phút với 13 slide làm ví dụ. Bỏ ra 10 credit là có bài để dạy. Tạo thêm 3 hình AI thì thành 16. Làm cả video thì thành 31. Sau này sửa chữ ở 2 slide rồi cập nhật video sẽ tốn 2 + 2 = 4 credit.
 
-Giáo viên thấy tổng dự kiến ngay từ bước 1, và thấy số tiền chính xác trên nút trước khi bị trừ (kể cả khi chạm ngưỡng chuyển sang 1 credit cho lượt vượt hạn mức ngày). Lần chạy lỗi do hệ thống thì được hoàn đúng số tiền đã thu, tối đa một lần. Nếu giáo viên tự bấm **Dừng**: lần chạy còn nằm trong hàng đợi (`queued`), hoặc lần chạy `video` chưa phát sinh đọc giọng mới và vẫn đang xếp hàng chờ tới lượt ở dịch vụ `renderer`, sẽ được hoàn đủ; đã bắt đầu xử lý thì không hoàn. Số credit thực nhận lại được hiện rõ ngay trên nút **Dừng** trước khi họ xác nhận. Xóa chương trình đang tách cũng theo cách này: còn trong hàng đợi thì được hoàn credit và trả lại lượt miễn phí, worker đã bắt đầu tách thì không.
+Giáo viên thấy tổng dự kiến ngay từ bước 1, và thấy số tiền chính xác trên nút trước khi bị trừ (kể cả khi chạm ngưỡng chuyển sang 1 credit cho lượt vượt hạn mức ngày). Lần chạy lỗi do hệ thống thì được hoàn đúng số tiền đã thu, tối đa một lần. Nếu giáo viên tự bấm **Dừng**: lần chạy còn nằm trong hàng đợi (`queued`), hoặc lần chạy `video` chưa phát sinh đọc giọng mới và vẫn đang xếp hàng chờ tới lượt ở dịch vụ `renderer`, sẽ được hoàn đủ; đã bắt đầu xử lý thì không hoàn. Số tiền hoàn chỉ chốt khi máy chủ xử lý lệnh dừng, nên hộp xác nhận nút **Dừng** chỉ ghi điều kiện hoàn; dừng xong màn hình báo số credit thực nhận lại. Xóa chương trình đang tách cũng theo cách này: còn trong hàng đợi thì được hoàn credit và trả lại lượt miễn phí, worker đã bắt đầu tách thì không.
 
 ---
 
 ## 6. Chờ đợi và khi có sự cố
 
-Mọi việc dài của AI (kể cả quét OCR nền cho PDF scan nhiều trang) đều chạy nền, và bài nháp đã được lưu trong cơ sở dữ liệu nên giáo viên cứ đóng trang; mở lại sẽ thấy đúng thông tin tiết dạy và tiến độ hiện tại. Màn hình chờ hiện thời gian dự kiến dựa trên các lần chạy cùng loại gần đây; khi chưa đủ dữ liệu thì không hiện con số nào thay vì đoán. Lần chạy nào cũng có nút **Dừng**, kèm số credit sẽ được hoàn tại thời điểm đó.
+Mọi việc dài của AI (kể cả quét OCR nền cho PDF scan nhiều trang) đều chạy nền, và bài nháp đã được lưu trong cơ sở dữ liệu nên giáo viên cứ đóng trang; mở lại sẽ thấy đúng thông tin tiết dạy và tiến độ hiện tại. Màn hình chờ hiện thời gian dự kiến dựa trên các lần chạy cùng loại gần đây; khi chưa đủ dữ liệu thì không hiện con số nào thay vì đoán. Lần chạy nào cũng có nút **Dừng**: hộp xác nhận ghi điều kiện hoàn, dừng xong báo số credit đã hoàn (mục 5).
 
 Bản đầu chỉ báo kết quả trong danh sách bài giảng, chưa gửi email.
 

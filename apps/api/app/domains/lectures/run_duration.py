@@ -14,7 +14,8 @@ RECENT_SAMPLES = 20
 async def typical_run_seconds(db: AsyncSession, kind: RunKind) -> int | None:
     """Trung vị thời gian từ lúc bấm tới lúc xong (gồm cả lúc chờ trong hàng đợi).
 
-    Tính trên mọi tài khoản. Chưa đủ MIN_SAMPLES lần thì trả None để web không đoán.
+    Tính trên mọi tài khoản. Tạo nhanh (đề xuất dàn ý rồi soạn slide) cũng là lần chạy slides,
+    nên dùng chung một trung vị với soạn slide từ dàn ý đã duyệt. Chưa đủ MIN_SAMPLES lần thì trả None để web không đoán.
     """
     # updated_at của lần chạy đã xong là lúc finish_run đặt completed.
     recent = (

@@ -4,7 +4,7 @@
 import React from "react";
 import type { OutlineSection, SourceSection } from "@lecture/design-system";
 import { Button, CheckboxField, FieldLabel, Input, Select, Textarea } from "@/ui";
-import { describeSources } from "./describe-sources";
+import { describeSources, hasMissingSources } from "./describe-sources";
 
 const ACTIVITIES = [
   { value: "opening", label: "Mở đầu" },
@@ -29,6 +29,11 @@ export function moveButtonId(index: number, direction: "up" | "down") {
   return `outline-${direction}-${index}`;
 }
 
+/** id của ô tên phần, để đặt con trỏ bàn phím sau khi xóa một phần. */
+export function titleInputId(index: number) {
+  return `outline-title-${index}`;
+}
+
 export function OutlineSectionCard({
   section,
   index,
@@ -41,6 +46,9 @@ export function OutlineSectionCard({
 }: OutlineSectionCardProps) {
   const id = (field: string) => `outline-${field}-${index}`;
   const name = `phần ${index + 1}`;
+  // Ý đã sửa hoặc xóa ở bước Chuẩn bị vẫn vào lời nhắc soạn slide, nên phải hiện để bỏ được.
+  const removed = section.objectives.filter((o) => !objectives.includes(o));
+  const choices = [...objectives, ...new Set(removed)];
 
   const toggleObjective = (objective: string, checked: boolean) =>
     onChange({
@@ -90,9 +98,9 @@ export function OutlineSectionCard({
       </div>
 
       <div>
-        <FieldLabel htmlFor={id("title")}>Tên phần</FieldLabel>
+        <FieldLabel htmlFor={titleInputId(index)}>Tên phần</FieldLabel>
         <Input
-          id={id("title")}
+          id={titleInputId(index)}
           value={section.title}
           maxLength={200}
           onChange={(e) => onChange({ title: e.target.value })}
@@ -136,15 +144,19 @@ export function OutlineSectionCard({
           onChange={(e) => onChange({ learning_goal: e.target.value })}
         />
       </div>
-      {objectives.length > 0 && (
+      {choices.length > 0 && (
         <fieldset className="flex flex-col gap-1.5">
           <legend className="mb-1 text-xs font-medium text-fg-secondary">
             Yêu cầu cần đạt phần này phụ trách
           </legend>
-          {objectives.map((objective) => (
+          {choices.map((objective) => (
             <CheckboxField
               key={objective}
-              label={objective}
+              label={
+                objectives.includes(objective)
+                  ? objective
+                  : `${objective} (không còn trong bước Chuẩn bị)`
+              }
               checked={section.objectives.includes(objective)}
               onChange={(checked) => toggleObjective(objective, checked)}
             />
@@ -154,6 +166,12 @@ export function OutlineSectionCard({
       <p className="text-xs text-fg-muted">
         {describeSources(section.source_section_ids, sources)}
       </p>
+      {hasMissingSources(section.source_section_ids, sources) && (
+        <p className="text-xs text-fg-muted">
+          Phần này có nguồn cũ nằm ngoài khoảng trang (hoặc tài liệu) đang chọn. Nguồn đó sẽ bị bỏ
+          khi lưu.
+        </p>
+      )}
     </li>
   );
 }

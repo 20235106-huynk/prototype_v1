@@ -459,6 +459,7 @@ async def test_cancel_at_the_renderer(
     if voiced:
         await _save(api, lecture, _edit_script)
     cancelled: list[str] = []
+    stops: list[httpx.Response] = []
 
     async def cancel(self: RemotionClient) -> bool:
         cancelled.append(self._render_id)
@@ -468,8 +469,7 @@ async def test_cancel_at_the_renderer(
 
     async def render(self: RemotionClient, deck: SlideDeckSpec, render_options: dict) -> bytes:
         # Giáo viên bấm Dừng khi video đang ở renderer, rồi renderer báo lỗi cho worker.
-        stopped = await api.post(f"/{lecture.id}/runs/{self._render_id}/cancel")
-        assert stopped.json()["status"] == "cancelled"
+        stops.append(await api.post(f"/{lecture.id}/runs/{self._render_id}/cancel"))
         raise httpx.HTTPError("409 Render cancelled")
 
     async def never(self: FFmpegVideoAssembler, segments: list) -> bytes:
@@ -484,6 +484,8 @@ async def test_cancel_at_the_renderer(
 
     assert cancelled == [job["id"]]
     cost = 3 if voiced else 2
+    [stopped] = [response.json() for response in stops]
+    assert (stopped["status"], stopped["refunded_credits"]) == ("cancelled", cost * refunded)
     assert await _amounts(sessions, committed_user) == [-15, -cost] + [cost] * refunded
 
 

@@ -1071,7 +1071,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - [x] Sửa, thêm, xóa, đổi thứ tự các phần (kể cả tự viết dàn ý từ trống khi chưa chạy AI); cộng tổng số phút và cảnh báo khi lệch thời lượng tiết; hiện nhắc `outline_outdated` nếu thông tin Bước 1 vừa đổi
   - [x] Hiện trang nguồn của từng phần và yêu cầu cần đạt chưa có phần nào phụ trách
   - [x] Nút **Duyệt và soạn slide** ghi rõ số credit; nếu bài đã có slide thì cảnh báo slide sẽ được thay; nút **Đề xuất lại** hiện số lượt miễn phí ngày còn lại (hết lượt thì hỏi xác nhận `1 credit`)
-  - [ ] `JobProgressPanel` dùng chung cho mọi `kind`: tiến độ, thời gian dự kiến khi có đủ dữ liệu, nút **Dừng** kèm số credit được hoàn
+  - [x] `JobProgressPanel` dùng chung cho mọi `kind`: tiến độ, thời gian dự kiến khi có đủ dữ liệu, nút **Dừng** (hộp xác nhận ghi điều kiện hoàn, dừng xong báo số credit đã hoàn)
   - [ ] Review PR: Đóng trang rồi mở lại lúc đang chạy thì thấy đúng tiến độ
 
 ---

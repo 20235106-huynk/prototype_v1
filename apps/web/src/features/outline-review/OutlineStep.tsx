@@ -10,6 +10,7 @@ import { ApiError, createSlides, getEstimate, proposeOutline, saveOutline } from
 import { useAuth } from "@/lib/auth";
 import { useAction } from "@/lib/use-action";
 import { Alert, Button, Card, CardContent } from "@/ui";
+import { dropMissingSources } from "./describe-sources";
 import { newSection, OutlineReview } from "./OutlineReview";
 import type { OutlineDraft } from "./use-outline-draft";
 
@@ -41,9 +42,9 @@ export function OutlineStep({
     try {
       const saved = await saveOutline(token, lecture.id, {
         content_version: draft.version,
-        sections,
+        sections: dropMissingSources(sections, lecture.source_sections),
       });
-      draft.saved(sections, saved.content_version);
+      draft.saved(sections, saved);
       state.setLecture(saved);
     } catch (err) {
       // Tải bản mới để hiện hai lựa chọn; chữ đang sửa vẫn nằm trong bản nháp.
@@ -106,9 +107,9 @@ export function OutlineStep({
         <p className="text-sm text-fg-muted">Hệ thống đang làm việc, các nút AI tạm khóa.</p>
       )}
       {draft.conflicted && (
-        <Alert variant="warning" title="Bài giảng đã được đổi ở nơi khác">
+        <Alert variant="warning" title="Dàn ý đã được đổi ở nơi khác">
           <p>
-            Trong lúc bạn sửa, bài đã thay đổi (tab khác, bước khác hoặc AI). Chữ bạn đang sửa vẫn
+            Trong lúc bạn sửa, dàn ý đã thay đổi (tab khác hoặc AI). Chữ bạn đang sửa vẫn
             còn ở dưới và chưa được lưu.
           </p>
           <div className="mt-2 flex flex-wrap gap-2">

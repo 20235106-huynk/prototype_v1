@@ -14,7 +14,7 @@ from app.core.config import settings
 from app.core.storage import get_storage
 from app.domains.auth.models import User
 from app.domains.credits.models import CreditTransaction
-from app.domains.lectures import runs, slide_images
+from app.domains.lectures import routes_lecture, runs, slide_images
 from app.domains.lectures.editing import lock_for_edit
 from app.domains.lectures.models import (
     Lecture,
@@ -429,6 +429,19 @@ async def test_run_refunds_only_failed_images(sessions, committed_user, monkeypa
     # Chạy lại job đã xong không hoàn thêm.
     assert await image_worker.run_image({}, str(job.id)) == "skipped"
     assert (await _reload(sessions, lecture))[2] == 26
+
+
+async def test_stop_after_partial_refund_reports_it(sessions, committed_user, monkeypatch):
+    """Bấm Dừng khi lần chạy vừa xong: báo đúng phần đã hoàn cho hình lỗi, không hoàn thêm."""
+    lecture, job = await _start(sessions, committed_user, "s1", "s2", "s3")
+    _fail_prompts(monkeypatch, "Mặt trời")
+    await image_worker.run_image({}, str(job.id))
+
+    async with sessions() as db:
+        stopped = await routes_lecture.cancel_lecture_run(job.id, lecture=lecture, db=db)
+
+    assert (stopped.status, stopped.refunded_credits) == (LectureJobStatus.COMPLETED, 2)
+    assert (await _reload(sessions, lecture))[2] == 30 - 4
 
 
 async def test_run_with_all_images_failed_refunds_once(sessions, committed_user, monkeypatch):
