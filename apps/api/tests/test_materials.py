@@ -1,7 +1,5 @@
 """Test upload học liệu và chia mục sec_XX."""
 
-# TODO(PR-PIPE-02): PDF scan nhiều trang đi từ processing sang ready sau khi worker chạy xong.
-
 import uuid
 
 import httpx

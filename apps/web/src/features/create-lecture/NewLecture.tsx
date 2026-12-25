@@ -3,8 +3,8 @@
 /** Tạo bài: tải tài liệu, điền thông tin. Chưa trừ credit cho tới khi giáo viên đồng ý. */
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import React, { useState } from "react";
-import type { Lecture } from "@lecture/design-system";
+import React, { useEffect, useState } from "react";
+import type { Lecture, Material } from "@lecture/design-system";
 import { usePacks } from "@/features/subject-packs/use-packs";
 import { ApiError, getEstimate, proposeOutline, quickCreate } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -24,6 +24,8 @@ interface PendingCharge {
   start: () => Promise<void>;
 }
 
+type NextStep = "outline" | "manual" | "quick";
+
 export function NewLecture() {
   const { token, user, refreshUser } = useAuth();
   const router = useRouter();
@@ -35,22 +37,33 @@ export function NewLecture() {
   /** Phần còn thiếu vừa phát hiện khi đọc trang: dừng lại cho giáo viên xem đã. */
   const [newlyMissing, setNewlyMissing] = useState<string[]>([]);
 
+  /** Nút giáo viên đã bấm trong lúc tài liệu còn đang đọc: đọc xong thì tự làm tiếp. */
+  const [waiting, setWaiting] = useState<{ step: NextStep; materialId: string } | null>(null);
+
   const open = (lecture: Lecture) => router.push(`/lectures/${lecture.id}`);
 
   /**
-   * Lưu bài và đọc nốt các trang đã chọn. Trả null thì dừng lại, trong hai trường hợp:
+   * Lưu bài và đọc nốt các trang đã chọn. Trả null thì dừng lại, trong ba trường hợp:
    * - Chưa có tài liệu. Các nút đã khóa sẵn lúc này nên không cần báo gì.
+   * - Máy chủ còn đang đọc tài liệu: ghi lại bước vừa bấm để tự làm tiếp (`resumed`) khi đọc xong.
    * - Đọc xong mới thấy tài liệu thiếu phần giáo viên chưa được báo: hiện ra để họ xem đã, bấm lại
    *   lần nữa thì đi tiếp.
    */
-  const prepare = async (): Promise<Lecture | null> => {
+  const prepare = async (step: NextStep, resumed: boolean): Promise<Lecture | null> => {
+    setWaiting(null);
     if (!material) return null;
     setNewlyMissing([]);
     const alreadyShown = lesson.missingInputs;
     const lecture = await lesson.saveNow();
     let missing = lecture.missing_inputs;
-    if (hasUnreadPages(material, pages)) {
+    const isReading = material.indexing_status === "processing";
+    if (resumed || isReading || hasUnreadPages(material, pages)) {
       const read = await readChosenPages(token, material, pages);
+      if (read.indexing_status === "processing") {
+        lesson.setMaterial(read);
+        setWaiting({ step, materialId: read.id });
+        return null;
+      }
       missing = await lesson.recheckMissingInputs(lecture.id);
       lesson.setMaterial(read);
     }
@@ -70,9 +83,9 @@ export function NewLecture() {
     open(lecture);
   };
 
-  const submit = () =>
+  const submit = (resumed = false) =>
     run(async () => {
-      const lecture = await prepare();
+      const lecture = await prepare("outline", resumed);
       if (!lecture) return;
       const { outline_cost } = await getEstimate(token, lecture.id);
       if (outline_cost === 0) return propose(lecture);
@@ -83,15 +96,15 @@ export function NewLecture() {
       });
     });
 
-  const submitManual = () =>
+  const submitManual = (resumed = false) =>
     run(async () => {
-      const lecture = await prepare();
+      const lecture = await prepare("manual", resumed);
       if (lecture) open(lecture);
     });
 
-  const submitQuick = () =>
+  const submitQuick = (resumed = false) =>
     run(async () => {
-      const lecture = await prepare();
+      const lecture = await prepare("quick", resumed);
       if (!lecture) return;
       const { slides_cost } = await getEstimate(token, lecture.id);
       setCharge({
@@ -104,6 +117,28 @@ export function NewLecture() {
         },
       });
     });
+
+  const materialId = material?.id;
+  const readingStatus = material?.indexing_status;
+  useEffect(() => {
+    if (!waiting) return;
+    const sameMaterial = waiting.materialId === materialId;
+    if (sameMaterial && readingStatus === "processing") return;
+    setWaiting(null);
+    // Đổi tài liệu khác, hoặc đọc bị lỗi, thì đợi giáo viên bấm lại.
+    if (!sameMaterial || readingStatus !== "ready") return;
+    const steps = { outline: submit, manual: submitManual, quick: submitQuick };
+    steps[waiting.step](true);
+    // Chỉ chạy khi trạng thái đọc đổi; các hàm submit được tạo lại ở mỗi lần vẽ.
+  }, [waiting, materialId, readingStatus]);
+
+  const updateMaterial = (next: Material) => {
+    lesson.setMaterial((current) => (current?.id === next.id ? next : current));
+    // Có chữ rồi mới biết tài liệu thiếu gì. Hỏi lỗi thì thôi, bước sau sẽ hỏi lại.
+    if (next.indexing_status === "ready" && lesson.draftId) {
+      lesson.recheckMissingInputs(lesson.draftId).catch(() => undefined);
+    }
+  };
 
   const confirmCharge = () => {
     if (!charge) return;
@@ -160,11 +195,12 @@ export function NewLecture() {
             onFilesChange={lesson.upload}
             onCancelUpload={lesson.cancelUpload}
             onChooseMaterial={lesson.chooseMaterial}
+            onMaterialUpdate={updateMaterial}
             uploading={lesson.uploading}
             submitting={submitting}
-            onSubmit={submit}
-            onManualOutline={submitManual}
-            onQuickCreate={submitQuick}
+            onSubmit={() => submit()}
+            onManualOutline={() => submitManual()}
+            onQuickCreate={() => submitQuick()}
           />
         ) : lesson.restoreError ? (
           <Alert variant="danger" title="Chưa mở được bản nháp">
@@ -181,6 +217,20 @@ export function NewLecture() {
           </Alert>
         ) : (
           <p className="text-sm">Đang mở bản nháp...</p>
+        )}
+        {waiting && (
+          <Alert title="Đang đợi đọc xong tài liệu">
+            <p>Đọc xong, hệ thống tự làm tiếp bước bạn vừa bấm. Bản nháp đã được lưu.</p>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              className="mt-2"
+              onClick={() => setWaiting(null)}
+            >
+              Không tự làm tiếp
+            </Button>
+          </Alert>
         )}
         {newlyMissing.length > 0 && (
           <Alert variant="warning" title="Đã đọc xong các trang bạn chọn">

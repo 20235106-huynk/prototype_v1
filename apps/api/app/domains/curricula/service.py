@@ -141,6 +141,7 @@ async def _read_source_form(form: CreateCurriculumForm) -> tuple[str, bytes, tup
         ) from error
     if not text:
         raise _error(status.HTTP_422_UNPROCESSABLE_ENTITY, "Không tìm thấy chữ trong nội dung.")
+    extraction.checked_chunks(text)  # quá dài thì từ chối trước khi tính phí
     return extension, content, None
 
 
