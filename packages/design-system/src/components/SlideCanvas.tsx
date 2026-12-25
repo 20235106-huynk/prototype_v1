@@ -422,7 +422,8 @@ export function SlideCanvas({
                         tabSize: 4,
                       }}
                     >
-                      <code>{slide.code_block}</code>
+                      {/* Trình duyệt đặt phông riêng cho thẻ code; phải theo phông của <pre> như lúc ước cỡ chữ. */}
+                      <code style={{ fontFamily: "inherit" }}>{slide.code_block}</code>
                     </pre>
                   </div>
                 )}
