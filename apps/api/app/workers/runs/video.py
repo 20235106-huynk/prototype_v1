@@ -69,7 +69,7 @@ def render_slide_pngs(
 
 
 async def _mark_voiced(job_id: UUID) -> None:
-    """Ghi lại là đã tốn tiền đọc giọng: dừng sau đó thì không hoàn (spec/11, mục 5)."""
+    """Ghi lại là có tốn tiền đọc giọng: dừng sau đó thì không hoàn (spec/11, mục 5)."""
     async with AsyncSessionLocal() as db:
         job = await db.get_one(LectureJob, job_id, with_for_update=True)
         job.run_input = job.run_input | {"voiced": True}
@@ -81,10 +81,19 @@ async def voice_all_slides(
 ) -> list[tuple[bytes, str]]:
     """Đọc giọng cho mọi slide, dùng lại đoạn đã có. Trả (âm thanh, đuôi file) từng slide."""
     sem = asyncio.Semaphore(MAX_MEDIA_CONCURRENCY)
+    marking = asyncio.Lock()
     marked = False
 
-    async def voice_one(slide: SlideSpec) -> tuple[bytes, str]:
+    async def mark_once() -> None:
+        # Ghi trước khi gọi TTS. Ghi sau thì worker tắt giữa lúc lưu âm thanh và lúc ghi, lượt chạy
+        # lại thấy đoạn đã lưu nên không biết là đã tốn tiền.
         nonlocal marked
+        async with marking:
+            if not marked:
+                await _mark_voiced(job.id)
+                marked = True
+
+    async def voice_one(slide: SlideSpec) -> tuple[bytes, str]:
         async with sem:
             spoken = await voice_slide(
                 job.lecture_id,
@@ -92,10 +101,8 @@ async def voice_all_slides(
                 voice=options.voice,
                 language=language,
                 speech_rate=options.speech_rate,
+                before_reading=mark_once,
             )
-        if spoken.is_new and not marked:
-            marked = True
-            await _mark_voiced(job.id)
         # TODO(PR-AI-04): Lưu thêm captions (mốc thời gian từng cụm từ) do TTS trả về.
         # Tối thiểu 2 giây, như renderer, để mốc chapters khớp với video.
         slide.estimated_duration_sec = max(2.0, round(spoken.duration_sec + PAUSE_SEC, 2))

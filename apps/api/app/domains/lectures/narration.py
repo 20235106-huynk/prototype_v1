@@ -78,7 +78,6 @@ class Voice:
     data: bytes
     ext: str
     duration_sec: float
-    is_new: bool  # vừa gọi TTS, không phải lấy lại đoạn đã lưu
 
 
 async def _stored_voice(storage: StorageProvider, base: str) -> Voice | None:
@@ -93,7 +92,7 @@ async def _stored_voice(storage: StorageProvider, base: str) -> Voice | None:
                 continue
             raise
         try:
-            return Voice(data, ext, await audio_duration_sec(data), is_new=False)
+            return Voice(data, ext, await audio_duration_sec(data))
         except RuntimeError:
             logger.warning("Stored narration %s.%s is unreadable", base, ext, exc_info=True)
     return None
@@ -118,7 +117,7 @@ async def _read_aloud(slide: SlideSpec, *, voice: str, language: str, speech_rat
         speech_rate=speech_rate,
         fallback_duration_sec=slide.estimated_duration_sec,
     )
-    return Voice(data, ext, await audio_duration_sec(data), is_new=True)
+    return Voice(data, ext, await audio_duration_sec(data))
 
 
 async def _save_voice(storage: StorageProvider, base: str, spoken: Voice) -> str:
@@ -130,9 +129,17 @@ async def _save_voice(storage: StorageProvider, base: str, spoken: Voice) -> str
 
 
 async def voice_slide(
-    lecture_id: UUID, slide: SlideSpec, *, voice: str, language: str, speech_rate: float
+    lecture_id: UUID,
+    slide: SlideSpec,
+    *,
+    voice: str,
+    language: str,
+    speech_rate: float,
+    before_reading: Callable[[], Awaitable[None]] | None = None,
 ) -> Voice:
     """Đọc lời của một slide. Đoạn đã đọc thì lấy lại, không gọi TTS.
+
+    `before_reading` được gọi ngay trước khi gọi TTS, không gọi khi lấy lại đoạn đã lưu.
 
     Ghi audio_key và audio_hash vào `slide`. TTS trả âm thanh hỏng thì ném lỗi và không lưu.
     """
@@ -147,6 +154,8 @@ async def voice_slide(
     if stored:
         slide.audio_key = f"{base}.{stored.ext}"
         return stored
+    if before_reading:
+        await before_reading()
     spoken = await _read_aloud(slide, voice=voice, language=language, speech_rate=speech_rate)
     slide.audio_key = await _save_voice(storage, base, spoken)
     return spoken

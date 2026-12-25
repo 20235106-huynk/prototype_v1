@@ -21,7 +21,7 @@ from app.core.storage import get_storage
 from app.domains.auth.models import User
 from app.domains.credits.models import CreditTransaction
 from app.domains.curricula.models import Curriculum, CurriculumItem, CurriculumStatus
-from app.domains.lectures import runs
+from app.domains.lectures import narration, runs
 from app.domains.lectures.composer import LectureComposer
 from app.domains.lectures.models import (
     CustomSubjectPack,
@@ -622,3 +622,43 @@ async def test_video_rerun_does_not_voice_again(
     _, job, amounts = await _reload(sessions, job_id)
     assert (job.status, bool(job.video_key)) == (LectureJobStatus.COMPLETED, True)
     assert amounts == [-15]
+
+
+async def test_stop_is_not_refunded_when_the_first_try_already_paid_for_the_voice(
+    monkeypatch: pytest.MonkeyPatch, sessions: Sessions, committed_user: User
+):
+    """Worker tắt ngay sau khi lưu âm thanh; lượt chạy lại không đọc gì mới rồi bị dừng."""
+    lecture = await _lecture_with(sessions, committed_user, _deck(1, narration_script="Lời"))
+    job_id = await _start(
+        sessions, lecture, RunKind.VIDEO, run_input={"video": {"voice": "vi-male-1"}}
+    )
+    saved = asyncio.Event()
+    save_voice = narration._save_voice
+
+    async def save_then_hang(*args: Any) -> str:
+        await save_voice(*args)
+        saved.set()
+        await asyncio.Event().wait()
+        return ""
+
+    with monkeypatch.context() as patch:
+        patch.setattr(narration, "_save_voice", save_then_hang)
+        await _shut_down_at(saved, video_worker.run_video, job_id)
+
+    async def read_again(self: TTSService, **_options: Any) -> tuple[bytes, str]:
+        raise AssertionError("Đoạn đã lưu thì không đọc lại")
+
+    async def still_waiting(self: RemotionClient) -> bool:
+        return True
+
+    async def render(self: RemotionClient, deck: SlideDeckSpec, render_options: dict) -> bytes:
+        async with sessions() as db:
+            await runs.cancel_run(db, lecture_id=lecture.id, job_id=job_id)
+        raise httpx.HTTPError("409 Render cancelled")
+
+    monkeypatch.setattr(TTSService, "synthesize", read_again)
+    monkeypatch.setattr(RemotionClient, "cancel", still_waiting)
+    monkeypatch.setattr(RemotionClient, "render_video", render)
+
+    assert await video_worker.run_video({}, str(job_id)) == "stopped"
+    assert (await _reload(sessions, job_id))[2] == [-15]

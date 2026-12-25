@@ -633,7 +633,7 @@ async def test_video_voice_is_read_again_when_storage_refuses(
 
     monkeypatch.setattr(LocalStorageProvider, "download_bytes", refuse)
 
-    assert (await voice_slide(lecture_id, slide, **options)).is_new
+    await voice_slide(lecture_id, slide, **options)
     assert spoken == ["Một", "Một"]
 
 
