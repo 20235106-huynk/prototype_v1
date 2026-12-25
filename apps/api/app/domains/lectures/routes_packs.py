@@ -180,7 +180,7 @@ async def update_custom_pack(
     if current_user.role == UserRole.ADMIN and "is_public" in body.model_fields_set:
         if body.is_public:
             # Gói của giáo viên: từ đây là bản sao, nội dung gửi lên không ghi vào gói gốc.
-            record = await publish_pack(db, record, current_user.id)
+            record = await publish_pack(db, record)
         else:
             record.is_public = False
 

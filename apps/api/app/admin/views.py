@@ -225,7 +225,8 @@ class CustomSubjectPackAdmin(ModelView, model=CustomSubjectPack):
     @action(
         name="publish-copy",
         label="Công khai bản sao",
-        confirmation_message="Tạo bản sao công khai của gói này? Gói gốc của giáo viên không đổi.",
+        confirmation_message="Tạo bản sao công khai của gói này? Gói gốc của giáo viên không đổi. "
+        "Gói của Admin thì được công khai trực tiếp.",
         add_in_list=False,
         method="POST",
     )
@@ -234,7 +235,7 @@ class CustomSubjectPackAdmin(ModelView, model=CustomSubjectPack):
             pack = await db.get(CustomSubjectPack, UUID(request.query_params["pks"]))
             if pack is None:
                 raise HTTPException(status.HTTP_404_NOT_FOUND, "Không tìm thấy gói môn học.")
-            public = await publish_pack(db, pack, UUID(request.session["admin_user_id"]))
+            public = await publish_pack(db, pack)
             public_id = public.id
             await db.commit()
         url = request.url_for("admin:details", identity=self.identity, pk=public_id)

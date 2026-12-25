@@ -281,13 +281,12 @@ def build_pack_slug(name: str) -> str:
     return f"custom-{base}-{secrets.token_hex(3)}"
 
 
-async def publish_pack(
-    db: AsyncSession, pack: CustomSubjectPack, admin_id: UUID
-) -> CustomSubjectPack:
+async def publish_pack(db: AsyncSession, pack: CustomSubjectPack) -> CustomSubjectPack:
     """Công khai gói và trả về gói công khai. Không commit.
 
-    Gói của Admin thì bật thẳng. Gói của giáo viên thì tạo bản sao thuộc về Admin, gói gốc không
-    đổi. Đã có bản sao thì 409, để không ghi đè những gì Admin đã sửa trên bản sao.
+    Gói của Admin thì bật thẳng. Gói của giáo viên thì tạo bản sao, gói gốc không đổi. Bản sao
+    không gắn với tài khoản nào, để xóa tài khoản Admin không làm mất nó; mọi Admin đều sửa được.
+    Đã có bản sao thì 409, để không ghi đè những gì Admin đã sửa trên bản sao.
     """
     owner = await db.get(User, pack.user_id) if pack.user_id else None
     if pack.is_public or owner is None or owner.role == UserRole.ADMIN:
@@ -302,14 +301,14 @@ async def publish_pack(
     }
     # Slug suy ra từ gói gốc và là duy nhất trong DB, nên mỗi gói chỉ có một bản sao.
     slug = f"public-{pack.slug.removeprefix('custom-')}"
-    copy = CustomSubjectPack(**content, user_id=admin_id, slug=slug, is_public=True)
+    copy = CustomSubjectPack(**content, user_id=None, slug=slug, is_public=True)
     try:
         async with db.begin_nested():
             db.add(copy)
     except IntegrityError as error:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=f"Gói này đã có bản công khai ({slug}). Hãy sửa bản đó, hoặc xóa nó rồi "
+            detail=f"Gói này đã có bản sao ({slug}). Hãy sửa bản đó, hoặc xóa nó rồi "
             "công khai lại.",
         ) from error
     return copy

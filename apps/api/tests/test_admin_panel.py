@@ -147,7 +147,12 @@ async def test_pack_is_published_only_as_a_copy(
         pedagogical_framework="Ca lâm sàng",
         slide_blueprint_rules="Mở đầu, cơ chế, ca bệnh.",
         teacher_style_guidelines="Giảng ngắn gọn.",
+        description="Cho năm ba",
+        competency_standards=["Nắm cơ chế tác dụng"],
+        preferred_layouts=["title", "two_column"],
         critic_rubric=["Bám sát tài liệu gốc"],
+        standards_json={"note": "riêng của gói"},
+        default_theme_name="minimal_slate",
     )
     async with real_sessions() as db:
         db.add(pack)
@@ -163,13 +168,20 @@ async def test_pack_is_published_only_as_a_copy(
     assert (await client.get("/admin/custom-subject-pack/create")).status_code == 403
 
     url = f"/admin/custom-subject-pack/action/publish-copy?pks={pack.id}"
+    assert (await client.get(url)).status_code == 405
     assert (await client.post(url)).status_code == 303
     assert (await client.post(url)).status_code == 409
 
     async with real_sessions() as db:
-        [copy] = await db.scalars(
-            select(CustomSubjectPack).where(CustomSubjectPack.user_id == committed_admin.id)
-        )
+        # Xóa Admin đã bấm nút thì bản sao vẫn còn.
+        await db.execute(delete(User).where(User.id == committed_admin.id))
+        copy_slug = pack.slug.replace("custom-", "public-")
+        copy = await db.scalar(select(CustomSubjectPack).where(CustomSubjectPack.slug == copy_slug))
         original = await db.get_one(CustomSubjectPack, pack.id)
-    assert copy.is_public and copy.critic_rubric == ["Bám sát tài liệu gốc"]
+        await db.execute(delete(CustomSubjectPack).where(CustomSubjectPack.slug == copy_slug))
+        await db.commit()
+    assert (copy.is_public, copy.user_id) == (True, None)
     assert (original.is_public, original.user_id) == (False, committed_user.id)
+    own = {"id", "user_id", "slug", "is_public", "created_at", "updated_at"}
+    for column in CustomSubjectPack.__table__.columns.keys() - own:
+        assert getattr(copy, column) == getattr(original, column), column

@@ -6,6 +6,7 @@ from typing import Any
 
 import httpx
 import pytest
+from fastapi import HTTPException
 from PIL import Image, PngImagePlugin
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -209,6 +210,18 @@ async def test_upload_accepts_64_megapixel_phone_photo(
     image = await _saved_image(await _upload(client, user_headers, lecture, photo))
 
     assert (image.format, image.mode, image.size) == ("JPEG", "RGB", (2400, 1800))
+
+
+@pytest.mark.parametrize("image_format", ["PNG", "WEBP"])
+def test_only_jpeg_may_exceed_40_megapixels(image_format: str):
+    buffer = io.BytesIO()
+    Image.new("L", (8000, 5001), 128).save(buffer, image_format)
+
+    with pytest.raises(HTTPException) as error:
+        slide_images.normalize_image(buffer.getvalue())
+
+    assert error.value.status_code == 422
+    assert "tối đa 40 triệu" in error.value.detail
 
 
 def test_palette_png_keeps_transparency():
