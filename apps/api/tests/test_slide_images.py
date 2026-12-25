@@ -35,6 +35,13 @@ LECTURES = "/api/v1/lectures"
 FIGURE = {"kind": "function_graph", "expression": "x^2"}
 
 
+def _gray_jpeg(size: tuple[int, int]) -> bytes:
+    """Ảnh rất nhiều điểm ảnh mà nhẹ: ảnh xám chỉ tốn 1 byte RAM mỗi điểm."""
+    buffer = io.BytesIO()
+    Image.new("L", size, 128).save(buffer, "JPEG")
+    return buffer.getvalue()
+
+
 class Events:
     """Thay cho Redis."""
 
@@ -193,6 +200,30 @@ async def test_upload_is_free_and_replaces_figure(client, db_session, normal_use
     assert normal_user.credit_balance == 30
 
 
+async def test_upload_accepts_64_megapixel_phone_photo(
+    client, db_session, normal_user, user_headers
+):
+    lecture = await _lecture(db_session, normal_user)
+    photo = _gray_jpeg((9248, 6936))
+
+    image = await _saved_image(await _upload(client, user_headers, lecture, photo))
+
+    assert (image.format, image.mode, image.size) == ("JPEG", "RGB", (2400, 1800))
+
+
+def test_palette_png_keeps_transparency():
+    source = Image.new("P", (3000, 1500), 1)
+    source.putpalette([0, 0, 0, 255, 0, 0])
+    png = io.BytesIO()
+    source.save(png, "PNG", transparency=1)
+
+    data, extension = slide_images.normalize_image(png.getvalue())
+
+    image = Image.open(io.BytesIO(data))
+    assert (extension, image.mode, image.size) == ("png", "RGBA", (2400, 1200))
+    assert image.getpixel((0, 0))[3] == 0
+
+
 async def test_upload_rotates_by_exif_and_drops_metadata(
     client, db_session, normal_user, user_headers
 ):
@@ -234,7 +265,7 @@ async def test_upload_png_drops_metadata_keeps_transparency(
         b"<html>not an image</html>",
         make_image(image_format="GIF"),
         make_image()[:60],
-        make_image((8000, 6000)),
+        _gray_jpeg((9400, 7000)),
         make_image() + b"0" * slide_images.MAX_UPLOAD_BYTES,
     ],
     ids=["fake", "gif", "truncated", "too-many-pixels", "too-many-bytes"],

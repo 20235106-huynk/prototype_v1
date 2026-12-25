@@ -25,26 +25,34 @@ from app.domains.lectures.models import Lecture, LectureJob, RunKind
 from app.domains.lectures.runs import conflict, start_run
 from app.domains.lectures.schemas import AttachImageForm, ImageRequestItem, UpdateFigureRequest
 from app.domains.lectures.source_images import LAYOUTS_WITHOUT_IMAGE
+from app.domains.materials.images import MAX_JPEG_PHOTO_PIXELS
 from app.domains.materials.models import LearningMaterial, MaterialImage
 from app.media.figures import Figure, FigureError, figure_file_name, render_figure
 from app.media.slide_spec import SlideDeckSpec, SlideSpec
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
-# Chặn trước khi giải nén: file nhỏ vẫn có thể bung ra chiếm hết RAM.
-MAX_PIXELS = 40_000_000
+# Chặn trước khi giải nén: file nhỏ vẫn có thể bung ra chiếm hết RAM. Cùng mức với ảnh chụp trang
+# sách, để ảnh điện thoại 50 MP và 64 MP dùng được; ở đây áp dụng cho cả PNG và WEBP.
+MAX_PIXELS = MAX_JPEG_PHOTO_PIXELS
 MAX_EDGE = 2400
 
 
 def normalize_image(data: bytes, *, as_png: bool = False) -> tuple[bytes, str]:
     """Kiểm tra là ảnh thật rồi lưu lại thành ảnh mới không metadata. Trả (bytes, đuôi file)."""
     try:
-        with Image.open(io.BytesIO(data), formats=["PNG", "JPEG", "WEBP"]) as source:
-            if source.width * source.height > MAX_PIXELS:
-                raise invalid("Ảnh quá lớn, tối đa khoảng 40 triệu điểm ảnh.")
-            # Ảnh điện thoại nhiều khung được Pillow gọi là MPO.
-            keep_jpeg = source.format in ("JPEG", "MPO") and not as_png
-            upright = ImageOps.exif_transpose(source)
-            image = upright.convert("RGBA" if upright.has_transparency_data else "RGB")
+        image = Image.open(io.BytesIO(data), formats=["PNG", "JPEG", "WEBP"])
+        if image.width * image.height > MAX_PIXELS:
+            limit = MAX_PIXELS // 1_000_000
+            raise invalid(f"Ảnh quá lớn, tối đa khoảng {limit} triệu điểm ảnh.")
+        # Ảnh điện thoại nhiều khung được Pillow gọi là MPO.
+        keep_jpeg = image.format in ("JPEG", "MPO") and not as_png
+        # Ảnh lớn tốn 4 byte RAM mỗi điểm ảnh cho mỗi bản, nên không giữ bản thừa: JPEG giải mã
+        # luôn ở cỡ nhỏ (định dạng khác bỏ qua draft), xoay tại chỗ, chỉ đổi kiểu màu khi cần.
+        image.draft(None, (MAX_EDGE, MAX_EDGE))
+        ImageOps.exif_transpose(image, in_place=True)
+        mode = "RGBA" if image.has_transparency_data else "RGB"
+        if image.mode != mode:
+            image = image.convert(mode)
     except HTTPException:
         raise
     except Exception as error:

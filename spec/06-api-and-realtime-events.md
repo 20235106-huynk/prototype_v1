@@ -79,7 +79,7 @@ Thiết kế theo [11-user-flow.md](11-user-flow.md), làm ở các thẻ `PR-FL
 | `POST` | `/lectures/{lecture_id}/slides/{slide_id}/rewrite` | 1 | AI soạn lại một slide; chỉ cất bản cũ của slide đó vào `previous_slide` trên chính slide đó |
 | `POST` | `/lectures/{lecture_id}/slides/{slide_id}/restore` | 0 | Đổi chỗ nội dung của riêng một slide với `previous_slide` của nó (không ảnh hưởng các slide khác) |
 | `POST` | `/lectures/{lecture_id}/images` | 2 mỗi hình | Tạo hình AI cho danh sách `slide_id`, kèm gợi ý đã sửa; lưu hình vào kho chung của môn (`PR-PIPE-08`) |
-| `PUT` | `/lectures/{lecture_id}/slides/{slide_id}/image` | 0 | Tải hình riêng tư của giáo viên hoặc gắn hình có sẵn theo ID, thay hình đang có (`PR-PIPE-08`, `PR-LIB-05`) |
+| `PUT` | `/lectures/{lecture_id}/slides/{slide_id}/image` | 0 | Tải hình riêng tư của giáo viên hoặc gắn hình có sẵn theo ID, thay hình đang có (`PR-PIPE-08`, `PR-LIB-05`). Ảnh PNG, JPEG, WEBP, tối đa 10 MB và 65 triệu điểm ảnh, quá mức thì `422` |
 | `DELETE` | `/lectures/{lecture_id}/slides/{slide_id}/image` | 0 | Gỡ hình (hoặc hình vẽ `figure`) khỏi slide về lại khung chờ hình (`PR-PIPE-08`) |
 | `PUT` | `/lectures/{lecture_id}/slides/{slide_id}/figure` | 0 | Sửa thông số hình khoa học và vẽ lại ngay, không qua lần chạy; đánh dấu lời đọc của slide đó cần xem lại. Thông số sai trả `422` kèm tên trường (`PR-PIPE-14`) |
 | `POST` | `/lectures/{lecture_id}/runs/{job_id}/cancel` | 0 | Dừng lần chạy và hủy tiến trình dựng video tương ứng nếu có (`PR-FLOW-11`) |
