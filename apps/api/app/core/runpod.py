@@ -6,13 +6,13 @@ from typing import Any
 import anyio
 import httpx
 
+from app.core.temporary_errors import RemoteJobTimedOut, is_temporary
+
 logger = logging.getLogger(__name__)
 
 FINISHED_STATES = {"COMPLETED", "FAILED", "CANCELLED", "TIMED_OUT"}
 # Gửi lệnh hủy không được giữ chân người gọi lâu.
 CANCEL_TIMEOUT_SEC = 5.0
-# Lỗi tạm thời khi hỏi trạng thái: job vẫn chạy trên Runpod, chờ rồi hỏi lại.
-RETRY_STATUS_CODES = {429, 502, 503, 504}
 # Chờ lâu nhất giữa hai lần hỏi: có mạng lại thì biết kết quả sớm.
 MAX_RETRY_DELAY_SEC = 10.0
 # Lần hỏi cuối khi đã hết hạn, trước khi hủy job.
@@ -21,13 +21,6 @@ FINAL_STATUS_TIMEOUT_SEC = 5.0
 MIN_EXECUTION_TIMEOUT_SEC = 5.0
 # Job sống lâu hơn hạn chờ của mình một chút: hết ttl là Runpod xóa job, hỏi lần cuối sẽ nhận 404.
 TTL_MARGIN_SEC = 60.0
-
-
-def _is_temporary(error: httpx.HTTPError | ValueError) -> bool:
-    if isinstance(error, httpx.HTTPStatusError):
-        return error.response.status_code in RETRY_STATUS_CODES
-    # Mất mạng, hết giờ chờ một yêu cầu, hoặc câu trả lời không phải JSON.
-    return isinstance(error, (httpx.TransportError, ValueError))
 
 
 def _job_policy(timeout_sec: float) -> dict[str, int]:
@@ -81,7 +74,8 @@ class RunpodQueueClient:
 
         state = body["status"]
         if state != "COMPLETED":
-            raise RuntimeError(f"Runpod job {job_id} failed ({state}): {body.get('error') or body}")
+            error_type = RemoteJobTimedOut if state == "TIMED_OUT" else RuntimeError
+            raise error_type(f"Runpod job {job_id} failed ({state}): {body.get('error') or body}")
         output = body.get("output")
         return output if isinstance(output, dict) else {"output": output}
 
@@ -137,7 +131,8 @@ class RunpodQueueClient:
             try:
                 body = await self._get_status(client, job_id)
             except (httpx.HTTPError, ValueError) as error:
-                if not _is_temporary(error):
+                # Job vẫn chạy trên Runpod nên chờ rồi hỏi lại. ValueError: trả lời không phải JSON.
+                if not (is_temporary(error) or isinstance(error, ValueError)):
                     raise
                 # Giãn dần, cộng một khoảng ngẫu nhiên để nhiều job không hỏi lại cùng lúc.
                 delay = min(delay * 2, MAX_RETRY_DELAY_SEC)

@@ -5,11 +5,14 @@ import json
 from types import SimpleNamespace
 from typing import Any
 
+import httpx
 import pytest
+from openai import APIConnectionError
 from openai.resources.chat.completions import AsyncCompletions
 from pydantic import ValidationError
 
 from app.core.config import settings
+from app.core.temporary_errors import is_temporary
 from app.domains.auth.models import User
 from app.domains.lectures.composer import (
     ChapterSlidesDraft,
@@ -88,6 +91,22 @@ async def test_gives_up_after_one_fix(monkeypatch: pytest.MonkeyPatch, bad: str 
 
     assert len(calls) == 2
     assert all(message["content"] for message in calls[1]["messages"])
+
+
+async def test_lost_connection_while_fixing_is_temporary(monkeypatch: pytest.MonkeyPatch):
+    """Composer ném lại lỗi JSON, nhưng lần chạy vẫn phải được tự chạy lại."""
+    answers = [_reply(MISSING_SCORE)]
+
+    async def create(_: AsyncCompletions, **kwargs: Any) -> Any:
+        if answers:
+            return answers.pop()
+        raise APIConnectionError(request=httpx.Request("POST", "http://llm"))
+
+    monkeypatch.setattr(AsyncCompletions, "create", create)
+
+    with pytest.raises(ValidationError) as error:
+        await _review()
+    assert is_temporary(error.value)
 
 
 async def test_fix_request_stays_short(monkeypatch: pytest.MonkeyPatch):
