@@ -19,7 +19,7 @@ export function clearSession() {
 }
 
 /** Mã tài khoản (sub) ghi trong token, "" nếu không đọc được. Chữ ký do máy chủ kiểm tra. */
-function accountOf(token: string): string {
+export function accountOf(token: string): string {
   try {
     const payload = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
     return JSON.parse(atob(payload)).sub ?? "";
@@ -28,11 +28,14 @@ function accountOf(token: string): string {
   }
 }
 
-/** Phiên đang lưu còn là của tài khoản giữ `token` không. Token hỏng thì coi là còn. */
+/**
+ * Phiên đang lưu còn là của tài khoản giữ `token` không. Xét cả hai token đang lưu, vì tab còn
+ * chạy bản web cũ chỉ ghi đè access token. Token nào không đọc được thì bỏ qua.
+ */
 export function isSameSession(token: string): boolean {
-  const stored = getRefreshToken() || getAccessToken();
-  const owner = accountOf(token);
-  return Boolean(stored) && (!owner || owner === accountOf(stored));
+  const stored = [getRefreshToken(), getAccessToken()].map(accountOf).filter(Boolean);
+  const owner = accountOf(token) || stored[0];
+  return stored.length > 0 && stored.every((account) => account === owner);
 }
 
 /** Access token mới nhất của cùng tài khoản; phiên đã đổi thì giữ nguyên token đang cầm. */
@@ -40,7 +43,10 @@ export function latestToken(token: string): string {
   return isSameSession(token) ? getAccessToken() || token : token;
 }
 
-/** Đăng xuất, nhưng không xóa phiên mà tab khác vừa đăng nhập bằng tài khoản khác. */
+/**
+ * Đăng xuất, nhưng không xóa phiên mà tab khác vừa đăng nhập bằng tài khoản khác. Chưa có token
+ * (chưa mở được phiên đã lưu) thì xóa luôn để đăng nhập lại từ đầu.
+ */
 export function endSession(token: string) {
   if (!token || isSameSession(token)) clearSession();
 }

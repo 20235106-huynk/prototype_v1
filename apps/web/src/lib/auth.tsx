@@ -4,6 +4,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import type { User } from "@lecture/design-system";
 import {
+  accountOf,
   ApiError,
   clearSession,
   endSession,
@@ -13,6 +14,7 @@ import {
   login,
   onSessionRejected,
   saveSession,
+  SESSION_CHANGED,
   SESSION_EXPIRED,
 } from "@/lib/api";
 
@@ -37,7 +39,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [token, setToken] = useState("");
   const [user, setUser] = useState<User | null>(null);
   const [error, setError] = useState("");
-
   const [restoreError, setRestoreError] = useState("");
 
   const signOut = useCallback(() => {
@@ -45,6 +46,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setToken("");
     setUser(null);
     setError("");
+    setRestoreError("");
   }, [token]);
 
   useEffect(() => {
@@ -60,8 +62,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
     getMe(saved)
       .then((me) => {
-        // getMe có thể vừa làm mới token.
-        setToken(getAccessToken());
+        // getMe có thể vừa làm mới token, còn tab khác có thể vừa đổi tài khoản.
+        const latest = getAccessToken();
+        if (accountOf(latest) !== me.id) return setRestoreError(SESSION_CHANGED);
+        setToken(latest);
         setUser(me);
       })
       .catch((err) => {

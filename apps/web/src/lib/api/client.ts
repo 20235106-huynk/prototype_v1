@@ -39,7 +39,7 @@ export function errorMessage(error: unknown): string {
 }
 
 export const SESSION_EXPIRED = "Phiên đăng nhập đã hết hạn. Bạn đăng nhập lại.";
-const SESSION_CHANGED =
+export const SESSION_CHANGED =
   "Bạn đã đăng xuất hoặc đổi tài khoản ở tab khác. Đăng nhập lại đúng tài khoản rồi thử lại.";
 const OFFLINE = "Không kết nối được máy chủ. Bạn kiểm tra mạng rồi thử lại.";
 /** Làm mới token quá chừng này (ms) thì coi như lỗi mạng, để các request đang chờ không treo. */
@@ -107,7 +107,10 @@ function tokenFor(token: string): string {
   return getAccessToken() || token;
 }
 
-/** Request có đăng nhập: gặp 401 thì làm mới token rồi gửi lại đúng một lần. */
+/**
+ * Request có đăng nhập: gặp 401 thì làm mới token rồi gửi lại đúng một lần. Hủy bằng signal trong
+ * lúc làm mới thì vẫn chờ làm mới xong (tối đa REFRESH_TIMEOUT), nhưng không gửi lại.
+ */
 async function send(path: string, options: RequestInit, token?: string): Promise<Response> {
   if (!token) return request(path, options);
   const used = tokenFor(token);

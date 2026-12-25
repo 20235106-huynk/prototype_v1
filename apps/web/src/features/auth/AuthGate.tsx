@@ -7,7 +7,7 @@ import { Alert, Button } from "@/ui";
 import { LoginView } from "./LoginView";
 
 export function AuthGate({ children }: { children: React.ReactNode }) {
-  const { ready, user, error, restoreError, signIn } = useAuth();
+  const { ready, user, error, restoreError, signIn, signOut } = useAuth();
 
   if (!ready) return <p className="p-8 text-center text-fg-muted">Đang tải...</p>;
   if (!user && restoreError) {
@@ -15,9 +15,14 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
       <main className="mx-auto max-w-md p-6">
         <Alert variant="warning" title="Chưa mở được phiên đăng nhập">
           <p>{restoreError}</p>
-          <Button type="button" size="sm" className="mt-2" onClick={() => window.location.reload()}>
-            Thử lại
-          </Button>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button type="button" size="sm" onClick={() => window.location.reload()}>
+              Thử lại
+            </Button>
+            <Button type="button" size="sm" variant="secondary" onClick={signOut}>
+              Đăng nhập lại từ đầu
+            </Button>
+          </div>
         </Alert>
       </main>
     );
