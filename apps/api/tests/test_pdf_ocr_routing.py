@@ -369,6 +369,8 @@ async def test_picture_too_large_to_draw_keeps_the_pdf_text(monkeypatch: pytest.
         page.insert_image(fitz.Rect(50, 600, 350, 825), stream=make_image((400, 300)))
 
     monkeypatch.setattr(parser, "MAX_PAGE_IMAGE_PIXELS", 10_000)
+    # Trang không vẽ được không được chiếm lượt OCR duy nhất.
+    monkeypatch.setattr(settings, "OCR_MAX_PAGES", 1)
     ocr = FakeOCR()
     result = await read(ocr, with_picture, mixed_columns)
 
@@ -418,6 +420,26 @@ async def test_pages_with_text_are_read_in_parallel_and_stay_in_order():
 
 
 async def test_ocr_error_on_a_scanned_page_still_fails():
-    """Trang scan không có gì để giữ; báo lỗi để giáo viên thử lại."""
+    """Trang scan không có gì để giữ; báo lỗi sớm, không tốn tiền cho trang đã đủ chữ."""
+    ocr = FakeOCR(error=RuntimeError("OCR sập"))
     with pytest.raises(RuntimeError):
-        await read(FakeOCR(error=RuntimeError("OCR sập")), one_column, scan)
+        await read(ocr, mixed_columns, scan)
+
+    assert ocr.calls == ["Page 2"]
+
+
+async def test_hanging_ocr_keeps_the_pdf_text(monkeypatch: pytest.MonkeyPatch):
+    class HangingOCR(FakeOCR):
+        async def extract_markdown_from_image(self, *, page_label: str, **_: object) -> str:
+            self.calls.append(page_label)
+            await asyncio.Event().wait()
+            raise AssertionError("không tới đây")
+
+    monkeypatch.setattr(parser, "OPTIONAL_OCR_TIMEOUT_SEC", 0.01)
+    ocr = HangingOCR()
+    async with asyncio.timeout(10):
+        result = await read(ocr, mixed_columns)
+
+    assert ocr.calls == ["Page 1"]
+    assert result.ocr_used is False
+    assert "net force" in result.text

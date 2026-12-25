@@ -69,6 +69,8 @@ COLUMN_MIDDLE_SLACK = 30
 MIXED_MIN_SENTENCES = 8
 # Kết quả OCR ngắn hơn ngần này lần chữ gốc thì coi là đọc sót.
 OCR_MIN_LENGTH_RATIO = 0.5
+# Trang đã đủ chữ chỉ chờ OCR ngần này giây: giáo viên đang đợi tải tài liệu xong.
+OPTIONAL_OCR_TIMEOUT_SEC = 60.0
 _OLE_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
 _CONTROL_CHARS = re.compile(r"[\x00-\x08\x0e-\x1f\x7f-\x9f]")
 _CUT_POINTS = tuple(re.compile(p) for p in (r"\n[ \t]*\n", r"\n", r"[.!?…;]\s", r"\s"))
@@ -626,13 +628,14 @@ class DocumentProcessor:
         ocr_failed = False
 
         async def improve(number: int, text: str, image: bytes) -> None:
-            """Trang đã đủ chữ: OCR lỗi hoặc đọc sót thì giữ lớp chữ."""
+            """Trang đã đủ chữ: OCR lỗi, quá chậm hoặc đọc sót thì giữ lớp chữ."""
             nonlocal ocr_failed, ocr_used
             async with limit:
                 if ocr_failed:  # tránh chờ hết hạn từng trang
                     return
                 try:
-                    markdown = await read(number, image)
+                    async with asyncio.timeout(OPTIONAL_OCR_TIMEOUT_SEC):
+                        markdown = await read(number, image)
                 except Exception:
                     logger.warning("OCR lỗi ở trang %s, giữ lớp chữ", number, exc_info=True)
                     ocr_failed = True
