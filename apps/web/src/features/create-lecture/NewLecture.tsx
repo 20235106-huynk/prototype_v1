@@ -5,11 +5,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import React, { useState } from "react";
 import type { Lecture } from "@lecture/design-system";
+import { useCostConfirm } from "@/features/cost-confirm/use-cost-confirm";
 import { usePacks } from "@/features/subject-packs/use-packs";
 import { ApiError, getEstimate, proposeOutline, quickCreate } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { Alert, Button, Card, CardContent, CardHeader, CardTitle } from "@/ui";
-import { CostConfirmDialog } from "./CostConfirmDialog";
 import { CreateLectureForm } from "./CreateLectureForm";
 import { DraftConflict } from "./DraftConflict";
 import { MissingInputs } from "./MissingInputs";
@@ -17,21 +17,14 @@ import { hasUnreadPages } from "./page-range";
 import { readChosenPages } from "./read-chosen-pages";
 import { useNewLesson } from "./use-new-lesson";
 
-/** Việc tốn credit đang chờ giáo viên đồng ý. */
-interface PendingCharge {
-  title: string;
-  cost: number;
-  start: () => Promise<void>;
-}
-
 export function NewLecture() {
-  const { token, user, refreshUser } = useAuth();
+  const { token, refreshUser } = useAuth();
   const router = useRouter();
   const { packs } = usePacks();
   const lesson = useNewLesson();
   const { material, pages } = lesson;
   const { busy: submitting, error, run } = lesson.submission;
-  const [charge, setCharge] = useState<PendingCharge | null>(null);
+  const { runPaid, costDialog } = useCostConfirm();
   /** Phần còn thiếu vừa phát hiện khi đọc trang: dừng lại cho giáo viên xem đã. */
   const [newlyMissing, setNewlyMissing] = useState<string[]>([]);
 
@@ -59,13 +52,7 @@ export function NewLecture() {
     return unseen.length === 0 ? lecture : null;
   };
 
-  const propose = async (lecture: Lecture) => {
-    try {
-      await proposeOutline(token, lecture.id);
-    } catch (err) {
-      // Máy chủ chưa làm phần này (501) thì vẫn mở bài để tự viết dàn ý.
-      if (!(err instanceof ApiError && err.status === 501)) throw err;
-    }
+  const openAfterRun = (lecture: Lecture) => {
     refreshUser();
     open(lecture);
   };
@@ -74,13 +61,19 @@ export function NewLecture() {
     run(async () => {
       const lecture = await prepare();
       if (!lecture) return;
-      const { outline_cost } = await getEstimate(token, lecture.id);
-      if (outline_cost === 0) return propose(lecture);
-      setCharge({
+      const agreed = await runPaid({
         title: "Hết lượt đề xuất dàn ý miễn phí hôm nay",
-        cost: outline_cost,
-        start: () => propose(lecture),
+        quote: async () => (await getEstimate(token, lecture.id)).outline_cost,
+        start: async (expected_cost) => {
+          try {
+            await proposeOutline(token, lecture.id, { expected_cost });
+          } catch (err) {
+            // Máy chủ chưa làm phần này (501) thì vẫn mở bài để tự viết dàn ý.
+            if (!(err instanceof ApiError && err.status === 501)) throw err;
+          }
+        },
       });
+      if (agreed) openAfterRun(lecture);
     });
 
   const submitManual = () =>
@@ -93,23 +86,13 @@ export function NewLecture() {
     run(async () => {
       const lecture = await prepare();
       if (!lecture) return;
-      const { slides_cost } = await getEstimate(token, lecture.id);
-      setCharge({
+      const agreed = await runPaid({
         title: "Tạo nhanh: tự lên dàn ý và soạn slide",
-        cost: slides_cost,
-        start: async () => {
-          await quickCreate(token, lecture.id);
-          refreshUser();
-          open(lecture);
-        },
+        quote: async () => (await getEstimate(token, lecture.id)).slides_cost,
+        start: () => quickCreate(token, lecture.id),
       });
+      if (agreed) openAfterRun(lecture);
     });
-
-  const confirmCharge = () => {
-    if (!charge) return;
-    setCharge(null);
-    run(charge.start);
-  };
 
   return (
     <Card>
@@ -188,15 +171,7 @@ export function NewLecture() {
             tiếp.
           </Alert>
         )}
-        {charge && (
-          <CostConfirmDialog
-            title={charge.title}
-            cost={charge.cost}
-            balance={user?.credit_balance ?? 0}
-            onConfirm={confirmCharge}
-            onCancel={() => setCharge(null)}
-          />
-        )}
+        {costDialog}
       </CardContent>
     </Card>
   );
