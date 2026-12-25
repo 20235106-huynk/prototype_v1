@@ -13,8 +13,8 @@ from openai import AsyncOpenAI
 from openpyxl import load_workbook
 
 from app.core.config import settings
+from app.core.llm_json import extract_json
 from app.domains.curricula.schemas import MAX_ITEMS, CurriculumItem
-from app.domains.lectures.pack_assistant import PackAssistantService
 from app.domains.lectures.standards_check import LessonActivity
 from app.domains.materials.parser import _FITZ_LOCK, DocumentProcessor, _check_office
 
@@ -269,7 +269,7 @@ async def _ask_llm(chunk: str, last_topic: str) -> dict[str, Any]:
             temperature=0,
             response_format={"type": "json_object"},
         )
-    raw = PackAssistantService._extract_json(response.choices[0].message.content or "")
+    raw = extract_json(response.choices[0].message.content or "")
     try:
         data = json.loads(raw)
     except json.JSONDecodeError as error:
