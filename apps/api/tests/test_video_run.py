@@ -553,6 +553,46 @@ async def test_two_stops_at_once_keep_the_refund(
 
 
 @pytest.mark.parametrize(
+    ("already_refunded", "voiced", "refunds"),
+    [(False, False, [15]), (True, False, [15]), (False, True, [])],
+)
+async def test_lecture_deleted_while_the_renderer_is_asked(
+    api: httpx.AsyncClient,
+    sessions: Sessions,
+    committed_user: User,
+    monkeypatch: pytest.MonkeyPatch,
+    already_refunded: bool,
+    voiced: bool,
+    refunds: list[int],
+):
+    """Lần chạy bị dừng ở tab khác rồi bài bị xóa: video còn chờ thì vẫn hoàn đúng một lần."""
+    lecture = await _lecture(sessions, committed_user, _deck("Một"))
+    job_id = await _start_at_renderer(api, sessions, lecture)
+    if voiced:
+        await video_worker._mark_voiced(job_id)
+
+    async def cancel(self: RemotionClient) -> bool:
+        async with sessions() as db:
+            if already_refunded:
+                await runs.refund_failed_run(db, job_id=job_id, reason="Lỗi")
+            else:
+                (await db.get_one(LectureJob, job_id)).status = LectureJobStatus.CANCELLED
+                await db.commit()
+        assert (await api.delete(f"/{lecture.id}")).status_code == 204
+        return True
+
+    monkeypatch.setattr(RemotionClient, "cancel", cancel)
+    async with asyncio.timeout(20):
+        stopped = await api.post(f"/{lecture.id}/runs/{job_id}/cancel")
+
+    assert stopped.status_code == 404
+    assert await _amounts(sessions, committed_user) == [-15, *refunds]
+    async with sessions() as db:
+        user = await db.get_one(User, committed_user.id)
+        assert user.credit_balance == 15 + sum(refunds)
+
+
+@pytest.mark.parametrize(
     ("change", "status", "refunds"),
     [("completed", "completed", []), ("failed", "failed", [15]), ("voiced", "cancelled", [])],
 )

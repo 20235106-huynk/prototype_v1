@@ -3,7 +3,7 @@
 from uuid import UUID
 
 from fastapi import HTTPException, status
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,7 +16,7 @@ LOCK_NOT_AVAILABLE = "55P03"  # mã lỗi của PostgreSQL khi NOWAIT gặp dòn
 
 
 async def delete_lecture(db: AsyncSession, *, lecture_id: UUID, user_id: UUID) -> None:
-    """Xóa bài cùng các lần chạy. Hàm này commit `db`. Đang có lần chạy thì 409.
+    """Xóa bài cùng các lần chạy. Hàm này commit `db`. Đang có lần chạy hoặc đang được sửa thì 409.
 
     Khóa dòng user trước, giống start_run, nên không có lần chạy nào mở ra giữa lúc kiểm tra và xóa.
     Sổ cái credit giữ nguyên: khóa ngoại tự bỏ liên kết tới lần chạy đã xóa.
@@ -27,9 +27,9 @@ async def delete_lecture(db: AsyncSession, *, lecture_id: UUID, user_id: UUID) -
         .with_for_update()
         .execution_options(populate_existing=True)
     )
-    runs = await _lock_runs(db, lecture_id)
+    runs = await _lock_runs_and_lectures(db, lecture_id)
     if any(run.status not in FINISHED_STATUSES for run in runs):
-        raise _busy()
+        raise conflict("run_active", "Bài đang có lần chạy AI. Hãy dừng hoặc chờ xong rồi xóa.")
     keep_quota_of_deleted_runs(user, runs)
     await db.flush()
     deleted = await db.scalar(
@@ -43,15 +43,12 @@ async def delete_lecture(db: AsyncSession, *, lecture_id: UUID, user_id: UUID) -
     await db.commit()
 
 
-def _busy() -> HTTPException:
-    return conflict("run_active", "Bài đang có lần chạy AI. Hãy dừng hoặc chờ xong rồi xóa.")
+async def _lock_runs_and_lectures(db: AsyncSession, lecture_id: UUID) -> list[LectureJob]:
+    """Khóa mọi dòng mà lệnh xóa đụng tới, không chờ. Trả các lần chạy của bài.
 
-
-async def _lock_runs(db: AsyncSession, lecture_id: UUID) -> list[LectureJob]:
-    """Khóa các lần chạy mà không chờ.
-
-    cancel_run khóa lần chạy trước rồi mới khóa user để hoàn tiền, ngược với ở đây. Chờ nó thì hai
-    bên kẹt nhau, nên coi như bài đang bận.
+    Bài nhân bản cũng bị đụng tới, vì khóa ngoại xóa source_lecture_id của nó. cancel_run và
+    finish_run khóa lần chạy, bài rồi mới tới user để hoàn tiền, ngược với ở đây. Chờ chúng thì
+    hai bên kẹt nhau, nên coi như bài đang bận.
     """
     try:
         rows = await db.scalars(
@@ -60,8 +57,16 @@ async def _lock_runs(db: AsyncSession, lecture_id: UUID) -> list[LectureJob]:
             .with_for_update(nowait=True)
             .execution_options(populate_existing=True)
         )
+        await db.execute(
+            select(Lecture.id)
+            .where(or_(Lecture.id == lecture_id, Lecture.source_lecture_id == lecture_id))
+            .with_for_update(nowait=True)
+        )
         return list(rows)
     except DBAPIError as error:
         if getattr(error.orig, "sqlstate", None) == LOCK_NOT_AVAILABLE:
-            raise _busy() from error
+            raise conflict(
+                "run_active",
+                "Bài này hoặc bản sao của nó đang được cập nhật. Hãy thử lại sau ít giây.",
+            ) from error
         raise

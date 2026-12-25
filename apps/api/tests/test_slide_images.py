@@ -364,6 +364,28 @@ async def test_material_image_of_another_user_is_404(
     assert response.status_code == 404
 
 
+async def test_material_deleted_while_attaching_its_image_is_404(
+    client, db_session, normal_user, user_headers, monkeypatch
+):
+    lecture = await _lecture(db_session, normal_user)
+    image = await _material_image(db_session, normal_user)
+    storage = get_storage()
+    copy_key = storage.copy_key
+
+    async def delete_then_copy(source_key: str, target_key: str) -> str:
+        await storage.delete_key(source_key)
+        return await copy_key(source_key, target_key)
+
+    monkeypatch.setattr(storage, "copy_key", delete_then_copy)
+
+    response = await client.put(
+        _url(lecture), headers=user_headers, data={"material_image_id": str(image.id)}
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Không tìm thấy hình trong tài liệu."
+
+
 async def test_slide_id_cannot_escape_lecture_folder():
     key = await slide_images.save_slide_image(uuid.uuid4(), "../../x", b"a", "png")
 

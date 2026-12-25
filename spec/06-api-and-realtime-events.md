@@ -92,7 +92,7 @@ Phí của `outline`, `narration`, `narration/preview` và `videos` có thể đ
 | `GET` | `/lectures/{lecture_id}/video.mp4` | 0 | Tải video mới nhất: `307` sang URL có hạn |
 | `PUT` / `DELETE` | `/lectures/{lecture_id}/share` | 0 | Bật hoặc tắt link chia sẻ video. Bật khi chưa có video trả `409 not_ready`; đang bật thì giữ link cũ, tắt rồi bật lại thì ra link mới |
 | `POST` | `/lectures/{lecture_id}/duplicate` | 0 | Nhân bản thông tin, dàn ý, slide và file hình thành bài mới (`201`); không chép âm thanh, video, lần chạy, link chia sẻ. Mất file hình thì slide đó về khung chờ |
-| `DELETE` | `/lectures/{lecture_id}` | 0 | Xóa bài cùng các lần chạy (`204`), rồi dọn hình, lời đọc và video. Đang có lần chạy thì `409 run_active`. Chỉ chủ bài xóa được, link chia sẻ thành `404`; sổ cái credit giữ nguyên, lượt miễn phí đã dùng trong ngày không được trả lại (`PR-PIPE-09`) |
+| `DELETE` | `/lectures/{lecture_id}` | 0 | Xóa bài cùng các lần chạy (`204`), rồi dọn hình, lời đọc và video. Đang có lần chạy, hoặc bài hay bản sao của nó đang được cập nhật, thì `409 run_active`. Chỉ chủ bài xóa được, link chia sẻ thành `404`; sổ cái credit giữ nguyên, lượt miễn phí đã dùng trong ngày không được trả lại (`PR-PIPE-09`) |
 | `GET` | `/lectures/{lecture_id}/stream` | 0 | Luồng **SSE** của lần chạy đang hoạt động (nhận JWT qua header hoặc `?token=`) |
 
 **Dành cho học sinh, không cần đăng nhập:**

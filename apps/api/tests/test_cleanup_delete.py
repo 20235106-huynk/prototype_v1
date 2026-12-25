@@ -3,6 +3,7 @@
 import asyncio
 import uuid
 from collections.abc import AsyncGenerator, Coroutine
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -485,6 +486,31 @@ async def test_deleting_does_not_give_free_runs_back(
     assert await left() == (full[0] - 4, full[1] - 2)
 
 
+async def test_runs_from_yesterday_do_not_use_up_today(
+    api, headers, real_sessions: Sessions, committed_user: User
+):
+    yesterday = datetime.now(UTC) - timedelta(days=1)
+    async with real_sessions() as db:
+        user = await db.get_one(User, committed_user.id)
+        user.deleted_outline_runs, user.deleted_narration_runs = 3, 2
+        user.deleted_runs_date = yesterday.date()
+        await db.commit()
+    lecture = await _lecture(real_sessions, committed_user)
+    for kind in (RunKind.OUTLINE, RunKind.NARRATION):
+        await _run(real_sessions, lecture, kind=kind, created_at=yesterday)
+    await _run(real_sessions, lecture, kind=RunKind.OUTLINE)
+
+    response = await api.delete(f"{API}/lectures/{lecture.id}", headers=headers)
+
+    assert response.status_code == 204
+    async with real_sessions() as db:
+        user = await db.get_one(User, committed_user.id)
+        assert (user.deleted_outline_runs, user.deleted_narration_runs) == (1, 0)
+        assert user.deleted_runs_date == datetime.now(UTC).date()
+        left = await free_runs_left(db, user_id=user.id, kind=RunKind.NARRATION)
+        assert left == settings.DAILY_FREE_NARRATION_RUNS
+
+
 # --- Đua nhau ---
 
 
@@ -508,7 +534,7 @@ async def test_run_and_delete_at_once_never_both_win(
     async def start() -> bool:
         async with real_sessions() as db:
             try:
-                await runs.start_run(db, lecture_id=lecture.id, kind=RunKind.SLIDES, cost=1)
+                await runs.start_run(db, lecture_id=lecture.id, kind=RunKind.SLIDES)
             except HTTPException as error:
                 assert error.status_code == 404
                 return False
@@ -542,6 +568,28 @@ async def test_run_being_cancelled_blocks_deleting(
 
     assert (response.status_code, response.json()["detail"]["code"]) == (409, "run_active")
     assert await _count(real_sessions, Lecture, Lecture.id == lecture.id) == 1
+
+
+@pytest.mark.parametrize("locked", ["original", "copy"])
+async def test_lecture_or_copy_being_updated_blocks_deleting(
+    api, headers, real_sessions: Sessions, committed_user: User, locked: str
+):
+    """finish_run giữ dòng bài rồi mới chờ dòng user, nên lệnh xóa không được chờ dòng bài."""
+    lecture = await _lecture(real_sessions, committed_user)
+    copy = await _lecture(real_sessions, committed_user, source_lecture_id=lecture.id)
+    busy_id = lecture.id if locked == "original" else copy.id
+
+    async with real_sessions() as db:
+        await db.execute(select(Lecture.id).where(Lecture.id == busy_id).with_for_update())
+        response = await asyncio.wait_for(
+            api.delete(f"{API}/lectures/{lecture.id}", headers=headers), 5
+        )
+
+    assert response.status_code == 409
+    assert "bản sao" in response.json()["detail"]["message"]
+    async with real_sessions() as db:
+        assert await db.get(Lecture, lecture.id) is not None
+        assert (await db.get_one(Lecture, copy.id)).source_lecture_id == lecture.id
 
 
 async def test_second_pass_removes_files_written_after_the_delete(
