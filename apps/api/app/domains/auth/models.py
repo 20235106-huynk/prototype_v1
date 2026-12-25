@@ -34,6 +34,11 @@ class User(TimestampMixin, Base):
     preview_quota_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     daily_extraction_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     extraction_quota_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # Lượt dàn ý và lời đọc đã dùng trong ngày deleted_runs_date của các bài đã xóa. Bài còn thì
+    # đếm theo lecture_jobs (free_runs_left).
+    deleted_outline_runs: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    deleted_narration_runs: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    deleted_runs_date: Mapped[date | None] = mapped_column(Date, nullable=True)
 
     materials = relationship("LearningMaterial", back_populates="user", cascade="all, delete-orphan")
     lectures = relationship("Lecture", back_populates="user", cascade="all, delete-orphan")

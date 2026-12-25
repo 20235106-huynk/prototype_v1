@@ -1,7 +1,7 @@
 """Hình của slide: tạo bằng AI, tải lên, hình trong tài liệu, hình vẽ từ thông số, gỡ hình.
 
-File ảnh cũ không xóa ở đây vì bản slide trước và previous_slide có thể còn dùng; PR-PIPE-09
-dọn theo thư mục của bài.
+File ảnh cũ không xóa ở đây vì bản slide trước và previous_slide có thể còn dùng; xóa bài thì cả
+thư mục của bài được dọn (app/domains/cleanup.py).
 """
 
 import asyncio
@@ -141,10 +141,14 @@ async def _own_material_image_key(db: AsyncSession, image_id: UUID, user_id: UUI
         .where(MaterialImage.id == image_id, LearningMaterial.user_id == user_id)
     )
     if key is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy hình trong tài liệu."
-        )
+        raise _material_image_not_found()
     return key
+
+
+def _material_image_not_found() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy hình trong tài liệu."
+    )
 
 
 async def attach_image(
@@ -164,7 +168,11 @@ async def attach_image(
         # Chép sang thư mục bài để xóa học liệu không làm mất hình trên slide.
         extension = PurePosixPath(source_key).suffix.lstrip(".").lower() or "png"
         key = _image_key(lecture.id, slide_id, source_key.encode(), extension)
-        await get_storage().copy_key(source_key, key)
+        try:
+            await get_storage().copy_key(source_key, key)
+        except FileNotFoundError as error:
+            # Tài liệu vừa bị xóa ở tab khác.
+            raise _material_image_not_found() from error
     else:
         key = await save_slide_image(lecture.id, slide_id, data, extension)
 

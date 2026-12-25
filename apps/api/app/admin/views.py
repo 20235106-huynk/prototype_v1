@@ -93,6 +93,9 @@ class UserAdmin(ModelView, model=User):
         # Bộ đếm do hệ thống tự ghi.
         User.daily_extraction_count,
         User.extraction_quota_date,
+        User.deleted_outline_runs,
+        User.deleted_narration_runs,
+        User.deleted_runs_date,
         User.created_at,
         User.updated_at,
     ]

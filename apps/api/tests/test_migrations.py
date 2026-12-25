@@ -17,6 +17,7 @@ API_DIR = Path(__file__).resolve().parents[1]
 BEFORE_SPLIT = "0003_credit_tx_idempotency_key"
 VECTOR_INDEX = "0007_add_material_sections_hnsw"
 PACK_DESIGN = "0008_subject_pack_design_preset"
+DELETED_RUNS = "0009_deleted_run_counts"
 
 
 async def _alembic(run: Callable[..., None], *args: str) -> None:
@@ -206,6 +207,35 @@ async def test_pack_design_columns_both_ways(empty_database_url: str):
     await _alembic(command.upgrade, "head")
     await _alembic(command.check)
     assert await pack() == before | added
+
+
+async def test_deleted_run_counts_both_ways_with_an_existing_user(empty_database_url: str):
+    await _alembic(command.upgrade, PACK_DESIGN)
+    db = await _connect(empty_database_url)
+    await db.execute(
+        "INSERT INTO users (id, email, hashed_password, credit_balance, created_at, updated_at)"
+        " VALUES ($1, 'teacher@example.com', 'not-a-real-hash', 90, now(), now())",
+        uuid.uuid4(),
+    )
+    await db.close()
+
+    async def user() -> dict:
+        db = await _connect(empty_database_url)
+        row = await db.fetchrow("SELECT * FROM users")
+        await db.close()
+        return dict(row)
+
+    before = await user()
+    await _alembic(command.upgrade, DELETED_RUNS)
+    added = {"deleted_outline_runs": 0, "deleted_narration_runs": 0, "deleted_runs_date": None}
+    assert await user() == before | added
+
+    await _alembic(command.downgrade, "-1")
+    assert await user() == before
+
+    await _alembic(command.upgrade, "head")
+    await _alembic(command.check)
+    assert await user() == before | added
 
 
 async def test_database_password_may_contain_percent_sign(

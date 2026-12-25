@@ -9,12 +9,15 @@ from typing import Any
 import httpx
 import pytest
 from botocore.exceptions import ConnectTimeoutError
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.storage import LocalStorageProvider
 from app.domains.auth.models import User
+from app.domains.credits.models import CreditTransaction
 from app.domains.lectures import runs
 from app.domains.lectures.composer import LectureComposer
+from app.domains.lectures.deletion import delete_lecture
 from app.domains.lectures.models import LectureJob, LectureJobStatus, RunKind
 from app.media import ImageGenService, RemotionClient, TTSService
 from app.workers import common
@@ -239,6 +242,31 @@ async def test_stop_while_waiting_refunds_and_frees_the_lecture(
     assert await task == "stopped"
     assert run.tries == 1
     assert await _outcome(sessions, job_id) == (LectureJobStatus.CANCELLED, [-10, 10])
+
+
+async def test_lecture_deleted_while_waiting_is_refunded_once(
+    monkeypatch: pytest.MonkeyPatch, sessions: Sessions, committed_user: User
+):
+    """Bấm Dừng lúc chờ chạy lại rồi xóa bài: worker dậy không thấy lần chạy thì thôi."""
+    job_id = await _slides_job(sessions, committed_user)
+    lecture, _, _ = await _reload(sessions, job_id)
+    run = FakeRun(BUSY, "completed")
+    monkeypatch.setattr(common, "RETRY_DELAY_SEC", 0.5)
+    task = asyncio.create_task(run(job_id))
+    await _wait_for_retry(sessions, job_id)
+
+    await _cancel(sessions, job_id)
+    async with sessions() as db:
+        await delete_lecture(db, lecture_id=lecture.id, user_id=committed_user.id)
+
+    assert not task.done()
+    assert await task == "stopped"
+    assert run.tries == 1
+    async with sessions() as db:
+        amounts = await db.scalars(
+            select(CreditTransaction.amount).where(CreditTransaction.user_id == committed_user.id)
+        )
+        assert sorted(amounts) == [-10, 10]
 
 
 async def test_stop_during_the_retry_is_not_refunded(

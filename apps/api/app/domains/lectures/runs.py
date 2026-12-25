@@ -286,9 +286,25 @@ async def cancel_run(db: AsyncSession, *, lecture_id: UUID, job_id: UUID) -> Lec
     if job.kind == RunKind.VIDEO and job.status == LectureJobStatus.ASSEMBLING_VIDEO:
         # Renderer có thể trả lời chậm nên nhả khóa rồi mới hỏi. Trong lúc đó lần chạy có thể đã
         # đổi, vì vậy khóa và đọc lại từ đầu.
+        user_id, cost = job.user_id, job.credit_cost
+        voiced = (job.run_input or {}).get("voiced")
         await db.commit()
         was_waiting = await _stop_render(job)
-        job = await _lock_run(db, lecture_id=lecture_id, job_id=job_id)
+        try:
+            job = await _lock_run(db, lecture_id=lecture_id, job_id=job_id)
+        except HTTPException:
+            # Lần bấm Dừng kia đã đặt cancelled mà không hoàn, rồi bài bị xóa: vẫn phải hoàn.
+            if was_waiting and not voiced and cost > 0:
+                await CreditService.refund_for_job(
+                    db,
+                    user_id=user_id,
+                    lecture_job_id=job_id,
+                    amount=cost,
+                    reason="Giáo viên dừng khi còn chờ.",
+                    job_deleted=True,
+                )
+                await db.commit()
+            raise
 
     refund_waiting_video = was_waiting and not (job.run_input or {}).get("voiced")
     # Bấm Dừng hai lần cùng lúc: renderer chỉ báo "còn chờ" cho một lần, còn lần kia có thể đặt
