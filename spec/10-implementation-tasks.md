@@ -124,11 +124,11 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/api/app/workers/lecture_jobs.py`
   - `apps/api/tests/test_run_billing.py` *(mới)*
 - **Checklist triển khai & Review PR**:
-  - [x] Viết một hàm `start_run(lecture, kind, cost)` dùng chung: kiểm tra trạng thái, tạo lần chạy, trừ credit và commit trong cùng giao dịch, rồi mới đưa vào hàng đợi
+  - [x] Viết một hàm `start_run(lecture, kind)` dùng chung: kiểm tra trạng thái, tính phí, tạo lần chạy, trừ credit và commit trong cùng giao dịch, rồi mới đưa vào hàng đợi
   - [x] Nếu đưa vào hàng đợi thất bại: đánh dấu lần chạy `failed` và hoàn tiền ngay
   - [x] Hoàn đúng `credit_cost` của lần chạy bị lỗi cho mọi `kind`, kể cả khi quá thời gian (`CancelledError`); worker tắt chủ động để ARQ chạy lại thì không hoàn
   - [x] Thay `COST_VIDEO_GENERATION` bằng `COST_VIDEO_EXPORT=15`; bỏ `estimate_upgrade_delta`; thêm `COST_OVER_QUOTA_RUN=1` và các biến hạn mức miễn phí theo ngày (`DAILY_FREE_*`) theo bảng cuối [02](02-database-and-billing.md)
-  - [x] Viết hàm kiểm tra hạn mức miễn phí ngày theo `user_id` (chỉ đếm lần thành công trong ngày UTC): còn lượt thì `cost = 0`, hết lượt thì `cost = COST_OVER_QUOTA_RUN`; thêm `GET /lectures/{id}/estimate` trả rõ phí thực tế và số lượt miễn phí còn lại hôm nay
+  - [x] Viết hàm kiểm tra hạn mức miễn phí ngày theo `user_id` (đếm lần thành công và lần đang chạy trong ngày UTC, xem [02](02-database-and-billing.md)): còn lượt thì `cost = 0`, hết lượt thì `cost = COST_OVER_QUOTA_RUN`; thêm `GET /lectures/{id}/estimate` trả rõ phí thực tế và số lượt miễn phí còn lại hôm nay
   - [x] Viết test: bấm đúp chỉ trừ một lần và lần sau nhận `409`; thiếu credit nhận `402` và không tạo lần chạy; vượt hạn mức ngày chuyển sang thu `1 credit` và lỗi vẫn được hoàn; Redis lỗi thì số dư không đổi
   - [x] Review PR: Mọi khoản trừ credit đều khóa dòng qua `CreditService` kèm `idempotency_key` hoàn tiền khi lỗi
 
@@ -518,7 +518,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/api/tests/test_rate_limit.py` *(mới)*
 - **Checklist triển khai & Review PR**:
   - [x] Viết dependency `rate_limit(scope, max_requests, window_seconds)` dùng bộ đếm nguyên tử `INCR` + `EXPIRE` trên Redis (có fallback bộ nhớ trong cho môi trường test không bật Redis)
-  - [x] Gắn vào `POST /auth/login` (10 lần/phút theo IP thực của client từ `X-Forwarded-For` / `request.client.host`, đồng thời bật `--proxy-headers --forwarded-allow-ips="*"` cho `uvicorn` trong `docker-compose.prod.yml` để không nhận nhầm IP nội bộ của container `caddy`), `POST /packs/generate-draft` (8 lần/phút theo `user_id`) và các lệnh chạy AI của bài giảng: `/outline`, `/slides`, `/quick-create`, `/rewrite`, `/images`, `/narration`, `/narration/preview`, `/videos` (tổng 10 lần/phút theo `user_id`), cùng `POST /curricula` khi có dùng AI
+  - [x] Gắn vào `POST /auth/login` (10 lần/phút theo IP thực của client từ `X-Forwarded-For` / `request.client.host`, đồng thời bật `--proxy-headers --forwarded-allow-ips="*"` cho `uvicorn` trong `docker-compose.prod.yml` để không nhận nhầm IP nội bộ của container `caddy`), `POST /packs/generate-draft` (8 lần/phút theo `user_id`) và các lệnh chạy AI của bài giảng: `/outline`, `/slides`, `/quick-create`, `/rewrite`, `/images`, `/narration`, `/narration/preview` (chỉ tính lượt đọc mới), `/videos` (tổng 10 lần/phút theo `user_id`), cùng `POST /curricula` khi có dùng AI
   - [x] Trả mã `429 Too Many Requests` kèm header `Retry-After` và thông báo tiếng Việt rõ ràng khi vượt ngưỡng
   - [x] Review PR: Với các route đã đăng nhập, bắt buộc tính giới hạn theo `user_id` thay vì IP để nhiều giáo viên cùng mạng Wi-Fi trường học không khóa nhầm nhau; với `/auth/login`, kiểm tra 2 IP `X-Forwarded-For` khác nhau có bộ đếm tách biệt
 

@@ -12,6 +12,7 @@ from app.core.database import AsyncSessionLocal
 from app.core.storage import StorageProvider, get_private_storage, get_storage
 from app.domains.lectures.models import Lecture, LectureJob, LectureJobStatus
 from app.domains.lectures.narration import voice_slide
+from app.domains.lectures.runs import FINISHED_STATUSES
 from app.domains.lectures.schemas import RenderOptions, VideoCustomization
 from app.domains.lectures.video_files import video_file_key
 from app.media import (
@@ -23,6 +24,7 @@ from app.media import (
 )
 from app.workers.common import (
     MAX_MEDIA_CONCURRENCY,
+    RunStopped,
     finish_run,
     lecture_run,
     parse_render_options,
@@ -69,9 +71,14 @@ def render_slide_pngs(
 
 
 async def _mark_voiced(job_id: UUID) -> None:
-    """Ghi lại là đã tốn tiền đọc giọng: dừng sau đó thì không hoàn (spec/11, mục 5)."""
+    """Ghi lại là có tốn tiền đọc giọng: dừng sau đó thì không hoàn (spec/11, mục 5).
+
+    Lần chạy đã dừng thì ném RunStopped để khỏi gọi TTS.
+    """
     async with AsyncSessionLocal() as db:
         job = await db.get_one(LectureJob, job_id, with_for_update=True)
+        if job.status in FINISHED_STATUSES:
+            raise RunStopped
         job.run_input = job.run_input | {"voiced": True}
         await db.commit()
 
@@ -81,10 +88,19 @@ async def voice_all_slides(
 ) -> list[tuple[bytes, str]]:
     """Đọc giọng cho mọi slide, dùng lại đoạn đã có. Trả (âm thanh, đuôi file) từng slide."""
     sem = asyncio.Semaphore(MAX_MEDIA_CONCURRENCY)
+    marking = asyncio.Lock()
     marked = False
 
-    async def voice_one(slide: SlideSpec) -> tuple[bytes, str]:
+    async def mark_once() -> None:
+        # Ghi trước khi gọi TTS. Ghi sau thì worker tắt giữa lúc lưu âm thanh và lúc ghi, lượt chạy
+        # lại thấy đoạn đã lưu nên không biết là đã tốn tiền.
         nonlocal marked
+        async with marking:
+            if not marked:
+                await _mark_voiced(job.id)
+                marked = True
+
+    async def voice_one(slide: SlideSpec) -> tuple[bytes, str]:
         async with sem:
             spoken = await voice_slide(
                 job.lecture_id,
@@ -92,10 +108,8 @@ async def voice_all_slides(
                 voice=options.voice,
                 language=language,
                 speech_rate=options.speech_rate,
+                before_tts=mark_once,
             )
-        if spoken.is_new and not marked:
-            marked = True
-            await _mark_voiced(job.id)
         # TODO(PR-AI-04): Lưu thêm captions (mốc thời gian từng cụm từ) do TTS trả về.
         # Tối thiểu 2 giây, như renderer, để mốc chapters khớp với video.
         slide.estimated_duration_sec = max(2.0, round(spoken.duration_sec + PAUSE_SEC, 2))
@@ -120,7 +134,9 @@ async def render_mp4(
             )
         except Exception as error:
             logger.warning("Remotion service failed (%r); falling back to FFmpeg.", error)
-            # Renderer cũng báo lỗi khi giáo viên bấm Dừng: lúc đó dòng này ném RunStopped.
+            # Renderer cũng báo lỗi khi giáo viên bấm Dừng. API đã lưu cancelled thì dòng dưới ném
+            # RunStopped. API chỉ lưu sau khi renderer trả lời lệnh hủy, nên có thể chưa kịp: lúc đó
+            # FFmpeg vẫn chạy, tới nhịp heartbeat kế mới bị tắt.
             async with AsyncSessionLocal() as db:
                 await update_progress(
                     db, job, LectureJobStatus.ASSEMBLING_VIDEO, 50, "Đang dựng video dạng ảnh tĩnh..."
