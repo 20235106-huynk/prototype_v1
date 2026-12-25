@@ -13,6 +13,7 @@ from app.domains.lectures.models import Lecture, LectureJob, LectureJobStatus
 from app.domains.lectures.narration import is_stale
 from app.domains.lectures.packs import resolve_subject_pack
 from app.domains.lectures.pricing import free_previews_left
+from app.domains.lectures.run_duration import typical_run_seconds
 from app.domains.lectures.runs import FINISHED_STATUSES
 from app.domains.lectures.schemas import (
     LectureDetail,
@@ -20,6 +21,7 @@ from app.domains.lectures.schemas import (
     LectureSummary,
     LectureVideo,
     RenderOptions,
+    SourceSection,
 )
 from app.domains.lectures.source import (
     lesson_sections,
@@ -97,8 +99,14 @@ async def to_lecture_detail(
             missing_outputs = find_missing_outputs(pack.standards, deck)
 
     options = RenderOptions.model_validate(lecture.render_options or {})
+    summary = to_lecture_summary(lecture)
+    typical_seconds = None
+    if summary.active_run:
+        typical_seconds = await typical_run_seconds(db, summary.active_run.kind)
     return LectureDetail(
-        **to_lecture_summary(lecture).model_dump(),
+        **summary.model_dump(),
+        source_sections=[SourceSection.model_validate(section) for section in sections],
+        active_run_typical_seconds=typical_seconds,
         include_images=lecture.include_images,
         teaching_goals=lecture.teaching_goals,
         objectives=lecture.objectives,

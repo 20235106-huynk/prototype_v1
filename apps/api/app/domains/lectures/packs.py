@@ -3,7 +3,7 @@ import re
 import secrets
 import unicodedata
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Any, Literal, get_args
 from uuid import UUID
 
 from fastapi import HTTPException, status
@@ -15,11 +15,26 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.domains.auth.models import User, UserRole
 from app.domains.lectures.models import CustomSubjectPack
 from app.domains.lectures.standards_check import SubjectStandards, load_default_standards
-from app.media.slide_spec import ThemeTokens, resolve_theme
+from app.media.slide_spec import (
+    SLIDE_ELEMENT_MODELS,
+    BackgroundMotif,
+    ThemeTokens,
+    resolve_theme,
+)
 
 logger = logging.getLogger(__name__)
 
 _DEFAULT_STANDARDS = load_default_standards()
+
+# Phong cách vẽ hình dùng chung cho hai gói (spec/04 mục 3.3).
+_SCIENCE_IMAGE_STYLE = (
+    "clean scientific vector illustration, crisp edges, isolated object on solid plain background, "
+    "high contrast, no text, no numbers"
+)
+_SOCIAL_IMAGE_STYLE = (
+    "clean editorial infographic illustration, balanced warm academic palette, isolated subject, "
+    "no text"
+)
 
 
 @dataclass(frozen=True)
@@ -34,16 +49,17 @@ class SubjectPack:
     slide_blueprint_rules: str
     teacher_style_guidelines: str
     preferred_layouts: list[str]
-    # TODO(PR-DS-02): Thêm preferred_elements, visual_style_prompt, background_motif.
     critic_rubric: list[str]
     default_theme: ThemeTokens = field(default_factory=ThemeTokens)
+    preferred_elements: list[str] = field(default_factory=list)  # tên khối trong slide_spec.py
+    visual_style_prompt: str = ""
+    background_motif: BackgroundMotif = "none"
     standards: SubjectStandards = field(default_factory=SubjectStandards)
     source: Literal["builtin", "custom"] = "builtin"
     owner_id: UUID | None = None
     is_public: bool = True
 
 
-# TODO(PR-DS-02): Điền 3 trường thiết kế mới cho cả 7 gói dựng sẵn.
 BUILTIN_SUBJECT_PACKS: dict[str, SubjectPack] = {
     "general": SubjectPack(
         id="general",
@@ -69,6 +85,9 @@ BUILTIN_SUBJECT_PACKS: dict[str, SubjectPack] = {
             "Lời giảng TTS tự nhiên như lời thầy cô nói trên lớp, không đọc chép nguyên chữ trên slide.",
         ],
         default_theme=resolve_theme("academic_dark"),
+        preferred_elements=["objective_list", "key_takeaways", "mini_quiz"],
+        visual_style_prompt="",
+        background_motif="none",
         standards=_DEFAULT_STANDARDS["general"],
     ),
     "stem_math_physics": SubjectPack(
@@ -97,6 +116,9 @@ BUILTIN_SUBJECT_PACKS: dict[str, SubjectPack] = {
             "Giải thích rõ ý nghĩa ký hiệu, không đưa quá 1 định lý lớn vào cùng một slide.",
         ],
         default_theme=resolve_theme("stem_blueprint"),
+        preferred_elements=["theorem_box", "formula_legend", "step_derivation", "pitfall_alert"],
+        visual_style_prompt=_SCIENCE_IMAGE_STYLE,
+        background_motif="blueprint_grid",
         standards=_DEFAULT_STANDARDS["stem_math_physics"],
     ),
     "natural_sciences": SubjectPack(
@@ -129,6 +151,9 @@ BUILTIN_SUBJECT_PACKS: dict[str, SubjectPack] = {
             "Có kết nối rõ ràng giữa kiến thức và hiện tượng thực tế.",
         ],
         default_theme=resolve_theme("modern_light"),
+        preferred_elements=["flow_diagram", "stat_cards", "cause_effect_matrix"],
+        visual_style_prompt=_SCIENCE_IMAGE_STYLE,
+        background_motif="none",
         standards=_DEFAULT_STANDARDS["natural_sciences"],
     ),
     "computer_science": SubjectPack(
@@ -156,6 +181,12 @@ BUILTIN_SUBJECT_PACKS: dict[str, SubjectPack] = {
             "Đoạn code đủ ngắn để đọc rõ trên khung 16:9 và ăn khớp với lời giảng.",
         ],
         default_theme=resolve_theme("academic_dark"),
+        preferred_elements=["code_spotlight", "io_trace", "flow_diagram", "complexity_chips"],
+        visual_style_prompt=(
+            "minimalist isometric tech vector icon, clean geometric shapes, "
+            "isolated subject on plain background, no text"
+        ),
+        background_motif="terminal_dots",
         standards=_DEFAULT_STANDARDS["computer_science"],
     ),
     "literature_history": SubjectPack(
@@ -186,6 +217,9 @@ BUILTIN_SUBJECT_PACKS: dict[str, SubjectPack] = {
             "Không tự suy diễn thêm sự kiện hay nhận định lịch sử không có căn cứ nguồn.",
         ],
         default_theme=resolve_theme("minimal_slate"),
+        preferred_elements=["stat_cards", "timeline_strip", "cause_effect_matrix", "source_quote"],
+        visual_style_prompt=_SOCIAL_IMAGE_STYLE,
+        background_motif="editorial_lines",
         standards=_DEFAULT_STANDARDS["literature_history"],
     ),
     "humanities_business": SubjectPack(
@@ -213,6 +247,9 @@ BUILTIN_SUBJECT_PACKS: dict[str, SubjectPack] = {
             "Thể hiện rõ lập luận so sánh hoặc nguyên nhân - kết quả.",
         ],
         default_theme=resolve_theme("modern_light"),
+        preferred_elements=["stat_cards", "timeline_strip", "cause_effect_matrix", "source_quote"],
+        visual_style_prompt=_SOCIAL_IMAGE_STYLE,
+        background_motif="editorial_lines",
         standards=_DEFAULT_STANDARDS["humanities_business"],
     ),
     "languages": SubjectPack(
@@ -240,12 +277,22 @@ BUILTIN_SUBJECT_PACKS: dict[str, SubjectPack] = {
             "Có ghi chú rõ những lỗi sai phổ biến cần tránh.",
         ],
         default_theme=resolve_theme("minimal_slate"),
+        preferred_elements=[
+            "vocab_card",
+            "grammar_pattern",
+            "dialogue_bubbles",
+            "error_correction_pair",
+        ],
+        visual_style_prompt=(
+            "friendly modern textbook character illustration, expressive, flat vector style, "
+            "isolated on plain background, no speech bubbles"
+        ),
+        background_motif="clean_cards",
         standards=_DEFAULT_STANDARDS["languages"],
     ),
 }
 
 
-# TODO(PR-DS-02): Chuyển cả 3 cột thiết kế mới sang SubjectPack.
 def _record_standards(record: CustomSubjectPack) -> SubjectStandards:
     try:
         return SubjectStandards.model_validate(record.standards_json or {})
@@ -253,6 +300,13 @@ def _record_standards(record: CustomSubjectPack) -> SubjectStandards:
         # Một gói hỏng dữ liệu không được làm sập danh sách gói của mọi người.
         logger.warning("standards_json của gói %s không hợp lệ", record.slug, exc_info=True)
         return SubjectStandards()
+
+
+def _known_elements(raw: Any) -> list[str]:
+    """Bỏ giá trị lạ. Form ở /admin ghi null khi ô bị xóa trắng."""
+    if not isinstance(raw, list):
+        return []
+    return [kind for kind in raw if isinstance(kind, str) and kind in SLIDE_ELEMENT_MODELS]
 
 
 def custom_record_to_pack(record: CustomSubjectPack) -> SubjectPack:
@@ -267,6 +321,14 @@ def custom_record_to_pack(record: CustomSubjectPack) -> SubjectPack:
         preferred_layouts=list(record.preferred_layouts or ["title", "bullets", "summary"]),
         critic_rubric=list(record.critic_rubric or []),
         default_theme=resolve_theme(record.default_theme_name),
+        # Giá trị lạ thì bỏ, để một gói hỏng không làm sập danh sách gói.
+        preferred_elements=_known_elements(record.preferred_elements),
+        visual_style_prompt=record.visual_style_prompt,
+        background_motif=(
+            record.background_motif
+            if record.background_motif in get_args(BackgroundMotif)
+            else "none"
+        ),
         standards=_record_standards(record),
         source="custom",
         owner_id=record.user_id,

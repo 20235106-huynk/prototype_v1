@@ -26,6 +26,7 @@ CONTENT_FIELDS = (
     "code_block",
     "code_language",
     "callout",
+    "elements",
     "speaker_notes",
 )
 
@@ -36,7 +37,7 @@ def _content(slide: SlideSpec | SlideInput) -> list:
     for field in CONTENT_FIELDS:
         value = getattr(slide, field)
         if isinstance(value, list):
-            value = [line for line in value if line.strip()]
+            value = [item for item in value if not isinstance(item, str) or item.strip()]
         values.append(value or None)
     return values
 
@@ -47,7 +48,8 @@ def _is_running(lecture: Lecture, *kinds: RunKind) -> bool:
 
 def _merge_slide(old: SlideSpec | None, new: SlideInput, number: int) -> SlideSpec:
     """Nội dung theo giáo viên; hình, âm thanh, đối chiếu, bản trước theo máy chủ."""
-    data = new.model_dump(exclude={"slide_id", "narration_confirmed"})
+    data = new.model_dump(exclude={"slide_id", "narration_confirmed", "elements"})
+    data["elements"] = new.elements or []  # model_copy không kiểm tra lại nên phải giữ nguyên model
     if old is None:
         slide = SlideSpec(
             slide_id=str(uuid4()), slide_number=number, grounding_status="manual", **data
@@ -82,6 +84,9 @@ async def save_deck(db: AsyncSession, lecture_id: UUID, body: SaveDeckRequest) -
         raise invalid("Có slide không còn trong bài. Hãy tải lại trước khi lưu.")
 
     kept = [(old[s.slide_id], s) for s in body.slides if s.slide_id is not None]
+    for before, s in kept:
+        if s.elements is None:
+            s.elements = before.elements
     changed = {before.slide_id for before, s in kept if _content(before) != _content(s)}
     ensure_slides_unlocked(lecture, changed | (old.keys() - set(sent)))
     if _is_running(lecture, RunKind.NARRATION) and any(

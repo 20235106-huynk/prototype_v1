@@ -153,6 +153,9 @@ async def test_pack_is_published_only_as_a_copy(
         critic_rubric=["Bám sát tài liệu gốc"],
         standards_json={"note": "riêng của gói"},
         default_theme_name="minimal_slate",
+        preferred_elements=["mini_quiz"],
+        visual_style_prompt="flat icons",
+        background_motif="clean_cards",
     )
     async with real_sessions() as db:
         db.add(pack)

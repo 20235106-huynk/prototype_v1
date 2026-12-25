@@ -1,7 +1,7 @@
 """Thêm bộ đếm lượt miễn phí của các bài đã xóa trong ngày (PR-PIPE-09).
 
-Revision ID: 0008_deleted_run_counts
-Revises: 0007_add_material_sections_hnsw
+Revision ID: 0009_deleted_run_counts
+Revises: 0008_subject_pack_design_preset
 Create Date: 2026-12-25 00:00:00.000000
 """
 
@@ -10,8 +10,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0008_deleted_run_counts"
-down_revision: str | None = "0007_add_material_sections_hnsw"
+revision: str = "0009_deleted_run_counts"
+down_revision: str | None = "0008_subject_pack_design_preset"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
