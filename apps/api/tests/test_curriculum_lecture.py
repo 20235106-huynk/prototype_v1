@@ -251,6 +251,52 @@ async def test_attaching_material_later_suggests_pages(
     assert _pages(sent) == (None, None)
 
 
+async def test_linking_keeps_the_page_range_sent_with_it(
+    client: httpx.AsyncClient, db_session: AsyncSession, normal_user: User, user_headers: dict
+):
+    """Web gửi lại khoảng trang đang lưu khi đổi bài, để trang không bị đổi ngầm."""
+    material = await _material(db_session, normal_user, pages=100, read=())
+    curriculum = await _curriculum(
+        db_session, normal_user, {"page_label": "84-88"}, {"page_label": "10-12"}
+    )
+    lecture = await _create(client, user_headers, material_id=str(material.id))
+
+    for item, pages in zip(curriculum.items, ((None, None), (3, 5)), strict=True):
+        response = await _patch(
+            client,
+            user_headers,
+            lecture,
+            curriculum_item_id=str(item.id),
+            source_page_start=pages[0],
+            source_page_end=pages[1],
+        )
+        assert response.status_code == 200, response.text
+        lecture = response.json()
+        assert _pages(lecture) == pages
+
+
+async def test_lecture_tells_its_curriculum_id_but_not_private_content(
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    normal_user: User,
+    admin_user: User,
+    user_headers: dict,
+):
+    curriculum = await _curriculum(db_session, admin_user, public=True)
+    item, curriculum_id = str(curriculum.items[0].id), str(curriculum.id)
+    lecture = await _create(client, user_headers)
+    assert lecture["curriculum_id"] is None
+    linked = (await _patch(client, user_headers, lecture, curriculum_item_id=item)).json()
+    assert linked["curriculum_id"] == curriculum_id
+
+    curriculum.is_public = False
+    await db_session.commit()
+    detail = await client.get(f"{LECTURES}/{lecture['id']}", headers=user_headers)
+    assert detail.json()["curriculum_id"] == curriculum_id
+    hidden = await client.get(f"/api/v1/curricula/{curriculum_id}", headers=user_headers)
+    assert hidden.status_code == 404
+
+
 async def _outline_frame(db: AsyncSession, lecture_id: str) -> list[str]:
     """Chạy đề xuất dàn ý và trả loại hoạt động của các phần."""
 

@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.redis import get_arq_pool
-from app.core.storage import get_storage
+from app.core.storage import get_private_storage
 from app.domains.auth.models import User, UserRole
 from app.domains.credits.daily_quota import add_use
 from app.domains.credits.models import CreditTransaction, CreditTransactionType
@@ -23,6 +23,7 @@ from app.domains.curricula.schemas import (
     CreateCurriculumForm,
     CurriculumDetailResponse,
     CurriculumResponse,
+    ExtractionQuota,
     UpdateCurriculumRequest,
 )
 from app.domains.lectures.pricing import cost_within_quota, free_extractions_left
@@ -39,6 +40,11 @@ def queue_job_id(curriculum_id: UUID) -> str:
 
 def _error(code: int, message: str) -> HTTPException:
     return HTTPException(status_code=code, detail=message)
+
+
+def _conflict(code: str, message: str) -> HTTPException:
+    detail = ConflictDetail(code=code, message=message).model_dump()
+    return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=detail)
 
 
 def _not_found() -> HTTPException:
@@ -87,6 +93,11 @@ async def get_curriculum(
     ):
         raise _not_found()
     return CurriculumDetailResponse.model_validate(curriculum)
+
+
+async def extraction_quota(db: AsyncSession, user: User) -> ExtractionQuota:
+    free_left = await free_extractions_left(db, user_id=user.id)
+    return ExtractionQuota(free_left=free_left, cost=cost_within_quota(free_left))
 
 
 # --- Tạo ---
@@ -153,10 +164,10 @@ async def create_curriculum(
     curriculum.status = CurriculumStatus.EXTRACTING
     curriculum.storage_key = f"curricula/{user.id}/{curriculum.id}/source{extension}"
     # TODO(PR-PIPE-09): Xóa file này nếu bước tính phí bên dưới thất bại.
-    await get_storage().upload_bytes(curriculum.storage_key, content)
+    await get_private_storage().upload_bytes(curriculum.storage_key, content)
 
     try:
-        await _add_and_charge(db, curriculum)
+        await _add_and_charge(db, curriculum, form.expected_cost)
         await db.commit()
     except Exception:
         await db.rollback()
@@ -182,7 +193,9 @@ async def create_curriculum(
     return CurriculumDetailResponse.model_validate(curriculum)
 
 
-async def _add_and_charge(db: AsyncSession, curriculum: Curriculum) -> None:
+async def _add_and_charge(
+    db: AsyncSession, curriculum: Curriculum, expected_cost: int | None
+) -> None:
     # Khóa dòng user trước khi đếm, để hai yêu cầu cùng lúc không cùng dùng lượt miễn phí cuối.
     user = await db.scalar(
         select(User)
@@ -191,6 +204,10 @@ async def _add_and_charge(db: AsyncSession, curriculum: Curriculum) -> None:
         .execution_options(populate_existing=True)
     )
     cost = cost_within_quota(await free_extractions_left(db, user_id=user.id))
+    if expected_cost is not None and expected_cost != cost:
+        raise _conflict(
+            "cost_changed", f"Phí vừa đổi thành {cost} credit. Bạn xem lại rồi bấm lần nữa nhé."
+        )
     # Tính lượt ngay khi tạo, để gửi nhiều file cùng lúc không vượt được hạn mức.
     user.daily_extraction_count, user.extraction_quota_date = add_use(
         user.daily_extraction_count, user.extraction_quota_date
@@ -274,12 +291,7 @@ async def update_curriculum(
     """Lưu bảng đã sửa. Chỉ Admin đặt được is_public."""
     curriculum = await _lock_editable(db, user, curriculum_id)
     if curriculum.status == CurriculumStatus.EXTRACTING:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=ConflictDetail(
-                code="run_active", message="AI đang tách bảng, hãy đợi xong rồi sửa."
-            ).model_dump(),
-        )
+        raise _conflict("run_active", "AI đang tách bảng, hãy đợi xong rồi sửa.")
     if body.status == "ready" and not any(item.lesson_title.strip() for item in body.items):
         raise _error(
             status.HTTP_422_UNPROCESSABLE_ENTITY, "Cần ít nhất một bài có tên trước khi duyệt."

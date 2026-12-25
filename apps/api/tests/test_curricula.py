@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import settings
 from app.core.database import get_db
-from app.core.storage import get_storage
+from app.core.storage import get_private_storage
 from app.domains.auth.models import User, UserRole
 from app.domains.credits.models import CreditTransaction
 from app.domains.curricula import extraction, service
@@ -210,7 +210,11 @@ async def test_vietnamese_xlsx_becomes_a_draft_table(api, headers, queue: FakeQu
         "periods": 2,
         "objectives": ["Nêu được khái niệm"],
         "page_label": "84-88",
+        "duration_minutes": 90,
+        "suggested_page_start": 84,
+        "suggested_page_end": 88,
     }
+    assert (long["duration_minutes"], long["suggested_page_start"]) == (None, None)
     assert len(long["lesson_title"]) <= 255 and long["periods"] is None
     assert last["lesson_title"] == "Bài ôn tập cuối năm"
 
@@ -434,6 +438,31 @@ async def test_over_quota_costs_one_credit_and_failure_refunds_it_once(
     assert await left() == 2
 
 
+async def test_quota_endpoint_and_agreed_cost(
+    api, headers, queue: FakeQueue, real_sessions, committed_user, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(settings, "DAILY_FREE_CURRICULUM_EXTRACTIONS", 1)
+
+    async def quota() -> dict:
+        response = await api.get(f"{URL}/quota", headers=headers)
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    assert await quota() == {"free_left": 1, "cost": 0}
+    assert (await _create(api, headers, pasted_text=TABLE, expected_cost=0)).status_code == 202
+    assert await quota() == {"free_left": 0, "cost": 1}
+
+    # Web còn tưởng là miễn phí: không được trừ tiền, không tạo gì.
+    refused = await _create(api, headers, pasted_text=TABLE, expected_cost=0)
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["detail"]["code"] == "cost_changed"
+    assert await _balance(real_sessions, committed_user) == 30
+    assert len((await api.get(URL, headers=headers)).json()) == 1
+
+    assert (await _create(api, headers, pasted_text=TABLE, expected_cost=1)).status_code == 202
+    assert await _balance(real_sessions, committed_user) == 29
+
+
 async def test_file_problem_found_in_the_worker_is_explained(
     api, headers, queue: FakeQueue, monkeypatch: pytest.MonkeyPatch
 ):
@@ -578,23 +607,26 @@ async def test_reaper_refunds_stuck_tables_only(
 ):
     monkeypatch.setattr(settings, "DAILY_FREE_CURRICULUM_EXTRACTIONS", 0)
     ids = [
-        uuid.UUID((await _create(api, headers, pasted_text=TABLE)).json()["id"]) for _ in range(3)
+        uuid.UUID((await _create(api, headers, pasted_text=TABLE)).json()["id"]) for _ in range(4)
     ]
-    stuck, waiting, fresh = ids
+    lost, died, waiting, fresh = ids
     old = datetime.now(UTC) - reaper.STALE_AFTER - timedelta(minutes=1)
     async with real_sessions() as session:
-        for curriculum_id in (stuck, waiting):
+        for curriculum_id in (lost, died, waiting):
             (await session.get(Curriculum, curriculum_id)).updated_at = old
+        (await session.get(Curriculum, died)).extraction_started_at = old
         await session.commit()
     redis = FakeRedis()
-    redis.queued.add(f"curriculum:{waiting}")
+    # Worker chết và khóa in-progress đã hết hạn thì job vẫn nằm trong hàng đợi như đang chờ.
+    redis.queued = {f"curriculum:{died}", f"curriculum:{waiting}"}
 
-    assert await reaper.reap_stale_jobs({"redis": redis}) == 1
+    assert await reaper.reap_stale_jobs({"redis": redis}) == 2
     assert await reaper.reap_stale_curricula({"redis": redis}) == 0
 
     async with real_sessions() as session:
         states = [(await session.get(Curriculum, i)).status for i in ids]
     assert states == [
+        CurriculumStatus.FAILED,
         CurriculumStatus.FAILED,
         CurriculumStatus.EXTRACTING,
         CurriculumStatus.EXTRACTING,
@@ -841,4 +873,4 @@ async def test_source_file_is_stored(api, headers, queue: FakeQueue, real_sessio
     async with real_sessions() as session:
         curriculum = await session.get(Curriculum, uuid.UUID(response.json()["id"]))
     assert curriculum.storage_key.endswith("/source.txt")
-    assert await get_storage().download_bytes(curriculum.storage_key) == "Bài một".encode()
+    assert await get_private_storage().download_bytes(curriculum.storage_key) == "Bài một".encode()

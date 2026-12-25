@@ -9,10 +9,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal
-from app.core.storage import StorageProvider, get_storage
+from app.core.storage import StorageProvider, get_private_storage, get_storage
 from app.domains.lectures.models import Lecture, LectureJob, LectureJobStatus
 from app.domains.lectures.narration import voice_slide
 from app.domains.lectures.schemas import RenderOptions, VideoCustomization
+from app.domains.lectures.video_files import video_file_key
 from app.media import (
     FFmpegVideoAssembler,
     RemotionClient,
@@ -164,9 +165,8 @@ async def run_video(ctx: dict[str, Any], job_id: str) -> str:
             db, job, LectureJobStatus.ASSEMBLING_VIDEO, 40, "Đang dựng video, có thể mất vài phút..."
         )
     video = await render_mp4(job, deck, audio, options)
-    # Lưu theo ID lần chạy, để video cũ còn nguyên cho tới khi video mới xong.
-    key = await get_storage().upload_bytes(
-        f"lectures/{job.lecture_id}/videos/{job_id}.mp4", video, content_type="video/mp4"
+    key = await get_private_storage().upload_bytes(
+        video_file_key(job.lecture_id, job.id), video, content_type="video/mp4"
     )
 
     async def save(_: AsyncSession, job: LectureJob, lecture: Lecture) -> None:

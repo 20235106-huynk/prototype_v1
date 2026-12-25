@@ -3,6 +3,7 @@
 /** Bước Chuẩn bị của một bài đã tạo: xem và sửa thông tin tiết dạy. */
 import React, { useEffect, useRef, useState } from "react";
 import type { Lecture, Material } from "@lecture/design-system";
+import { CurriculumPicker } from "@/features/create-lecture/CurriculumPicker";
 import { findMaterial } from "@/features/create-lecture/find-material";
 import { LessonFields } from "@/features/create-lecture/LessonFields";
 import {
@@ -19,6 +20,7 @@ import {
 } from "@/features/create-lecture/page-range";
 import { PageRangePicker } from "@/features/create-lecture/PageRangePicker";
 import { readChosenPages } from "@/features/create-lecture/read-chosen-pages";
+import { saveLesson } from "@/features/create-lecture/save-lesson";
 import { useMaterialUpload } from "@/features/create-lecture/use-material-upload";
 import { useRememberedPages } from "@/features/create-lecture/use-remembered-pages";
 import { usePacks } from "@/features/subject-packs/use-packs";
@@ -39,6 +41,8 @@ export function PrepareStep({ state, lecture }: { state: LectureState; lecture: 
   /** Chưa hỏi được máy chủ (ví dụ mất mạng), nên chưa biết tài liệu còn hay không. */
   const [materialError, setMaterialError] = useState("");
   const [loadAttempt, setLoadAttempt] = useState(0);
+  /** Bài trong chương trình mà lần lưu vừa rồi không gắn được. */
+  const [lostItemId, setLostItemId] = useState<string | null>(null);
   const [pages, setPages] = useState<PageSelection>({
     pageStart: lecture.source_page_start ?? 1,
     pageEnd: lecture.source_page_end ?? 1,
@@ -84,7 +88,7 @@ export function PrepareStep({ state, lecture }: { state: LectureState; lecture: 
   const rangeProblem = paged ? pageRangeProblem(pages, material.page_count) : null;
 
   const { material_id: savedId, source_page_start: start, source_page_end: end } = lecture;
-  const pagesFor = useRememberedPages(
+  const { pagesFor, setLesson } = useRememberedPages(
     material,
     pages,
     savedId && start && end
@@ -122,10 +126,9 @@ export function PrepareStep({ state, lecture }: { state: LectureState; lecture: 
 
   const save = () =>
     run(async () => {
-      const saved = await updateLecture(token, lecture.id, {
-        ...lessonToPayload(values),
-        content_version: lecture.content_version,
-      });
+      const result = await saveLesson(token, lecture, lessonToPayload(values));
+      const saved = result.lecture;
+      setLostItemId(result.lostItemId);
       state.setLecture(saved);
       if (!material) return;
       const rangeChanged =
@@ -183,6 +186,15 @@ export function PrepareStep({ state, lecture }: { state: LectureState; lecture: 
             onChoose={chooseMaterial}
           />
           {paged && <PageRangePicker material={material} pages={pages} onChange={setPages} />}
+          <CurriculumPicker
+            values={values}
+            onChange={setValues}
+            material={material}
+            pages={pages}
+            onPagesChange={setPages}
+            onLessonChange={setLesson}
+            lostItemId={lostItemId}
+          />
           <LessonFields values={values} packs={packs} onChange={setValues} />
           <Button
             type="button"

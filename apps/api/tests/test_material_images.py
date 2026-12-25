@@ -14,7 +14,7 @@ from pptx import Presentation
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.core.storage import get_storage
+from app.core.storage import get_private_storage, get_storage
 from app.domains.auth.models import User
 from app.domains.materials import images as material_images
 from app.domains.materials import router as materials_router
@@ -379,7 +379,7 @@ async def test_parallel_reads_do_not_duplicate_images(
     material_id = uuid.uuid4()
     key = f"materials/{committed_user.id}/{material_id}/sach.pdf"
     pages = [[f"{n}. {LINE}", _picture(n)] for n in range(1, 41)]
-    await get_storage().upload_bytes(key, _pdf(pages))
+    await get_private_storage().upload_bytes(key, _pdf(pages))
     async with real_sessions() as db:
         db.add(
             LearningMaterial(

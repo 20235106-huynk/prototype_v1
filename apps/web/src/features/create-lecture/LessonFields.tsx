@@ -18,7 +18,6 @@ export function LessonFields({
 }) {
   const set = (patch: Partial<LessonValues>) => onChange({ ...values, ...patch });
 
-  // TODO(PR-FE-16): Thêm ô chọn chương trình và bài; chọn xong điền sẵn, vẫn cho nhập tay.
   return (
     <div className="space-y-4">
       <div className="grid gap-4 md:grid-cols-2">
@@ -45,7 +44,7 @@ export function LessonFields({
             min={5}
             max={240}
             value={values.durationMinutes}
-            onChange={(e) => set({ durationMinutes: Number(e.target.value) })}
+            onChange={(e) => set({ durationMinutes: Number(e.target.value), minutesTyped: true })}
             required
           />
         </div>

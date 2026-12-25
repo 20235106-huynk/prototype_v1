@@ -75,4 +75,5 @@ async def test_run_form_cannot_change_refund(client: httpx.AsyncClient):
     page = await client.get("/admin/lecture-job/create")
     assert page.status_code == 200
     assert 'name="progress"' in page.text
-    assert 'name="credit_cost"' not in page.text
+    for name in ("credit_cost", "run_input", "deck_snapshot"):
+        assert f'name="{name}"' not in page.text

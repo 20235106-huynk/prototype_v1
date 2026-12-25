@@ -12,6 +12,7 @@ from collections.abc import AsyncGenerator
 # Phải đặt trước khi import app: settings chỉ đọc môi trường một lần. Biến môi trường được ưu
 # tiên hơn file .env, nên khóa thật trong .env không lọt vào test.
 _storage_dir = tempfile.TemporaryDirectory(prefix="lecture-test-")
+_private_storage_dir = tempfile.TemporaryDirectory(prefix="lecture-test-private-")
 os.environ.update(
     {
         "APP_ENV": "test",
@@ -29,6 +30,7 @@ os.environ.update(
         "EMBEDDING_API_KEY": "",
         "STORAGE_BACKEND": "local",
         "LOCAL_STORAGE_DIR": _storage_dir.name,
+        "LOCAL_PRIVATE_STORAGE_DIR": _private_storage_dir.name,
     }
 )
 

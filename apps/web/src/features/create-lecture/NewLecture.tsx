@@ -155,6 +155,8 @@ export function NewLecture() {
             material={material}
             pages={pages}
             onPagesChange={lesson.setPages}
+            onLessonChange={lesson.setLesson}
+            lostItemId={lesson.lostItemId}
             onFilesChange={lesson.upload}
             onCancelUpload={lesson.cancelUpload}
             onChooseMaterial={lesson.chooseMaterial}

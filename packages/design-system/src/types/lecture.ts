@@ -106,6 +106,8 @@ export interface Lecture extends LectureSummary {
   source_page_start: number | null;
   source_page_end: number | null;
   curriculum_item_id: string | null;
+  /** Chương trình chứa bài trên. Có mã không có nghĩa là còn quyền xem chương trình đó. */
+  curriculum_id: string | null;
   source_lecture_id: string | null;
   outline: OutlineSection[] | null;
   outline_outdated: boolean;

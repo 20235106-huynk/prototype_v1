@@ -10,7 +10,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 
 from app.core.database import AsyncSessionLocal
-from app.core.storage import get_storage
+from app.core.storage import get_private_storage
 from app.domains.curricula import extraction
 from app.domains.curricula.models import Curriculum, CurriculumItem, CurriculumStatus
 from app.domains.curricula.service import fail_extraction
@@ -72,7 +72,7 @@ async def extract_curriculum(
     deadline = asyncio.timeout(EXTRACT_TIMEOUT_SEC)
     try:
         async with deadline:
-            content = await get_storage().download_bytes(storage_key)
+            content = await get_private_storage().download_bytes(storage_key)
             page_range = (page_start, page_end) if page_start and page_end else None
             text = await extraction.read_source(storage_key, content, page_range)
             result = await extraction.extract_items(text)
