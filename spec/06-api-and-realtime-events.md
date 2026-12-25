@@ -63,11 +63,13 @@
 ### 1.6. Bài giảng theo từng bước (`/api/v1/lectures`)
 Thiết kế theo [11-user-flow.md](11-user-flow.md), làm ở các thẻ `PR-FLOW-*`. Mọi đường dẫn yêu cầu đăng nhập và quyền sở hữu bài giảng. Các lệnh chạy AI trả `202 Accepted` kèm `job` vừa tạo, và trả `409` nếu bài đang có lần chạy khác.
 
+Phí của `outline`, `narration`, `narration/preview` và `videos` có thể đổi giữa lúc web hỏi `estimate` và lúc giáo viên bấm (tab khác vừa dùng hết lượt miễn phí, slide vừa sửa). Các lệnh này nhận `expected_cost` tùy chọn là số credit giáo viên vừa đồng ý; phí thật khác đi thì `409 cost_changed`, không trừ tiền. Các lệnh AI còn lại có giá cố định nên không cần.
+
 | Method | Đường dẫn | Credit | Chức năng |
 | :--- | :--- | :---: | :--- |
 | `POST` | `/lectures` | 0 | Tạo bài nháp (`201`), cho phép tạo sớm ngay cả khi `material_id` chưa gắn hoặc đang chờ đọc OCR |
 | `GET` | `/lectures` | 0 | Danh sách 50 bài gần nhất, kèm lần chạy đang hoạt động hoặc lần lỗi gần nhất |
-| `GET` | `/lectures/{lecture_id}` | 0 | Thông tin bài, dàn ý, slide, lần chạy hiện tại, video mới nhất cùng các cờ `outline_outdated`, `slides_outdated`, `video_outdated` |
+| `GET` | `/lectures/{lecture_id}` | 0 | Thông tin bài, dàn ý, slide, lần chạy hiện tại, video mới nhất cùng các cờ `outline_outdated`, `slides_outdated`, `video_outdated`. Slide cần giáo viên xem lại lời đọc nằm ở `missing_narration_slide_ids` (chưa có lời), `stale_narration_slide_ids` (slide đã đổi sau khi có lời) và `symbol_narration_slide_ids` (lời còn ký hiệu mà máy không đọc thành tiếng được: LaTeX, mũi tên, Markdown) |
 | `PATCH` | `/lectures/{lecture_id}` | 0 | Sửa thông tin tiết dạy, đổi học liệu hoặc khoảng trang; nếu đã có dàn ý thì đánh dấu `outline_outdated` |
 | `GET` | `/lectures/{lecture_id}/estimate` | 0 | Chi phí thực tế lúc này (gồm cả `0` hoặc `1` theo hạn mức miễn phí ngày còn lại), phí slide/hình/video và danh sách slide bị ảnh hưởng nếu cập nhật video. Phí cập nhật tùy vào giọng: gửi `?voice=&speech_rate=` đang chọn, không gửi thì tính theo lựa chọn đang lưu |
 | `POST` | `/lectures/{lecture_id}/outline` | 0 (hoặc 1*) | AI đề xuất dàn ý (*1 credit nếu vượt hạn mức miễn phí ngày) |
@@ -86,7 +88,7 @@ Thiết kế theo [11-user-flow.md](11-user-flow.md), làm ở các thẻ `PR-FL
 | `GET` | `/lectures/{lecture_id}/export.pptx` | 0 | Tải PowerPoint 16:9 kèm ghi chú đứng lớp; công thức Toán và hình TikZ xuất PNG sắc nét (công thức vẽ bằng mathtext, cú pháp không hỗ trợ như `\begin{cases}` thì hiện mã LaTeX dạng chữ); bài chưa có slide trả `409 not_ready`, thiếu file hình thì slide đó coi như chưa có hình (`PR-PIPE-07`) |
 | `POST` | `/lectures/{lecture_id}/narration` | 0 (hoặc 1*) | AI viết lời đọc cho slide còn thiếu hoặc đã cũ (*1 credit nếu vượt hạn mức miễn phí ngày) |
 | `POST` | `/lectures/{lecture_id}/narration/preview` | 0 (hoặc 1*) | Nghe thử lời đọc của một slide (nghe lại cùng `audio_hash` luôn 0 credit; *lượt đọc mới vượt hạn mức ngày thu 1 credit) |
-| `POST` | `/lectures/{lecture_id}/videos` | 15, hoặc phí xuất lại | Dựng video từ bản chụp slide hiện tại. `409` kèm danh sách slide nếu lời đọc thiếu hoặc cũ. Gửi `expected_cost` là số credit giáo viên vừa đồng ý; phí thật khác đi thì `409 cost_changed`, không trừ tiền |
+| `POST` | `/lectures/{lecture_id}/videos` | 15, hoặc phí xuất lại | Dựng video từ bản chụp slide hiện tại. `409` kèm danh sách slide nếu lời đọc thiếu hoặc cũ. |
 | `GET` | `/lectures/{lecture_id}/video.mp4` | 0 | Tải video mới nhất: `307` sang URL có hạn |
 | `PUT` / `DELETE` | `/lectures/{lecture_id}/share` | 0 | Bật hoặc tắt link chia sẻ video. Bật khi chưa có video trả `409 not_ready`; đang bật thì giữ link cũ, tắt rồi bật lại thì ra link mới |
 | `POST` | `/lectures/{lecture_id}/duplicate` | 0 | Nhân bản thông tin, dàn ý, slide và file hình thành bài mới (`201`); không chép âm thanh, video, lần chạy, link chia sẻ. Mất file hình thì slide đó về khung chờ |
@@ -209,5 +211,5 @@ Ngay khi trình duyệt mở kết nối `EventSource`, máy chủ gửi bản c
 - `409 Conflict`: Bài đang có lần chạy khác, `content_version` đã cũ, chưa đủ điều kiện cho bước tiếp theo (ví dụ dựng video khi còn slide thiếu lời đọc hoặc lời đọc đã cũ), tài liệu nguồn vẫn đang quét OCR nền (`processing`), xóa bài giảng đang chạy dở, hoặc xóa học liệu vẫn còn bài giảng tham chiếu.
 - `413 Request Entity Too Large`: File tải lên nặng quá 25 MB.
 - `422 Unprocessable Entity`: File không đọc ra được chữ nào, ảnh hoặc file Office bung ra quá lớn (giới hạn ở `spec/05` mục 1), hoặc JSON gửi lên thiếu trường bắt buộc.
-- `429 Too Many Requests`: Gọi vượt ngưỡng giới hạn tần suất (`RateLimiter` — kèm header `Retry-After`). Mỗi phút: `/auth/login` 10 lần theo IP; đăng nhập trang `/admin` 10 lần theo IP (đếm riêng, trang chỉ hiện số giây phải chờ, không có header); `/packs/generate-draft` 8 lần theo user; `/share/{token}` 300 lần theo IP (cả trường dùng chung một IP); các lệnh chạy AI của bài giảng và `POST /curricula` có file hoặc chữ dán dùng chung 10 lần theo user. Redis lỗi thì đếm tạm trong bộ nhớ từng tiến trình.
+- `429 Too Many Requests`: Gọi vượt ngưỡng giới hạn tần suất (`RateLimiter` — kèm header `Retry-After`). Mỗi phút: `/auth/login` 10 lần theo IP; đăng nhập trang `/admin` 10 lần theo IP (đếm riêng, trang chỉ hiện số giây phải chờ, không có header); `/packs/generate-draft` 8 lần theo user; `/share/{token}` 300 lần theo IP (cả trường dùng chung một IP); các lệnh chạy AI của bài giảng, nghe thử đoạn phải đọc mới và `POST /curricula` có file hoặc chữ dán dùng chung 10 lần theo user (nghe lại đoạn đã lưu không tính). Redis lỗi thì đếm tạm trong bộ nhớ từng tiến trình.
 - `501 Not Implemented`: Chức năng đã có trong khung nhưng chưa viết; nội dung lỗi ghi mã thẻ.

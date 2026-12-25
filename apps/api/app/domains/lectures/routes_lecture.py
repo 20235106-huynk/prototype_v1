@@ -52,7 +52,7 @@ from app.domains.lectures.schemas import (
     RenderOptions,
     UpdateLectureRequest,
 )
-from app.domains.lectures.video_update import plan_video_update, video_cost
+from app.domains.lectures.video_update import plan_video_update
 from app.domains.materials.models import LearningMaterial
 
 router = APIRouter(prefix="/lectures", tags=["Lectures"])
@@ -257,7 +257,7 @@ async def estimate_lecture(
     video.voice = voice or video.voice
     video.speech_rate = speech_rate or video.speech_rate
     plan = await plan_video_update(db, lecture, video)
-    return await estimate_costs(db, lecture, video_cost=video_cost(plan), video_update=plan)
+    return await estimate_costs(db, lecture, video_update=plan)
 
 
 @router.delete("/{lecture_id}", status_code=status.HTTP_204_NO_CONTENT)

@@ -45,7 +45,7 @@ cd apps/api && uv run alembic revision --autogenerate -m "mo_ta"
 ```
 
 - Test backend cần PostgreSQL có `pgvector` (đã migrate) và Redis. `conftest.py` tự bật mock cho mọi model AI và dùng storage local.
-- Test vẽ hình khoa học cần Tectonic; không cài thì được bỏ qua, trừ khi đặt `REQUIRE_TECTONIC=1` như CI.
+- Test vẽ hình khoa học cần Tectonic; không cài thì được bỏ qua, trừ khi đặt `REQUIRE_TECTONIC=1` như CI. Test âm thanh cần FFmpeg, tương tự với `REQUIRE_FFMPEG=1`.
 - Web và renderer chưa có test tự động, chỉ có typecheck và build.
 
 ## Kiến trúc

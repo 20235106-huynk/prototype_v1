@@ -13,6 +13,9 @@ from app.core import runpod
 from app.core.runpod import RunpodQueueClient
 
 Handler = Callable[[httpx.Request], Awaitable[httpx.Response]]
+# Hạn cho các test xem điều gì xảy ra khi hết hạn. Hạn tính cả lúc gửi job và hỏi lần đầu, nên phải
+# đủ dài để máy CI chậm vẫn kịp hai bước đó.
+DEADLINE_SEC = 1.0
 
 
 class FakeRunpod:
@@ -79,7 +82,7 @@ async def test_timeout_cancels_the_job(serve) -> None:
     serve(fake)
 
     with pytest.raises(TimeoutError, match="job-1 timed out"):
-        await _run(timeout_sec=0.05)
+        await _run(timeout_sec=DEADLINE_SEC)
     assert fake.calls[-1] == "cancel"
 
 
@@ -125,7 +128,7 @@ async def test_failed_cancel_keeps_the_original_error(serve, monkeypatch, broken
 
     async with asyncio.timeout(5):
         with pytest.raises(TimeoutError, match="job-1 timed out"):
-            await _run(timeout_sec=0.05)
+            await _run(timeout_sec=DEADLINE_SEC)
 
 
 @pytest.mark.parametrize(
@@ -173,7 +176,7 @@ async def test_retries_stop_at_the_deadline(serve) -> None:
     # Lần chờ sau (5 giây trở lên) dài hơn hạn: phải dừng ở hạn, không ngủ cho hết.
     async with asyncio.timeout(5):
         with pytest.raises(TimeoutError, match="job-1 timed out"):
-            await _run(poll_interval_sec=10, timeout_sec=0.05)
+            await _run(poll_interval_sec=10, timeout_sec=DEADLINE_SEC)
     assert fake.calls == ["run", "status", "status", "cancel"]
 
 
@@ -197,7 +200,7 @@ async def test_retry_delay_never_exceeds_the_cap(serve, monkeypatch) -> None:
 async def test_job_finished_during_the_last_wait_is_not_lost(serve, state: str) -> None:
     fake = FakeRunpod(503, state)
     serve(fake)
-    options = {"poll_interval_sec": 10, "timeout_sec": 0.05}
+    options = {"poll_interval_sec": 10, "timeout_sec": DEADLINE_SEC}
 
     if state == "COMPLETED":
         assert await _run(**options) == {"ok": True}
@@ -208,7 +211,7 @@ async def test_job_finished_during_the_last_wait_is_not_lost(serve, state: str) 
 
 
 async def test_hanging_status_stops_at_the_deadline(serve, monkeypatch) -> None:
-    monkeypatch.setattr(runpod, "FINAL_STATUS_TIMEOUT_SEC", 0.05)
+    monkeypatch.setattr(runpod, "FINAL_STATUS_TIMEOUT_SEC", 0.5)
     fake = FakeRunpod()
 
     async def handler(request: httpx.Request) -> httpx.Response:
@@ -221,7 +224,7 @@ async def test_hanging_status_stops_at_the_deadline(serve, monkeypatch) -> None:
 
     async with asyncio.timeout(5):
         with pytest.raises(TimeoutError, match="job-1 timed out"):
-            await _run(timeout_sec=0.05)
+            await _run(timeout_sec=DEADLINE_SEC)
     assert fake.calls == ["run", "status", "status", "cancel"]
 
 
@@ -238,7 +241,7 @@ async def test_cancel_during_the_last_check_cancels_the_job(serve) -> None:
         return response
 
     serve(handler)
-    task = asyncio.create_task(_run(timeout_sec=0.05))
+    task = asyncio.create_task(_run(timeout_sec=DEADLINE_SEC))
     async with asyncio.timeout(5):
         await last_check.wait()
 
