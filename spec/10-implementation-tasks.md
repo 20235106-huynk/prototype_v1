@@ -950,7 +950,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 
 ---
 
-### `[PR-FE-05]` Tự động co cỡ chữ chống tràn khung 16:9 cho Tiêu đề dài, Danh sách dày & Hộp Code
+### `[PR-FE-05]` Tự động co cỡ chữ chống tràn khung 16:9 cho Tiêu đề dài, Danh sách dày & Hộp Code ✅
 - **Labels**: `design-system`, `P1`, `Size-S` (1.5h · ~100 dòng)
 - **Blocked by**: Không
 - **Nhánh Git**: `fix/pr-fe-05-slide-canvas-autofit`
@@ -959,10 +959,10 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 - **File chạm tới**:
   - `packages/design-system/src/components/SlideCanvas.tsx`
 - **Checklist triển khai & Review PR**:
-  - [ ] Viết hàm tính thang cỡ chữ tất định theo độ dài chuỗi/số dòng cho Tiêu đề (`52px → 44px → 38px` kèm giới hạn 2 dòng)
-  - [ ] Tự động hạ cỡ chữ và khoảng cách dòng cho hộp `code_block` khi `> 10` dòng và cho danh sách `bullets` khi `>= 6` ý
-  - [ ] Chừa khoảng trống an toàn ở đáy khung (`bottom safe-zone`) khi `subtitleText` khác `null` để phụ đề không bao giờ đè lên chữ cuối cùng của slide
-  - [ ] Review PR: Mọi kích thước đều phải bọc qua hàm `px(...)` để khung `1920×1080` và `1280×720` khớp tỉ lệ tuyệt đối trên cả Web lẫn Remotion
+  - [x] Viết hàm tính thang cỡ chữ tất định theo độ dài chuỗi/số dòng cho Tiêu đề (`52px → 44px → 38px` kèm giới hạn 2 dòng)
+  - [x] Tự động hạ cỡ chữ và khoảng cách dòng cho hộp `code_block` khi `> 10` dòng và cho danh sách `bullets` khi `>= 6` ý
+  - [x] Chừa khoảng trống an toàn ở đáy khung (`bottom safe-zone`) khi `subtitleText` khác `null` để phụ đề không bao giờ đè lên chữ cuối cùng của slide
+  - [x] Review PR: Mọi kích thước đều phải bọc qua hàm `px(...)` để khung `1920×1080` và `1280×720` khớp tỉ lệ tuyệt đối trên cả Web lẫn Remotion
 
 ---
 
