@@ -127,7 +127,9 @@ async def render_mp4(
             )
         except Exception as error:
             logger.warning("Remotion service failed (%r); falling back to FFmpeg.", error)
-            # Renderer cũng báo lỗi khi giáo viên bấm Dừng: lúc đó dòng này ném RunStopped.
+            # Renderer cũng báo lỗi khi giáo viên bấm Dừng. API đã lưu cancelled thì dòng dưới ném
+            # RunStopped. API chỉ lưu sau khi renderer trả lời lệnh hủy, nên có thể chưa kịp: lúc đó
+            # FFmpeg vẫn chạy, tới nhịp heartbeat kế mới bị tắt.
             async with AsyncSessionLocal() as db:
                 await update_progress(
                     db, job, LectureJobStatus.ASSEMBLING_VIDEO, 50, "Đang dựng video dạng ảnh tĩnh..."
