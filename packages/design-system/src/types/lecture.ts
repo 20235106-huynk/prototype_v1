@@ -57,6 +57,21 @@ export interface LectureRun {
   updated_at: string;
 }
 
+/** Kết quả của nút Dừng. */
+export interface CancelledRun extends LectureRun {
+  /** Tổng số credit đã hoàn cho lần chạy này. */
+  refunded_credits: number;
+}
+
+/** Một mục tài liệu của bài. */
+export interface SourceSection {
+  section_code: string;
+  heading: string;
+  /** null: tài liệu không chia trang. */
+  page_start: number | null;
+  page_end: number | null;
+}
+
 /** Câu trả lời của mọi lệnh chạy AI (202). */
 export interface RunAccepted {
   job: LectureRun;
@@ -111,6 +126,9 @@ export interface Lecture extends LectureSummary {
   source_lecture_id: string | null;
   outline: OutlineSection[] | null;
   outline_outdated: boolean;
+  source_sections: SourceSection[];
+  /** Số giây lần đang chạy thường mất. null: không có lần chạy hoặc chưa đủ dữ liệu. */
+  active_run_typical_seconds: number | null;
   deck: SlideDeckSpec | null;
   slides_outdated: boolean;
   has_previous_deck: boolean;

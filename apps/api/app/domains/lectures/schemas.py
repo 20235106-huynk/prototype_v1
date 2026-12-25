@@ -412,6 +412,23 @@ class LectureVideo(BaseModel):
     created_at: datetime
 
 
+class SourceSection(BaseModel):
+    """Một mục tài liệu của bài, để hiện trang nguồn của từng phần trong dàn ý."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    section_code: str
+    heading: str
+    page_start: int | None = None  # None: tài liệu không chia trang
+    page_end: int | None = None
+
+
+class CancelledRun(LectureRun):
+    """Kết quả của nút Dừng."""
+
+    refunded_credits: int  # tổng số credit đã hoàn cho lần chạy này
+
+
 class LectureDetail(LectureSummary):
     """Toàn bộ một bài giảng: GET /lectures/{id} và sự kiện SSE "snapshot"."""
 
@@ -426,6 +443,9 @@ class LectureDetail(LectureSummary):
     source_lecture_id: UUID | None = None
     outline: list[OutlineSection] | None = None
     outline_outdated: bool = False
+    source_sections: list[SourceSection] = Field(default_factory=list)
+    # Thời gian thường mất của lần đang chạy. None: không có lần chạy hoặc chưa đủ dữ liệu.
+    active_run_typical_seconds: int | None = None
     deck: SlideDeckSpec | None = None
     slides_outdated: bool = False
     has_previous_deck: bool = False
