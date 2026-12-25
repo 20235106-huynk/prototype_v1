@@ -1,6 +1,11 @@
 /**
  * Khối thành phần chuyên môn đặt trong slide (spec/04 mục 2), phân biệt bằng trường "type".
  * Bản Python ở apps/api/app/media/slide_spec.py phải dùng đúng các tên trường này.
+ *
+ * Quy ước công thức (spec/04 mục 2):
+ * - Trường chỉ chứa công thức (formula_latex, symbol_latex): LaTeX thuần, không có dấu $.
+ * - Câu chữ có ghi "xen công thức" ở dưới: công thức đặt giữa $...$, dấu đô la thật viết \$.
+ * - Mọi trường còn lại là chữ thường, không đọc $.
  */
 import type { BloomLevel } from "./slide";
 
@@ -21,21 +26,26 @@ interface ElementBase<Type extends string> {
 
 export interface TheoremBoxElement extends ElementBase<"theorem_box"> {
   variant: "theorem" | "law" | "definition" | "corollary";
+  /** Câu chữ xen công thức $...$. */
   hypothesis?: string | null;
+  /** Câu chữ xen công thức $...$. */
   conclusion: string;
 }
 
 export interface FormulaLegendElement extends ElementBase<"formula_legend"> {
+  /** LaTeX thuần, không có $. */
   formula_latex: string;
-  quantities: { symbol: string; meaning: string; unit?: string | null }[];
+  /** symbol_latex là LaTeX thuần; meaning xen công thức $...$; unit là chữ thường, ví dụ "m/s^2". */
+  quantities: { symbol_latex: string; meaning: string; unit?: string | null }[];
 }
 
 export interface StepDerivationElement extends ElementBase<"step_derivation"> {
-  /** note là phép biến đổi dẫn tới bước này. */
+  /** note là phép biến đổi dẫn tới bước này. Cả content và note xen công thức $...$. */
   steps: { content: string; note?: string | null }[];
 }
 
 export interface PitfallAlertElement extends ElementBase<"pitfall_alert"> {
+  /** Câu chữ xen công thức $...$. */
   message: string;
 }
 
@@ -124,19 +134,23 @@ export interface ErrorCorrectionPairElement extends ElementBase<"error_correctio
 // Dùng chung cho mọi môn
 
 export interface ObjectiveListElement extends ElementBase<"objective_list"> {
+  /** text xen công thức $...$. */
   objectives: { text: string; bloom_level?: BloomLevel | null }[];
 }
 
 export interface KeyTakeawaysElement extends ElementBase<"key_takeaways"> {
+  /** Mỗi ý xen công thức $...$. */
   items: string[];
 }
 
 export interface MiniQuizElement extends ElementBase<"mini_quiz"> {
+  /** Câu chữ xen công thức $...$. */
   question: string;
-  /** 3 đến 4 đáp án. */
+  /** 3 đến 4 đáp án, xen công thức $...$. */
   options: string[];
   /** Vị trí đáp án đúng trong options, tính từ 0. */
   correct_index: number;
+  /** Câu chữ xen công thức $...$. */
   explanation?: string | null;
 }
 

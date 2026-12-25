@@ -1223,7 +1223,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/api/alembic/versions/0008_extend_subject_packs_design_preset.py` *(mới)*
   - `apps/api/tests/test_subject_packs.py`
 - **Checklist triển khai & Review PR**:
-  - [ ] Khai báo đủ 19 model Pydantic ghép thành Discriminated Union `SlideElement = Annotated[Union[...], Field(discriminator="type")]` trong `app/media/slide_spec.py`; gắn `elements: list[SlideElement] = Field(default_factory=list)` vào `SlideSpec` và `background_motif: str = "none"` vào `SlideDeckSpec` (do `LectureComposer` tự gán từ `pack.background_motif`)
+  - [ ] Khai báo đủ 19 model Pydantic ghép thành Discriminated Union `SlideElement = Annotated[Union[...], Field(discriminator="type")]` trong `app/media/slide_spec.py`; gắn `elements: list[SlideElement] = Field(default_factory=list)` vào `SlideSpec` và `background_motif: str = "none"` vào `SlideDeckSpec` (do `LectureComposer` tự gán từ `pack.background_motif`); tên trường và quy ước công thức `$...$` giống hệt `types/elements.ts` (`spec/04` mục 2)
   - [ ] Tạo migration thêm 3 cột `preferred_elements` (`JSONB`, default `[]`), `visual_style_prompt` (`Text`, default `""`) và `background_motif` (`String(32)`, default `"none"`) vào bảng `subject_packs`
   - [ ] Điền cấu hình chuẩn của 3 trường này cho cả 7 gói mặc định trong `BUILTIN_SUBJECT_PACKS` (`packs.py`)
   - [ ] Review PR: Kiểm tra cả bài giảng JSON cũ (không có khóa `elements` / `background_motif`) lẫn JSON mới đều parse qua `SlideDeckSpec.model_validate` thành công
@@ -1258,8 +1258,9 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `packages/design-system/src/components/SlideCanvas.tsx`
 - **Checklist triển khai & Review PR**:
   - [ ] Hiện thực `TheoremBox` (nhãn phân loại *Định lý / Hệ quả*, tách *Giả thiết* & *Kết luận*)
-  - [ ] Hiện thực `FormulaLegend` (khung công thức KaTeX ở trên + lưới thẻ giải thích ký hiệu & đơn vị `[N]`, `[kg]` ở dưới)
+  - [ ] Hiện thực `FormulaLegend` (khung công thức KaTeX ở trên + lưới thẻ giải thích ký hiệu `symbol_latex` & đơn vị chữ thường, hiện là `[N]`, `[kg]`, ở dưới)
   - [ ] Hiện thực `StepDerivation` (chuỗi `Bước 1 → Bước 2 → Bước 3` kèm ghi chú phép biến đổi) và `PitfallAlert` (hộp cảnh báo lỗi thường mắc)
+  - [ ] Một hàm dùng chung vẽ câu chữ xen công thức `$...$` (`\$` là dấu đô la thật) cho các trường ghi trong `spec/04` mục 2; DS-07 dùng lại
   - [ ] Tạo `ElementRenderer.tsx` điều phối theo `element.type` và tích hợp vào `<SlideCanvas />`
   - [ ] Review PR: Mọi cỡ chữ, bo góc, padding đều nhân qua hàm `px(...)` và hiển thị đẹp ở cả `1080p` lẫn `720p`
 
@@ -1312,7 +1313,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 - **Checklist triển khai & Review PR**:
   - [ ] Hiện thực `VocabCard` (từ vựng + từ loại + phiên âm `/IPA/` + nghĩa + câu ví dụ) và `GrammarPattern` (các viên thuốc màu ghép thành công thức câu `[S] + [V] + ...`)
   - [ ] Hiện thực `DialogueBubbles` (bong bóng hội thoại 2 vai A/B căn trái/phải) và `ErrorCorrectionPair` (câu Sai gạch đỏ ✗ đặt cạnh câu Đúng tô xanh ✓)
-  - [ ] Hiện thực 3 khối dùng chung: `ObjectiveList` (mục tiêu đầu bài gắn nhãn bậc Bloom), `KeyTakeaways` (thẻ tóm tắt ghi nhớ cuối chương có dấu tích `✓`) và `MiniQuiz` (câu hỏi trắc nghiệm 3–4 đáp án A/B/C/D tô sáng đáp án đúng khi `revealAnswer = true`)
+  - [ ] Hiện thực 3 khối dùng chung: `ObjectiveList` (mục tiêu đầu bài gắn nhãn bậc Bloom), `KeyTakeaways` (thẻ tóm tắt ghi nhớ cuối chương có dấu tích `✓`) và `MiniQuiz` (câu hỏi trắc nghiệm 3–4 đáp án A/B/C/D tô sáng đáp án đúng khi `revealAnswer = true`); câu chữ của 3 khối này vẽ công thức `$...$` bằng hàm chung của DS-04
   - [ ] Review PR: Kiểm tra font chữ hiển thị đầy đủ các ký tự phiên âm quốc tế IPA (`/ˈʃedjuːl/`, `/θ/`, `/ð/`) và đủ 19 case trong `ElementRenderer.tsx`
 
 ---
@@ -1346,10 +1347,10 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/api/app/media/slide_renderer.py`
   - `apps/web/src/features/slide-studio/SlideStudio.tsx`
 - **Checklist triển khai & Review PR**:
-  - [ ] Đưa danh sách `pack.preferred_elements` kèm ví dụ JSON ngắn gọn vào prompt soạn chương của `LectureComposer` (và cập nhật Mock Mode sinh thử ít nhất 1 `SlideElement` mẫu đúng môn học để dễ test local)
+  - [ ] Đưa danh sách `pack.preferred_elements` kèm ví dụ JSON ngắn gọn và quy ước công thức (`spec/04` mục 2) vào prompt soạn chương của `LectureComposer` (và cập nhật Mock Mode sinh thử ít nhất 1 `SlideElement` mẫu đúng môn học để dễ test local)
   - [ ] Cập nhật `PackAssistantService` để khi giáo viên tạo môn mới, LLM tự chọn luôn `preferred_elements`, `background_motif` và `visual_style_prompt` phù hợp
   - [ ] Trong `SlideStudio.tsx`, hiển thị khung chỉnh sửa các trường văn bản của `activeSlide.elements` (và nút xóa/thêm nhanh element mẫu)
-  - [ ] Bổ sung khối render HTML/text tương ứng trong `slide_renderer.py` để bản trình chiếu HTML5 độc lập cũng hiển thị đầy đủ dữ liệu trong `elements`
+  - [ ] Bổ sung khối render HTML/text tương ứng trong `slide_renderer.py` để bản trình chiếu HTML5 độc lập cũng hiển thị đầy đủ dữ liệu trong `elements`, kể cả công thức `$...$`
   - [ ] Review PR: Tạo thử 1 bài môn Toán và 1 bài môn Ngoại ngữ ở chế độ Mock, kiểm tra cả Web Studio, HTML5 lẫn MP4 đều lên đúng khối chuyên môn
 
 ---
