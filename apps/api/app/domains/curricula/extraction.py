@@ -1,6 +1,5 @@
 """Đọc chữ từ file chương trình và tách thành bảng bài học."""
 
-import asyncio
 import io
 import json
 import re
@@ -15,6 +14,7 @@ from app.core.config import settings
 from app.core.llm_json import extract_json
 from app.domains.curricula.schemas import MAX_ITEMS, CurriculumItem
 from app.domains.lectures.standards_check import LessonActivity
+from app.domains.materials import isolated
 from app.domains.materials.parser import DocumentProcessor, check_office, pdf_page_count
 
 SOURCE_EXTENSIONS = {".xlsx", ".docx", ".pdf", ".txt", ".md"}
@@ -129,7 +129,7 @@ async def read_source(
 ) -> str:
     """Chữ của file nguồn. Trang PDF scan được OCR, nên chỉ gọi cho PDF trong worker."""
     if Path(filename).suffix.lower() == ".xlsx":
-        text = await asyncio.to_thread(_read_xlsx, content)
+        text = await isolated.run(_read_xlsx, content)
     else:
         processed = await DocumentProcessor().process(
             filename=filename, content=content, page_range=page_range
@@ -142,7 +142,7 @@ async def check_pdf(
     content: bytes, page_start: int | None, page_end: int | None
 ) -> tuple[int, int]:
     """Kiểm tra mở được và khoảng trang, chưa đọc chữ. Trả khoảng trang sẽ đọc."""
-    total = await asyncio.to_thread(pdf_page_count, content)
+    total = await isolated.run(pdf_page_count, content)
     limit = settings.OCR_MAX_PAGES
     if page_start is None and page_end is None:
         if total > limit:

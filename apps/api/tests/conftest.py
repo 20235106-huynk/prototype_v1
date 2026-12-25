@@ -7,7 +7,8 @@ import os
 import shutil
 import tempfile
 import uuid
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Callable
+from typing import Any
 
 # Phải đặt trước khi import app: settings chỉ đọc môi trường một lần. Biến môi trường được ưu
 # tiên hơn file .env, nên khóa thật trong .env không lọt vào test.
@@ -45,6 +46,7 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.core.security import create_access_token, hash_password
 from app.domains.auth.models import User, UserRole
+from app.domains.materials import isolated
 from app.main import app
 
 # CI đặt REQUIRE_FFMPEG để các test âm thanh không bị bỏ qua mà không ai biết.
@@ -72,6 +74,19 @@ def memory_rate_limit(monkeypatch: pytest.MonkeyPatch) -> None:
 
     rate_limit._memory.clear()
     monkeypatch.setattr(rate_limit, "_hit", hit)
+
+
+@pytest.fixture(autouse=True)
+def read_files_in_process(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Đọc file ngay trong tiến trình test, để monkeypatch các giới hạn có tác dụng.
+
+    Tiến trình con thật được thử ở test_isolated_reading.py.
+    """
+
+    def call(function: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
+        return function(*args, **kwargs)
+
+    monkeypatch.setattr(isolated, "_run_child", call)
 
 
 @pytest.fixture

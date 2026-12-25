@@ -90,7 +90,9 @@ def open_photo(content: bytes) -> Image.Image:
 
 
 def jpx_pixels(data: bytes) -> float:
-    """Số điểm ảnh thật của luồng JPEG 2000, lấy từ đoạn SIZ; không thấy thì coi là quá lớn.
+    """Số điểm ảnh của luồng JPEG 2000, lấy từ đoạn SIZ; không thấy thì coi là quá lớn.
+
+    RAM tăng theo số kênh màu, nên hình 4 hay 5 kênh được quy về số điểm của hình 3 kênh.
 
     Lấy số lớn nhất trong mọi đoạn giống SIZ, để đoạn giả chèn phía trước không che được số thật.
     """
@@ -101,7 +103,7 @@ def jpx_pixels(data: bytes) -> float:
             continue
         length, right, bottom, left, top, channels = struct.unpack(">H2x4I16xH", segment)
         if length == 38 + 3 * channels:
-            sizes.append((right - left) * (bottom - top))
+            sizes.append((right - left) * (bottom - top) * max(1, channels / 3))
     return max(sizes, default=math.inf)
 
 

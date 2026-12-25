@@ -23,6 +23,7 @@ from pptx.presentation import Presentation as PptxPresentation
 
 from app.core.config import settings
 from app.domains.materials import images as material_images
+from app.domains.materials import isolated
 from app.domains.materials.images import (
     ExtractedImage,
     ImageTooLargeError,
@@ -152,6 +153,8 @@ def _reading_photo(name: str) -> Iterator[None]:
             f"{name} có định dạng chưa hỗ trợ (HEIC hoặc AVIF). "
             "Vui lòng chuyển sang JPG hoặc PNG rồi tải lên."
         ) from exc
+    except MemoryError:
+        raise
     except Exception as exc:
         raise _unreadable(
             f"{name} bị hỏng, không mở được. Vui lòng chụp hoặc chọn lại."
@@ -209,9 +212,11 @@ def _reading(kind: str) -> Iterator[None]:
     """File hỏng làm thư viện đọc ném đủ loại lỗi; giáo viên cần một câu 422 dễ hiểu."""
     try:
         yield
-    except HTTPException:
+    except (HTTPException, MemoryError):
         raise
     except Exception as exc:
+        if "alloc" in str(exc):  # MuPDF báo hết RAM bằng lỗi thường: "malloc (N bytes) failed"
+            raise MemoryError from exc
         raise _unreadable(
             f"File {kind} bị hỏng hoặc không đúng định dạng, không mở được. "
             "Vui lòng lưu lại file rồi tải lên."
@@ -405,7 +410,13 @@ def _draw_page(page: fitz.Page, zoom: float, image_limit: int) -> fitz.Pixmap:
         )
     largest = math.sqrt(material_images.MAX_PIXELS / (page.rect.width * page.rect.height))
     zoom = min(zoom, largest)
-    return page.get_pixmap(matrix=fitz.Matrix(zoom, zoom))
+    fitz.TOOLS.reset_mupdf_warnings()
+    pixmap = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom))
+    # Thiếu RAM để giải mã một hình thì MuPDF bỏ hình đó và chỉ ghi cảnh báo. Trang thiếu hình mà
+    # vẫn đem OCR thì mất chữ mà không ai biết.
+    if "alloc" in fitz.TOOLS.mupdf_warnings():
+        raise MemoryError
+    return pixmap
 
 
 def _image_png(doc: fitz.Document, xref: int, smask: int) -> tuple[bytes, bytes | None] | None:
@@ -586,11 +597,11 @@ class DocumentProcessor:
             return self._paged_result([(1, ocr_md)], page_count=1, ocr_used=True)
 
         if ext == ".docx":
-            text, images = await asyncio.to_thread(_read_docx, content)
+            text, images = await isolated.run(_read_docx, content)
             return replace(self._unpaged_result(text), images=images)
 
         if ext == ".pptx":
-            slides, images = await asyncio.to_thread(_read_pptx, content, page_range)
+            slides, images = await isolated.run(_read_pptx, content, page_range)
             first, last = page_range or (1, len(slides))
             result = self._paged_result(
                 list(enumerate(slides, start=1))[first - 1 : last],
@@ -600,7 +611,7 @@ class DocumentProcessor:
             )
             return replace(result, images=images)
 
-        total = await asyncio.to_thread(pdf_page_count, content)
+        total = await isolated.run(pdf_page_count, content)
         if page_range is None and total > settings.OCR_MAX_PAGES:
             return ProcessedMaterial(
                 text="",
@@ -610,10 +621,10 @@ class DocumentProcessor:
                 needs_page_range=True,
             )
         first, last = page_range or (1, total)
-        images = await asyncio.to_thread(_read_pdf_images, content, first, last)
+        images = await isolated.run(_read_pdf_images, content, first, last)
         if settings.PARSER_BACKEND in {"docling_http", "mineru_http"} and settings.PARSER_SERVICE_URL:
             if (first, last) != (1, total):
-                content = await asyncio.to_thread(_cut_pdf, content, first, last)
+                content = await isolated.run(_cut_pdf, content, first, last)
             result = await self._parse_pdf_via_sidecar(
                 filename=filename, content=content, first=first, last=last, total=total
             )
@@ -661,7 +672,7 @@ class DocumentProcessor:
         self, content: bytes, *, first: int, last: int, total: int
     ) -> ProcessedMaterial:
         """Đọc lớp chữ trên CPU, chỉ gọi OCR cho trang scan, vỡ font hoặc bị trộn hai cột."""
-        scanned = await asyncio.to_thread(_scan_pdf, content, first, last)
+        scanned = await isolated.run(_scan_pdf, content, first, last)
         markdowns = {number: f"## Page {number}\n\n{text}" for number, text, _ in scanned}
         limit = asyncio.Semaphore(OCR_CONCURRENCY)
 
