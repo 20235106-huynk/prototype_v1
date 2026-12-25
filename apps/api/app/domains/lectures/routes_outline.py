@@ -17,6 +17,7 @@ from app.domains.lectures.schemas import (
     LectureDetail,
     LectureRun,
     RunAccepted,
+    RunRequest,
     SaveOutlineRequest,
 )
 from app.domains.lectures.source import lesson_sections, outline_source_hash
@@ -31,11 +32,17 @@ router = APIRouter(prefix="/lectures", tags=["Lectures: dàn ý"])
     dependencies=[Depends(limit_ai_run)],
 )
 async def create_outline(
+    body: RunRequest | None = None,
     lecture: Lecture = Depends(get_owned_lecture),
     db: AsyncSession = Depends(get_db),
 ) -> RunAccepted:
     """AI đề xuất dàn ý (0 credit trong hạn mức ngày, vượt ngưỡng thu COST_OVER_QUOTA_RUN)."""
-    job = await start_run(db, lecture_id=lecture.id, kind=RunKind.OUTLINE, cost=None)
+    job = await start_run(
+        db,
+        lecture_id=lecture.id,
+        kind=RunKind.OUTLINE,
+        expected_cost=body.expected_cost if body else None,
+    )
     return RunAccepted(job=LectureRun.model_validate(job))
 
 
@@ -79,9 +86,7 @@ async def create_slides(
     db: AsyncSession = Depends(get_db),
 ) -> RunAccepted:
     """Duyệt dàn ý và soạn slide (COST_SLIDE_GENERATION)."""
-    job = await start_run(
-        db, lecture_id=lecture.id, kind=RunKind.SLIDES, cost=settings.COST_SLIDE_GENERATION
-    )
+    job = await start_run(db, lecture_id=lecture.id, kind=RunKind.SLIDES)
     return RunAccepted(job=LectureRun.model_validate(job))
 
 
@@ -100,7 +105,6 @@ async def quick_create(
         db,
         lecture_id=lecture.id,
         kind=RunKind.SLIDES,
-        cost=settings.COST_SLIDE_GENERATION,
         run_input={"propose_outline": True},
     )
     return RunAccepted(job=LectureRun.model_validate(job))

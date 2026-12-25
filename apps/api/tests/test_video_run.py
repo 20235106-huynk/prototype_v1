@@ -589,6 +589,35 @@ async def test_run_changes_while_the_renderer_is_asked(
     assert await _amounts(sessions, committed_user) == [-15, *refunds]
 
 
+async def test_stop_before_the_first_new_voice_skips_tts(
+    api: httpx.AsyncClient,
+    sessions: Sessions,
+    committed_user: User,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """Bấm Dừng ngay trước lượt đọc đầu tiên: không gọi TTS dù chưa tới nhịp heartbeat."""
+    lecture = await _lecture(sessions, committed_user, _deck("Một"))
+    job_id = (await api.post(f"/{lecture.id}/videos", json=VOICE)).json()["job"]["id"]
+    voice_slide = video_worker.voice_slide
+
+    async def not_rendering(self: RemotionClient) -> bool:
+        return False
+
+    async def stop_then_voice(*args: Any, **options: Any) -> Any:
+        stopped = await api.post(f"/{lecture.id}/runs/{job_id}/cancel")
+        assert stopped.json()["status"] == "cancelled"
+        return await voice_slide(*args, **options)
+
+    async def never(self: TTSService, **_options: Any) -> tuple[bytes, str]:
+        raise AssertionError("Gọi TTS sau khi đã dừng")
+
+    monkeypatch.setattr(RemotionClient, "cancel", not_rendering)
+    monkeypatch.setattr(video_worker, "voice_slide", stop_then_voice)
+    monkeypatch.setattr(TTSService, "synthesize", never)
+
+    assert await video_worker.run_video({}, job_id) == "stopped"
+
+
 @pytest.mark.parametrize("fallback_fails", [False, True])
 async def test_fallback_started_before_the_stop_is_saved(
     api: httpx.AsyncClient,

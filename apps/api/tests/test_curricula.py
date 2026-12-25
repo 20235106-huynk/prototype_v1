@@ -374,13 +374,22 @@ async def test_llm_values_outside_the_schema_do_not_break_the_import(
     ]
 
 
-async def test_llm_call_is_fixed_and_treats_the_file_as_data(monkeypatch: pytest.MonkeyPatch):
+@pytest.mark.parametrize(
+    "answer",
+    [
+        '```json\n{"items": [{"lesson_title": "A"}]}\n```',
+        # Model chỉ trả thẻ đóng, vì thẻ mở đã nằm sẵn trong prompt.
+        'suy nghĩ…</think>{"items": [{"lesson_title": "A"}]}',
+    ],
+)
+async def test_llm_call_is_fixed_and_treats_the_file_as_data(
+    monkeypatch: pytest.MonkeyPatch, answer: str
+):
     sent: dict = {}
 
     def reply(request: httpx.Request) -> httpx.Response:
         sent.update(json.loads(request.content))
-        content = '```json\n{"items": [{"lesson_title": "A"}]}\n```'
-        message = {"role": "assistant", "content": content}
+        message = {"role": "assistant", "content": answer}
         choice = {"index": 0, "message": message, "finish_reason": "stop"}
         body = {"id": "1", "object": "chat.completion", "created": 0, "model": "m"}
         return httpx.Response(200, json=body | {"choices": [choice]})

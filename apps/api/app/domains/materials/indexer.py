@@ -8,6 +8,7 @@ from sqlalchemy import ColumnElement, and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.llm_json import extract_json
 from app.domains.materials.models import LearningMaterial, MaterialSection
 
 
@@ -228,8 +229,7 @@ class MaterialIndexer:
                 temperature=0.1,
                 response_format={"type": "json_object"},
             )
-            raw = resp.choices[0].message.content or "{}"
-            data = json.loads(re.sub(r"<think>.*?</think>", "", raw, flags=re.DOTALL).strip())
+            data = json.loads(extract_json(resp.choices[0].message.content or "{}"))
             summary = str(data.get("summary") or "").strip() or self._first_lines_summary(content)
             concepts = [str(k).strip() for k in (data.get("key_concepts") or []) if str(k).strip()][:5]
             return summary, concepts

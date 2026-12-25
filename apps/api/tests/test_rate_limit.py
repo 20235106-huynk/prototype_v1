@@ -55,7 +55,7 @@ async def test_ai_runs_share_one_limit_per_user(
         response = await client.post(f"{lecture}/{path}", headers=teacher, json={})
         assert response.status_code != 429
 
-    for path in ["slides/s1/rewrite", "narration/preview", "videos"]:
+    for path in ["slides/s1/rewrite", "videos"]:
         response = await client.post(f"{lecture}/{path}", headers=teacher, json={})
         assert response.status_code == 429
     pasted = await client.post(

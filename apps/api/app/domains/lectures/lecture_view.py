@@ -9,7 +9,7 @@ from app.core.storage import get_private_storage
 from app.domains.auth.models import User
 from app.domains.curricula.models import CurriculumItem
 from app.domains.lectures.composer import UNREADABLE_MARKS
-from app.domains.lectures.models import Lecture, LectureJob, LectureJobStatus, RunKind
+from app.domains.lectures.models import Lecture, LectureJob, LectureJobStatus
 from app.domains.lectures.narration import is_stale
 from app.domains.lectures.packs import resolve_subject_pack
 from app.domains.lectures.pricing import free_previews_left
@@ -33,13 +33,8 @@ from app.media.slide_urls import fill_media_urls
 
 
 def latest_video_run(lecture: Lecture) -> LectureJob | None:
-    videos = [
-        job
-        for job in lecture.jobs
-        if job.kind == RunKind.VIDEO
-        and job.status == LectureJobStatus.COMPLETED
-        and job.video_key
-    ]
+    """Lần dựng video thành công gần nhất, lấy từ `lecture.jobs` đã nạp."""
+    videos = (job for job in lecture.jobs if job.has_video)
     return max(videos, key=lambda job: job.created_at, default=None)
 
 
