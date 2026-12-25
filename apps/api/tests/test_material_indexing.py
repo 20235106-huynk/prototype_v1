@@ -30,6 +30,7 @@ from tests.sample_files import make_image, make_pdf
 
 Sessions = async_sessionmaker[AsyncSession]
 MATERIALS = "/api/v1/materials"
+FIRST_PAGES = ("Page 1", "Page 2", "Page 3")
 LINE = "Newton's second law links net force, mass and acceleration of a body. "
 
 
@@ -220,25 +221,24 @@ async def test_photo_set_is_read_from_the_original_photos(api, ocr, queue):
 async def test_failed_reading_is_retried_without_paying_twice(api, ocr, queue):
     uploaded = await _upload_scan(api, 9)
     ocr.errors = {"Page 4"}
+    # Ba trang đầu xong và được ghi lại rồi trang 4 mới lỗi.
+    ocr.on_call = lambda label: asyncio.sleep(0 if label in FIRST_PAGES else 0.3)
     with pytest.raises(RuntimeError):
         await _run_job(queue)
 
     failed = await _get(api, uploaded["id"])
     assert failed["indexing_status"] == "failed"
     assert failed["indexing_error"] == "Hệ thống gặp lỗi khi đọc tài liệu."
-    kept = failed["indexing_progress"]["ocr_done"]
-    assert kept >= 3
+    assert failed["indexing_progress"]["ocr_done"] == 3
 
-    ocr.errors, first_calls = set(), ocr.calls.copy()
+    ocr.errors = set()
     ocr.calls.clear()
     again = await _read(api, uploaded["id"], 1, 9)
     assert again.json()["indexing_status"] == "processing"
-    assert again.json()["indexing_progress"]["ocr_done"] == kept
+    assert again.json()["indexing_progress"]["ocr_done"] == 3
     assert await _run_job(queue) == "completed"
 
-    assert len(ocr.calls) == 9 - kept
-    assert not {"Page 1", "Page 2", "Page 3"} & set(ocr.calls)
-    assert "Page 4" in first_calls and "Page 4" in ocr.calls
+    assert sorted(ocr.calls) == [f"Page {n}" for n in range(4, 10)]
     assert (await _get(api, uploaded["id"]))["pages_read"] == _pages(1, 9)
 
 
