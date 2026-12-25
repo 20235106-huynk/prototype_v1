@@ -1,3 +1,4 @@
+import asyncio
 import json
 import re
 from typing import Any
@@ -10,6 +11,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.llm_json import extract_json
 from app.domains.materials.models import LearningMaterial, MaterialSection
+from app.domains.materials.parser import MAX_SECTIONS, too_long
+
+# Số mục được tóm tắt cùng lúc.
+DESCRIBE_CONCURRENCY = 4
 
 
 class MaterialIndexer:
@@ -37,24 +42,32 @@ class MaterialIndexer:
             )
 
     async def describe_sections(self, raw_sections: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        """Thêm tóm tắt và vector. Gọi LLM nên chạy trước, không giữ khóa dòng nào."""
-        described: list[dict[str, Any]] = []
-        for sec in raw_sections:
+        """Thêm tóm tắt và vector. Gọi LLM nên chạy trước, không giữ khóa dòng nào.
+
+        Mỗi mục tốn một lần gọi LLM, nên quá MAX_SECTIONS mục thì từ chối (422) trước khi gọi.
+        """
+        if len(raw_sections) > MAX_SECTIONS:
+            raise too_long()
+        limit = asyncio.Semaphore(DESCRIBE_CONCURRENCY)
+
+        async def describe(sec: dict[str, Any]) -> dict[str, Any]:
             heading = str(sec["heading"])[:255]
             content = str(sec["content"]).strip()
-            summary, key_concepts = await self._summarize_section(heading=heading, content=content)
-            embedding = await self._embed_text(f"{heading}\n{summary}\n{content[:1500]}")
-            described.append(
-                {
-                    **sec,
-                    "heading": heading,
-                    "content": content,
-                    "summary": summary,
-                    "key_concepts": key_concepts,
-                    "embedding": embedding,
-                }
-            )
-        return described
+            async with limit:
+                summary, key_concepts = await self._summarize_section(
+                    heading=heading, content=content
+                )
+                embedding = await self._embed_text(f"{heading}\n{summary}\n{content[:1500]}")
+            return {
+                **sec,
+                "heading": heading,
+                "content": content,
+                "summary": summary,
+                "key_concepts": key_concepts,
+                "embedding": embedding,
+            }
+
+        return list(await asyncio.gather(*(describe(sec) for sec in raw_sections)))
 
     async def add_sections(
         self,

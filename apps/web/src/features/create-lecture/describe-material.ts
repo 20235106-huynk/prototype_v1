@@ -14,7 +14,8 @@ export function pageCountLabel(material: Material): string {
 }
 
 function readingStatus(material: Material): string {
-  // TODO(PR-PIPE-02): Lấy trạng thái từ indexing_status. Hiện chỉ suy được từ số mục và pages_read.
+  if (material.indexing_status === "processing") return "Đang đọc";
+  if (material.indexing_status === "failed") return "Lần đọc gần nhất bị lỗi";
   // pages_read rỗng mà đã có mục là tài liệu cũ, đã đọc cả file (xem hasUnreadPages).
   const pagesRead = material.pages_read.reduce(
     (total, range) => total + range.page_end - range.page_start + 1,

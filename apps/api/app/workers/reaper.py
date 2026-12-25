@@ -13,6 +13,8 @@ from app.domains.curricula import service as curricula
 from app.domains.curricula.models import Curriculum, CurriculumStatus
 from app.domains.lectures.models import LectureJob, LectureJobStatus
 from app.domains.lectures.runs import FINISHED_STATUSES, queue_job_id, refund_failed_run
+from app.domains.materials import indexing
+from app.domains.materials.models import IndexingStatus, LearningMaterial
 
 logger = logging.getLogger(__name__)
 
@@ -60,7 +62,7 @@ async def reap_stale_jobs(ctx: dict[str, Any]) -> int:
         except Exception:
             # Một lần chạy lỗi không được chặn các lần còn lại; lượt quét sau sẽ thử lại.
             logger.exception("Could not reap run %s", job_id)
-    return reaped + await reap_stale_curricula(ctx)
+    return reaped + await reap_stale_curricula(ctx) + await reap_stale_materials(ctx)
 
 
 async def reap_stale_curricula(ctx: dict[str, Any]) -> int:
@@ -89,4 +91,39 @@ async def reap_stale_curricula(ctx: dict[str, Any]) -> int:
                     logger.warning("Reaped stale curriculum %s", curriculum_id)
         except Exception:
             logger.exception("Could not reap curriculum %s", curriculum_id)
+    return reaped
+
+
+async def reap_stale_materials(ctx: dict[str, Any]) -> int:
+    """Như trên, cho tài liệu kẹt ở processing. Đọc tài liệu miễn phí nên không có gì để hoàn."""
+    stale_before = datetime.now(UTC) - STALE_AFTER
+    async with AsyncSessionLocal() as db:
+        query = select(
+            LearningMaterial.id,
+            LearningMaterial.indexing_run_id,
+            LearningMaterial.indexing_started_at,
+        ).where(
+            LearningMaterial.indexing_status == IndexingStatus.PROCESSING,
+            LearningMaterial.indexing_updated_at < stale_before,
+        )
+        stale_materials = (await db.execute(query)).all()
+
+    reaped = 0
+    for material_id, run_id, started_at in stale_materials:
+        try:
+            queue_id = indexing.queue_job_id(run_id)
+            if started_at is None and await _is_waiting_in_queue(ctx["redis"], queue_id):
+                continue
+            async with AsyncSessionLocal() as db:
+                if await indexing.fail(
+                    db,
+                    material_id=material_id,
+                    run_id=run_id,
+                    reason="Máy chủ dừng đột ngột khi đang đọc tài liệu.",
+                    stale_before=stale_before,
+                ):
+                    reaped += 1
+                    logger.warning("Reaped stale material %s", material_id)
+        except Exception:
+            logger.exception("Could not reap material %s", material_id)
     return reaped

@@ -1,8 +1,6 @@
 import asyncio
-import hashlib
 import uuid
 from pathlib import Path
-from typing import Any
 
 from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
 from sqlalchemy import select
@@ -11,24 +9,30 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.not_implemented import not_implemented
+from app.core.rate_limit import rate_limit
 from app.core.storage import get_private_storage, get_storage
 from app.domains.auth.deps import get_current_user
 from app.domains.auth.models import User
-from app.domains.materials import images as material_images
-from app.domains.materials.images import ExtractedImage, nearest_section
+from app.domains.materials import indexing
 from app.domains.materials.indexer import MaterialIndexer
-from app.domains.materials.models import LearningMaterial, MaterialImage, MaterialSection
+from app.domains.materials.models import IndexingStatus, LearningMaterial, MaterialImage
 from app.domains.materials.parser import (
     IMAGE_EXTENSIONS,
     PAGED_EXTENSIONS,
     PDF_EXTENSIONS,
     DocumentProcessor,
-    ProcessedMaterial,
     images_to_pdf,
-    inherit_headings,
     pages_in,
+    pages_to_ocr,
+    pdf_page_count,
     render_preview,
-    to_ranges,
+)
+from app.domains.materials.reading import (
+    add_images,
+    append_pages,
+    no_text_error,
+    read_pages,
+    store_images,
 )
 from app.domains.materials.schemas import (
     MaterialImageResponse,
@@ -39,6 +43,10 @@ from app.domains.materials.schemas import (
 materials_router = APIRouter(prefix="/materials", tags=["Learning Materials"])
 
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
+
+# Đọc tài liệu tốn OCR và LLM mà miễn phí. Web tải từng file và chờ đọc xong, nên giáo viên chọn
+# nhiều file liên tiếp cũng không tới một file mỗi 3 giây; script gọi dồn thì bị chặn.
+limit_reading = rate_limit("material-read", max_requests=20, window_seconds=60)
 
 
 def _to_response(m: LearningMaterial) -> MaterialResponse:
@@ -51,43 +59,12 @@ def _to_response(m: LearningMaterial) -> MaterialResponse:
         page_count=m.page_count,
         pages_read=m.pages_read or [],
         ocr_used=m.ocr_used,
+        indexing_status=m.indexing_status,
+        indexing_error=m.indexing_error,
+        indexing_progress=indexing.progress(m),
         section_count=len(m.sections_json or []),
         created_at=m.created_at,
     )
-
-
-async def _store_images(
-    user_id: uuid.UUID, material_id: uuid.UUID, images: list[ExtractedImage]
-) -> dict[str, ExtractedImage]:
-    """Tải hình lên trước khi khóa DB. Khóa theo nội dung nên tải lại chỉ ghi đè chính nó."""
-    stored: dict[str, ExtractedImage] = {}
-    for image in images:
-        digest = hashlib.sha256(image.data).hexdigest()[:16]
-        key = f"materials/{user_id}/{material_id}/images/{digest}.png"
-        if key not in stored:
-            await get_storage().upload_bytes(key, image.data, content_type="image/png")
-            stored[key] = image
-    return stored
-
-
-def _add_images(
-    db: AsyncSession,
-    material: LearningMaterial,
-    images: dict[str, ExtractedImage],
-    sections: list[MaterialSection],
-) -> None:
-    label = "Slide" if Path(material.filename).suffix.lower() == ".pptx" else "Page"
-    for key, image in images.items():
-        db.add(
-            MaterialImage(
-                material_id=material.id,
-                section_code=nearest_section(image, sections),
-                page_label=f"{label} {image.page}" if image.page else "",
-                storage_key=key,
-                width=image.width,
-                height=image.height,
-            )
-        )
 
 
 def _check_size(size: int) -> None:
@@ -122,35 +99,49 @@ async def _read_images(uploads: list[UploadFile]) -> list[bytes]:
 
 async def _read_upload(
     uploads: list[UploadFile],
-) -> tuple[str, str, bytes, ProcessedMaterial]:
-    """Trả (tên file, content type, nội dung cần lưu, kết quả đọc chữ)."""
+) -> tuple[str, str, bytes, list[bytes]]:
+    """Trả (tên file, content type, nội dung cần lưu, ảnh JPEG nếu là bộ ảnh chụp)."""
     filename = Path(uploads[0].filename or "material.txt").name
-    processor = DocumentProcessor()
     if len(uploads) > 1:
         images = await _read_images(uploads)
         pdf, jpegs = await asyncio.to_thread(images_to_pdf, images)
-        processed = await processor.process_images(jpegs)
-        return Path(filename).with_suffix(".pdf").name, "application/pdf", pdf, processed
+        return Path(filename).with_suffix(".pdf").name, "application/pdf", pdf, jpegs
 
     raw = await uploads[0].read(MAX_UPLOAD_BYTES + 1)
     if not raw:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Uploaded file is empty.")
     _check_size(len(raw))
-    content_type = uploads[0].content_type or ""
-    # TODO(PR-PIPE-02): PDF cần OCR hơn 3 trang thì lưu file, đẩy index_material_job sang ARQ
-    # rồi trả ngay indexing_status="processing".
-    processed = await processor.process(filename=filename, content=raw, content_type=content_type)
-    return filename, content_type or "application/octet-stream", raw, processed
+    return filename, uploads[0].content_type or "application/octet-stream", raw, []
 
 
-@materials_router.post("/upload", response_model=MaterialResponse, status_code=status.HTTP_201_CREATED)
+async def _pages_for_background(
+    filename: str, content: bytes, pages: set[int], draft: dict[str, str]
+) -> list[int]:
+    """Các trang phải OCR nếu nhiều tới mức nên đọc nền; đọc ngay được thì trả danh sách rỗng."""
+    if Path(filename).suffix.lower() not in PDF_EXTENSIONS:
+        return []
+    ocr_pages = await asyncio.to_thread(pages_to_ocr, content, sorted(pages))
+    # Trang lần trước đã OCR xong thì lấy lại ngay, không tính.
+    waiting = [page for page in ocr_pages if indexing.page_label(page) not in draft]
+    return ocr_pages if len(waiting) > indexing.MAX_SYNC_OCR_PAGES else []
+
+
+@materials_router.post(
+    "/upload",
+    response_model=MaterialResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(limit_reading)],
+)
 async def upload_material(
     file: UploadFile | None = File(default=None),
     files: list[UploadFile] | None = File(default=None),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> MaterialResponse:
-    """Tải 1 tài liệu hoặc 1..30 ảnh chụp trang sách (gộp thành học liệu nhiều trang)."""
+    """Tải 1 tài liệu hoặc 1..30 ảnh chụp trang sách (gộp thành học liệu nhiều trang).
+
+    Phải OCR nhiều trang thì chỉ lưu file rồi trả ngay với indexing_status = "processing".
+    """
     incoming = [item for item in (files or []) if item]
     if file is not None:
         incoming.insert(0, file)
@@ -162,7 +153,37 @@ async def upload_material(
     # Trả kết nối DB về pool trước khi chờ OCR và LLM.
     await db.commit()
 
-    filename, content_type, data, processed = await _read_upload(incoming)
+    filename, content_type, data, photos = await _read_upload(incoming)
+    material_id = uuid.uuid4()
+    storage_key = f"materials/{current_user.id}/{material_id}/{filename}"
+
+    if Path(filename).suffix.lower() in PDF_EXTENSIONS:
+        page_count = await asyncio.to_thread(pdf_page_count, data)
+        pages = set(range(1, page_count + 1)) if page_count <= settings.OCR_MAX_PAGES else set()
+        if ocr_pages := await _pages_for_background(filename, data, pages, draft={}):
+            await get_private_storage().upload_bytes(storage_key, data, content_type=content_type)
+            material = LearningMaterial(
+                id=material_id,
+                user_id=current_user.id,
+                filename=filename,
+                content_type=content_type,
+                file_size=len(data),
+                storage_key=storage_key,
+                page_count=page_count,
+            )
+            indexing.begin(material, page_start=1, page_end=page_count, ocr_pages=ocr_pages)
+            db.add(material)
+            await db.commit()
+            await indexing.enqueue(db, material)
+            return _to_response(material)
+
+    processor = DocumentProcessor()
+    if photos:
+        processed = await processor.process_images(photos)
+    else:
+        processed = await processor.process(
+            filename=filename, content=data, content_type=content_type
+        )
     if not processed.text and not processed.needs_page_range:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -170,12 +191,8 @@ async def upload_material(
         )
     indexer = MaterialIndexer()
     sections = await indexer.describe_sections(processed.sections)
-
-    material_id = uuid.uuid4()
-    storage_key = f"materials/{current_user.id}/{material_id}/{filename}"
     await get_private_storage().upload_bytes(storage_key, data, content_type=content_type)
-
-    images = await _store_images(current_user.id, material_id, processed.images)
+    images = await store_images(current_user.id, material_id, processed.images)
 
     material = LearningMaterial(
         id=material_id,
@@ -194,7 +211,7 @@ async def upload_material(
     db.add(material)
     await db.flush()
     nodes = await indexer.add_sections(db, material=material, sections=sections)
-    _add_images(db, material, images, nodes)
+    add_images(db, material, images, nodes)
 
     await db.commit()
     await db.refresh(material)
@@ -246,78 +263,33 @@ def _check_range(material: LearningMaterial, body: ReadPagesRequest) -> None:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=error)
 
 
-async def _append_pages(
-    db: AsyncSession,
-    *,
-    material_id: uuid.UUID,
-    user_id: uuid.UUID,
-    pages: set[int],
-    sections: list[dict[str, Any]],
-    ocr_used: bool,
-    images: dict[str, ExtractedImage],
-) -> LearningMaterial:
-    """Khóa học liệu rồi nối các mục vừa đọc; mã sec_XX cũ không đổi."""
-    indexer = MaterialIndexer()
-    material = await _get_owned(db, material_id, user_id, lock=True)
-    already_read = pages_in(material.pages_read or [])
-    new_pages = pages - already_read
-
-    # Yêu cầu song song có thể vừa đọc mất một phần: bỏ các mục đụng vào trang đó.
-    fresh: list[dict[str, Any]] = []
-    for sec in sections:
-        covered = set(range(sec["page_start"], sec["page_end"] + 1))
-        if covered <= pages - already_read:
-            fresh.append(sec)
-        else:
-            new_pages -= covered
-
-    existing = await indexer.list_sections(db, material.id)
-    last_headings = {s.page_end: s.heading for s in existing if s.page_end is not None}
-    inherit_headings(fresh, last_headings)
-    next_index = max((s.section_index for s in existing), default=0) + 1
-    nodes = await indexer.add_sections(
-        db, material=material, sections=fresh, first_index=next_index
+def _while_processing(material: LearningMaterial, body: ReadPagesRequest) -> MaterialResponse:
+    """Đang đọc nền đúng các trang này (bấm hai lần, mở hai tab) thì coi như đã nhận."""
+    request = material.indexing_request
+    if request["page_start"] <= body.page_start and body.page_end <= request["page_end"]:
+        return _to_response(material)
+    raise HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail=f"Hệ thống đang đọc trang {request['page_start']}–{request['page_end']} của tài "
+        "liệu này. Bạn đợi đọc xong rồi chọn thêm trang.",
     )
 
-    # Đang giữ khóa nên thấy đủ hình mà yêu cầu song song đã ghi.
-    saved = set(
-        await db.scalars(
-            select(MaterialImage.storage_key).where(MaterialImage.material_id == material.id)
-        )
-    )
-    room = max(0, material_images.MAX_IMAGES - len(saved))
-    new_images = [(key, image) for key, image in images.items() if key not in saved]
-    _add_images(db, material, dict(new_images[:room]), nodes)
 
-    ordered = await indexer.list_sections(db, material.id)
-    material.sections_json = [
-        {
-            "index": s.section_index,
-            "heading": s.heading,
-            "content": s.content,
-            "char_count": s.char_count,
-            "page_start": s.page_start,
-            "page_end": s.page_end,
-            "page_label": s.page_label,
-        }
-        for s in ordered
-    ]
-    material.extracted_text = "\n\n".join(s.content for s in ordered)
-    material.char_count = len(material.extracted_text)
-    material.ocr_used = material.ocr_used or ocr_used
-    material.pages_read = to_ranges(already_read | new_pages)
-    await db.commit()
-    return material
-
-
-@materials_router.post("/{material_id}/pages", response_model=MaterialResponse)
+@materials_router.post(
+    "/{material_id}/pages",
+    response_model=MaterialResponse,
+    dependencies=[Depends(limit_reading)],
+)
 async def read_material_pages(
     material_id: uuid.UUID,
     body: ReadPagesRequest,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> MaterialResponse:
-    """Đọc thêm một khoảng trang; trang đã đọc không đọc lại."""
+    """Đọc thêm một khoảng trang, hoặc đọc lại sau khi lỗi; trang đã đọc không đọc lại.
+
+    Còn nhiều trang phải OCR thì đọc nền và trả ngay với indexing_status = "processing".
+    """
     material = await _get_owned(db, material_id, current_user.id)
     _check_range(material, body)
     if material.sections_json and not material.pages_read:
@@ -328,41 +300,40 @@ async def read_material_pages(
     missing = requested - pages_in(material.pages_read or [])
     if not missing:
         return _to_response(material)
+    if material.indexing_status == IndexingStatus.PROCESSING:
+        return _while_processing(material, body)
     # Không giữ phiên DB trong lúc OCR và gọi LLM.
     await db.commit()
 
     content = await get_private_storage().download_bytes(material.storage_key)
-    processor = DocumentProcessor()
-    sections: list[dict[str, Any]] = []
-    ocr_used = False
-    found: list[ExtractedImage] = []
-    for run in to_ranges(missing):
-        processed = await processor.process(
-            filename=material.filename,
-            content=content,
-            content_type=material.content_type,
-            page_range=(run["page_start"], run["page_end"]),
+    if ocr_pages := await _pages_for_background(
+        material.filename, content, missing, material.ocr_draft
+    ):
+        material = await _get_owned(db, material_id, current_user.id, lock=True)
+        if material.indexing_status == IndexingStatus.PROCESSING:  # yêu cầu cùng lúc vào trước
+            await db.commit()
+            return _while_processing(material, body)
+        indexing.begin(
+            material, page_start=body.page_start, page_end=body.page_end, ocr_pages=ocr_pages
         )
-        sections.extend(processed.sections)
-        found.extend(processed.images)
-        ocr_used = ocr_used or processed.ocr_used
+        await db.commit()
+        await indexing.enqueue(db, material)
+        return _to_response(material)
 
-    if not sections and missing == requested:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Không đọc được chữ nào trong khoảng trang này. Vui lòng chọn trang khác.",
-        )
-    described = await MaterialIndexer().describe_sections(sections)
-    images = await _store_images(current_user.id, material_id, found)
-    material = await _append_pages(
-        db,
-        material_id=material_id,
-        user_id=current_user.id,
-        pages=missing,
-        sections=described,
-        ocr_used=ocr_used,
-        images=images,
+    processor = DocumentProcessor(indexing.DraftOCR(material.ocr_draft))
+    found = await read_pages(processor, material, content, missing)
+    if not found.sections and missing == requested:
+        raise no_text_error()
+    described = await MaterialIndexer().describe_sections(found.sections)
+    images = await store_images(current_user.id, material_id, found.images)
+
+    material = await _get_owned(db, material_id, current_user.id, lock=True)
+    await append_pages(
+        db, material, pages=missing, sections=described, ocr_used=found.ocr_used, images=images
     )
+    if material.indexing_status == IndexingStatus.FAILED:
+        indexing.finish(material, missing)
+    await db.commit()
     return _to_response(material)
 
 
@@ -432,8 +403,7 @@ async def get_material(
     db: AsyncSession = Depends(get_db),
 ) -> MaterialResponse:
     """Chi tiết và trạng thái đọc của một tài liệu."""
-    # TODO(PR-PIPE-02): Kiểm tra quyền sở hữu; trả kèm indexing_status.
-    not_implemented("PR-PIPE-02", "xem chi tiết tài liệu")
+    return _to_response(await _get_owned(db, material_id, current_user.id))
 
 
 @materials_router.delete("/{material_id}", status_code=status.HTTP_204_NO_CONTENT)

@@ -138,9 +138,20 @@ class LearningMaterialAdmin(ModelView, model=LearningMaterial):
         LearningMaterial.user,
         LearningMaterial.file_size,
         LearningMaterial.char_count,
+        LearningMaterial.indexing_status,
         LearningMaterial.created_at,
     ]
     column_default_sort = [(LearningMaterial.created_at, True)]
+    # Do hệ thống ghi trong lúc đọc nền; sửa tay sẽ làm hỏng lần đọc đang chạy.
+    form_excluded_columns = [
+        LearningMaterial.indexing_status,
+        LearningMaterial.indexing_error,
+        LearningMaterial.indexing_run_id,
+        LearningMaterial.indexing_request,
+        LearningMaterial.indexing_started_at,
+        LearningMaterial.indexing_updated_at,
+        LearningMaterial.ocr_draft,
+    ]
 
 
 class MaterialSectionAdmin(ModelView, model=MaterialSection):

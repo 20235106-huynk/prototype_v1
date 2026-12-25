@@ -33,7 +33,7 @@ from app.domains.lectures.pricing import (
 from app.domains.lectures.schemas import ConflictDetail, RenderOptions, VideoCustomization
 from app.domains.lectures.source import lesson_sections, video_input_hash
 from app.domains.lectures.video_update import plan_video_update, slides_without_fresh_narration
-from app.domains.materials.models import LearningMaterial
+from app.domains.materials.models import IndexingStatus, LearningMaterial
 from app.domains.materials.parser import pages_in, to_ranges
 from app.media.remotion_client import RemotionClient
 from app.media.slide_spec import SlideDeckSpec
@@ -70,7 +70,6 @@ def conflict(
 
 async def _missing_pages(db: AsyncSession, lecture: Lecture) -> str | None:
     """AI chỉ lên dàn ý được khi mọi trang trong khoảng của bài đã đọc và có chữ."""
-    # TODO(PR-PIPE-02): Tài liệu phải đọc xong (indexing_status = ready).
     if not lecture.material_id:
         return "Bài giảng chưa có học liệu."
     has_text = bool(await lesson_sections(db, lecture))
@@ -94,6 +93,16 @@ async def _missing_pages(db: AsyncSession, lecture: Lecture) -> str | None:
     return None if has_text else f"Trang {start}–{end} không có chữ nào. Hãy chọn trang khác."
 
 
+async def _last_reading(db: AsyncSession, lecture: Lecture) -> tuple[IndexingStatus, str | None]:
+    """Trạng thái và lỗi của lần đọc tài liệu gần nhất. Bài không có tài liệu thì coi như ready."""
+    row = await db.execute(
+        select(LearningMaterial.indexing_status, LearningMaterial.indexing_error).where(
+            LearningMaterial.id == lecture.material_id
+        )
+    )
+    return row.tuples().one_or_none() or (IndexingStatus.READY, None)
+
+
 def _page_list(ranges: list[dict[str, int]]) -> str:
     """Ví dụ "84, 86–88"."""
     return ", ".join(
@@ -108,8 +117,16 @@ async def _missing_step(
     db: AsyncSession, lecture: Lecture, kind: RunKind, run_input: dict[str, Any]
 ) -> str | None:
     """Bước còn thiếu trước khi được chạy `kind` (spec/11, mục 4.1). Đủ rồi thì trả None."""
+    if kind in (RunKind.OUTLINE, RunKind.SLIDES):
+        reading, error = await _last_reading(db, lecture)
+        if reading == IndexingStatus.PROCESSING:
+            return "Hệ thống đang đọc tài liệu của bài. Bạn đợi đọc xong rồi thử lại."
     if kind == RunKind.OUTLINE or (kind == RunKind.SLIDES and run_input.get("propose_outline")):
-        return await _missing_pages(db, lecture)
+        missing = await _missing_pages(db, lecture)
+        # Lần đọc thêm trang bị lỗi không cản bài chỉ dùng các trang đã đọc xong.
+        if missing and reading == IndexingStatus.FAILED:
+            return f"Chưa đọc được tài liệu: {error} Hãy mở bước Chuẩn bị và bấm Đọc lại."
+        return missing
     if kind == RunKind.SLIDES:
         return None if lecture.outline_json else "Bài giảng chưa có dàn ý."
     return None if lecture.status == LectureStatus.SLIDES_READY else "Bài giảng chưa có slide."

@@ -96,7 +96,8 @@ async def test_split_lectures_keeps_credit_ledger_both_ways(empty_database_url: 
     db = await _connect(empty_database_url)
     assert await _ledger(db) == [(-10, 90, None)]
     assert await db.fetchval("SELECT count(*) FROM lecture_jobs") == 0
-    assert await db.fetchval("SELECT count(*) FROM learning_materials") == 1
+    # Tài liệu có từ trước phải dùng được ngay, không bị coi là đang đọc.
+    assert await db.fetchval("SELECT indexing_status FROM learning_materials") == "ready"
 
     await db.execute(
         "INSERT INTO lectures (id, user_id, material_id, title, created_at, updated_at)"

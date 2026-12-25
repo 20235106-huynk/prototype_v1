@@ -622,7 +622,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 
 ---
 
-### `[PR-PIPE-02]` Chuyển bước quét OCR sách PDF scan dày sang chạy nền trên ARQ Worker
+### `[PR-PIPE-02]` Chuyển bước quét OCR sách PDF scan dày sang chạy nền trên ARQ Worker ✅
 - **Labels**: `backend`, `P1`, `Size-L` (2.5h · ~210 dòng)
 - **Blocked by**: `PR-PIPE-01`
 - **Nhánh Git**: `feat/pr-pipe-02-async-material-ocr`
@@ -630,18 +630,20 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   Upload tập PDF scan 20–30 trang qua GPU thật tốn 35–60 giây. Nếu giữ xử lý đồng bộ trong request `POST /api/v1/materials/upload`, trình duyệt hoặc reverse proxy sẽ cắt timeout trước khi quét xong.
 - **File chạm tới**:
   - `apps/api/app/domains/materials/models.py` & `schemas.py`
-  - `apps/api/alembic/versions/0009_material_indexing_status.py` *(mới)*
+  - `apps/api/alembic/versions/0010_material_indexing_status.py` *(mới)*
   - `apps/api/app/domains/materials/router.py`
-  - `apps/api/app/workers/lecture_jobs.py` & `settings.py`
-  - `packages/design-system/src/types/api.ts` & `apps/web/src/lib/api.ts`
-  - `apps/web/src/features/create-lecture/CreateLectureForm.tsx`
-  - `apps/api/tests/test_materials.py`
+  - `apps/api/app/domains/materials/indexing.py` & `reading.py` *(mới)*
+  - `apps/api/app/workers/materials.py` *(mới)*, `reaper.py` & `settings.py`
+  - `packages/design-system/src/types/api.ts` & `apps/web/src/lib/api/materials.ts`
+  - `apps/web/src/features/create-lecture/` (`MaterialReading.tsx`, `use-material-polling.ts`, `NewLecture.tsx`) & `lecture-workspace/PrepareStep.tsx`
+  - `apps/api/tests/test_material_indexing.py` *(mới)*
 - **Checklist triển khai & Review PR**:
-  - [ ] Thêm cột `indexing_status` (`ready` | `processing` | `failed`, `server_default="ready"`) và `indexing_error` vào bảng `learning_materials` (đồng bộ sang kiểu `Material` trong `types/api.ts`)
-  - [ ] Trong `POST /materials/upload` và `POST /materials/{id}/pages`: với file văn bản thường hoặc PDF cần OCR `<= 3` trang thì xử lý ngay trả `indexing_status="ready"`; với PDF cần OCR `> 3` trang thì lưu file lên storage, đẩy job `index_material_job` sang ARQ và trả ngay trong <1 giây với `indexing_status="processing"`
-  - [ ] Áp dụng cùng cách cho file chương trình dạy (`PR-FLOW-12`) và bộ nhiều ảnh chụp trang sách (`> 3` ảnh). Mở thêm `GET /api/v1/materials/{material_id}` để tra cứu trạng thái, chặn `POST /lectures/{id}/outline` và `/quick-create` trả `409 Conflict` nếu tài liệu nguồn đang `processing` hoặc `failed`; bản nháp `draft` đã được lưu trong DB ngay từ đầu nên đóng trang không mất dữ liệu, còn màn hình đang mở thì polling nhẹ `GET /materials/{id}` (2 giây/lần) chờ `"ready"` rồi tự nối sang đề xuất dàn ý
-  - [ ] Viết test kiểm tra luồng PDF nhiều trang scan chuyển từ `processing` → `ready` sau khi worker chạy xong
-  - [ ] Review PR: Kiểm tra kỹ `server_default="ready"` trong file migration để toàn bộ học liệu cũ đã có trong DB tiếp tục dùng được ngay
+  - [x] Thêm cột `indexing_status` (`ready` | `processing` | `failed`, `server_default="ready"`) và `indexing_error` vào bảng `learning_materials` (đồng bộ sang kiểu `Material` trong `types/api.ts`)
+  - [x] Trong `POST /materials/upload` và `POST /materials/{id}/pages`: với file văn bản thường hoặc PDF cần OCR `<= 3` trang thì xử lý ngay trả `indexing_status="ready"`; với PDF cần OCR `> 3` trang thì lưu file lên storage, đẩy job `index_material_job` sang ARQ và trả ngay trong <1 giây với `indexing_status="processing"`
+  - [x] Áp dụng cùng cách cho file chương trình dạy (`PR-FLOW-12`, đã chạy nền sẵn bằng trạng thái `extracting`) và bộ nhiều ảnh chụp trang sách (`> 3` ảnh). Mở thêm `GET /api/v1/materials/{material_id}` để tra cứu trạng thái, chặn `POST /lectures/{id}/outline` và `/quick-create` trả `409 Conflict` nếu tài liệu nguồn đang `processing`, hoặc `failed` mà các trang của bài chưa đọc xong; bản nháp `draft` đã được lưu trong DB ngay từ đầu nên đóng trang không mất dữ liệu, còn màn hình đang mở thì polling nhẹ `GET /materials/{id}` (2 giây/lần) chờ `"ready"` rồi tự nối sang đề xuất dàn ý
+  - [x] Viết test kiểm tra luồng PDF nhiều trang scan chuyển từ `processing` → `ready` sau khi worker chạy xong
+  - [x] Review PR: Kiểm tra kỹ `server_default="ready"` trong file migration để toàn bộ học liệu cũ đã có trong DB tiếp tục dùng được ngay
+  - [x] Mục M2 của lần review 23/12: chặn số mục, số chặng và độ dài văn bản trước khi gọi LLM; giới hạn tần suất tải và đọc tài liệu
 
 ---
 
@@ -968,7 +970,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/web/src/app/page.tsx`
 - **Checklist triển khai & Review PR**:
   - [x] Thêm công tắc chuyển chế độ ở đầu mục Học liệu: **`Tải file mới`** | **`Chọn tài liệu đã có`** (gọi `GET /api/v1/materials`)
-  - [x] Hiển thị danh sách học liệu cũ gồm tên file, số trang, kích thước, nhãn `OCR` (nếu có) và trạng thái sẵn sàng (chưa có `indexing_status` nên suy từ `section_count`; `PR-PIPE-02` thay bằng trạng thái thật)
+  - [x] Hiển thị danh sách học liệu cũ gồm tên file, số trang, kích thước, nhãn `OCR` (nếu có) và trạng thái sẵn sàng (theo `indexing_status`)
   - [x] Chọn học liệu cũ vẫn chọn lại khoảng trang; trang đã đọc thì dùng ngay, không đọc lại
   - [x] Học liệu tải lên trước khi có `pages_read` (danh sách này rỗng dù học liệu đã có mục) được coi là đã đọc cả file: `POST /materials/{id}/pages` trả nguyên học liệu, không đọc lại nên không sinh mục trùng; `hasUnreadPages` ở web hiểu giống vậy
   - [x] Khi chọn học liệu cũ, bỏ qua bước gọi `POST /materials/upload` mà truyền thẳng `material_id` vào `POST /api/v1/lectures` để tạo bài nháp

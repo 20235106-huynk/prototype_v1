@@ -52,12 +52,12 @@
 ### 1.5. Tài liệu đầu vào (`/api/v1/materials`)
 | Method | Đường dẫn | Quyền | Chức năng |
 | :--- | :--- | :---: | :--- |
-| `POST` | `/materials/upload` | Đã đăng nhập | Gửi `multipart/form-data` (1 file tài liệu `.pdf`, `.docx`, `.pptx`, `.md`, `.txt` hoặc **1..30 file ảnh chụp trang sách** `.png`, `.jpg`, `.jpeg`, `.webp` gộp thành một học liệu nhiều trang, tổng ≤ 25 MB) → đọc chữ, quét OCR và đánh mục lục `sec_XX` (> 3 trang cần OCR thì xử lý nền, thẻ `PR-PIPE-02`). PDF dài hơn giới hạn chỉ trả `page_count`, chờ chọn khoảng trang (`PR-FLOW-10`) |
-| `POST` | `/materials/{material_id}/pages` | Đã đăng nhập | Đọc thêm khoảng `page_start`–`page_end` (tối đa 30 trang); trang đã đọc không đọc lại; tài liệu cũ có mục mà `pages_read` rỗng thì trả nguyên, vì đã đọc cả file (`PR-FLOW-10`) |
+| `POST` | `/materials/upload` | Đã đăng nhập | Gửi `multipart/form-data` (1 file tài liệu `.pdf`, `.docx`, `.pptx`, `.md`, `.txt` hoặc **1..30 file ảnh chụp trang sách** `.png`, `.jpg`, `.jpeg`, `.webp` gộp thành một học liệu nhiều trang, tổng ≤ 25 MB) → đọc chữ, quét OCR và đánh mục lục `sec_XX` (> 3 trang cần OCR thì lưu file, trả ngay `indexing_status = "processing"` rồi đọc nền). PDF dài hơn giới hạn chỉ trả `page_count`, chờ chọn khoảng trang (`PR-FLOW-10`) |
+| `POST` | `/materials/{material_id}/pages` | Đã đăng nhập | Đọc thêm khoảng `page_start`–`page_end` (tối đa 30 trang); trang đã đọc không đọc lại; tài liệu cũ có mục mà `pages_read` rỗng thì trả nguyên, vì đã đọc cả file (`PR-FLOW-10`). > 3 trang cần OCR thì đọc nền như lúc tải lên. Lần đọc nền bị lỗi thì gọi lại đường dẫn này, trang đã OCR xong không quét lại. Đang đọc nền: hỏi đúng các trang đang đọc thì trả nguyên trạng thái, hỏi trang khác thì `409` |
 | `GET` | `/materials/{material_id}/pages/{page}/preview` | Đã đăng nhập | Ảnh nhỏ của một trang để xác nhận đúng khoảng (`PR-FLOW-10`) |
 | `GET` | `/materials/{material_id}/images` | Đã đăng nhập | Hình gốc lấy từ PDF, DOCX, PPTX kèm mục `sec_XX` gần nhất, sắp theo trang; chỉ chủ tài liệu xem được (`PR-PIPE-10`) |
 | `GET` | `/materials` | Đã đăng nhập | Liệt kê các tài liệu đã tải lên của tài khoản |
-| `GET` | `/materials/{material_id}` | Đã đăng nhập | Tra cứu chi tiết và trạng thái quét OCR nền `indexing_status` của tài liệu (thẻ `PR-PIPE-02`) |
+| `GET` | `/materials/{material_id}` | Đã đăng nhập | Chi tiết tài liệu, gồm `indexing_status` (`ready`, `processing`, `failed`), `indexing_error` và `indexing_progress` (khoảng trang của lần đọc nền, số trang đã OCR). Web hỏi lại mỗi 2 giây khi đang `processing` (`PR-PIPE-02`) |
 | `DELETE` | `/materials/{material_id}` | Đã đăng nhập | Xóa tài liệu không còn bài giảng tham chiếu và dọn file gốc trên R2/MinIO (thẻ `PR-PIPE-09`) |
 
 ### 1.6. Bài giảng theo từng bước (`/api/v1/lectures`)
@@ -102,7 +102,7 @@ Phí của `outline`, `narration`, `narration/preview` và `videos` có thể đ
 | `GET` | `/share/{token}` | Tên bài, mục lục mốc thời gian các phần/slide (`chapters`) và URL video có hạn (trang xem tự gọi lại để gia hạn nếu hết hạn giữa lúc đang học). Link đã tắt trả `404`. Không trả nội dung chữ của slide, ghi chú hay thông tin giáo viên |
 
 **Trạng thái trong code:** mọi đường dẫn ở mục 1.4, 1.5 và 1.6 đã khai báo đủ kiểu dữ liệu vào, ra. Các đường dẫn sau còn trả `501` kèm mã thẻ, còn lại đã chạy thật:
-- `GET /materials/{material_id}` (`PR-PIPE-02`), xóa bài giảng và xóa học liệu (`PR-PIPE-09`).
+- Xóa bài giảng và xóa học liệu (`PR-PIPE-09`).
 
 ### 1.7. Kho Visual Element tái sử dụng (`/api/v1/elements`) — Lộ trình mở rộng (thẻ `PR-LIB-05` theo thiết kế tại [spec/04](04-subject-design-and-element-library.md))
 | Method | Đường dẫn | Quyền | Chức năng |
@@ -210,6 +210,6 @@ Ngay khi trình duyệt mở kết nối `EventSource`, máy chủ gửi bản c
 - `404 Not Found`: Không tìm thấy tài liệu / bài giảng (hoặc ID đó thuộc về người dùng khác), hoặc link chia sẻ đã tắt.
 - `409 Conflict`: Bài đang có lần chạy khác, `content_version` đã cũ, chưa đủ điều kiện cho bước tiếp theo (ví dụ dựng video khi còn slide thiếu lời đọc hoặc lời đọc đã cũ), tài liệu nguồn vẫn đang quét OCR nền (`processing`), xóa bài giảng đang chạy dở, hoặc xóa học liệu vẫn còn bài giảng tham chiếu.
 - `413 Request Entity Too Large`: File tải lên nặng quá 25 MB.
-- `422 Unprocessable Entity`: File không đọc ra được chữ nào, ảnh hoặc file Office bung ra quá lớn (giới hạn ở `spec/05` mục 1), hoặc JSON gửi lên thiếu trường bắt buộc.
-- `429 Too Many Requests`: Gọi vượt ngưỡng giới hạn tần suất (`RateLimiter` — kèm header `Retry-After`). Mỗi phút: `/auth/login` 10 lần theo IP; đăng nhập trang `/admin` 10 lần theo IP (đếm riêng, trang chỉ hiện số giây phải chờ, không có header); `/packs/generate-draft` 8 lần theo user; `/share/{token}` 300 lần theo IP (cả trường dùng chung một IP); các lệnh chạy AI của bài giảng, nghe thử đoạn phải đọc mới và `POST /curricula` có file hoặc chữ dán dùng chung 10 lần theo user (nghe lại đoạn đã lưu không tính). Redis lỗi thì đếm tạm trong bộ nhớ từng tiến trình.
+- `422 Unprocessable Entity`: File không đọc ra được chữ nào, ảnh hoặc file Office bung ra quá lớn (giới hạn ở `spec/05` mục 1), tài liệu hoặc chương trình quá dài, hoặc JSON gửi lên thiếu trường bắt buộc.
+- `429 Too Many Requests`: Gọi vượt ngưỡng giới hạn tần suất (`RateLimiter` — kèm header `Retry-After`). Mỗi phút: `/auth/login` 10 lần theo IP; đăng nhập trang `/admin` 10 lần theo IP (đếm riêng, trang chỉ hiện số giây phải chờ, không có header); `/packs/generate-draft` 8 lần theo user; `/share/{token}` 300 lần theo IP (cả trường dùng chung một IP); các lệnh chạy AI của bài giảng, nghe thử đoạn phải đọc mới và `POST /curricula` có file hoặc chữ dán dùng chung 10 lần theo user (nghe lại đoạn đã lưu không tính); `/materials/upload` và `/materials/{id}/pages` dùng chung 20 lần theo user. Redis lỗi thì đếm tạm trong bộ nhớ từng tiến trình.
 - `501 Not Implemented`: Chức năng đã có trong khung nhưng chưa viết; nội dung lỗi ghi mã thẻ.
