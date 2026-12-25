@@ -183,5 +183,5 @@ async def test_pack_is_published_only_as_a_copy(
     assert (copy.is_public, copy.user_id) == (True, None)
     assert (original.is_public, original.user_id) == (False, committed_user.id)
     own = {"id", "user_id", "slug", "is_public", "created_at", "updated_at"}
-    for column in CustomSubjectPack.__table__.columns.keys() - own:
+    for column in set(CustomSubjectPack.__table__.columns.keys()) - own:
         assert getattr(copy, column) == getattr(original, column), column
