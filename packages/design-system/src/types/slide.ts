@@ -1,4 +1,5 @@
 import type { LessonActivity } from "./api";
+import type { BackgroundMotif, SlideElement } from "./elements";
 import type { Figure } from "./figure";
 
 export type SlideThemeName =
@@ -61,7 +62,6 @@ export interface SlideTrustInfo {
   teacher_reviewed: boolean;
 }
 
-// TODO(PR-DS-01): Khai báo SlideElement (19 khối) trong types/elements.ts và BackgroundMotif.
 export interface SlideSpec extends SlideTrustInfo {
   /** Mã cố định, sắp xếp lại không đổi. */
   slide_id: string;
@@ -80,7 +80,10 @@ export interface SlideSpec extends SlideTrustInfo {
   image_prompt?: string | null;
   /** Gợi ý hiện ở khung chờ hình, viết bằng ngôn ngữ của bài. */
   image_hint?: string | null;
-  // TODO(PR-DS-01): Thêm elements?: SlideElement[] và visual_element_id?: string | null.
+  /** Các khối thành phần chuyên môn đặt trong vùng nội dung chính của slide. */
+  elements?: SlideElement[];
+  /** Tham chiếu tới hình trong kho tái sử dụng (visual_elements.id). */
+  visual_element_id?: string | null;
   image_key?: string | null;
   image_source?: ImageSource | null;
   /** Thông số của hình khoa học, có khi image_source là "drawn". */
@@ -110,7 +113,7 @@ export interface SlideDeckSpec {
   pedagogical_framework: string;
   target_audience: string;
   learning_objectives: string[];
-  // TODO(PR-DS-01): Thêm background_motif?: BackgroundMotif.
+  background_motif?: BackgroundMotif;
   theme: ThemeTokens;
   slides: SlideSpec[];
   /** Hash dàn ý đã dùng để soạn. */
@@ -142,8 +145,6 @@ export interface RenderOptions {
   video: VideoCustomization;
 }
 
-// TODO(PR-DS-01): Thêm preferred_elements, visual_style_prompt, background_motif ở đây và
-//   SubjectPackInfo.
 /** Một mục cần có: thấy một từ khóa bất kỳ hoặc đúng dấu hiệu signal thì coi là có. */
 export interface Requirement {
   label: string;
@@ -168,6 +169,9 @@ export interface SubjectPackDraft {
   preferred_layouts: SlideLayout[];
   critic_rubric: string[];
   default_theme_name: SlideThemeName;
+  preferred_elements?: string[];
+  visual_style_prompt?: string;
+  background_motif?: BackgroundMotif;
   /** Không gửi khi sửa gói thì máy chủ giữ tiêu chuẩn đang có. */
   standards?: SubjectStandards | null;
 }
@@ -194,6 +198,9 @@ export interface SubjectPackInfo {
   preferred_layouts: SlideLayout[];
   critic_rubric?: string[];
   default_theme_name?: SlideThemeName;
+  preferred_elements?: string[];
+  visual_style_prompt?: string;
+  background_motif?: BackgroundMotif;
   standards?: SubjectStandards;
   source?: "builtin" | "custom";
   is_public?: boolean;

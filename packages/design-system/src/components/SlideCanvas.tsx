@@ -68,6 +68,27 @@ export function SlideCanvas({
   const isTitleSlide = slide.layout === "title";
   const isVisualFocus = slide.layout === "visual_focus";
 
+  // PR-FE-05: Tính cỡ chữ tất định để chống tràn khung 16:9.
+  const titleLen = slide.title?.length ?? 0;
+  const titleFontSize = isTitleSlide
+    ? titleLen > 75
+      ? 56
+      : 68
+    : titleLen > 85
+      ? 38
+      : titleLen > 55
+        ? 44
+        : 52;
+
+  const codeLineCount = slide.code_block ? slide.code_block.split("\n").length : 0;
+  const codeFontSize = codeLineCount > 15 ? 16 : codeLineCount > 10 ? 18 : 23;
+  const codeLineHeight = codeLineCount > 15 ? 1.28 : codeLineCount > 10 ? 1.32 : 1.48;
+
+  const isDenseBullets = slide.bullets.length >= 6;
+  const bulletFontSize = isDenseBullets ? 23 : 29;
+  const bulletLineHeight = isDenseBullets ? 1.38 : 1.52;
+  const bulletGap = isDenseBullets ? 10 : 16;
+
   // Bố cục chữ thường chỉ chờ hình khi bài soạn có gợi ý hình.
   const awaitsImage =
     showImagePlaceholder &&
@@ -195,12 +216,15 @@ export function SlideCanvas({
 
         <h1
           style={{
-            // TODO(PR-FE-05): Hạ cỡ tiêu đề theo độ dài (52 → 44 → 38px), tối đa 2 dòng.
-            fontSize: px(isTitleSlide ? 68 : 50),
+            fontSize: px(titleFontSize),
             fontWeight: 700,
             lineHeight: 1.18,
             color: theme.primary_color,
             margin: 0,
+            display: "-webkit-box",
+            WebkitLineClamp: 2,
+            WebkitBoxOrient: "vertical",
+            overflow: "hidden",
           }}
         >
           {slide.title}
@@ -231,7 +255,7 @@ export function SlideCanvas({
             gap: px(42),
             alignItems: "center",
             opacity: contentOpacity,
-            margin: `${px(24)}px 0`,
+            margin: `${px(24)}px 0 ${px(subtitleText ? 92 : 24)}px`,
             minHeight: 0,
           }}
         >
@@ -367,7 +391,6 @@ export function SlideCanvas({
                   </div>
                 )}
 
-                {/* TODO(PR-FE-05): Code trên 10 dòng thì hạ cỡ chữ và khoảng cách dòng. */}
                 {/* Code Block (Computer Science) */}
                 {slide.code_block && (
                   <div
@@ -375,7 +398,7 @@ export function SlideCanvas({
                       backgroundColor: theme.code_background || "#020617",
                       borderRadius: px(16),
                       border: `1px solid ${theme.border_color || "rgba(148,163,184,0.28)"}`,
-                      marginBottom: px(24),
+                      marginBottom: px(codeLineCount > 10 ? 16 : 24),
                       overflow: "hidden",
                     }}
                   >
@@ -397,9 +420,9 @@ export function SlideCanvas({
                     <pre
                       style={{
                         margin: 0,
-                        padding: px(24),
-                        fontSize: px(23),
-                        lineHeight: 1.48,
+                        padding: px(codeLineCount > 10 ? 16 : 24),
+                        fontSize: px(codeFontSize),
+                        lineHeight: codeLineHeight,
                         color: "#e2e8f0",
                         fontFamily: theme.mono_font_family || "monospace",
                         whiteSpace: "pre-wrap",
@@ -410,16 +433,15 @@ export function SlideCanvas({
                   </div>
                 )}
 
-                {/* TODO(PR-FE-05): Từ 6 ý trở lên thì hạ cỡ chữ và khoảng cách giữa các ý. */}
                 {/* Bullets / Summary Cards */}
                 {slide.bullets.length > 0 && (
-                  <div style={{ fontSize: px(29), lineHeight: 1.52 }}>
+                  <div style={{ fontSize: px(bulletFontSize), lineHeight: bulletLineHeight }}>
                     {slide.bullets.map((b, i) => (
                       <div
                         key={i}
                         style={{
                           opacity: getItemOpacity(i),
-                          marginBottom: i < slide.bullets.length - 1 ? px(16) : 0,
+                          marginBottom: i < slide.bullets.length - 1 ? px(bulletGap) : 0,
                           display: "flex",
                           gap: px(14),
                           ...(slide.layout === "summary"
@@ -461,8 +483,6 @@ export function SlideCanvas({
         </div>
       )}
 
-      {/* TODO(PR-FE-05): Khi có phụ đề thì chừa vùng an toàn ở đáy, không để phụ đề đè lên chữ.
-          */}
       {/* Subtitle Overlay (Broadcast-grade caption bar when enabled) */}
       {subtitleText && (
         <div
