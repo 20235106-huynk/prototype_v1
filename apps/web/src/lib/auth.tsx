@@ -4,6 +4,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import type { User } from "@lecture/design-system";
 import { errorMessage, getMe, login } from "@/lib/api";
+import { clearStoredTokens, configureAuthHandlers } from "@/lib/api/client";
 
 interface AuthContextValue {
   /** false khi còn đang đọc phiên đã lưu. */
@@ -25,23 +26,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [error, setError] = useState("");
 
-  // TODO(PR-FE-01): Xóa cả refresh_token khi đăng xuất.
   const signOut = useCallback(() => {
-    localStorage.removeItem("access_token");
+    clearStoredTokens();
     setToken("");
     setUser(null);
   }, []);
 
   useEffect(() => {
-    // TODO(PR-FE-01): Đọc và kiểm tra cả refresh_token khi mở lại trang.
+    configureAuthHandlers({
+      onRefreshed: (accessToken) => setToken(accessToken),
+      onExpired: () => {
+        setToken("");
+        setUser(null);
+      },
+    });
+    return () => configureAuthHandlers({});
+  }, []);
+
+  useEffect(() => {
     const saved = localStorage.getItem("access_token");
-    if (!saved) {
+    const savedRefresh = localStorage.getItem("refresh_token");
+    if (!saved && !savedRefresh) {
       setReady(true);
       return;
     }
-    getMe(saved)
+    const initialToken = saved || "";
+    getMe(initialToken)
       .then((me) => {
-        setToken(saved);
+        const latest = localStorage.getItem("access_token") || initialToken;
+        setToken(latest);
         setUser(me);
       })
       .catch(signOut)
@@ -52,8 +65,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setError("");
     try {
       const res = await login(email, password);
-      // TODO(PR-FE-01): Lưu thêm res.refresh_token.
       localStorage.setItem("access_token", res.access_token);
+      localStorage.setItem("refresh_token", res.refresh_token);
       const me = await getMe(res.access_token);
       setToken(res.access_token);
       setUser(me);

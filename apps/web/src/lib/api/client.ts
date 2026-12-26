@@ -31,9 +31,76 @@ export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "Đã xảy ra lỗi.";
 }
 
-// TODO(PR-FE-01): Gặp 401 (trừ /auth/login, /auth/refresh) thì gọi /auth/refresh rồi gửi lại. Dùng
-//   chung một refreshPromise để nhiều request chỉ refresh một lần.
-async function send(path: string, options: RequestInit, token?: string): Promise<Response> {
+let refreshPromise: Promise<string | null> | null = null;
+let authHandlers: {
+  onRefreshed?: (accessToken: string, refreshToken: string) => void;
+  onExpired?: () => void;
+} = {};
+
+export function configureAuthHandlers(handlers: typeof authHandlers) {
+  authHandlers = handlers;
+}
+
+export function clearStoredTokens() {
+  if (typeof window === "undefined") return;
+  localStorage.removeItem("access_token");
+  localStorage.removeItem("refresh_token");
+}
+
+async function tryRefreshToken(): Promise<string | null> {
+  if (typeof window === "undefined") return null;
+  if (refreshPromise) return refreshPromise;
+
+  const storedRefresh = localStorage.getItem("refresh_token");
+  if (!storedRefresh) {
+    clearStoredTokens();
+    authHandlers.onExpired?.();
+    return null;
+  }
+
+  refreshPromise = (async () => {
+    try {
+      const res = await fetch(`${API_BASE}/api/v1/auth/refresh`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refresh_token: storedRefresh }),
+      });
+      if (!res.ok) return null;
+      const data = (await res.json()) as {
+        access_token?: string;
+        refresh_token?: string;
+      };
+      if (!data.access_token) return null;
+      const nextRefresh = data.refresh_token || storedRefresh;
+      localStorage.setItem("access_token", data.access_token);
+      localStorage.setItem("refresh_token", nextRefresh);
+      authHandlers.onRefreshed?.(data.access_token, nextRefresh);
+      return data.access_token;
+    } catch {
+      return null;
+    } finally {
+      refreshPromise = null;
+    }
+  })();
+
+  const newToken = await refreshPromise;
+  if (!newToken) {
+    clearStoredTokens();
+    authHandlers.onExpired?.();
+  }
+  return newToken;
+}
+
+function shouldAttemptRefresh(path: string): boolean {
+  return !path.startsWith("/auth/login") && !path.startsWith("/auth/refresh");
+}
+
+async function send(
+  path: string,
+  options: RequestInit,
+  token?: string,
+  retried = false
+): Promise<Response> {
   const headers = new Headers(options.headers);
   if (token) headers.set("Authorization", `Bearer ${token}`);
   if (typeof options.body === "string") headers.set("Content-Type", "application/json");
@@ -41,6 +108,14 @@ async function send(path: string, options: RequestInit, token?: string): Promise
   const res = await fetch(`${API_BASE}/api/v1${path}`, { ...options, headers }).catch(() => {
     throw new ApiError("Không kết nối được máy chủ. Bạn kiểm tra mạng rồi thử lại.", 0);
   });
+
+  if (res.status === 401 && !retried && shouldAttemptRefresh(path)) {
+    const refreshed = await tryRefreshToken();
+    if (refreshed) {
+      return send(path, options, refreshed, true);
+    }
+  }
+
   if (!res.ok) {
     const body = await res.json().catch(() => null);
     throw toApiError(res.status, body?.detail);

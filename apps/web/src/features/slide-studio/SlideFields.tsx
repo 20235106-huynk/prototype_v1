@@ -33,6 +33,24 @@ function LinesField({
   );
 }
 
+/** Kiểm tra ngoặc nhọn LaTeX { } có đóng mở cân bằng hay không (bỏ qua \{ và \}). */
+function hasUnbalancedBraces(latex: string): boolean {
+  let depth = 0;
+  for (let i = 0; i < latex.length; i++) {
+    const ch = latex[i];
+    if (ch === "\\") {
+      i++;
+      continue;
+    }
+    if (ch === "{") depth++;
+    else if (ch === "}") {
+      depth--;
+      if (depth < 0) return true;
+    }
+  }
+  return depth !== 0;
+}
+
 export function SlideFields({
   slide,
   onChange,
@@ -107,11 +125,15 @@ export function SlideFields({
       {(slide.layout === "formula_walkthrough" || slide.formula_latex) && (
         <div>
           <FieldLabel hint="Viết theo kiểu LaTeX">Công thức toán</FieldLabel>
-          {/* TODO(PR-FE-04): Cảnh báo dưới ô này khi ngoặc { } chưa đóng đủ. */}
           <Input
             value={slide.formula_latex || ""}
             onChange={(e) => onChange({ formula_latex: e.target.value || null })}
           />
+          {slide.formula_latex && hasUnbalancedBraces(slide.formula_latex) && (
+            <p className="mt-1 text-xs text-warning" role="status">
+              Ngoặc nhọn {"{ }"} chưa đóng khít — bạn kiểm tra lại công thức nhé.
+            </p>
+          )}
         </div>
       )}
 
