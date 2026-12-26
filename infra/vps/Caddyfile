@@ -1,20 +1,28 @@
 {$APP_DOMAIN:localhost} {
-    # TODO(PR-OPS-05): Thêm giới hạn request_body 26MB và các header bảo mật (nosniff,
-    # Referrer-Policy strict-origin-when-cross-origin, X-Frame-Options SAMEORIGIN).
-    encode gzip zstd
+	request_body {
+		max_size 26MiB
+	}
 
-    @backend {
-        path /api/* /admin /admin/* /docs /docs/* /redoc /openapi.json /health
-    }
+	@not_sse not path /api/v1/lectures/*/stream
+	encode @not_sse zstd gzip
 
-    # TODO(PR-OPS-05): Tách route /api/v1/lectures/*/stream: tắt nén, giữ flush_interval -1.
-    handle @backend {
-        reverse_proxy api:8000 {
-            flush_interval -1
-        }
-    }
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options SAMEORIGIN
+		?Referrer-Policy strict-origin-when-cross-origin
+	}
 
-    handle {
-        reverse_proxy web:3000
-    }
+	@backend {
+		path /api/* /admin /admin/* /docs /docs/* /redoc /openapi.json /health
+	}
+
+	handle @backend {
+		reverse_proxy api:8000 {
+			flush_interval -1
+		}
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
 }
