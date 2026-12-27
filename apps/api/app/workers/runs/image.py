@@ -50,6 +50,7 @@ async def generate_slide_images(
         async with sem:
             # Một hình lỗi không được kéo đổ các hình khác; CancelledError vẫn bay ra.
             try:
+                # TODO(PR-LIB-03): Nối visual_style_prompt của gói môn vào lời nhắc.
                 raw = await image_gen.generate_image(prompt=prompt)
                 data, extension = await asyncio.to_thread(normalize_image, raw, as_png=True)
                 key = await save_slide_image(lecture_id, slide_id, data, extension)

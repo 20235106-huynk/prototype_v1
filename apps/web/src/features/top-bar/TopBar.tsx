@@ -1,21 +1,44 @@
 "use client";
 
 import Link from "next/link";
-import React, { useState } from "react";
-import type { CreditTransactionItem } from "@lecture/design-system";
+import React, { useCallback, useRef, useState } from "react";
+import type { CreditOverview } from "@lecture/design-system";
 import { CreditHistoryModal } from "@/features/credits/CreditHistoryModal";
 import { API_BASE, getCredits } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useAction } from "@/lib/use-action";
-import { Alert, Button, ThemeToggle } from "@/ui";
+import { Button, ThemeToggle } from "@/ui";
 
 export function TopBar() {
-  const { token, user, signOut } = useAuth();
-  const [history, setHistory] = useState<CreditTransactionItem[] | null>(null);
-  const { error, run } = useAction();
+  const { token, user, signOut, refreshUser } = useAuth();
+  const [open, setOpen] = useState(false);
+  const [overview, setOverview] = useState<CreditOverview | null>(null);
+  const { busy, error, run } = useAction();
+  const requestId = useRef(0);
 
-  const openHistory = () =>
-    run(async () => setHistory((await getCredits(token)).transactions));
+  const loadCredits = useCallback(() => {
+    const id = ++requestId.current;
+    void run(async () => {
+      const data = await getCredits(token);
+      if (requestId.current !== id) return;
+      setOverview(data);
+      refreshUser();
+    });
+  }, [run, token, refreshUser]);
+
+  const openHistory = () => {
+    setOpen(true);
+    loadCredits();
+  };
+
+  const closeHistory = useCallback(() => {
+    requestId.current += 1;
+    setOpen(false);
+    setOverview(null);
+  }, []);
+
+  const topBarBalance = user?.credit_balance ?? overview?.credit_balance ?? null;
+  const modalBalance = overview?.credit_balance ?? user?.credit_balance ?? null;
 
   return (
     <header className="space-y-3 border-b border-border pb-5">
@@ -42,19 +65,30 @@ export function TopBar() {
             </a>
           )}
           <ThemeToggle />
-          <Button type="button" variant="secondary" size="sm" onClick={openHistory}>
-            {user?.credit_balance} credit
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={openHistory}
+            title="Xem lịch sử sử dụng & hoàn trả credit"
+            className="rounded-full font-medium tabular-nums"
+          >
+            <span className="h-2 w-2 rounded-full bg-brand" aria-hidden="true" />
+            <span>{topBarBalance ?? "—"} credit</span>
           </Button>
           <Button type="button" variant="ghost" size="sm" onClick={signOut}>
             Đăng xuất
           </Button>
         </nav>
       </div>
-      {error && <Alert variant="danger">{error}</Alert>}
       <CreditHistoryModal
-        open={history !== null}
-        transactions={history ?? []}
-        onClose={() => setHistory(null)}
+        open={open}
+        balance={modalBalance}
+        transactions={overview?.transactions ?? []}
+        loading={busy}
+        error={error}
+        onRetry={loadCredits}
+        onClose={closeHistory}
       />
     </header>
   );

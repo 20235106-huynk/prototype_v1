@@ -1,6 +1,9 @@
+import asyncio
+import shutil
 from abc import ABC, abstractmethod
 from functools import lru_cache
 from pathlib import Path
+from typing import Any
 
 import aioboto3
 from aiobotocore.session import get_session
@@ -21,6 +24,25 @@ S3_CONFIG = Config(
     read_timeout=30,
     retries={"mode": "standard", "total_max_attempts": 3},
 )
+
+
+# Giới hạn của S3 cho mỗi lần gọi delete_objects.
+MAX_KEYS_PER_DELETE = 1000
+
+
+class FilesNotDeletedError(Exception):
+    """Có file chưa xóa được. Nội dung lỗi ghi rõ từng khóa để dọn sau."""
+
+
+def _check_deletable(path: str) -> None:
+    """Chặn đường dẫn trống, tuyệt đối hoặc có "..", và thư mục gốc chung của mọi người.
+
+    Mọi file đều nằm sâu ít nhất hai cấp (lectures/<id>/...), nên đường dẫn một cấp như "lectures/"
+    chắc chắn là gọi nhầm.
+    """
+    parts = path.removesuffix("/").split("/")
+    if len(parts) < 2 or "\\" in path or any(part in ("", ".", "..") for part in parts):
+        raise ValueError(f"Đường dẫn không được phép xóa: {path!r}")
 
 
 def is_missing_key(error: ClientError) -> bool:
@@ -55,7 +77,32 @@ class StorageProvider(ABC):
         Không có file gốc thì ném FileNotFoundError.
         """
 
-    # TODO(PR-PIPE-09): Thêm delete_key(key) và delete_prefix(prefix).
+    async def delete_key(self, key: str) -> None:
+        """Xóa một file. File không có sẵn thì coi như đã xóa."""
+        _check_deletable(key)
+        if key.endswith("/"):
+            raise ValueError(f"Đây là thư mục, không phải file: {key!r}")
+        await self._delete_key(key)
+
+    async def delete_prefix(self, prefix: str) -> None:
+        """Xóa mọi file trong một thư mục. Không lấy lại được.
+
+        `prefix` phải kết thúc bằng "/", nếu không lectures/1 sẽ khớp cả lectures/10. Còn file
+        chưa xóa được thì ném FilesNotDeletedError; thư mục không có sẵn thì thôi.
+        """
+        _check_deletable(prefix)
+        if not prefix.endswith("/"):
+            raise ValueError(f"Thư mục cần xóa phải kết thúc bằng '/': {prefix!r}")
+        await self._delete_prefix(prefix)
+
+    @abstractmethod
+    async def _delete_key(self, key: str) -> None:
+        ...
+
+    @abstractmethod
+    async def _delete_prefix(self, prefix: str) -> None:
+        ...
+
     def get_public_url(self, key: str) -> str:
         """URL cố định, ai cũng mở được. Kho riêng tư không có URL này."""
         if self.private:
@@ -154,7 +201,40 @@ class S3StorageProvider(StorageProvider):
             key, endpoint=settings.S3_ENDPOINT_URL, expires_in=INTERNAL_URL_EXPIRE_SECONDS
         )
 
-    # TODO(PR-PIPE-09): Xóa theo lô (S3 delete_objects), trên cả hai bucket.
+    async def _delete_key(self, key: str) -> None:
+        async with self._session.client(**self._client_kwargs()) as client:
+            await client.delete_object(Bucket=self.bucket, Key=key)
+
+    async def _delete_prefix(self, prefix: str) -> None:
+        async with self._session.client(**self._client_kwargs()) as client:
+            keys = await self._list_keys(client, prefix)
+            failed: list[str] = []
+            for start in range(0, len(keys), MAX_KEYS_PER_DELETE):
+                batch = keys[start : start + MAX_KEYS_PER_DELETE]
+                response = await client.delete_objects(
+                    Bucket=self.bucket,
+                    Delete={"Objects": [{"Key": key} for key in batch], "Quiet": True},
+                )
+                # Từng file lỗi vẫn trả HTTP 200, phải tự đọc danh sách lỗi.
+                failed += [f"{e.get('Key')} ({e.get('Code')})" for e in response.get("Errors", [])]
+        if failed:
+            raise FilesNotDeletedError(", ".join(failed))
+
+    async def _list_keys(self, client: Any, prefix: str) -> list[str]:
+        """Liệt kê hết rồi mới xóa. Mỗi trang có tối đa 1000 khóa."""
+        keys: list[str] = []
+        page_options: dict[str, str] = {}
+        while True:
+            page = await client.list_objects_v2(Bucket=self.bucket, Prefix=prefix, **page_options)
+            keys += [item["Key"] for item in page.get("Contents", [])]
+            if not page.get("IsTruncated"):
+                break
+            page_options = {"ContinuationToken": page["NextContinuationToken"]}
+        # Phòng khi máy chủ tương thích S3 bỏ qua Prefix: thà không xóa còn hơn xóa nhầm.
+        if any(not key.startswith(prefix) for key in keys):
+            raise RuntimeError(f"Kho trả về file nằm ngoài {prefix!r}, không xóa gì.")
+        return keys
+
     def _public_url(self, key: str) -> str:
         clean_key = key.lstrip("/")
         base = settings.S3_PUBLIC_URL.rstrip("/")
@@ -163,7 +243,6 @@ class S3StorageProvider(StorageProvider):
         return f"{base}/{clean_key}"
 
 
-# TODO(PR-PIPE-09): Xóa thư mục con an toàn, chặn đường dẫn có ".." thoát ra ngoài.
 class LocalStorageProvider(StorageProvider):
     def __init__(self, *, private: bool = False) -> None:
         super().__init__(private=private)
@@ -188,6 +267,27 @@ class LocalStorageProvider(StorageProvider):
 
     async def copy_key(self, source_key: str, target_key: str) -> str:
         return await self.upload_bytes(target_key, await self.download_bytes(source_key))
+
+    def _inside_root(self, key: str) -> Path:
+        path = self.root / key
+        # Liên kết tượng trưng cũng không được dẫn ra ngoài kho.
+        if not path.resolve().is_relative_to(self.root.resolve()):
+            raise ValueError(f"Đường dẫn nằm ngoài kho file: {key!r}")
+        return path
+
+    async def _delete_key(self, key: str) -> None:
+        self._inside_root(key).unlink(missing_ok=True)
+
+    async def _delete_prefix(self, prefix: str) -> None:
+        folder = self._inside_root(prefix)
+        if not folder.exists():
+            return
+        failed: list[str] = []
+        await asyncio.to_thread(
+            shutil.rmtree, folder, onexc=lambda _, path, error: failed.append(f"{path} ({error})")
+        )
+        if failed:
+            raise FilesNotDeletedError(", ".join(failed))
 
     def _public_url(self, key: str) -> str:
         return f"/storage/{key.lstrip('/')}"

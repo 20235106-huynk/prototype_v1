@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -15,12 +15,13 @@ from sqlalchemy.orm import selectinload
 
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal, get_db
-from app.core.not_implemented import not_implemented
 from app.core.redis import lecture_subscription
 from app.domains.auth.deps import get_current_user, get_current_user_sse
 from app.domains.auth.models import User
+from app.domains.cleanup import FileOwner, remove_files_twice
 from app.domains.credits.models import CreditTransaction, CreditTransactionType
 from app.domains.curricula.models import CurriculumStatus
+from app.domains.lectures import deletion
 from app.domains.lectures.access import (
     get_owned_lecture,
     get_viewable_lecture,
@@ -264,12 +265,14 @@ async def estimate_lecture(
 
 @router.delete("/{lecture_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_lecture(
+    background: BackgroundTasks,
     lecture: Lecture = Depends(get_owned_lecture),
     db: AsyncSession = Depends(get_db),
 ) -> None:
     """Xóa bài và file của bài. Sổ cái credit giữ nguyên."""
-    # TODO(PR-PIPE-09): Đang có lần chạy thì 409; xóa xong thì dọn file trên storage.
-    not_implemented("PR-PIPE-09", "xóa bài giảng")
+    lecture_id, user_id = lecture.id, lecture.user_id
+    await deletion.delete_lecture(db, lecture_id=lecture_id, user_id=user_id)
+    background.add_task(remove_files_twice, FileOwner.LECTURE, lecture_id, user_id)
 
 
 @router.post(

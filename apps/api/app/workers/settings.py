@@ -2,6 +2,7 @@ from arq import cron
 from arq.connections import RedisSettings
 
 from app.core.config import settings
+from app.workers.cleanup import remove_deleted_files
 from app.workers.common import RUN_TIMEOUT_SEC
 from app.workers.curricula import extract_curriculum
 from app.workers.reaper import reap_stale_jobs
@@ -24,6 +25,7 @@ class WorkerSettings:
         run_narration,
         run_video,
         extract_curriculum,
+        remove_deleted_files,
     ]
     redis_settings = RedisSettings.from_dsn(settings.REDIS_URL)
     max_jobs = 4
