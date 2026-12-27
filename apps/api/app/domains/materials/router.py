@@ -1,4 +1,3 @@
-import asyncio
 import uuid
 from pathlib import Path
 
@@ -24,7 +23,7 @@ from app.domains.auth.models import User
 from app.domains.cleanup import FileOwner, remove_files_twice
 from app.domains.lectures.models import Lecture
 from app.domains.lectures.schemas import ConflictDetail
-from app.domains.materials import indexing
+from app.domains.materials import indexing, isolated
 from app.domains.materials.indexer import MaterialIndexer
 from app.domains.materials.models import IndexingStatus, LearningMaterial, MaterialImage
 from app.domains.materials.parser import (
@@ -115,7 +114,7 @@ async def _read_upload(
     filename = Path(uploads[0].filename or "material.txt").name
     if len(uploads) > 1:
         images = await _read_images(uploads)
-        pdf, jpegs = await asyncio.to_thread(images_to_pdf, images)
+        pdf, jpegs = await isolated.run(images_to_pdf, images)
         return Path(filename).with_suffix(".pdf").name, "application/pdf", pdf, jpegs
 
     raw = await uploads[0].read(MAX_UPLOAD_BYTES + 1)
@@ -131,7 +130,7 @@ async def _pages_for_background(
     """Các trang phải OCR nếu nhiều tới mức nên đọc nền; đọc ngay được thì trả danh sách rỗng."""
     if Path(filename).suffix.lower() not in PDF_EXTENSIONS:
         return []
-    ocr_pages = await asyncio.to_thread(pages_to_ocr, content, sorted(pages))
+    ocr_pages = await isolated.run(pages_to_ocr, content, sorted(pages))
     # Trang lần trước đã OCR xong thì lấy lại ngay, không tính.
     waiting = [page for page in ocr_pages if indexing.page_label(page) not in draft]
     return ocr_pages if len(waiting) > indexing.MAX_SYNC_OCR_PAGES else []
@@ -169,7 +168,7 @@ async def upload_material(
     storage_key = f"materials/{current_user.id}/{material_id}/{filename}"
 
     if Path(filename).suffix.lower() in PDF_EXTENSIONS:
-        page_count = await asyncio.to_thread(pdf_page_count, data)
+        page_count = await isolated.run(pdf_page_count, data)
         pages = set(range(1, page_count + 1)) if page_count <= settings.OCR_MAX_PAGES else set()
         if ocr_pages := await _pages_for_background(filename, data, pages, draft={}):
             await get_private_storage().upload_bytes(storage_key, data, content_type=content_type)
@@ -369,7 +368,7 @@ async def preview_material_page(
         )
     await db.commit()
     content = await get_private_storage().download_bytes(material.storage_key)
-    image = await asyncio.to_thread(
+    image = await isolated.run(
         render_preview, filename=material.filename, content=content, page=page
     )
     return Response(content=image, media_type="image/jpeg", headers={"Cache-Control": "private"})
