@@ -84,7 +84,7 @@ def read_files_in_process(monkeypatch: pytest.MonkeyPatch) -> None:
     Tiến trình con thật được thử ở test_isolated_reading.py.
     """
 
-    def call(function: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
+    def call(_cancelled: Any, function: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
         return function(*args, **kwargs)
 
     monkeypatch.setattr(isolated, "_run_child", call)

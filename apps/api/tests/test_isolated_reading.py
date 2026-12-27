@@ -1,5 +1,6 @@
 """Đọc file trong tiến trình con thật: kết quả như cũ, vượt RAM hay quá giờ thì báo 422."""
 
+import asyncio
 import io
 import os
 import time
@@ -100,6 +101,20 @@ async def test_slow_child_is_killed(monkeypatch: pytest.MonkeyPatch):
     assert time.monotonic() - start < 20
 
 
+async def test_cancelled_reading_makes_room_for_the_next_file():
+    await isolated.run(int, "1")  # nạp xong thư viện rồi mới đo
+    slow = [asyncio.create_task(isolated.run(time.sleep, 60)) for _ in range(isolated.MAX_CHILDREN)]
+    await asyncio.sleep(1)
+    for task in slow:
+        task.cancel()
+    await asyncio.gather(*slow, return_exceptions=True)
+
+    start = time.monotonic()
+    assert await isolated.run(int, "7") == 7
+
+    assert time.monotonic() - start < 20
+
+
 async def test_crashed_child_is_reported():
     await _assert_too_heavy(os._exit, 9)
 
@@ -135,7 +150,6 @@ async def test_huge_inline_picture_cannot_use_up_the_memory():
         await isolated.run(parser._scan_pdf, content, 1, 1)
 
     assert error.value.status_code == 422
-    print("INLINE", error.value.detail)
 
 
 @pytest.mark.parametrize(
@@ -149,9 +163,7 @@ async def test_largest_accepted_picture_fits_in_the_limit(size: tuple[int, int],
         page.insert_image(page.rect, stream=buffer.getvalue())
         content = doc.tobytes()
 
-    start = time.monotonic()
     [(_, _, image)] = await isolated.run(parser._scan_pdf, content, 1, 1)
 
-    print("LARGE", size, image_format, time.monotonic() - start)
     red, _, blue = Image.open(io.BytesIO(image)).getpixel((600, 800))
     assert blue > 200 and red < 50  # hình có được vẽ, không phải trang trắng
