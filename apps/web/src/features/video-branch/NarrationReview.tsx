@@ -22,6 +22,7 @@ export interface NarrationReviewProps {
   rewriteDisabled: boolean;
   /** Khóa khi đang chờ máy chủ, để bấm đúp không gửi hai yêu cầu. */
   previewDisabled: boolean;
+  confirmDisabled?: boolean;
 }
 
 export function NarrationReview({
@@ -36,6 +37,7 @@ export function NarrationReview({
   onConfirm,
   rewriteDisabled,
   previewDisabled,
+  confirmDisabled = false,
 }: NarrationReviewProps) {
   return (
     <div className="space-y-4">
@@ -84,6 +86,7 @@ export function NarrationReview({
                 type="button"
                 variant="ghost"
                 size="sm"
+                disabled={confirmDisabled}
                 onClick={() => onConfirm(slide.slide_id)}
               >
                 Vẫn khớp

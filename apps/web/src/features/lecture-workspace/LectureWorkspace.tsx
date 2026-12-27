@@ -9,6 +9,7 @@ import { OutlineStep } from "@/features/outline-review/OutlineStep";
 import { useOutlineDraft } from "@/features/outline-review/use-outline-draft";
 import { SlideStep } from "@/features/slide-studio/SlideStep";
 import { SendStep } from "@/features/video-branch/SendStep";
+import { useNarrationDraft } from "@/features/video-branch/use-narration-draft";
 import { cancelRun } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useAction } from "@/lib/use-action";
@@ -35,6 +36,7 @@ export function LectureWorkspace({
   const { lecture, error } = state;
   const lessonDraft = useLessonDraft(lecture);
   const outlineDraft = useOutlineDraft(lecture);
+  const narrationDraft = useNarrationDraft(lecture);
   /** Kết quả lần bấm Dừng gần nhất, ẩn đi khi có lần chạy khác. */
   const [stopped, setStopped] = useState<{ jobId: string; text: string } | null>(null);
   const activeRunId = lecture?.active_run?.id;
@@ -102,7 +104,7 @@ export function LectureWorkspace({
       {step === "prepare" && <PrepareStep state={state} lecture={lecture} draft={lessonDraft} />}
       {step === "outline" && <OutlineStep state={state} lecture={lecture} draft={outlineDraft} />}
       {step === "slides" && <SlideStep state={state} lecture={lecture} />}
-      {step === "send" && <SendStep state={state} lecture={lecture} />}
+      {step === "send" && <SendStep state={state} lecture={lecture} draft={narrationDraft} />}
     </div>
   );
 }
