@@ -85,7 +85,8 @@ export interface ConflictDetail {
     | "version_conflict"
     | "not_ready"
     | "narration_not_ready"
-    | "cost_changed";
+    | "cost_changed"
+    | "material_in_use";
   message: string;
   slide_ids?: string[] | null;
 }

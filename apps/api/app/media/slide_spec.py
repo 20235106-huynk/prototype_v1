@@ -105,88 +105,115 @@ class ElementPart(BaseModel):
         return data
 
 
-class ElementBase(ElementPart):
-    title: Label | None = None
-
-
 # Toán, Lý, Hóa, Kỹ thuật
 
 
-class TheoremBoxElement(ElementBase):
+class TheoremBoxElement(ElementPart):
     type: Literal["theorem_box"]
-    variant: Literal["theorem", "law", "definition", "corollary"]
-    hypothesis: Sentence | None = None
+    kind: Literal["theorem", "definition", "corollary", "law", "lemma"]
+    label: Label | None = None
+    title: Label = Field(min_length=1)
+    # Được để trống: định nghĩa thường không có giả thiết.
+    hypothesis: Sentence
     conclusion: Sentence = Field(min_length=1)
+    formula_latex: Sentence | None = None
 
 
-class FormulaQuantity(ElementPart):
-    symbol_latex: Label = Field(min_length=1)
+class FormulaSymbol(ElementPart):
+    symbol: Label = Field(min_length=1)
     meaning: Sentence = Field(min_length=1)
     unit: Label | None = None
 
 
-class FormulaLegendElement(ElementBase):
+class FormulaLegendElement(ElementPart):
     type: Literal["formula_legend"]
     formula_latex: Sentence = Field(min_length=1)
-    quantities: list[FormulaQuantity] = Field(min_length=1, max_length=8)
+    caption: Sentence | None = None
+    items: list[FormulaSymbol] = Field(min_length=1, max_length=8)
 
 
 class DerivationStep(ElementPart):
-    content: Sentence = Field(min_length=1)
+    label: Label | None = None
+    expression: Sentence = Field(min_length=1)
     note: Sentence | None = None
+    is_latex: bool = False
 
 
-class StepDerivationElement(ElementBase):
+class StepDerivationElement(ElementPart):
     type: Literal["step_derivation"]
+    title: Label | None = None
     steps: list[DerivationStep] = Field(min_length=1, max_length=8)
 
 
-class PitfallAlertElement(ElementBase):
+class PitfallAlertElement(ElementPart):
     type: Literal["pitfall_alert"]
-    message: Sentence = Field(min_length=1)
+    title: Label = Field(min_length=1)
+    mistake: Sentence = Field(min_length=1)
+    fix: Sentence = Field(min_length=1)
+    severity: Literal["warning", "danger"] = "warning"
 
 
 # Công nghệ thông tin
 
 
-class CodeSpotlightElement(ElementBase):
+class CodeSpotlightElement(ElementPart):
     type: Literal["code_spotlight"]
     code: Code = Field(min_length=1)
-    language: str | None = Field(default=None, max_length=32)
+    language: str = Field(max_length=32)
     filename: Label | None = None
     highlight_lines: list[Annotated[int, Field(ge=1)]] = Field(default_factory=list, max_length=50)
+    caption: Sentence | None = None
 
 
-class IoTraceElement(ElementBase):
+class IoTraceElement(ElementPart):
     type: Literal["io_trace"]
+    title: Label | None = None
+    input_label: Label | None = None
     # Được để trống: có chương trình không cần đầu vào hoặc không in gì.
     input: Code
+    output_label: Label | None = None
     output: Code
+    note: Sentence | None = None
 
 
 class FlowNode(ElementPart):
+    id: Label = Field(min_length=1)
     label: Label = Field(min_length=1)
-    edge_label: Label | None = None
+    sublabel: Label | None = None
 
 
-class FlowDiagramElement(ElementBase):
+class FlowEdge(ElementPart):
+    # "from" là từ khóa của Python nên phải đặt tên khác; JSON vẫn ghi là "from".
+    model_config = ConfigDict(serialize_by_alias=True)
+
+    source: Label = Field(alias="from", min_length=1)
+    to: Label = Field(min_length=1)
+    label: Label | None = None
+
+
+class FlowDiagramElement(ElementPart):
     type: Literal["flow_diagram"]
+    title: Label | None = None
+    direction: Literal["horizontal", "vertical"] = "horizontal"
     nodes: list[FlowNode] = Field(min_length=3, max_length=5)
-    is_cycle: bool = False
-
-
-class ComplexityChipsElement(ElementBase):
-    type: Literal["complexity_chips"]
-    time_complexity: Label | None = None
-    space_complexity: Label | None = None
-    advantages: list[Sentence] = Field(default_factory=list, max_length=6)
-    trade_offs: list[Sentence] = Field(default_factory=list, max_length=6)
+    edges: list[FlowEdge] = Field(default_factory=list, max_length=10)
 
     @model_validator(mode="after")
-    def _has_content(self) -> Self:
-        if not (self.time_complexity or self.space_complexity or self.advantages or self.trade_offs):
-            raise ValueError("Cần ít nhất một nội dung.")
+    def _edges_join_known_nodes(self) -> Self:
+        ids = {node.id for node in self.nodes}
+        if len(ids) < len(self.nodes):
+            raise ValueError("Mỗi nút phải có id riêng.")
+        if any(edge.source not in ids or edge.to not in ids for edge in self.edges):
+            raise ValueError("Mũi tên phải nối hai nút có trong sơ đồ.")
         return self
+
+
+class ComplexityChipsElement(ElementPart):
+    type: Literal["complexity_chips"]
+    time_complexity: Label = Field(min_length=1)
+    space_complexity: Label = Field(min_length=1)
+    pros: list[Sentence] = Field(max_length=6)
+    tradeoffs: list[Sentence] = Field(max_length=6)
 
 
 # Kinh tế, Xã hội, Pháp luật, Lịch sử
@@ -194,38 +221,42 @@ class ComplexityChipsElement(ElementBase):
 
 class StatCard(ElementPart):
     value: Label = Field(min_length=1)
-    description: Sentence = Field(min_length=1)
-    source_section_id: Label | None = None
+    label: Label = Field(min_length=1)
+    detail: Sentence | None = None
+    source: Label | None = None
 
 
-class StatCardsElement(ElementBase):
+class StatCardsElement(ElementPart):
     type: Literal["stat_cards"]
-    cards: list[StatCard] = Field(min_length=2, max_length=3)
+    items: list[StatCard] = Field(min_length=2, max_length=3)
 
 
 class Milestone(ElementPart):
-    time: Label = Field(min_length=1)
-    description: Sentence = Field(min_length=1)
+    period: Label = Field(min_length=1)
+    title: Label = Field(min_length=1)
+    description: Sentence | None = None
 
 
-class TimelineStripElement(ElementBase):
+class TimelineStripElement(ElementPart):
     type: Literal["timeline_strip"]
+    title: Label | None = None
     milestones: list[Milestone] = Field(min_length=1, max_length=8)
 
 
-class MatrixSide(ElementPart):
-    heading: Label = Field(min_length=1)
-    items: list[Sentence] = Field(min_length=1, max_length=6)
+class CauseEffectRow(ElementPart):
+    left: Sentence = Field(min_length=1)
+    right: Sentence = Field(min_length=1)
 
 
-class CauseEffectMatrixElement(ElementBase):
+class CauseEffectMatrixElement(ElementPart):
     type: Literal["cause_effect_matrix"]
-    relation: Literal["cause_effect", "comparison"]
-    left: MatrixSide
-    right: MatrixSide
+    mode: Literal["cause_effect", "contrast"] = "cause_effect"
+    left_title: Label = Field(min_length=1)
+    right_title: Label = Field(min_length=1)
+    rows: list[CauseEffectRow] = Field(min_length=1, max_length=6)
 
 
-class SourceQuoteElement(ElementBase):
+class SourceQuoteElement(ElementPart):
     type: Literal["source_quote"]
     quote: Quote = Field(min_length=1)
     attribution: Label | None = None
@@ -235,42 +266,57 @@ class SourceQuoteElement(ElementBase):
 # Ngoại ngữ
 
 
-class VocabCardElement(ElementBase):
-    type: Literal["vocab_card"]
-    word: Label = Field(min_length=1)
+class VocabItem(ElementPart):
+    term: Label = Field(min_length=1)
     part_of_speech: Label | None = None
     ipa: Label | None = None
     meaning: Sentence = Field(min_length=1)
     example: Sentence | None = None
 
 
-class GrammarPart(ElementPart):
+class VocabCardElement(ElementPart):
+    type: Literal["vocab_card"]
+    items: list[VocabItem] = Field(min_length=1, max_length=8)
+
+
+class GrammarSlot(ElementPart):
     text: Label = Field(min_length=1)
     role: Label | None = None
+    highlight: bool = False
 
 
-class GrammarPatternElement(ElementBase):
+class GrammarPatternElement(ElementPart):
     type: Literal["grammar_pattern"]
-    parts: list[GrammarPart] = Field(min_length=1, max_length=8)
+    title: Label | None = None
+    slots: list[GrammarSlot] = Field(min_length=1, max_length=8)
+    example: Sentence | None = None
+    note: Sentence | None = None
 
 
 class DialogueTurn(ElementPart):
-    speaker: Literal["A", "B"]
-    name: Label | None = None
+    speaker: Label = Field(min_length=1)
+    # Không ghi thì để trống, nơi vẽ tự xếp bên theo người nói.
+    side: Literal["left", "right"] | None = None
     text: Sentence = Field(min_length=1)
+    translation: Sentence | None = None
 
 
-class DialogueBubblesElement(ElementBase):
+class DialogueBubblesElement(ElementPart):
     type: Literal["dialogue_bubbles"]
+    context: Sentence | None = None
     turns: list[DialogueTurn] = Field(min_length=1, max_length=8)
 
 
-class ErrorCorrectionPairElement(ElementBase):
-    type: Literal["error_correction_pair"]
+class ErrorCorrection(ElementPart):
     incorrect: Sentence = Field(min_length=1)
     correct: Sentence = Field(min_length=1)
-    incorrect_part: Sentence | None = None
-    correct_part: Sentence | None = None
+    explanation: Sentence | None = None
+
+
+class ErrorCorrectionPairElement(ElementPart):
+    type: Literal["error_correction_pair"]
+    title: Label | None = None
+    pairs: list[ErrorCorrection] = Field(min_length=1, max_length=6)
 
 
 # Dùng chung cho mọi môn
@@ -281,17 +327,19 @@ class Objective(ElementPart):
     bloom_level: BloomLevel | None = None
 
 
-class ObjectiveListElement(ElementBase):
+class ObjectiveListElement(ElementPart):
     type: Literal["objective_list"]
-    objectives: list[Objective] = Field(min_length=1, max_length=8)
+    title: Label | None = None
+    items: list[Objective] = Field(min_length=1, max_length=8)
 
 
-class KeyTakeawaysElement(ElementBase):
+class KeyTakeawaysElement(ElementPart):
     type: Literal["key_takeaways"]
+    title: Label | None = None
     items: list[Sentence] = Field(min_length=1, max_length=8)
 
 
-class MiniQuizElement(ElementBase):
+class MiniQuizElement(ElementPart):
     type: Literal["mini_quiz"]
     question: Sentence = Field(min_length=1)
     options: list[Sentence] = Field(min_length=3, max_length=4)
@@ -331,7 +379,7 @@ SlideElement = Annotated[
 _SLIDE_ELEMENT = TypeAdapter(SlideElement)
 
 # Tên khối ("theorem_box"...) → model.
-SLIDE_ELEMENT_MODELS: dict[str, type[ElementBase]] = {
+SLIDE_ELEMENT_MODELS: dict[str, type[ElementPart]] = {
     get_args(model.model_fields["type"].annotation)[0]: model
     for model in get_args(get_args(SlideElement)[0])
 }
