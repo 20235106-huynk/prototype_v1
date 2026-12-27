@@ -1,4 +1,5 @@
 import type { ConflictDetail } from "@lecture/design-system";
+import { API_BASE, OFFLINE } from "./base";
 import {
   clearSession,
   getAccessToken,
@@ -7,8 +8,7 @@ import {
   saveSession,
 } from "./session";
 
-export const API_BASE =
-  process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") || "http://localhost:8000";
+export { API_BASE, errorMessage } from "./base";
 
 /** Lỗi máy chủ trả về. conflict chỉ có khi mã 409 kèm ConflictDetail. */
 export class ApiError extends Error {
@@ -34,14 +34,9 @@ function toApiError(status: number, detail: unknown): ApiError {
   return new ApiError(`Máy chủ đang gặp lỗi (mã ${status}). Bạn thử lại sau.`, status);
 }
 
-export function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : "Đã xảy ra lỗi.";
-}
-
 export const SESSION_EXPIRED = "Phiên đăng nhập đã hết hạn. Bạn đăng nhập lại.";
 export const SESSION_CHANGED =
   "Bạn đã đăng xuất hoặc đổi tài khoản ở tab khác. Đăng nhập lại đúng tài khoản rồi thử lại.";
-const OFFLINE = "Không kết nối được máy chủ. Bạn kiểm tra mạng rồi thử lại.";
 /** Làm mới token quá chừng này (ms) thì coi như lỗi mạng, để các request đang chờ không treo. */
 const REFRESH_TIMEOUT = 10_000;
 
