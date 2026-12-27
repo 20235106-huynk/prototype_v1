@@ -68,9 +68,10 @@ Làm theo hướng dẫn từng lệnh trong [infra/runpod/README.md](../infra/r
    make prod-up
    ```
 
-### Bước 4: Việc phải làm khi đưa link chia sẻ video lên
+### Bước 4: Việc phải làm khi đưa link chia sẻ video và chức năng xóa bài lên
 - [ ] **Chuyển và xóa file cũ ở bucket công khai**, nếu server đã có dữ liệu từ trước khi có bucket riêng tư. Chép `lectures/*/videos/`, `curricula/` và tài liệu gốc trong `materials/` sang `lecture-private` với đúng khóa cũ, mở thử vài file, rồi xóa bản ở `lecture-assets`. Giữ lại `materials/*/*/images/` vì slide đang dùng. Chưa chuyển thì video và tài liệu cũ không mở được; chưa xóa thì ai có URL cũ vẫn xem được.
 - [ ] **Mở thử một link chia sẻ trên Safari iOS và Chrome Android** trước khi bật cho người dùng: trang `/s/{token}` đã có nhưng chưa được thử trên điện thoại thật.
+- [ ] **Thử xóa một file trên bucket thử**, cả R2 lẫn MinIO: tải lên `thu/xoa/a.txt` rồi gọi `delete_prefix("thu/xoa/")` ([core/storage.py](../apps/api/app/core/storage.py)) và xem file đã mất chưa. botocore gửi `DeleteObjects` kèm mã kiểm tra CRC32, chưa xác nhận được hai kho này có chấp nhận không. Nếu bị từ chối thì bài vẫn xóa được nhưng file còn nằm lại, và log ghi `Could not delete files under ...`.
 
 ---
 
@@ -79,10 +80,73 @@ Làm theo hướng dẫn từng lệnh trong [infra/runpod/README.md](../infra/r
 - Mở tường lửa trên VPS chỉ cho phép các cổng `22` (SSH), `80` và `443`. Các cổng nội bộ `5432` (Postgres), `6379` (Redis) và `4000` (Remotion) đã được khóa không mở ra ngoài trong `docker-compose.prod.yml`.
 - Giữ `ALLOW_PUBLIC_REGISTRATION=false` chừng nào bạn chưa gắn cổng thanh toán để tránh bị bot đăng ký chạy tốn hạn mức GPU.
 - Đặt giới hạn `workers_max` vừa phải trên Runpod (ví dụ `2` hoặc `3` worker mỗi endpoint) để kiểm soát trần chi phí theo giờ cao điểm.
-- Cài lịch chạy `pg_dump` sao lưu PostgreSQL mỗi ngày.
+- Cài lịch sao lưu PostgreSQL mỗi ngày theo mục 5.
+
+### Mẫu CORS cho bucket Cloudflare R2
+
+Dán vào **R2 → chọn bucket → Settings → CORS Policy**, làm cho cả `lecture-assets` và `lecture-private`. Đổi `https://tenmien.com` thành tên miền thật, không có dấu `/` ở cuối.
+
+```json
+[
+  {
+    "AllowedOrigins": ["https://tenmien.com"],
+    "AllowedMethods": ["GET", "HEAD"],
+    "AllowedHeaders": ["Range"],
+    "ExposeHeaders": ["Content-Length", "Content-Range", "Accept-Ranges", "ETag"],
+    "MaxAgeSeconds": 3600
+  }
+]
+```
+
+`Range` cho phép trình phát video xin từng đoạn của file khi tua.
 
 ---
 
-## 5. Lộ trình công việc tiếp theo
+## 5. Sao lưu & phục hồi PostgreSQL
+
+### Sao lưu mỗi ngày
+1. Tạo bucket **riêng tư** `lecture-backups` trên R2, không nối tên miền công khai. Cấp cho khóa R2 trong `.env` quyền Đọc & Ghi trên bucket này.
+2. Chạy thử trên VPS: `make backup-db`. File nằm ở `backups/postgres/lecture_db_YYYYMMDD_HHMMSS.dump` (giờ UTC). Bản cũ hơn `BACKUP_RETENTION_DAYS` (mặc định 14 ngày) tự bị xóa.
+3. Chạy `crontab -e` và thêm dòng sau để sao lưu lúc 3 giờ sáng theo giờ VPS (đổi `/opt/prototype_v1` thành thư mục mã nguồn):
+   ```cron
+   0 3 * * * cd /opt/prototype_v1 && bash infra/vps/backup-db.sh >> "$HOME/backup-db.log" 2>&1
+   ```
+
+Bản sao lưu chỉ gồm database, không gồm ảnh và video trên R2. Cất riêng một bản `.env` ở nơi an toàn, vì file này không nằm trong bản sao lưu.
+
+### Phục hồi
+Chạy trong thư mục mã nguồn trên VPS. Nếu là VPS mới, tạo lại `.env` trước. Các lệnh dùng tên mặc định `lecture_user` và `lecture_db`.
+
+1. Tải file `.dump` cần dùng từ trang R2 về thư mục mã nguồn và đổi tên thành `restore.dump`.
+2. Dừng ứng dụng, chỉ chạy Postgres:
+   ```bash
+   docker compose -f docker-compose.prod.yml stop api worker
+   docker compose -f docker-compose.prod.yml up -d --wait postgres
+   ```
+3. Nạp vào một database mới, chưa đụng tới database cũ:
+   ```bash
+   docker compose -f docker-compose.prod.yml exec -T postgres createdb -U lecture_user lecture_restore
+   docker compose -f docker-compose.prod.yml exec -T postgres pg_restore -U lecture_user -d lecture_restore --exit-on-error < restore.dump
+   ```
+4. Kiểm tra dữ liệu, ví dụ đếm số tài khoản:
+   ```bash
+   docker compose -f docker-compose.prod.yml exec -T postgres psql -U lecture_user -d lecture_restore -c "SELECT count(*) FROM users"
+   ```
+5. Đổi tên để dùng database vừa phục hồi, rồi chạy lại ứng dụng:
+   ```bash
+   docker compose -f docker-compose.prod.yml exec -T postgres psql -U lecture_user -d postgres -v ON_ERROR_STOP=1 \
+     -c "ALTER DATABASE lecture_db RENAME TO lecture_db_old" \
+     -c "ALTER DATABASE lecture_restore RENAME TO lecture_db"
+   make prod-up
+   ```
+6. Khi ứng dụng đã chạy ổn, xóa database cũ và file tải về:
+   ```bash
+   docker compose -f docker-compose.prod.yml exec -T postgres dropdb -U lecture_user lecture_db_old
+   rm restore.dump
+   ```
+
+---
+
+## 6. Lộ trình công việc tiếp theo
 
 Toàn bộ danh sách công việc mở rộng (luồng sử dụng theo từng bước, kiểm thử tự động, xuất `.pptx`, OCR chạy nền, tích hợp TTS/FLUX thật trên Runpod, Design System theo môn học và Kho Visual Element tái sử dụng) được quản lý tập trung và chia nhỏ theo từng thẻ 1–2.5 giờ tại **[10-implementation-tasks.md](10-implementation-tasks.md)**.

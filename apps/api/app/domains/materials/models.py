@@ -32,7 +32,7 @@ class LearningMaterial(Base):
     ocr_used: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     sections_json: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB, nullable=True)
     # TODO(PR-PIPE-02): Thêm indexing_status (ready | processing | failed, server_default="ready")
-    # và indexing_error. Migration 0009_material_indexing_status.py.
+    # và indexing_error. Migration 0010_material_indexing_status.py.
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(UTC),

@@ -1,6 +1,6 @@
 # 02. Thiết Kế Cơ Sở Dữ Liệu, Xác Thực & Tính Phí Credit
 
-> Bảng `lectures`, các cột mới của `lecture_jobs` và cách tính phí theo từng bước theo [11-user-flow.md](11-user-flow.md). Các bảng của luồng này **đã có** (migration `0003` → `0006`), phần trừ và hoàn tiền theo từng lần chạy cũng đã chạy (riêng phí cập nhật video chờ `PR-FLOW-07`). Sơ đồ dưới gồm cả cột và bảng chưa làm của các thẻ mở rộng (`PR-PIPE-02`, `PR-DS-02`, `PR-LIB-02`); số thứ tự migration nằm ở [10-implementation-tasks.md](10-implementation-tasks.md).
+> Bảng `lectures`, các cột mới của `lecture_jobs` và cách tính phí theo từng bước theo [11-user-flow.md](11-user-flow.md). Các bảng của luồng này **đã có** (từ migration `0003`), phần trừ và hoàn tiền theo từng lần chạy cũng đã chạy. Sơ đồ dưới gồm cả cột và bảng chưa làm của các thẻ mở rộng (`PR-PIPE-02`, `PR-LIB-02`); số thứ tự migration nằm ở [10-implementation-tasks.md](10-implementation-tasks.md).
 
 ## 1. Sơ đồ các bảng trong PostgreSQL
 
@@ -36,6 +36,9 @@ erDiagram
         date preview_quota_date "nullable, ngày UTC của bộ đếm nghe thử"
         int daily_extraction_count "số lượt tách bảng chương trình trong ngày"
         date extraction_quota_date "nullable, ngày UTC của bộ đếm tách bảng"
+        int deleted_outline_runs "lượt dàn ý trong ngày của các bài đã xóa"
+        int deleted_narration_runs "lượt lời đọc trong ngày của các bài đã xóa"
+        date deleted_runs_date "nullable, ngày UTC của hai bộ đếm trên"
         timestamptz created_at
         timestamptz updated_at
     }
@@ -287,6 +290,6 @@ Mức phí và hạn mức nào cũng đặt trong `core/config.py` và `.env.ex
 
 Hạn mức tính theo ngày UTC. Lỗi hệ thống không làm giáo viên mất lượt miễn phí. Cách đếm từng loại:
 
-- **Đề xuất dàn ý, viết lời đọc**: đếm trong `lecture_jobs`, gồm lần thành công và lần đang chạy (để chạy nhiều bài cùng lúc không vượt được hạn mức). Lần lỗi hoặc bị **Dừng** được trả lại lượt, kể cả khi dừng lúc AI đã bắt đầu và credit không được hoàn.
+- **Đề xuất dàn ý, viết lời đọc**: đếm trong `lecture_jobs`, gồm lần thành công và lần đang chạy (để chạy nhiều bài cùng lúc không vượt được hạn mức). Lần lỗi hoặc bị **Dừng** được trả lại lượt, kể cả khi dừng lúc AI đã bắt đầu và credit không được hoàn. Xóa bài thì lượt đã dùng hôm nay được chuyển sang bộ đếm `deleted_*` ở bảng `users`, nên không lấy lại được lượt.
 - **Tách chương trình**: đếm ở bảng `users` ngay khi gửi. Tách lỗi, hoặc xóa chương trình khi còn trong hàng đợi, thì được trả lại lượt. Xóa khi worker đã bắt đầu hoặc đã tách xong thì vẫn mất lượt.
 - **Nghe thử**: đếm ở bảng `users`, chỉ sau khi đọc mới thành công. Nghe lại đoạn đã có không tính lượt; hai yêu cầu cùng lúc cho cùng một đoạn mới chỉ tính một lượt.

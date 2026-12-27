@@ -47,10 +47,8 @@ Thay vì chỉ dùng `response_format={"type": "json_object"}` rồi cắt thẻ
    Đã có trong `_call_structured_llm`, bật bằng `LLM_STRUCTURED_OUTPUT_MODE=json_schema` (mặc định `json_object`). XGrammar cấm mọi trường không có trong schema, nên trường nào giấu khỏi prompt (như `figure`) phải được thêm lại vào schema gửi đi. Chưa thử với model thật (`PR-AI-06`).
 3. **Sửa JSON một lần**: câu trả lời vẫn sai cấu trúc thì gửi lại đúng một yêu cầu kèm lỗi của Pydantic ở `temperature=0`; vẫn sai thì báo lỗi.
 
-### Giải pháp B: Tự động co cỡ chữ bằng `@remotion/layout-utils` trên `<SlideCanvas />`
-Thư viện `@remotion/layout-utils` là các hàm đo khung chữ thuần JS/DOM nên chạy được **trên cả trình duyệt Next.js lẫn Remotion**:
-- Dùng `fitTextOnNLines({ text: slide.title, maxBoxWidth: 1760, maxLines: 2, maxFontSize: 50 })` trong [SlideCanvas.tsx](../packages/design-system/src/components/SlideCanvas.tsx) để tiêu đề dài tự hạ cỡ chữ từ `50px` xuống `36px` vừa khít 2 dòng.
-- Với hộp mã nguồn `code_block`, tự giảm `fontSize` theo số dòng (`lines > 12 ? 19 : 23`) và giới hạn chiều cao kèm `overflow: hidden` để không bao giờ đẩy bật phần chân trang trích dẫn ra ngoài khung 16:9.
+### Giải pháp B: Tự động co cỡ chữ trên `<SlideCanvas />`
+Đã làm bằng thang cỡ chữ theo độ dài nội dung, không đo DOM: xem các hàm `resolve*Typography` trong [SlideCanvas.tsx](../packages/design-system/src/components/SlideCanvas.tsx).
 
 ---
 
@@ -163,7 +161,7 @@ Khi dùng `FLUX.2-klein-4B` sinh hình minh họa cho slide, có 3 vấn đề t
 ### Giải pháp kết hợp 3 bước (chi tiết kiến trúc tại [04-subject-design-and-element-library.md](04-subject-design-and-element-library.md))
 1. **Tách chữ ra khỏi ảnh (`Text-Free Prompt` + React Overlay)**:
    - Mọi nhãn tiếng Việt, mũi tên quy trình và công thức đều vẽ bằng các khối `SlideElement` (React / SVG / KaTeX) trong `packages/design-system`.
-   - Prompt gửi sang `image_worker` tự động nối `SubjectPack.visual_style_prompt` kèm hậu tố khóa `"isolated subject on plain background, no text, no labels, no numbers, no watermark"`. Nhờ không dính chữ trong ảnh, một hình minh họa dùng lại được cho cả bài giảng Tiếng Việt lẫn Tiếng Anh.
+   - *(làm ở `PR-LIB-03`)* Prompt gửi sang `image_worker` tự động nối `SubjectPack.visual_style_prompt` kèm hậu tố khóa `"isolated subject on plain background, no text, no labels, no numbers, no watermark"`. Nhờ không dính chữ trong ảnh, một hình minh họa dùng lại được cho cả bài giảng Tiếng Việt lẫn Tiếng Anh.
 2. **Tách nền PNG kênh Alpha (`RGBA`) ngay trên GPU Worker**:
    - Nạp sẵn model tách nền nhẹ (`BiRefNet-lite` hoặc `rembg` ONNX/PyTorch) một lần ở cấp module trong [image_worker/handler.py](../infra/runpod/image_worker/handler.py). Với các hình dạng `sticker`, `character`, bước xóa phông trên GPU chỉ tốn **~0.2–0.4 giây**, xuất ra ảnh PNG nền trong suốt đặt tiệp màu trên mọi theme Sáng/Tối.
 3. **Tra cứu ngữ nghĩa bằng `pgvector` trước khi gọi Runpod (`Lookup-Before-Generate`)**:

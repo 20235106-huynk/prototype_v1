@@ -201,7 +201,12 @@ async def test_save_keeps_server_fields_and_ignores_client_media(
 async def test_saving_keeps_elements_and_motif(
     client: httpx.AsyncClient, db_session: AsyncSession, normal_user: User, user_headers: dict
 ):
-    alert = {"type": "pitfall_alert", "message": "Quên đổi đơn vị"}
+    alert = {
+        "type": "pitfall_alert",
+        "title": "Đơn vị",
+        "mistake": "Quên đổi đơn vị",
+        "fix": "Đổi về SI",
+    }
     deck = _deck(_slide(1, elements=[alert]), _slide(2, elements=[alert]))
     deck["background_motif"] = "blueprint_grid"
     lecture = await _lecture(db_session, normal_user, deck)
@@ -218,10 +223,10 @@ async def test_saving_keeps_elements_and_motif(
     assert [s["teacher_edited"] for s in saved["deck"]["slides"]] == [False, False]
 
     payload = _payload(saved)
-    payload["slides"][0]["elements"] = [alert | {"message": "Quên điều kiện xác định"}]
+    payload["slides"][0]["elements"] = [alert | {"mistake": "Quên điều kiện xác định"}]
     payload["slides"][1]["elements"] = []
     edited = (await _saved(client, user_headers, saved, payload))["deck"]["slides"]
-    assert edited[0]["elements"][0]["message"] == "Quên điều kiện xác định"
+    assert edited[0]["elements"][0]["mistake"] == "Quên điều kiện xác định"
     assert edited[1]["elements"] == []
     assert [s["teacher_edited"] for s in edited] == [True, True]
 

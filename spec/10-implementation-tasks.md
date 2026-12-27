@@ -34,8 +34,8 @@ Tạo 6 cột theo thứ tự từ trái sang phải:
 - **Tạo Checklist tự động**: Trong thẻ Trello, tạo Checklist rồi copy toàn bộ các dòng dưới mục **Checklist triển khai & Review PR** dán thẳng vào ô *"Add an item"* → **Trello sẽ tự động tách mỗi dòng thành một ô tích riêng biệt!**
 
 ### 4. Quy ước chống đụng nhánh Migration Alembic (`Single-Head Rule`)
-Dự án có **8 thẻ sinh file migration mới** nối tiếp `0002_custom_subject_packs.py`:
-`PR-CORE-02` (`0003`) → `PR-FLOW-01` (`0004`) → `PR-FLOW-12` (`0005`) → `PR-PIPE-10` (`0006`) → `PR-CORE-01` (`0007`) → `PR-DS-02` (`0008`) → `PR-PIPE-02` (`0009`) → `PR-LIB-02` (`0010`).
+Dự án có **9 thẻ sinh file migration mới** nối tiếp `0002_custom_subject_packs.py`:
+`PR-CORE-02` (`0003`) → `PR-FLOW-01` (`0004`) → `PR-FLOW-12` (`0005`) → `PR-PIPE-10` (`0006`) → `PR-CORE-01` (`0007`) → `PR-DS-02` (`0008`) → `PR-PIPE-09` (`0009`) → `PR-PIPE-02` (`0010`) → `PR-LIB-02` (`0011`).
 - Trước khi merge bất kỳ PR nào có thư mục `apps/api/alembic/versions/`, bắt buộc `git pull --rebase origin main` và kiểm tra `uv run alembic heads` chỉ trả về **đúng 1 head duy nhất** (nếu nhánh khác vừa chiếm mã revision trước đó, cập nhật lại `revision` và `down_revision` nối tiếp).
 
 ### 5. Sơ đồ luồng phụ thuộc giữa 8 Track (Phân công song song 2–4 người)
@@ -630,7 +630,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   Upload tập PDF scan 20–30 trang qua GPU thật tốn 35–60 giây. Nếu giữ xử lý đồng bộ trong request `POST /api/v1/materials/upload`, trình duyệt hoặc reverse proxy sẽ cắt timeout trước khi quét xong.
 - **File chạm tới**:
   - `apps/api/app/domains/materials/models.py` & `schemas.py`
-  - `apps/api/alembic/versions/0009_material_indexing_status.py` *(mới)*
+  - `apps/api/alembic/versions/0010_material_indexing_status.py` *(mới)*
   - `apps/api/app/domains/materials/router.py`
   - `apps/api/app/workers/lecture_jobs.py` & `settings.py`
   - `packages/design-system/src/types/api.ts` & `apps/web/src/lib/api.ts`
@@ -771,7 +771,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 
 ---
 
-### `[PR-PIPE-09]` API Xóa Bài giảng & Học liệu kèm dọn sạch file trên Cloudflare R2 / MinIO
+### `[PR-PIPE-09]` API Xóa Bài giảng & Học liệu kèm dọn sạch file trên Cloudflare R2 / MinIO ✅
 - **Labels**: `backend`, `P2`, `Size-M` (1.5h · ~150 dòng)
 - **Blocked by**: `PR-TEST-04`, `PR-FLOW-01`
 - **Nhánh Git**: `feat/pr-pipe-09-storage-delete-cleanup`
@@ -779,15 +779,20 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   `StorageProvider` (`app/core/storage.py`) hiện mới chỉ có hàm upload chứ chưa có hàm xóa file theo thư mục. Khi người dùng muốn xóa các bài giảng nháp/cũ, cần dọn sạch cả bản ghi DB lẫn các file MP4/WAV/PNG trên R2/MinIO để tiết kiệm dung lượng lưu trữ.
 - **File chạm tới**:
   - `apps/api/app/core/storage.py`
-  - `apps/api/app/domains/lectures/router.py`
+  - `apps/api/app/domains/cleanup.py`, `apps/api/app/workers/cleanup.py` *(mới)*
+  - `apps/api/app/domains/lectures/deletion.py` *(mới)* & `routes_lecture.py`
   - `apps/api/app/domains/materials/router.py`
+  - `apps/api/app/domains/curricula/service.py`
+  - `apps/api/alembic/versions/0009_deleted_run_counts.py` *(mới)*
   - `apps/api/tests/test_cleanup_delete.py` *(mới)*
 - **Checklist triển khai & Review PR**:
-  - [ ] Bổ sung `delete_key(key)` và `delete_prefix(prefix)` vào `StorageProvider` (`S3StorageProvider` xóa theo lô S3; `LocalStorageProvider` xóa thư mục con an toàn chống `..` path traversal)
-  - [ ] Thêm `DELETE /api/v1/lectures/{lecture_id}`: chặn `409 Conflict` nếu bài có lần chạy đang hoạt động; nếu không thì xóa `Lecture` cùng các lần chạy và gọi `delete_prefix(f"lectures/{lecture_id}/")` ở kho công khai và `delete_prefix(video_folder(lecture_id))` (`lectures/video_files.py`) ở kho riêng tư
-  - [ ] Thêm `DELETE /api/v1/materials/{material_id}`: chặn `409` nếu vẫn còn bài giảng tham chiếu tới học liệu đó; nếu không còn thì xóa bản ghi, file gốc ở kho riêng tư và hình lấy từ tài liệu ở kho công khai
-  - [ ] Viết test xác nhận sau khi xóa bài giảng, file trên storage biến mất nhưng dòng lịch sử giao dịch trong `credit_transactions` vẫn giữ nguyên (`lecture_job_id = NULL`)
-  - [ ] Review PR: Kiểm tra khóa ngoại `credit_transactions.lecture_job_id` dùng `ondelete="SET NULL"` để sổ cái tài chính không bao giờ bị xóa mất dòng lịch sử
+  - [x] Bổ sung `delete_key(key)` và `delete_prefix(prefix)` vào `StorageProvider` (`S3StorageProvider` xóa theo lô S3; `LocalStorageProvider` xóa thư mục con an toàn chống `..` path traversal)
+  - [x] Thêm `DELETE /api/v1/lectures/{lecture_id}`: chặn `409 Conflict` nếu bài có lần chạy đang hoạt động; nếu không thì xóa `Lecture` cùng các lần chạy và gọi `delete_prefix(f"lectures/{lecture_id}/")` ở kho công khai và `delete_prefix(video_folder(lecture_id))` (`lectures/video_files.py`) ở kho riêng tư
+  - [x] Thêm `DELETE /api/v1/materials/{material_id}`: chặn `409` nếu vẫn còn bài giảng tham chiếu tới học liệu đó; nếu không còn thì xóa bản ghi, file gốc ở kho riêng tư và hình lấy từ tài liệu ở kho công khai
+  - [x] Viết test xác nhận sau khi xóa bài giảng, file trên storage biến mất nhưng dòng lịch sử giao dịch trong `credit_transactions` vẫn giữ nguyên (`lecture_job_id = NULL`)
+  - [x] Xóa bài không lấy lại được lượt miễn phí trong ngày (bộ đếm `deleted_*` ở bảng `users`)
+  - [x] Dọn file gốc khi xóa chương trình dạy, hoặc khi thu phí tách bảng thất bại
+  - [x] Review PR: Kiểm tra khóa ngoại `credit_transactions.lecture_job_id` dùng `ondelete="SET NULL"` để sổ cái tài chính không bao giờ bị xóa mất dòng lịch sử
 
 ---
 
@@ -987,14 +992,14 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/web/src/app/globals.css`
   - `apps/web/src/features/slide-studio/SlideStudio.tsx`
 - **Checklist triển khai & Review PR**:
-  - [ ] Cài đặt `katex` và `@types/katex` cho gói `@lecture/web`, nhúng `katex/dist/katex.min.css`
-  - [ ] Truyền callback `renderFormulaHtml` (dùng `katex.renderToString` với `displayMode: true, throwOnError: false`) vào `<ResponsiveSlideViewport />`
-  - [ ] Thêm dòng cảnh báo nhẹ dưới ô nhập LaTeX nếu phát hiện ngoặc `{...}` chưa đóng khít để giáo viên dễ phát hiện lỗi gõ
+  - [x] Cài đặt `katex` và `@types/katex` cho gói `@lecture/web`, nhúng `katex/dist/katex.min.css`
+  - [x] Truyền callback `renderFormulaHtml` (dùng `katex.renderToString` với `displayMode: true, throwOnError: false`) vào `<ResponsiveSlideViewport />`
+  - [x] Thêm dòng cảnh báo nhẹ dưới ô nhập LaTeX nếu phát hiện ngoặc `{...}` chưa đóng khít để giáo viên dễ phát hiện lỗi gõ
   - [ ] Review PR: Chạy `pnpm build:web` xanh và đính kèm ảnh chụp màn hình công thức phân số/tích phân hiển thị sắc nét trên khung 16:9
 
 ---
 
-### `[PR-FE-05]` Tự động co cỡ chữ chống tràn khung 16:9 cho Tiêu đề dài, Danh sách dày & Hộp Code
+### `[PR-FE-05]` Tự động co cỡ chữ chống tràn khung 16:9 cho Tiêu đề dài, Danh sách dày & Hộp Code ✅
 - **Labels**: `design-system`, `P1`, `Size-S` (1.5h · ~100 dòng)
 - **Blocked by**: Không
 - **Nhánh Git**: `fix/pr-fe-05-slide-canvas-autofit`
@@ -1003,10 +1008,11 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 - **File chạm tới**:
   - `packages/design-system/src/components/SlideCanvas.tsx`
 - **Checklist triển khai & Review PR**:
-  - [ ] Viết hàm tính thang cỡ chữ tất định theo độ dài chuỗi/số dòng cho Tiêu đề (`52px → 44px → 38px` kèm giới hạn 2 dòng)
-  - [ ] Tự động hạ cỡ chữ và khoảng cách dòng cho hộp `code_block` khi `> 10` dòng và cho danh sách `bullets` khi `>= 6` ý
-  - [ ] Chừa khoảng trống an toàn ở đáy khung (`bottom safe-zone`) khi `subtitleText` khác `null` để phụ đề không bao giờ đè lên chữ cuối cùng của slide
-  - [ ] Review PR: Mọi kích thước đều phải bọc qua hàm `px(...)` để khung `1920×1080` và `1280×720` khớp tỉ lệ tuyệt đối trên cả Web lẫn Remotion
+  - [x] Viết hàm tính thang cỡ chữ tất định theo độ dài chuỗi/số dòng cho Tiêu đề (`52px → 44px → 38px` kèm giới hạn 2 dòng)
+  - [x] Tự động hạ cỡ chữ và khoảng cách dòng cho hộp `code_block` khi `> 10` dòng và cho danh sách `bullets` khi `>= 6` ý
+  - [x] Chừa khoảng trống an toàn ở đáy khung (`bottom safe-zone`) khi `subtitleText` khác `null` để phụ đề không bao giờ đè lên chữ cuối cùng của slide
+  - [x] Review PR: Mọi kích thước đều phải bọc qua hàm `px(...)` để khung `1920×1080` và `1280×720` khớp tỉ lệ tuyệt đối trên cả Web lẫn Remotion (cỡ chữ dùng `textPx`, không làm tròn)
+- **Giới hạn đã biết**: tiêu đề cực dài (khoảng 160 ký tự) vẫn có thể xuống 3 dòng ở cỡ nhỏ nhất 38px.
 
 ---
 
@@ -1303,7 +1309,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `packages/design-system/src/components/SlideCanvas.tsx`
 - **Checklist triển khai & Review PR**:
   - [ ] Hiện thực `TheoremBox` (nhãn phân loại *Định lý / Hệ quả*, tách *Giả thiết* & *Kết luận*)
-  - [ ] Hiện thực `FormulaLegend` (khung công thức KaTeX ở trên + lưới thẻ giải thích ký hiệu `symbol_latex` & đơn vị chữ thường, hiện là `[N]`, `[kg]`, ở dưới)
+  - [ ] Hiện thực `FormulaLegend` (khung công thức KaTeX ở trên + lưới thẻ giải thích ký hiệu `items[].symbol` & đơn vị chữ thường, hiện là `[N]`, `[kg]`, ở dưới)
   - [ ] Hiện thực `StepDerivation` (chuỗi `Bước 1 → Bước 2 → Bước 3` kèm ghi chú phép biến đổi) và `PitfallAlert` (hộp cảnh báo lỗi thường mắc)
   - [ ] Một hàm dùng chung vẽ câu chữ xen công thức `$...$` (`\$` là dấu đô la thật) cho các trường ghi trong `spec/04` mục 2; DS-07 dùng lại
   - [ ] Tạo `ElementRenderer.tsx` điều phối theo `element.type` và tích hợp vào `<SlideCanvas />`
@@ -1399,7 +1405,8 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - [ ] Cập nhật `PackAssistantService` để khi giáo viên tạo môn mới, LLM tự chọn luôn `preferred_elements`, `background_motif` và `visual_style_prompt` phù hợp
   - [ ] Trong `SlideStudio.tsx`, hiển thị khung chỉnh sửa các trường văn bản của `activeSlide.elements` (và nút xóa/thêm nhanh element mẫu)
   - [ ] Bổ sung khối render HTML/text tương ứng trong `slide_renderer.py` để bản trình chiếu HTML5 độc lập cũng hiển thị đầy đủ dữ liệu trong `elements`, kể cả công thức `$...$`
-  - [ ] Review PR: Tạo thử 1 bài môn Toán và 1 bài môn Ngoại ngữ ở chế độ Mock, kiểm tra cả Web Studio, HTML5 lẫn MP4 đều lên đúng khối chuyên môn
+  - [ ] File PowerPoint (`pptx_exporter.py`) có đủ nội dung của `elements`; bước kiểm tra tiêu chuẩn đầu ra (`standards_check.py`) nhận công thức và code nằm trong khối
+  - [ ] Review PR: Tạo thử 1 bài môn Toán và 1 bài môn Ngoại ngữ ở chế độ Mock, kiểm tra cả Web Studio, HTML5, PowerPoint lẫn MP4 đều lên đúng khối chuyên môn
 
 ---
 
@@ -1436,7 +1443,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/api/app/domains/elements/__init__.py` & `models.py` & `schemas.py` *(mới)*
   - `apps/api/app/domains/__init__.py`
   - `apps/api/app/admin/views.py`
-  - `apps/api/alembic/versions/0010_create_visual_elements_table.py` *(mới)*
+  - `apps/api/alembic/versions/0011_create_visual_elements_table.py` *(mới)*
 - **Checklist triển khai & Review PR**:
   - [ ] Tạo model `VisualElement` (`visual_elements`) với đầy đủ các cột theo `spec/04`: `subject_pack`, `kind` (`sticker`|`character`|`scene`|`motif`), `concept_key`, `title`, `tags`, `prompt_used`, `storage_key`, `width`, `height`, `has_alpha`, `embedding Vector(1024)`, `usage_count`, `status` (`auto`|`verified`|`hidden`), `is_public`, `created_by_id`
   - [ ] Gắn chỉ mục `HNSW` (`vector_cosine_ops`) trên cột `embedding` và chỉ mục B-Tree trên `(subject_pack, status)`

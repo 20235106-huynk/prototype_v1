@@ -80,9 +80,9 @@ export interface SlideSpec extends SlideTrustInfo {
   image_prompt?: string | null;
   /** Gợi ý hiện ở khung chờ hình, viết bằng ngôn ngữ của bài. */
   image_hint?: string | null;
-  /** Khối chuyên môn trong vùng nội dung; không có thì vẽ theo bullets, cột, công thức. */
+  /** Các khối thành phần sư phạm chuyên môn (tùy chọn để tương thích ngược bài cũ). */
   elements?: SlideElement[];
-  /** Mã hình trong kho dùng lại, khi hình của slide lấy từ kho. */
+  /** Mã phần tử trong kho Visual Element tái sử dụng nếu hình lấy từ kho. */
   visual_element_id?: string | null;
   image_key?: string | null;
   image_source?: ImageSource | null;
@@ -113,6 +113,7 @@ export interface SlideDeckSpec {
   pedagogical_framework: string;
   target_audience: string;
   learning_objectives: string[];
+  /** Họa tiết nền mờ theo môn học (trình duyệt và Remotion đọc trực tiếp từ JSON bài giảng). */
   background_motif?: BackgroundMotif;
   theme: ThemeTokens;
   slides: SlideSpec[];
@@ -167,11 +168,11 @@ export interface SubjectPackDraft {
   slide_blueprint_rules: string;
   teacher_style_guidelines: string;
   preferred_layouts: SlideLayout[];
-  critic_rubric: string[];
-  default_theme_name: SlideThemeName;
   preferred_elements?: string[];
   visual_style_prompt?: string;
   background_motif?: BackgroundMotif;
+  critic_rubric: string[];
+  default_theme_name: SlideThemeName;
   /** Không gửi khi sửa gói thì máy chủ giữ tiêu chuẩn đang có. */
   standards?: SubjectStandards | null;
 }
@@ -196,11 +197,11 @@ export interface SubjectPackInfo {
   slide_blueprint_rules?: string;
   teacher_style_guidelines?: string;
   preferred_layouts: SlideLayout[];
-  critic_rubric?: string[];
-  default_theme_name?: SlideThemeName;
   preferred_elements?: string[];
   visual_style_prompt?: string;
   background_motif?: BackgroundMotif;
+  critic_rubric?: string[];
+  default_theme_name?: SlideThemeName;
   standards?: SubjectStandards;
   source?: "builtin" | "custom";
   is_public?: boolean;

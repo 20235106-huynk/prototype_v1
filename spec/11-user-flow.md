@@ -282,7 +282,7 @@ Mấy con số dưới đây là mức cấu hình ban đầu để triển khai
 | Câu hỏi | Cấu hình ban đầu |
 | :--- | :--- |
 | Có miễn phí vài lần cập nhật video đầu không? | Không, vì phí theo phần thay đổi đã thấp (`2 + 1/slide`, trần `15`) |
-| Hạn mức miễn phí mỗi ngày cho một tài khoản (lần đang chạy cũng tính; lần lỗi hoặc bị **Dừng** được trả lại lượt. Nghe thử chỉ tính khi đọc mới thành công. Tách bảng: xóa chương trình khi worker đã bắt đầu thì vẫn mất lượt) | Tách bảng chương trình: **5** · Đề xuất dàn ý: **15** · Viết lời đọc: **10** · Nghe thử mới: **30** |
+| Hạn mức miễn phí mỗi ngày cho một tài khoản (lần đang chạy cũng tính; lần lỗi hoặc bị **Dừng** được trả lại lượt. Xóa bài giảng không lấy lại được lượt đã dùng. Nghe thử chỉ tính khi đọc mới thành công. Tách bảng: xóa chương trình khi worker đã bắt đầu thì vẫn mất lượt) | Tách bảng chương trình: **5** · Đề xuất dàn ý: **15** · Viết lời đọc: **10** · Nghe thử mới: **30** |
 | Khi vượt hạn mức miễn phí trong ngày | Vẫn cho chạy tiếp với **1 credit/lần** (có hỏi xác nhận trước; nghe lại đoạn đã có không tính lượt) |
 | Phí nhờ AI soạn lại một slide | **1 credit** |
 | Trần số slide của một bài | Số slide theo nội dung; trần an toàn `MAX_DECK_SLIDES` = **60**. Phí soạn vẫn 10 credit, xem lại sau khi đo chi phí thật ở `PR-AI-06` |
