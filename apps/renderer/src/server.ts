@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomUUID, timingSafeEqual } from "node:crypto";
 import { createReadStream } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -6,7 +6,12 @@ import path from "node:path";
 import express, { type Request } from "express";
 import { rateLimit } from "express-rate-limit";
 import { bundle } from "@remotion/bundler";
-import { makeCancelSignal, renderMedia, selectComposition } from "@remotion/renderer";
+import {
+  type ChromiumOptions,
+  makeCancelSignal,
+  renderMedia,
+  selectComposition,
+} from "@remotion/renderer";
 import {
   DEFAULT_RENDER_OPTIONS,
   type RenderOptions,
@@ -22,7 +27,19 @@ app.use(
 app.use(express.json({ limit: "25mb" }));
 
 const PORT = Number(process.env.PORT || 4000);
-const API_TOKEN = process.env.REMOTION_API_TOKEN || "";
+const API_TOKEN = (process.env.REMOTION_API_TOKEN || "").trim();
+if (!API_TOKEN) {
+  console.error("Thiếu REMOTION_API_TOKEN: đặt cùng giá trị với API và worker (xem .env.example).");
+  process.exit(1);
+}
+const EXPECTED_AUTHORIZATION = Buffer.from(`Bearer ${API_TOKEN}`);
+
+// Giới hạn RAM cho mỗi video (spec/07, mục 4). Remotion báo lỗi nếu số tab nhiều hơn số nhân CPU.
+const TABS_PER_RENDER = Math.min(2, os.availableParallelism());
+// Chỉ có tác dụng với thẻ <Video>, <Audio> của @remotion/media; mặc định là nửa RAM còn trống.
+const MEDIA_CACHE_BYTES = 256 * 1024 * 1024;
+// Remotion tự thêm --no-zygote. /dev/shm được nới bằng shm_size trong docker-compose.
+const CHROMIUM_OPTIONS: ChromiumOptions = { disableWebSecurity: true, gl: "swiftshader" };
 const MAX_CONCURRENT_RENDERS = Math.max(
   1,
   Number(process.env.REMOTION_MAX_CONCURRENCY || 1)
@@ -77,7 +94,12 @@ function getBundleLocation(): Promise<string> {
 }
 
 function isAuthorized(req: Request): boolean {
-  return !API_TOKEN || req.headers.authorization === `Bearer ${API_TOKEN}`;
+  const received = Buffer.from(req.headers.authorization ?? "");
+  // timingSafeEqual ném lỗi khi hai chuỗi khác độ dài nên phải so độ dài trước.
+  return (
+    received.length === EXPECTED_AUTHORIZATION.length &&
+    timingSafeEqual(received, EXPECTED_AUTHORIZATION)
+  );
 }
 
 app.get("/health", (_req, res) => {
@@ -156,11 +178,10 @@ app.post("/render-video", async (req, res) => {
       serveUrl,
       id: "LectureVideo",
       inputProps,
+      chromiumOptions: CHROMIUM_OPTIONS,
     });
     signal.throwIfAborted();
 
-    // TODO(PR-OPS-01): Đặt concurrency: 2, mediaCacheSizeInBytes 256 MB, gl "swiftshader" và args
-    //   --disable-dev-shm-usage, --no-zygote để Chromium không hết RAM.
     await renderMedia({
       composition,
       serveUrl,
@@ -168,9 +189,9 @@ app.post("/render-video", async (req, res) => {
       outputLocation: outPath,
       inputProps,
       cancelSignal,
-      chromiumOptions: {
-        disableWebSecurity: true,
-      },
+      concurrency: TABS_PER_RENDER,
+      mediaCacheSizeInBytes: MEDIA_CACHE_BYTES,
+      chromiumOptions: CHROMIUM_OPTIONS,
     });
 
     const stat = await fs.stat(outPath);
