@@ -173,6 +173,15 @@ async def test_a_class_on_one_wifi_is_not_blocked(client: httpx.AsyncClient):
     assert codes == [404] * 300 + [429]
 
 
+async def test_web_can_read_how_long_to_wait(client: httpx.AsyncClient):
+    # Web và API khác origin: CORS không mở header thì trang học sinh không đọc được Retry-After.
+    response = await client.get(
+        f"{API}/share/khong-co", headers={"Origin": settings.CORS_ORIGINS[0]}
+    )
+
+    assert "Retry-After" in response.headers["access-control-expose-headers"]
+
+
 async def test_private_file_needs_a_valid_ticket(
     client: httpx.AsyncClient,
     normal_user: User,
