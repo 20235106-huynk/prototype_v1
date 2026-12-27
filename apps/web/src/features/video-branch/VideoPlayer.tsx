@@ -13,9 +13,7 @@ export interface VideoPlayerProps {
   /** Chỉ dùng lúc mở. Bài tải lại có URL khác thì vẫn giữ URL đang phát, để không chạy lại từ đầu. */
   initialUrl: string;
   getFreshUrl: () => Promise<string | null>;
-  /** Tốc độ phát; giữ nguyên khi phải tạo lại thẻ video. */
-  rate?: number;
-  /** Người xem đổi tốc độ bằng menu có sẵn của trình duyệt. */
+  /** Tốc độ vừa đổi, qua `setRate` hoặc menu có sẵn của trình duyệt. */
   onRateChange?: (rate: number) => void;
   handle?: React.Ref<VideoPlayerHandle>;
 }
@@ -29,7 +27,6 @@ export interface VideoPlayerHandle {
 export function VideoPlayer({
   initialUrl,
   getFreshUrl,
-  rate = 1,
   onRateChange,
   handle,
 }: VideoPlayerProps) {
@@ -38,7 +35,9 @@ export function VideoPlayer({
   const videoRef = useRef<HTMLVideoElement>(null);
   /** Chỗ cần phát tiếp, giữ tới khi video mới mở được. */
   const resume = useRef({ time: 0, playing: false });
-  /** Giây mà lần tự xin URL gần nhất xảy ra; null là được tự xin tiếp. */
+  /** Tốc độ người xem đang dùng, để đặt lại khi phải tạo lại thẻ video. */
+  const rate = useRef(1);
+  /** Mốc để đếm HEALTHY_SECONDS sau lần tự xin URL gần nhất; null là được tự xin tiếp. */
   const refreshedAt = useRef<number | null>(null);
 
   const fail = (message: string, waitSeconds = 0) => setFailure({ message, waitSeconds });
@@ -89,16 +88,22 @@ export function VideoPlayer({
   const handleLoaded = (video: HTMLVideoElement) => {
     const { time, playing } = resume.current;
     resume.current = { time: 0, playing: false };
-    video.playbackRate = rate;
+    video.playbackRate = rate.current;
     if (time > 0) video.currentTime = time;
     // Trình duyệt có thể chặn tự phát; khi đó người xem bấm phát.
     if (playing) video.play().catch(() => {});
   };
 
   const handleTimeUpdate = (video: HTMLVideoElement) => {
-    if (refreshedAt.current !== null && video.currentTime > refreshedAt.current + HEALTHY_SECONDS) {
-      refreshedAt.current = null;
-    }
+    if (refreshedAt.current === null) return;
+    // Người xem nhảy về trước mốc thì đếm lại từ chỗ mới.
+    if (video.currentTime < refreshedAt.current) refreshedAt.current = video.currentTime;
+    if (video.currentTime > refreshedAt.current + HEALTHY_SECONDS) refreshedAt.current = null;
+  };
+
+  const handleRateChange = (video: HTMLVideoElement) => {
+    rate.current = video.playbackRate;
+    onRateChange?.(video.playbackRate);
   };
 
   return (
@@ -111,7 +116,7 @@ export function VideoPlayer({
         onError={(event) => handleError(event.currentTarget)}
         onLoadedMetadata={(event) => handleLoaded(event.currentTarget)}
         onTimeUpdate={(event) => handleTimeUpdate(event.currentTarget)}
-        onRateChange={(event) => onRateChange?.(event.currentTarget.playbackRate)}
+        onRateChange={(event) => handleRateChange(event.currentTarget)}
         controls
         // Điện thoại: phát ngay trong trang, và chỉ tải phần đầu cho tới khi bấm phát.
         playsInline

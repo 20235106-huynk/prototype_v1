@@ -54,6 +54,9 @@ export function SharedVideoView({ token }: { token: string }) {
     }
   };
 
+  // Menu của trình duyệt có tốc độ ngoài danh sách (ví dụ 2x): thêm vào để ô chọn hiện đúng.
+  const rates = RATES.includes(rate) ? RATES : [...RATES, rate].sort((a, b) => a - b);
+
   return (
     <main className="mx-auto max-w-3xl space-y-4 p-4 text-base">
       {state.status === "loading" && <p role="status">Đang mở video…</p>}
@@ -76,7 +79,6 @@ export function SharedVideoView({ token }: { token: string }) {
             handle={player}
             initialUrl={state.video.video_url}
             getFreshUrl={getFreshUrl}
-            rate={rate}
             onRateChange={setRate}
           />
           <label className="flex items-center gap-3">
@@ -86,7 +88,7 @@ export function SharedVideoView({ token }: { token: string }) {
               onChange={(event) => player.current?.setRate(Number(event.target.value))}
               className="min-h-11 rounded-xl border border-border bg-surface-elevated px-3"
             >
-              {RATES.map((value) => (
+              {rates.map((value) => (
                 <option key={value} value={value}>
                   {value}x
                 </option>
