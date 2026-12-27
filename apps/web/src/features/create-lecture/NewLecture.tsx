@@ -39,18 +39,22 @@ export function NewLecture() {
 
   /** Nút giáo viên đã bấm trong lúc tài liệu còn đang đọc: đọc xong thì tự làm tiếp. */
   const [waiting, setWaiting] = useState<{ step: NextStep; materialId: string } | null>(null);
+  /** ID tài liệu vừa đọc lỗi khi giáo viên bấm bước tiếp: nhắc bấm Đọc lại phía trên. */
+  const [failedMaterialId, setFailedMaterialId] = useState<string | null>(null);
 
   const open = (lecture: Lecture) => router.push(`/lectures/${lecture.id}`);
 
   /**
-   * Lưu bài và đọc nốt các trang đã chọn. Trả null thì dừng lại, trong ba trường hợp:
+   * Lưu bài và đọc nốt các trang đã chọn. Trả null thì dừng lại, trong bốn trường hợp:
    * - Chưa có tài liệu. Các nút đã khóa sẵn lúc này nên không cần báo gì.
    * - Máy chủ còn đang đọc tài liệu: ghi lại bước vừa bấm để tự làm tiếp (`resumed`) khi đọc xong.
+   * - Đọc tài liệu bị lỗi (hoặc chưa sẵn sàng): báo giáo viên bấm Đọc lại ở phần tài liệu phía trên.
    * - Đọc xong mới thấy tài liệu thiếu phần giáo viên chưa được báo: hiện ra để họ xem đã, bấm lại
    *   lần nữa thì đi tiếp.
    */
   const prepare = async (step: NextStep, resumed: boolean): Promise<Lecture | null> => {
     setWaiting(null);
+    setFailedMaterialId(null);
     if (!material) return null;
     setNewlyMissing([]);
     const alreadyShown = lesson.missingInputs;
@@ -59,13 +63,17 @@ export function NewLecture() {
     const isReading = material.indexing_status === "processing";
     if (resumed || isReading || hasUnreadPages(material, pages)) {
       const read = await readChosenPages(token, material, pages);
+      lesson.setMaterial(read);
       if (read.indexing_status === "processing") {
-        lesson.setMaterial(read);
         setWaiting({ step, materialId: read.id });
         return null;
       }
+      if (read.indexing_status === "failed") {
+        setFailedMaterialId(read.id);
+        return null;
+      }
+      if (read.indexing_status !== "ready") return null;
       missing = await lesson.recheckMissingInputs(lecture.id);
-      lesson.setMaterial(read);
     }
     const unseen = missing.filter((item) => !alreadyShown.includes(item));
     setNewlyMissing(unseen);
@@ -125,12 +133,25 @@ export function NewLecture() {
     const sameMaterial = waiting.materialId === materialId;
     if (sameMaterial && readingStatus === "processing") return;
     setWaiting(null);
-    // Đổi tài liệu khác, hoặc đọc bị lỗi, thì đợi giáo viên bấm lại.
+    if (sameMaterial && readingStatus === "failed") {
+      setFailedMaterialId(waiting.materialId);
+      return;
+    }
+    // Đổi tài liệu khác, hoặc chưa sẵn sàng, thì đợi giáo viên bấm lại.
     if (!sameMaterial || readingStatus !== "ready") return;
     const steps = { outline: submit, manual: submitManual, quick: submitQuick };
     steps[waiting.step](true);
     // Chỉ chạy khi trạng thái đọc đổi; các hàm submit được tạo lại ở mỗi lần vẽ.
   }, [waiting, materialId, readingStatus]);
+
+  useEffect(() => {
+    if (failedMaterialId && (materialId !== failedMaterialId || readingStatus !== "failed")) {
+      setFailedMaterialId(null);
+    }
+  }, [failedMaterialId, materialId, readingStatus]);
+
+  const readingFailed =
+    material !== null && material.id === failedMaterialId && material.indexing_status === "failed";
 
   const updateMaterial = (next: Material) => {
     lesson.setMaterial((current) => (current?.id === next.id ? next : current));
@@ -230,6 +251,14 @@ export function NewLecture() {
             >
               Không tự làm tiếp
             </Button>
+          </Alert>
+        )}
+        {readingFailed && (
+          <Alert variant="danger" title="Chưa đọc được tài liệu">
+            <p>
+              {material.indexing_error ? `${material.indexing_error} ` : ""}Bạn bấm Đọc lại ở phần
+              tài liệu phía trên, đọc xong thì bấm lại nút vừa chọn.
+            </p>
           </Alert>
         )}
         {newlyMissing.length > 0 && (
