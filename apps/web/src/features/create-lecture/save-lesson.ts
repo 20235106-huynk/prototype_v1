@@ -45,10 +45,9 @@ export async function saveLesson(
   try {
     return { lecture: await send(payload), lostItemId: null };
   } catch (err) {
-    // 404: chương trình đã bị xóa hoặc thôi chia sẻ. 422: đã bị bỏ duyệt. Lỗi do chuyện khác thì
-    // lần gửi không kèm bài này cũng lỗi y như vậy.
-    const maybeLost = err instanceof ApiError && (err.status === 404 || err.status === 422);
-    if (!itemId || !maybeLost) throw err;
+    // Chương trình đã xóa, thôi chia sẻ hoặc bị bỏ duyệt; các lỗi khác không tự gỡ liên kết.
+    const lost = err instanceof ApiError && err.conflict?.code === "curriculum_unavailable";
+    if (!itemId || !lost) throw err;
     return { lecture: await send({ ...payload, curriculum_item_id: null }), lostItemId: itemId };
   }
 }

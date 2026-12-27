@@ -58,6 +58,7 @@ def conflict(
         "version_conflict",
         "not_ready",
         "narration_not_ready",
+        "curriculum_unavailable",
     ],
     message: str,
     slide_ids: list[str] | None = None,
