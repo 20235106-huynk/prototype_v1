@@ -80,7 +80,8 @@ jobs:
       - name: Smoke test (server)
         if: matrix.health
         run: |
-          docker run -d --name smoke --network host "$IMAGE:$COMMIT_SHA"
+          # Renderer không khởi động khi thiếu token; giá trị này chỉ dùng để chạy thử.
+          docker run -d --name smoke --network host -e REMOTION_API_TOKEN=smoke-test "$IMAGE:$COMMIT_SHA"
           for _ in $(seq 30); do
             curl -fsS -o /dev/null "${{ matrix.health }}" && exit 0
             sleep 2
