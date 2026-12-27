@@ -181,7 +181,13 @@ BUILTIN_SUBJECT_PACKS: dict[str, SubjectPack] = {
             "Đoạn code đủ ngắn để đọc rõ trên khung 16:9 và ăn khớp với lời giảng.",
         ],
         default_theme=resolve_theme("academic_dark"),
-        preferred_elements=["code_spotlight", "io_trace", "flow_diagram", "complexity_chips"],
+        preferred_elements=[
+            "code_spotlight",
+            "io_trace",
+            "flow_diagram",
+            "complexity_chips",
+            "pitfall_alert",
+        ],
         visual_style_prompt=(
             "minimalist isometric tech vector icon, clean geometric shapes, "
             "isolated subject on plain background, no text"

@@ -128,6 +128,7 @@ def find_missing_inputs(standards: SubjectStandards, material_text: str) -> list
 
 def find_missing_outputs(standards: SubjectStandards, deck: SlideDeckSpec) -> list[str]:
     """Sau khi soạn: trả danh sách thứ bộ slide phải có mà đang thiếu."""
+    # TODO(PR-DS-09): Tính cả công thức và code nằm trong slide.elements, để không báo thiếu oan.
     text = "\n".join(visible_text(slide) for slide in deck.slides)
     signals: set[Signal] = set()
     if any(s.formula_latex for s in deck.slides):

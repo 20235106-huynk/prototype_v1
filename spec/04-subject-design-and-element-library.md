@@ -8,6 +8,8 @@ Tài liệu này mô tả kiến trúc mở rộng giúp mỗi môn học có b�
 
 ## 1. Kiến trúc Design System 3 tầng (1 Core + N Subject Presets)
 
+**Chống tràn khung** (`packages/design-system/src/components/SlideCanvas.tsx`): cỡ chữ chọn theo độ dài chữ, số dòng code và số ý, không đo DOM, nên web và video giống nhau. Tiêu đề `52 → 44 → 38px`, tối đa hai dòng, dài hơn thì cắt bằng dấu ba chấm. Code trên 10 dòng và danh sách từ 6 ý dùng cỡ nhỏ hơn; phần vẫn vượt khung bị ẩn. Khi có phụ đề, video chừa vùng an toàn 112px ở đáy.
+
 Thay vì tách mỗi môn học thành một Design System độc lập hoàn toàn (dễ vỡ bố cục, khó bảo trì và không tương thích với các môn học do giáo viên tự tạo), hệ thống chia làm **3 tầng rõ ràng**:
 
 ```mermaid
@@ -56,15 +58,15 @@ Mỗi tờ slide (`SlideSpec`) giữ nguyên một trong 8 bố cục nền (`la
 
 | Loại trường | Gồm | Cách ghi |
 | :--- | :--- | :--- |
-| Chỉ có công thức | `formula_latex`, `quantities[].symbol_latex` | LaTeX thuần, không có dấu `$`: `F = ma`, `\vec{F}` |
-| Câu chữ có thể xen công thức | `theorem_box` (`hypothesis`, `conclusion`), `quantities[].meaning`, `step_derivation` (`content`, `note`), `pitfall_alert.message`, `objective_list` (`objectives[].text`), `key_takeaways` (`items`), `mini_quiz` (`question`, `options`, `explanation`) | Công thức đặt giữa `$...$`, dấu đô la thật viết `\$`: `Khi $a = 0$ thì vật đứng yên hoặc chuyển động thẳng đều` |
+| Chỉ có công thức | `formula_latex`, `formula_legend` (`items[].symbol`), `steps[].expression` khi `is_latex` là `true` | LaTeX thuần, không có dấu `$`: `F = ma`, `\vec{F}` |
+| Câu chữ có thể xen công thức | `theorem_box` (`hypothesis`, `conclusion`), `formula_legend` (`items[].meaning`), `step_derivation` (`note`, và `expression` khi không đặt `is_latex`), `pitfall_alert` (`mistake`, `fix`), `objective_list` (`items[].text`), `key_takeaways` (`items`), `mini_quiz` (`question`, `options`, `explanation`) | Công thức đặt giữa `$...$`, dấu đô la thật viết `\$`: `Khi $a = 0$ thì vật đứng yên hoặc chuyển động thẳng đều` |
 | Còn lại | code, phiên âm, đơn vị, số liệu, ngày tháng và mọi trường khác | Chữ thường, không đọc `$`: `m/s^2`, `$5` |
 
 ### 2.1. Toán – Lý – Hóa – Kỹ thuật (`stem_math_physics`)
 - **Họa tiết nền & Font**: Lưới tọa độ kỹ thuật mờ (`blueprint_grid`), font chữ không chân kết hợp **KaTeX** và `JetBrains Mono` cho đơn vị đo.
 - **Các Element đặc trưng**:
   1. `theorem_box` *(Khung Định lý / Định luật)*: Header gắn nhãn màu (`Định lý`, `Định nghĩa`, `Hệ quả`), tách rõ hai phần **Giả thiết** và **Kết luận**.
-  2. `formula_legend` *(Giải phẫu công thức)*: Khung công thức KaTeX đặt nổi bật phía trên + lưới thẻ giải thích ý nghĩa và **đơn vị chuẩn SI** của từng đại lượng bên dưới (ví dụ: ký hiệu `symbol_latex = "F"`, nghĩa `Lực tác dụng`, đơn vị `unit = "N"`). *Trên video: làm sáng lần lượt từng đại lượng khớp với lời giảng.*
+  2. `formula_legend` *(Giải phẫu công thức)*: Khung công thức KaTeX đặt nổi bật phía trên + lưới thẻ giải thích ý nghĩa và **đơn vị chuẩn SI** của từng đại lượng bên dưới (ví dụ: ký hiệu `symbol = "F"`, nghĩa `Lực tác dụng`, đơn vị `unit = "N"`). *Trên video: làm sáng lần lượt từng đại lượng khớp với lời giảng.*
   3. `step_derivation` *(Biến đổi / Giải mẫu từng bước)*: Chuỗi `Bước 1 → Bước 2 → Bước 3` kèm ghi chú phép biến đổi ngắn ở mũi tên. *Trên video: xuất hiện tuần tự từng bước để người học kịp theo dõi.*
   4. `pitfall_alert` *(Cảnh báo lỗi thường gặp)*: Hộp cảnh báo màu hổ phách/đỏ nhấn mạnh lỗi sai dấu, quên đổi đơn vị hoặc thiếu điều kiện xác định.
 
@@ -163,7 +165,7 @@ flowchart TD
 
 - **Trên `SubjectPack` và bảng `subject_packs`**:
   - `preferred_elements`: `list[str]` — danh sách loại `SlideElement` ưu tiên của môn (ví dụ `["theorem_box", "formula_legend", "step_derivation"]`).
-  - `visual_style_prompt`: `str` — hậu tố khóa phong cách mỹ thuật khi sinh element mới cho môn học đó (khi giáo viên dùng Trợ lý AI tạo môn mới qua `POST /packs/generate-draft`, LLM tự gợi ý luôn trường này).
+  - `visual_style_prompt`: `str` — hậu tố khóa phong cách mỹ thuật khi sinh element mới cho môn học đó (khi giáo viên dùng Trợ lý AI tạo môn mới qua `POST /packs/generate-draft`, LLM tự gợi ý luôn trường này, làm ở `PR-DS-09`).
   - `background_motif`: `"none" | "blueprint_grid" | "terminal_dots" | "editorial_lines" | "clean_cards"`.
 - **Trên `SlideSpec` (`packages/design-system/src/types/slide.ts` & `apps/api/app/media/slide_spec.py`)**:
   - `elements?: SlideElement[]` — mảng các khối thành phần chuyên môn đặt trong vùng nội dung chính của slide (tương thích ngược 100%: nếu `elements` rỗng hoặc không truyền, `SlideCanvas` vẽ theo `bullets` / `left_column` / `formula_latex` như hiện tại).
