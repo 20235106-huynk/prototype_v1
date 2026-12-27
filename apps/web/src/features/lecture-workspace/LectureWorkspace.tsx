@@ -16,6 +16,7 @@ import { Alert } from "@/ui";
 import { PrepareStep } from "./PrepareStep";
 import { defaultStep, StepNav, type Step } from "./StepNav";
 import { useLecture } from "./use-lecture";
+import { useLessonDraft } from "./use-lesson-draft";
 
 export function LectureWorkspace({ lectureId }: { lectureId: string }) {
   const { token, refreshUser, signOut } = useAuth();
@@ -23,6 +24,7 @@ export function LectureWorkspace({ lectureId }: { lectureId: string }) {
   const [chosenStep, setChosenStep] = useState<Step | null>(null);
   const cancel = useAction();
   const { lecture, error } = state;
+  const lessonDraft = useLessonDraft(lecture);
   const outlineDraft = useOutlineDraft(lecture);
   /** Kết quả lần bấm Dừng gần nhất, ẩn đi khi có lần chạy khác. */
   const [stopped, setStopped] = useState<{ jobId: string; text: string } | null>(null);
@@ -85,7 +87,7 @@ export function LectureWorkspace({ lectureId }: { lectureId: string }) {
         />
       )}
 
-      {step === "prepare" && <PrepareStep state={state} lecture={lecture} />}
+      {step === "prepare" && <PrepareStep state={state} lecture={lecture} draft={lessonDraft} />}
       {step === "outline" && <OutlineStep state={state} lecture={lecture} draft={outlineDraft} />}
       {step === "slides" && <SlideStep state={state} lecture={lecture} />}
       {step === "send" && <SendStep state={state} lecture={lecture} />}
