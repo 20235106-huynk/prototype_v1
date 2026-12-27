@@ -212,7 +212,7 @@ async def test_saving_keeps_elements_and_motif(
     lecture = await _lecture(db_session, normal_user, deck)
     detail = await _get(client, user_headers, lecture.id)
     stored = detail["deck"]["slides"][0]["elements"]
-    assert stored[0]["message"] == alert["message"]
+    assert stored[0]["mistake"] == alert["mistake"]
 
     # Web gửi lại nguyên các khối; web bản cũ không gửi trường này.
     payload = _payload(detail)
