@@ -79,7 +79,8 @@ export function NewLecture() {
   const submitManual = () =>
     run(async () => {
       const lecture = await prepare();
-      if (lecture) open(lecture);
+      // Mở thẳng bước Dàn ý để giáo viên tự viết ngay, thay vì quay lại bước Chuẩn bị.
+      if (lecture) router.push(`/lectures/${lecture.id}?step=outline`);
     });
 
   const submitQuick = () =>

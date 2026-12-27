@@ -2,8 +2,7 @@
 import React from "react";
 import type { LectureStatus } from "@lecture/design-system";
 import { Button } from "@/ui";
-
-export type Step = "prepare" | "outline" | "slides" | "send";
+import type { Step } from "./default-step";
 
 const STEPS: { id: Step; label: string; needsSlides: boolean }[] = [
   { id: "prepare", label: "1. Chuẩn bị", needsSlides: false },
@@ -11,10 +10,6 @@ const STEPS: { id: Step; label: string; needsSlides: boolean }[] = [
   { id: "slides", label: "3. Slide", needsSlides: true },
   { id: "send", label: "4. Gửi học sinh", needsSlides: true },
 ];
-
-export function defaultStep(status: LectureStatus): Step {
-  return status === "slides_ready" ? "slides" : "outline";
-}
 
 export function StepNav({
   status,
