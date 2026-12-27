@@ -165,13 +165,22 @@ async def test_only_own_or_public_ready_curriculum_can_be_linked(
     public = await _curriculum(db_session, admin_user, public=True)
     lecture = await _create(client, user_headers)
 
-    for curriculum, code in ((mine_draft, 422), (private, 404), (public_draft, 404)):
+    not_found = "Không tìm thấy bài trong chương trình."
+    not_ready = "Chương trình chưa được duyệt. Hãy duyệt bảng trước khi dùng."
+    for curriculum, message in (
+        (mine_draft, not_ready),
+        (private, not_found),
+        (public_draft, not_found),
+    ):
         item = str(curriculum.items[0].id)
         created = await client.post(
             LECTURES, headers=user_headers, json={"curriculum_item_id": item}
         )
         patched = await _patch(client, user_headers, lecture, curriculum_item_id=item)
-        assert (created.status_code, patched.status_code) == (code, code)
+        for response in (created, patched):
+            assert response.status_code == 409
+            detail = response.json()["detail"]
+            assert (detail["code"], detail["message"]) == ("curriculum_unavailable", message)
 
     item = str(public.items[0].id)
     assert (await _create(client, user_headers, curriculum_item_id=item))["title"] == "Bài 0"
