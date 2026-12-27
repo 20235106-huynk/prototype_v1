@@ -1,6 +1,6 @@
 # 02. Thiết Kế Cơ Sở Dữ Liệu, Xác Thực & Tính Phí Credit
 
-> Bảng `lectures`, các cột mới của `lecture_jobs` và cách tính phí theo từng bước theo [11-user-flow.md](11-user-flow.md). Các bảng của luồng này **đã có** (từ migration `0003`), phần trừ và hoàn tiền theo từng lần chạy cũng đã chạy. Sơ đồ dưới gồm cả cột và bảng chưa làm của các thẻ mở rộng (`PR-PIPE-02`, `PR-LIB-02`); số thứ tự migration nằm ở [10-implementation-tasks.md](10-implementation-tasks.md).
+> Bảng `lectures`, các cột mới của `lecture_jobs` và cách tính phí theo từng bước theo [11-user-flow.md](11-user-flow.md). Các bảng của luồng này **đã có** (từ migration `0003`), phần trừ và hoàn tiền theo từng lần chạy cũng đã chạy. Sơ đồ dưới gồm cả cột và bảng chưa làm của các thẻ mở rộng (`PR-LIB-02`); số thứ tự migration nằm ở [10-implementation-tasks.md](10-implementation-tasks.md).
 
 ## 1. Sơ đồ các bảng trong PostgreSQL
 
@@ -71,6 +71,11 @@ erDiagram
         jsonb sections_json
         enum indexing_status "ready | processing | failed"
         text indexing_error "nullable"
+        uuid indexing_run_id "nullable, lần đọc nền gần nhất"
+        jsonb indexing_request "nullable, khoảng trang và các trang phải OCR"
+        timestamptz indexing_started_at "nullable, trống là worker chưa nhận"
+        timestamptz indexing_updated_at "nullable, để thu hồi lần đọc bị treo"
+        jsonb ocr_draft "trang đã OCR của lần đọc chưa xong"
         timestamptz created_at
     }
 

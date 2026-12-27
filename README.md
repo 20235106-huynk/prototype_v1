@@ -76,7 +76,7 @@ Lệnh `make up` sẽ tự sao chép [.env.example](.env.example) thành `.env` 
 | **Trang quản trị (SQLAdmin)** | http://localhost:8000/admin | Dùng tài khoản admin ở trên |
 | **Swagger API Docs** | http://localhost:8000/docs | — |
 | **MinIO Console** | http://localhost:9001 | `minioadmin` / `minioadmin` |
-| **Remotion Renderer** | http://localhost:4000 | Nội bộ (`REMOTION_API_TOKEN`) |
+| **Remotion Renderer** | http://localhost:4000 (chỉ khi chạy `make dev-renderer`; `make up` không mở cổng) | Nội bộ (`REMOTION_API_TOKEN`, bắt buộc) |
 
 Để xem log real-time:
 ```bash
