@@ -3,7 +3,18 @@
 /** Đăng nhập dùng chung cho các trang của giáo viên. Trang của học sinh không dùng file này. */
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import type { User } from "@lecture/design-system";
-import { errorMessage, getMe, login } from "@/lib/api";
+import {
+  ApiError,
+  clearAuthTokens,
+  configureAuthHandlers,
+  errorMessage,
+  getMe,
+  getStoredAccessToken,
+  getStoredRefreshToken,
+  login,
+  refreshAccessToken,
+  storeAuthTokens,
+} from "@/lib/api";
 
 interface AuthContextValue {
   /** false khi còn đang đọc phiên đã lưu. */
@@ -25,39 +36,67 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [error, setError] = useState("");
 
-  // TODO(PR-FE-01): Xóa cả refresh_token khi đăng xuất.
   const signOut = useCallback(() => {
-    localStorage.removeItem("access_token");
+    clearAuthTokens();
     setToken("");
     setUser(null);
+    setError("");
   }, []);
 
   useEffect(() => {
-    // TODO(PR-FE-01): Đọc và kiểm tra cả refresh_token khi mở lại trang.
-    const saved = localStorage.getItem("access_token");
-    if (!saved) {
-      setReady(true);
-      return;
-    }
-    getMe(saved)
-      .then((me) => {
-        setToken(saved);
+    return configureAuthHandlers({
+      onTokensRefreshed: (nextAccess) => setToken(nextAccess),
+      onAuthFailure: signOut,
+    });
+  }, [signOut]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function restoreSession() {
+      const savedAccess = getStoredAccessToken();
+      const savedRefresh = getStoredRefreshToken();
+      if (!savedAccess && !savedRefresh) {
+        if (!cancelled) setReady(true);
+        return;
+      }
+
+      try {
+        const initialToken = savedAccess || (await refreshAccessToken());
+        if (!initialToken) {
+          if (!cancelled) signOut();
+          return;
+        }
+        const me = await getMe(initialToken);
+        if (cancelled) return;
+        setToken(getStoredAccessToken() ?? initialToken);
         setUser(me);
-      })
-      .catch(signOut)
-      .finally(() => setReady(true));
+      } catch (err) {
+        if (cancelled) return;
+        if (!(err instanceof ApiError) || (err.status !== 0 && err.status < 500)) {
+          signOut();
+        }
+      } finally {
+        if (!cancelled) setReady(true);
+      }
+    }
+
+    void restoreSession();
+    return () => {
+      cancelled = true;
+    };
   }, [signOut]);
 
   async function signIn(email: string, password: string) {
     setError("");
     try {
       const res = await login(email, password);
-      // TODO(PR-FE-01): Lưu thêm res.refresh_token.
-      localStorage.setItem("access_token", res.access_token);
+      storeAuthTokens(res.access_token, res.refresh_token);
       const me = await getMe(res.access_token);
-      setToken(res.access_token);
+      setToken(getStoredAccessToken() ?? res.access_token);
       setUser(me);
     } catch (err) {
+      clearAuthTokens();
       setError(errorMessage(err));
     }
   }
