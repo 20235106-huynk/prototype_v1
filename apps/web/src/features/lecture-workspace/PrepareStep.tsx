@@ -54,7 +54,7 @@ export function PrepareStep({
     pageStart: lecture.source_page_start ?? 1,
     pageEnd: lecture.source_page_end ?? 1,
   });
-  /** Giáo viên đã chọn tài liệu khác mà chưa lưu: kết quả tìm tài liệu cũ không được đè lên. */
+  /** Giáo viên đã chọn tài liệu hoặc khoảng trang khác mà chưa lưu: kết quả tải từ máy chủ không được đè lên. */
   const sourceChosen = useRef(false);
   const { busy, error, run } = useAction();
   const locked = writingWholeLecture(lecture);
@@ -117,6 +117,7 @@ export function PrepareStep({
   };
 
   const changePages = (next: PageSelection) => {
+    sourceChosen.current = true;
     setPages(next);
     draft.touch();
   };
@@ -168,6 +169,7 @@ export function PrepareStep({
           material !== null && (material.id !== saved.material_id || rangeChanged);
         const needSource = material !== null && (sourceChanged || hasUnreadPages(material, pages));
         if (!needSource) {
+          sourceChosen.current = false;
           draft.saved();
           return;
         }
