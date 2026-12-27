@@ -4,5 +4,6 @@ export * from "./Button";
 export * from "./Card";
 export * from "./FormControls";
 export * from "./Progress";
+export * from "./RetryButton";
 export * from "./Tabs";
 export * from "./ThemeToggle";
