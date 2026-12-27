@@ -14,14 +14,23 @@ import { useAuth } from "@/lib/auth";
 import { useAction } from "@/lib/use-action";
 import { Alert } from "@/ui";
 import { PrepareStep } from "./PrepareStep";
-import { defaultStep, StepNav, type Step } from "./StepNav";
+import { StepNav } from "./StepNav";
+import { defaultStep, type Step } from "./default-step";
 import { useLecture } from "./use-lecture";
 import { useLessonDraft } from "./use-lesson-draft";
 
-export function LectureWorkspace({ lectureId }: { lectureId: string }) {
+export function LectureWorkspace({
+  lectureId,
+  startAtOutline: initialStartAtOutline,
+}: {
+  lectureId: string;
+  startAtOutline: boolean;
+}) {
   const { token, refreshUser, signOut } = useAuth();
   const state = useLecture(lectureId);
   const [chosenStep, setChosenStep] = useState<Step | null>(null);
+  // Giữ ở Dàn ý khi mở bằng nút tự viết hoặc vừa hủy lượt chạy tại đây.
+  const [startAtOutline, setStartAtOutline] = useState(initialStartAtOutline);
   const cancel = useAction();
   const { lecture, error } = state;
   const lessonDraft = useLessonDraft(lecture);
@@ -37,13 +46,15 @@ export function LectureWorkspace({ lectureId }: { lectureId: string }) {
     return error ? <Alert variant="danger">{error}</Alert> : <p>Đang tải bài giảng...</p>;
   }
 
-  const step = chosenStep ?? defaultStep(lecture.status);
+  const step = chosenStep ?? defaultStep(lecture, startAtOutline);
   const activeRun = lecture.active_run;
 
   const stop = (jobId: string) =>
     cancel.run(async () => {
       const result = await cancelRun(token, lecture.id, jobId);
       setStopped({ jobId, text: cancelResult(result) });
+      // Không dùng setChosenStep để sau này bài vẫn tự chuyển sang Slide khi xong.
+      if (step === "outline") setStartAtOutline(true);
       await state.reload();
       refreshUser();
     });
