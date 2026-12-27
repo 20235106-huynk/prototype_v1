@@ -5,8 +5,9 @@ import type {
   PlanChunkEvent,
   ProgressStreamEvent,
 } from "@lecture/design-system";
-import { API_BASE, ApiError, getStoredAccessToken } from "./client";
+import { API_BASE, ApiError } from "./client";
 import { getLecture } from "./lectures";
+import { latestToken } from "./session";
 
 /** Chờ bao lâu (ms) trước mỗi lần tự nối lại; hết danh sách thì thôi. */
 const RETRY_DELAYS = [2000, 4000, 8000, 8000];
@@ -60,7 +61,7 @@ export function watchLecture(
     clearTimeout(timer);
     source?.close();
     source = new EventSource(
-      `${API_BASE}/api/v1/lectures/${id}/stream?token=${encodeURIComponent(getStoredAccessToken() ?? token)}`
+      `${API_BASE}/api/v1/lectures/${id}/stream?token=${encodeURIComponent(latestToken(token))}`
     );
     const on = <T,>(name: string, handle: (data: T) => void) =>
       source.addEventListener(name, (ev) => handle(JSON.parse((ev as MessageEvent).data) as T));
