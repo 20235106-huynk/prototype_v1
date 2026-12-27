@@ -260,7 +260,9 @@ async def test_retry_with_few_pages_left_finishes_at_once(api, ocr, queue):
     assert body["pages_read"] == _pages(1, 5)
 
 
-async def test_worker_shutdown_keeps_processing_and_the_next_try_continues(api, ocr, queue):
+async def test_worker_shutdown_keeps_processing_and_the_next_try_continues(
+    api, ocr, queue, real_sessions
+):
     uploaded = await _upload_scan(api, 6)
     job = queue.jobs[0]
     reached = asyncio.Event()
@@ -277,12 +279,38 @@ async def test_worker_shutdown_keeps_processing_and_the_next_try_continues(api, 
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task
-    assert (await _get(api, uploaded["id"]))["indexing_status"] == "processing"
+    async with real_sessions() as db:
+        material = await db.get_one(LearningMaterial, uuid.UUID(uploaded["id"]))
+        assert material.indexing_status == IndexingStatus.PROCESSING
+        # Việc về lại hàng đợi thì tính như chưa bắt đầu, để reaper không coi là worker đã chết.
+        assert material.indexing_started_at is None
 
     ocr.on_call = None
     ocr.calls.clear()
     assert await _run_job(queue) == "completed"
     assert ocr.calls == ["Page 4"]
+
+
+async def test_worker_shutdown_after_the_material_was_deleted(api, ocr, queue, real_sessions):
+    uploaded = await _upload_scan(api, 4)
+    reached = asyncio.Event()
+
+    async def hang(page_label: str) -> None:
+        reached.set()
+        await asyncio.Event().wait()
+
+    ocr.on_call = hang
+    task = asyncio.create_task(worker.index_material_job({}, *queue.jobs[0][1:]))
+    await asyncio.wait_for(reached.wait(), 10)
+    async with real_sessions() as db:
+        await db.execute(
+            delete(LearningMaterial).where(LearningMaterial.id == uuid.UUID(uploaded["id"]))
+        )
+        await db.commit()
+
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
 
 
 async def test_timeout_marks_the_material_as_failed(api, ocr, queue, monkeypatch):
