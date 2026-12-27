@@ -55,9 +55,7 @@ async def _read(material_id: UUID, run_id: UUID) -> None:
     async def save_page(label: str, markdown: str) -> None:
         page = literal({label: markdown.replace("\x00", "")}, JSONB)
         try:
-            await _touch(
-                material_id, run_id, ocr_draft=LearningMaterial.ocr_draft.op("||")(page)
-            )
+            await _touch(material_id, run_id, ocr_draft=LearningMaterial.ocr_draft.op("||")(page))
         except DB_ERRORS:
             # Thiếu bản nháp chỉ làm lần đọc lại tốn hơn, không đáng bỏ cả lần này.
             logger.warning("Could not save %s of material %s", label, material_id, exc_info=True)
@@ -94,8 +92,8 @@ async def _read(material_id: UUID, run_id: UUID) -> None:
 async def index_material_job(ctx: dict[str, Any], material_id: str, run_id: str) -> str:
     """Lỗi hoặc quá giờ thì đặt failed, giữ các trang đã OCR để lần sau không trả tiền lại.
 
-    Worker tắt chủ động thì CancelledError bay thẳng ra ngoài để ARQ chạy lại. Worker chết đột
-    ngột thì reaper đặt failed.
+    Worker tắt chủ động thì xóa dấu đã bắt đầu để lần đọc về hàng đợi tính như chưa chạy, rồi để
+    CancelledError bay ra ngoài cho ARQ chạy lại. Worker chết đột ngột thì reaper đặt failed.
     """
     deadline = asyncio.timeout(INDEX_TIMEOUT_SEC)
     try:
@@ -104,6 +102,16 @@ async def index_material_job(ctx: dict[str, Any], material_id: str, run_id: str)
     except ReadingStopped:
         logger.info("Reading %s of material %s was stopped", run_id, material_id)
         return "stopped"
+    except asyncio.CancelledError:
+        try:
+            await _touch(UUID(material_id), UUID(run_id), indexing_started_at=None)
+        except ReadingStopped:
+            pass
+        except DB_ERRORS:
+            logger.warning(
+                "Could not reset indexing_started_at for material %s", material_id, exc_info=True
+            )
+        raise
     except Exception as error:
         if deadline.expired():
             reason = "Đọc tài liệu quá lâu."
