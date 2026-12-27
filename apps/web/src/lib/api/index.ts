@@ -1,5 +1,4 @@
 export * from "./client";
-export * from "./session";
 export * from "./auth";
 export * from "./packs";
 export * from "./curricula";

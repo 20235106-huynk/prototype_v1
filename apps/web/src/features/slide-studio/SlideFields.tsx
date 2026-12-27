@@ -9,7 +9,7 @@ import {
   type SlideLayout,
   type SlideSpec,
 } from "@lecture/design-system";
-import { hasUnbalancedBraces } from "@/lib/formula";
+import { getLatexBraceWarning } from "@/lib/formula";
 import { FieldLabel, Input, Select, Textarea } from "@/ui";
 
 /** Ô nhiều dòng, mỗi dòng là một ý. Dòng trống được bỏ lúc lưu. */
@@ -41,6 +41,8 @@ export function SlideFields({
   slide: SlideSpec;
   onChange: (patch: Partial<SlideSpec>) => void;
 }) {
+  const formulaBraceWarning = getLatexBraceWarning(slide.formula_latex);
+
   return (
     <>
       <div className="grid grid-cols-2 gap-3">
@@ -107,14 +109,26 @@ export function SlideFields({
 
       {(slide.layout === "formula_walkthrough" || slide.formula_latex) && (
         <div>
-          <FieldLabel hint="Viết theo kiểu LaTeX">Công thức toán</FieldLabel>
+          <FieldLabel htmlFor="slide-formula-latex" hint="Viết theo kiểu LaTeX">
+            Công thức toán
+          </FieldLabel>
           <Input
+            id="slide-formula-latex"
+            className={`font-mono text-xs ${
+              formulaBraceWarning ? "border-warning focus:border-warning" : ""
+            }`}
+            aria-invalid={Boolean(formulaBraceWarning)}
+            aria-describedby={formulaBraceWarning ? "slide-formula-warning" : undefined}
             value={slide.formula_latex || ""}
             onChange={(e) => onChange({ formula_latex: e.target.value || null })}
           />
-          {hasUnbalancedBraces(slide.formula_latex || "") && (
-            <p className="mt-1 text-xs text-warning">
-              Dấu ngoặc {"{ }"} chưa khớp, công thức có thể hiện sai.
+          {formulaBraceWarning && (
+            <p
+              id="slide-formula-warning"
+              role="status"
+              className="mt-1.5 text-xs text-warning"
+            >
+              {formulaBraceWarning}
             </p>
           )}
         </div>

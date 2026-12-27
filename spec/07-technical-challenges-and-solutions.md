@@ -48,7 +48,7 @@ Thay vì chỉ dùng `response_format={"type": "json_object"}` rồi cắt thẻ
 3. **Sửa JSON một lần**: câu trả lời vẫn sai cấu trúc thì gửi lại đúng một yêu cầu kèm lỗi của Pydantic ở `temperature=0`; vẫn sai thì báo lỗi.
 
 ### Giải pháp B: Tự động co cỡ chữ trên `<SlideCanvas />`
-Đã làm bằng cách ước lượng từ nội dung, không đo DOM: xem [fit-slide.ts](../packages/design-system/src/components/fit-slide.ts).
+Đã làm bằng thang cỡ chữ theo độ dài nội dung, không đo DOM: xem các hàm `resolve*Typography` trong [SlideCanvas.tsx](../packages/design-system/src/components/SlideCanvas.tsx).
 
 ---
 

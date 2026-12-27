@@ -3,7 +3,6 @@
 /** Xem trước và sửa từng slide. Lưu không tốn credit và không tạo lại video. */
 import React, { useState } from "react";
 import {
-  fitSlide,
   ResponsiveSlideViewport,
   resolveSlideTheme,
   SLIDE_LAYOUT_META,
@@ -15,7 +14,7 @@ import {
   type SlideThemeName,
 } from "@lecture/design-system";
 import { renderFormulaHtml } from "@/lib/formula";
-import { Alert, Button, Card, CardContent, Select } from "@/ui";
+import { Button, Card, CardContent, Select } from "@/ui";
 import { GroundingPanel } from "./GroundingPanel";
 import { SlideFields } from "./SlideFields";
 import { SlideImageBox } from "./SlideImageBox";
@@ -71,16 +70,6 @@ export function SlideStudio({
   const slide = slides[safeIdx];
   if (!slide) return null;
   const currentLocked = isSlideLocked(slide.slide_id);
-  // Xét cả bản chiếu lẫn bản video có phụ đề. Khung chờ hình chỉ hiện khi soạn nên không tính.
-  const tooDense = [false, true].some(
-    (reserveSubtitleSpace) =>
-      fitSlide(slide, {
-        deckTitle: deck.deck_title,
-        showCitations,
-        showImagePlaceholder: false,
-        reserveSubtitleSpace,
-      }).tooDense
-  );
 
   function confirmReload() {
     if (!dirty || window.confirm("Tải bản mới có thể làm mất chỗ bạn chưa lưu. Tiếp tục?")) {
@@ -172,12 +161,6 @@ export function SlideStudio({
               renderFormulaHtml={renderFormulaHtml}
               className="border border-border shadow-elevated"
             />
-            {tooDense && (
-              <Alert variant="warning" title="Slide nhiều chữ quá">
-                Chữ đã phải thu nhỏ nên học sinh cuối lớp khó đọc. Bạn nên rút gọn hoặc tách bớt ý
-                sang slide khác.
-              </Alert>
-            )}
             <SlideImageBox
               slide={slide}
               costPerImage={estimate?.image_cost_per_slide ?? null}

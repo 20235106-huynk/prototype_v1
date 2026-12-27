@@ -1309,7 +1309,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `packages/design-system/src/components/SlideCanvas.tsx`
 - **Checklist triển khai & Review PR**:
   - [ ] Hiện thực `TheoremBox` (nhãn phân loại *Định lý / Hệ quả*, tách *Giả thiết* & *Kết luận*)
-  - [ ] Hiện thực `FormulaLegend` (khung công thức KaTeX ở trên + lưới thẻ giải thích ký hiệu `symbol_latex` & đơn vị chữ thường, hiện là `[N]`, `[kg]`, ở dưới)
+  - [ ] Hiện thực `FormulaLegend` (khung công thức KaTeX ở trên + lưới thẻ giải thích ký hiệu `items[].symbol` & đơn vị chữ thường, hiện là `[N]`, `[kg]`, ở dưới)
   - [ ] Hiện thực `StepDerivation` (chuỗi `Bước 1 → Bước 2 → Bước 3` kèm ghi chú phép biến đổi) và `PitfallAlert` (hộp cảnh báo lỗi thường mắc)
   - [ ] Một hàm dùng chung vẽ câu chữ xen công thức `$...$` (`\$` là dấu đô la thật) cho các trường ghi trong `spec/04` mục 2; DS-07 dùng lại
   - [ ] Tạo `ElementRenderer.tsx` điều phối theo `element.type` và tích hợp vào `<SlideCanvas />`
