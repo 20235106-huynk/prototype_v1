@@ -67,6 +67,17 @@ async def me(current_user: User = Depends(get_current_user)) -> User:
     return current_user
 
 
+@auth_router.post("/logout-all", status_code=status.HTTP_204_NO_CONTENT)
+async def logout_all(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    current_user.revoke_sessions()
+    await db.commit()
+    # Biểu thức SQL làm thuộc tính hết hạn, đọc lại ngoài refresh sẽ lỗi MissingGreenlet.
+    await db.refresh(current_user)
+
+
 @admin_router.get("/users", response_model=list[UserResponse])
 async def list_users(
     _: User = Depends(require_admin),
@@ -113,6 +124,7 @@ async def update_user(
         user.role = body.role
     if body.new_password is not None:
         user.hashed_password = hash_password(body.new_password)
+        user.revoke_sessions()
 
     await db.commit()
     await db.refresh(user)

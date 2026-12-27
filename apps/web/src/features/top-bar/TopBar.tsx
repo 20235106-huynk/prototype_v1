@@ -7,13 +7,15 @@ import { CreditHistoryModal } from "@/features/credits/CreditHistoryModal";
 import { API_BASE, getCredits } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useAction } from "@/lib/use-action";
-import { Button, ThemeToggle } from "@/ui";
+import { Alert, Button, ThemeToggle } from "@/ui";
 
 export function TopBar() {
-  const { token, user, signOut, refreshUser } = useAuth();
+  const { token, user, signOut, signOutEverywhere, refreshUser } = useAuth();
   const [open, setOpen] = useState(false);
+  const [confirmLogoutAll, setConfirmLogoutAll] = useState(false);
   const [overview, setOverview] = useState<CreditOverview | null>(null);
   const { busy, error, run } = useAction();
+  const logoutAllAction = useAction();
   const requestId = useRef(0);
 
   const loadCredits = useCallback(() => {
@@ -79,8 +81,47 @@ export function TopBar() {
           <Button type="button" variant="ghost" size="sm" onClick={signOut}>
             Đăng xuất
           </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setConfirmLogoutAll(true)}
+          >
+            Đăng xuất khỏi mọi thiết bị
+          </Button>
         </nav>
       </div>
+      {confirmLogoutAll && (
+        <Alert variant="warning">
+          <div className="space-y-2">
+            <p>
+              Mọi máy đang đăng nhập tài khoản này, kể cả máy này, sẽ phải đăng nhập lại. Nội dung
+              chưa lưu sẽ mất.
+            </p>
+            {logoutAllAction.error && <p className="text-danger">{logoutAllAction.error}</p>}
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="danger"
+                size="sm"
+                disabled={logoutAllAction.busy}
+                onClick={() => void logoutAllAction.run(signOutEverywhere)}
+              >
+                {logoutAllAction.busy ? "Đang đăng xuất..." : "Đăng xuất tất cả"}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={logoutAllAction.busy}
+                onClick={() => setConfirmLogoutAll(false)}
+              >
+                Thôi
+              </Button>
+            </div>
+          </div>
+        </Alert>
+      )}
       <CreditHistoryModal
         open={open}
         balance={modalBalance}

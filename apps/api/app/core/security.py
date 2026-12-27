@@ -17,13 +17,20 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
     return password_hash.verify(plain_password, hashed_password)
 
 
-def create_access_token(subject: str, role: str, extra: dict[str, Any] | None = None) -> str:
+def create_access_token(
+    subject: str,
+    role: str,
+    extra: dict[str, Any] | None = None,
+    *,
+    session_version: int = 0,
+) -> str:
     now = datetime.now(UTC)
     expire = now + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     payload: dict[str, Any] = {
         "sub": subject,
         "role": role,
         "type": "access",
+        "ver": session_version,
         "iat": now,
         "exp": expire,
     }
@@ -32,12 +39,13 @@ def create_access_token(subject: str, role: str, extra: dict[str, Any] | None = 
     return jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
 
 
-def create_refresh_token(subject: str) -> str:
+def create_refresh_token(subject: str, *, session_version: int = 0) -> str:
     now = datetime.now(UTC)
     expire = now + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS)
     payload: dict[str, Any] = {
         "sub": subject,
         "type": "refresh",
+        "ver": session_version,
         "iat": now,
         "exp": expire,
     }

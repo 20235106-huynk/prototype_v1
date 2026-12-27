@@ -593,11 +593,11 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/api/alembic/versions/` *(migration mới, lấy số kế tiếp lúc bắt đầu làm)*
   - `apps/api/tests/test_auth.py` & `apps/web/src/lib/auth.tsx`
 - **Checklist triển khai & Review PR**:
-  - [ ] Thêm số phiên bản phiên vào `users` và vào cả access token lẫn refresh token; số trong token khác số của user thì trả `401`
-  - [ ] Mọi đường đổi mật khẩu (API Admin, trang `/admin`) đều tăng số này; phiên đang mở ở `/admin` của tài khoản đó cũng bị thoát
-  - [ ] Thêm nút **Đăng xuất khỏi mọi thiết bị**; đăng xuất thường chỉ thoát máy đang dùng
-  - [ ] Token cấp trước khi có thẻ này: chọn cách xử lý và ghi rõ trong PR (mọi người có thể phải đăng nhập lại một lần)
-  - [ ] Viết test: đổi mật khẩu thì access token và refresh token cũ đều nhận `401`, token mới dùng được, tài khoản khác không bị ảnh hưởng
+  - [x] Thêm số phiên bản phiên vào `users` và vào cả access token lẫn refresh token; số trong token khác số của user thì trả `401`
+  - [x] Mọi đường đổi mật khẩu (API Admin, trang `/admin`) đều tăng số này; phiên đang mở ở `/admin` của tài khoản đó cũng bị thoát
+  - [x] Thêm nút **Đăng xuất khỏi mọi thiết bị**; đăng xuất thường chỉ thoát máy đang dùng
+  - [x] Token cấp trước khi có thẻ này: thiếu `ver` được coi là `0`, dùng bình thường cho đến khi đổi mật khẩu hoặc gọi `POST /auth/logout-all`
+  - [x] Viết test: đổi mật khẩu thì access token và refresh token cũ đều nhận `401`, token mới dùng được, tài khoản khác không bị ảnh hưởng
 
 ---
 

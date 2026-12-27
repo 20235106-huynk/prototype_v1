@@ -248,6 +248,7 @@ erDiagram
 ## 3. Đăng nhập & Quản lý người dùng
 
 - Hệ thống dùng **JWT** gồm `access_token` (60 phút) và `refresh_token` (14 ngày).
+- Mỗi tài khoản giữ cột `session_version` (mặc định `0`). Cả `access_token`, `refresh_token` (claim `ver`) và cookie phiên `/admin` (`session_version`) đều mang số này; khi đổi mật khẩu hoặc gọi `POST /api/v1/auth/logout-all`, `session_version` tăng lên nên mọi token và phiên `/admin` cũ đều bị từ chối (`401` hoặc chuyển về trang đăng nhập `/admin/login`). Token cấp trước khi có trường `ver` được coi là `ver = 0` và vẫn dùng được cho đến khi người dùng đổi mật khẩu hoặc đăng xuất mọi thiết bị.
 - Vì `EventSource` mặc định của trình duyệt không gắn được header `Authorization`, riêng API lắng nghe tiến độ SSE (`GET /api/v1/lectures/{id}/stream`) hỗ trợ nhận token qua query `?token=<jwt>` (xử lý tại [domains/auth/deps.py](../apps/api/app/domains/auth/deps.py)).
 - Để tránh bị người lạ chạy tốn tiền GPU khi chưa gắn cổng thanh toán, mặc định `ALLOW_PUBLIC_REGISTRATION=false`. Admin tạo tài khoản và cấp credit qua trang web `/admin`, qua API `/api/v1/admin/*`, hoặc bằng lệnh `python -m app.cli`.
 
