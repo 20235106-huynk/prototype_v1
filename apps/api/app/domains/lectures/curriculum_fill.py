@@ -3,13 +3,14 @@
 from typing import Any
 from uuid import UUID
 
-from fastapi import HTTPException, status
+from fastapi import HTTPException
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domains.curricula.lesson_hints import minutes_for, pages_from_label
 from app.domains.curricula.models import Curriculum, CurriculumItem, CurriculumStatus
-from app.domains.lectures.editing import check_page_range, invalid
+from app.domains.lectures.editing import check_page_range
+from app.domains.lectures.runs import conflict
 from app.domains.lectures.standards_check import LessonActivity
 from app.domains.materials.models import LearningMaterial
 
@@ -49,11 +50,12 @@ async def get_usable_item(
     """Bài được phép gắn vào bài giảng: chương trình của mình hoặc công khai, và đã duyệt."""
     found = await find_visible_item(db, item_id, user_id)
     if found is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy bài trong chương trình."
-        )
+        raise conflict("curriculum_unavailable", "Không tìm thấy bài trong chương trình.")
     if found[1].status != CurriculumStatus.READY:
-        raise invalid("Chương trình chưa được duyệt. Hãy duyệt bảng trước khi dùng.")
+        raise conflict(
+            "curriculum_unavailable",
+            "Chương trình chưa được duyệt. Hãy duyệt bảng trước khi dùng.",
+        )
     return found
 
 

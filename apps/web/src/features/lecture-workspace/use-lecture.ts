@@ -19,11 +19,15 @@ export function useLecture(lectureId: string) {
   const [attempt, setAttempt] = useState(0);
   const { error, run } = useAction();
 
+  // Không lấy được chi phí thì nút vẫn bấm được, chỉ không ghi số credit.
+  const refreshEstimate = useCallback(() => {
+    getEstimate(token, lectureId).then(setEstimate).catch(() => setEstimate(null));
+  }, [token, lectureId]);
+
   const reload = useCallback(async () => {
     await run(async () => setLecture(await getLecture(token, lectureId)));
-    // Không lấy được chi phí thì nút vẫn bấm được, chỉ không ghi số credit.
-    getEstimate(token, lectureId).then(setEstimate).catch(() => setEstimate(null));
-  }, [run, token, lectureId]);
+    refreshEstimate();
+  }, [run, token, lectureId, refreshEstimate]);
 
   useEffect(() => {
     reload();
@@ -38,7 +42,12 @@ export function useLecture(lectureId: string) {
     setAgentEvents([]);
     setConnection("ok");
     return watchLecture(token, lectureId, activeRunId, {
-      onSnapshot: setLecture,
+      // Mỗi lần nối lại bắt đầu bằng snapshot. Chữ phát trong lúc đứt không được gửi lại, nên bỏ
+      // phần đang dở để khỏi ghép hai đoạn cụt vào nhau.
+      onSnapshot: (snapshot) => {
+        setPlanText("");
+        setLecture(snapshot);
+      },
       onPlanChunk: ({ delta }) => setPlanText((prev) => prev + delta),
       onAgentEvent: (event) => setAgentEvents((prev) => [...prev, event]),
       onProgress: ({ status, progress, message: text }) => {
@@ -55,12 +64,13 @@ export function useLecture(lectureId: string) {
         );
       },
       onConnection: setConnection,
+      // Bài mới nhất đã tới qua onSnapshot, chỉ còn chi phí và số dư là cũ.
       onFinished: () => {
-        reload();
+        refreshEstimate();
         refreshUser();
       },
     });
-  }, [activeRunId, attempt, token, lectureId, reload, refreshUser]);
+  }, [activeRunId, attempt, token, lectureId, refreshEstimate, refreshUser]);
 
   const reconnect = () => setAttempt((n) => n + 1);
 
@@ -69,6 +79,7 @@ export function useLecture(lectureId: string) {
     setLecture,
     estimate,
     reload,
+    refreshEstimate,
     error,
     message,
     planText,

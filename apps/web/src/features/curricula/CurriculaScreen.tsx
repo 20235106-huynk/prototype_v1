@@ -8,7 +8,7 @@ import type {
   CurriculumDetail,
   CurriculumStatus,
 } from "@lecture/design-system";
-import { CostConfirmDialog } from "@/features/create-lecture/CostConfirmDialog";
+import { CostConfirmDialog } from "@/features/cost-confirm/CostConfirmDialog";
 import {
   createCurriculum,
   deleteCurriculum,

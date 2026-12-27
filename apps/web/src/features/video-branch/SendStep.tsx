@@ -2,7 +2,12 @@
 
 /** Bước Gửi học sinh: duyệt lời đọc, chọn giọng, làm video và chia sẻ. */
 import React, { useEffect, useState } from "react";
-import { DEFAULT_RENDER_OPTIONS, type Lecture } from "@lecture/design-system";
+import {
+  DEFAULT_RENDER_OPTIONS,
+  type Lecture,
+  type NarrationPayload,
+} from "@lecture/design-system";
+import { useCostConfirm } from "@/features/cost-confirm/use-cost-confirm";
 import type { LectureState } from "@/features/lecture-workspace/use-lecture";
 import { writingNarration } from "@/features/lecture-workspace/writing";
 import { toSaveDeckPayload } from "@/features/slide-studio/save-payload";
@@ -35,6 +40,7 @@ export function SendStep({ state, lecture }: { state: LectureState; lecture: Lec
   const [audioUrl, setAudioUrl] = useState("");
   const [videoCost, setVideoCost] = useState<number | null>(null);
   const { busy, error, run } = useAction();
+  const { runPaid, costDialog } = useCostConfirm();
 
   // Đổi giọng, tốc độ hay lưu slide đều làm đổi phí cập nhật video. Chờ một nhịp vì thanh kéo
   // tốc độ đổi liên tục.
@@ -83,10 +89,16 @@ export function SendStep({ state, lecture }: { state: LectureState; lecture: Lec
       state.setLecture(await saveDeck(token, lecture.id, payload));
     });
 
-  const startRun = (action: () => Promise<unknown>) =>
+  const writeScripts = (payload: NarrationPayload, shownCost?: number) =>
     run(async () => {
       await saveFirst();
-      await action();
+      await runPaid({
+        title: "Viết lời đọc",
+        shownCost,
+        quote: async () => (await getEstimate(token, lecture.id)).narration_cost,
+        start: (expected_cost) =>
+          writeNarration(token, lecture.id, { ...payload, expected_cost }),
+      });
       await state.reload();
       refreshUser();
     });
@@ -95,9 +107,12 @@ export function SendStep({ state, lecture }: { state: LectureState; lecture: Lec
   const build = () =>
     run(async () => {
       await saveFirst();
-      const { video_cost } = await getEstimate(token, lecture.id, options);
-      if (!window.confirm(`Sẽ trừ ${video_cost} credit. Bạn đồng ý?`)) return;
-      await createVideo(token, lecture.id, { ...options, expected_cost: video_cost });
+      await runPaid({
+        title: "Làm video",
+        quote: async () => (await getEstimate(token, lecture.id, options)).video_cost,
+        start: (expected_cost) =>
+          createVideo(token, lecture.id, { ...options, expected_cost }),
+      });
       await state.reload();
       refreshUser();
     });
@@ -105,12 +120,26 @@ export function SendStep({ state, lecture }: { state: LectureState; lecture: Lec
   const preview = (slideId: string) =>
     run(async () => {
       await saveFirst();
-      const result = await previewNarration(token, lecture.id, {
-        slide_id: slideId,
-        voice: options.voice,
-        speech_rate: options.speech_rate,
-      });
-      setAudioUrl(result.audio_url);
+      try {
+        await runPaid({
+          title: "Nghe thử lời đọc",
+          shownCost: state.estimate?.preview_cost,
+          quote: async () => (await getEstimate(token, lecture.id)).preview_cost,
+          start: async (expected_cost) => {
+            const result = await previewNarration(token, lecture.id, {
+              slide_id: slideId,
+              voice: options.voice,
+              speech_rate: options.speech_rate,
+              expected_cost,
+            });
+            setAudioUrl(result.audio_url);
+          },
+        });
+      } finally {
+        // Mỗi lượt nghe làm đổi số lượt miễn phí và số dư; lỗi (402...) thì số đang hiện cũng cũ.
+        state.refreshEstimate();
+        refreshUser();
+      }
     });
 
   const changeShare = (enabled: boolean) =>
@@ -149,7 +178,7 @@ export function SendStep({ state, lecture }: { state: LectureState; lecture: Lec
             type="button"
             variant="secondary"
             disabled={aiBusy || busy}
-            onClick={() => startRun(() => writeNarration(token, lecture.id))}
+            onClick={() => writeScripts({}, state.estimate?.narration_cost)}
           >
             Viết lời đọc cho slide còn thiếu{narrationCost > 0 && ` (${narrationCost} credit)`}
           </Button>
@@ -162,11 +191,7 @@ export function SendStep({ state, lecture }: { state: LectureState; lecture: Lec
               symbolSlideIds={lecture.symbol_narration_slide_ids}
               onChange={(slideId, text) => setEdits((prev) => ({ ...prev, [slideId]: text }))}
               onPreview={preview}
-              onRewrite={(slideId) =>
-                startRun(() =>
-                  writeNarration(token, lecture.id, { overwrite_slide_ids: [slideId] })
-                )
-              }
+              onRewrite={(slideId) => writeScripts({ overwrite_slide_ids: [slideId] })}
               onConfirm={confirmNarration}
               rewriteDisabled={aiBusy || busy}
               previewDisabled={busy}
@@ -197,6 +222,7 @@ export function SendStep({ state, lecture }: { state: LectureState; lecture: Lec
         onShareChange={changeShare}
         onDownload={download}
       />
+      {costDialog}
     </div>
   );
 }
