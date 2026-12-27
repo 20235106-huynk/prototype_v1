@@ -48,7 +48,7 @@ export function NewLecture() {
    * Lưu bài và đọc nốt các trang đã chọn. Trả null thì dừng lại, trong bốn trường hợp:
    * - Chưa có tài liệu. Các nút đã khóa sẵn lúc này nên không cần báo gì.
    * - Máy chủ còn đang đọc tài liệu: ghi lại bước vừa bấm để tự làm tiếp (`resumed`) khi đọc xong.
-   * - Đọc tài liệu bị lỗi (hoặc chưa sẵn sàng): báo giáo viên bấm Đọc lại ở phần tài liệu phía trên.
+   * - Đọc tài liệu bị lỗi: báo giáo viên bấm Đọc lại ở phần tài liệu phía trên.
    * - Đọc xong mới thấy tài liệu thiếu phần giáo viên chưa được báo: hiện ra để họ xem đã, bấm lại
    *   lần nữa thì đi tiếp.
    */
@@ -72,7 +72,6 @@ export function NewLecture() {
         setFailedMaterialId(read.id);
         return null;
       }
-      if (read.indexing_status !== "ready") return null;
       missing = await lesson.recheckMissingInputs(lecture.id);
     }
     const unseen = missing.filter((item) => !alreadyShown.includes(item));
@@ -137,7 +136,7 @@ export function NewLecture() {
       setFailedMaterialId(waiting.materialId);
       return;
     }
-    // Đổi tài liệu khác, hoặc chưa sẵn sàng, thì đợi giáo viên bấm lại.
+    // Đổi tài liệu khác thì đợi giáo viên bấm lại.
     if (!sameMaterial || readingStatus !== "ready") return;
     const steps = { outline: submit, manual: submitManual, quick: submitQuick };
     steps[waiting.step](true);
