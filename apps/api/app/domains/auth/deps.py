@@ -35,6 +35,12 @@ async def _load_user_from_token(token: str, db: AsyncSession) -> User:
             status_code=status.HTTP_403_FORBIDDEN,
             detail="User account is disabled.",
         )
+    # Token cũ trước khi có trường ver được coi là phiên bản 0.
+    if payload.get("ver", 0) != user.session_version:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session has been revoked.",
+        )
     return user
 
 

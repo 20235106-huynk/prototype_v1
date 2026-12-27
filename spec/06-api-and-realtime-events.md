@@ -15,6 +15,7 @@
 | `POST` | `/auth/register` | Công khai* | Tự đăng ký tài khoản (mặc định trả `403`, chỉ mở khi bật `ALLOW_PUBLIC_REGISTRATION=true`) |
 | `POST` | `/auth/refresh` | Công khai | Đổi `refresh_token` lấy cặp token mới |
 | `GET` | `/auth/me` | Đã đăng nhập | Lấy thông tin người dùng hiện tại và số dư `credit_balance` |
+| `POST` | `/auth/logout-all` | Đã đăng nhập | Tăng `session_version` để hủy mọi access token, refresh token và phiên `/admin` cũ (`204`) |
 
 ### 1.2. Quản trị người dùng (`/api/v1/admin`) — Chỉ dành cho `role = admin`
 | Method | Đường dẫn | Chức năng |

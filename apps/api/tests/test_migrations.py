@@ -236,7 +236,8 @@ async def test_deleted_run_counts_both_ways_with_an_existing_user(empty_database
 
     await _alembic(command.upgrade, "head")
     await _alembic(command.check)
-    assert await user() == before | added
+    # Migration sau này có thể thêm cột khác, nên chỉ so các cột của bước này.
+    assert (await user()).items() >= (before | added).items()
 
 
 async def test_database_password_may_contain_percent_sign(

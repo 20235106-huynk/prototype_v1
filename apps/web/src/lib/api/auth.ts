@@ -11,3 +11,7 @@ export function login(email: string, password: string) {
 export function getMe(token: string) {
   return apiFetch<User>("/auth/me", {}, token);
 }
+
+export function logoutAll(token: string) {
+  return apiFetch<void>("/auth/logout-all", { method: "POST" }, token);
+}

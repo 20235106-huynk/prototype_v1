@@ -12,6 +12,7 @@ import {
   getAccessToken,
   getMe,
   login,
+  logoutAll,
   onSessionRejected,
   saveSession,
   SESSION_CHANGED,
@@ -28,6 +29,7 @@ interface AuthContextValue {
   restoreError: string;
   signIn: (email: string, password: string) => Promise<void>;
   signOut: () => void;
+  signOutEverywhere: () => Promise<void>;
   /** Tải lại số credit. */
   refreshUser: () => void;
 }
@@ -48,6 +50,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setError("");
     setRestoreError("");
   }, [token]);
+
+  const signOutEverywhere = useCallback(async () => {
+    await logoutAll(token);
+    signOut();
+  }, [token, signOut]);
 
   useEffect(() => {
     onSessionRejected(() => {
@@ -95,7 +102,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [token]);
 
   return (
-    <AuthContext.Provider value={{ ready, token, user, error, restoreError, signIn, signOut, refreshUser }}>
+    <AuthContext.Provider
+      value={{ ready, token, user, error, restoreError, signIn, signOut, signOutEverywhere, refreshUser }}
+    >
       {children}
     </AuthContext.Provider>
   );

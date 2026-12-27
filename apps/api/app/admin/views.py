@@ -45,7 +45,12 @@ class AdminAuth(AuthenticationBackend):
                 and user.role == UserRole.ADMIN
                 and verify_password(password, user.hashed_password)
             ):
-                request.session.update({"admin_user_id": str(user.id)})
+                request.session.update(
+                    {
+                        "admin_user_id": str(user.id),
+                        "session_version": user.session_version,
+                    }
+                )
                 return True
         return False
 
@@ -63,7 +68,12 @@ class AdminAuth(AuthenticationBackend):
             return False
         async with AsyncSessionLocal() as db:
             user = await db.get(User, uid)
-            return bool(user and user.is_active and user.role == UserRole.ADMIN)
+            return bool(
+                user
+                and user.is_active
+                and user.role == UserRole.ADMIN
+                and request.session.get("session_version", 0) == user.session_version
+            )
 
 
 class UserAdmin(ModelView, model=User):
@@ -96,6 +106,7 @@ class UserAdmin(ModelView, model=User):
         User.deleted_outline_runs,
         User.deleted_narration_runs,
         User.deleted_runs_date,
+        User.session_version,
         User.created_at,
         User.updated_at,
     ]
@@ -108,6 +119,9 @@ class UserAdmin(ModelView, model=User):
         request: Request,
     ) -> None:
         raw_pw = data.get("hashed_password")
+        if not is_created and raw_pw and raw_pw != model.hashed_password:
+            # Form luôn gửi lại chuỗi băm cũ khi sửa tên/quyền; chỉ hủy phiên khi mật khẩu đổi.
+            model.revoke_sessions()
         if raw_pw and not str(raw_pw).startswith("$argon2"):
             data["hashed_password"] = hash_password(str(raw_pw))
         if "email" in data and data["email"]:

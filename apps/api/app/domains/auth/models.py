@@ -29,6 +29,9 @@ class User(TimestampMixin, Base):
         nullable=False,
     )
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    session_version: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False
+    )
     credit_balance: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     daily_preview_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     preview_quota_date: Mapped[date | None] = mapped_column(Date, nullable=True)
@@ -50,6 +53,10 @@ class User(TimestampMixin, Base):
         back_populates="user",
         cascade="all, delete-orphan",
     )
+
+    def revoke_sessions(self) -> None:
+        # Dùng biểu thức SQL để hai lần tăng cùng lúc không bị mất một lần.
+        self.session_version = User.session_version + 1
 
     def __str__(self) -> str:
         return f"{self.email} ({self.role.value})"
