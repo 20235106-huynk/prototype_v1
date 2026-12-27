@@ -17,6 +17,8 @@ _CHUNK_BYTES = 64 * 1024
 _BEFORE_XML = b"\xef\xbb\xbf\xff\xfe\x00 \t\r\n"
 _XML_DECLARATION = re.compile(rb"<\?xml\s.*?\?>", re.DOTALL)
 _ENCODING = re.compile(rb"""encoding\s*=\s*["']([^"']*)""")
+# Các kiểu này đều viết dấu "<" bằng đúng byte 0x3C (UTF-16 thêm byte 0), nên bộ đếm thẻ thấy hết.
+_SAFE_ENCODING = re.compile(rb"utf-?8|utf-16|us-ascii|iso-8859-\d{1,2}|windows-125\d")
 
 
 class UnzippedTooLargeError(ValueError):
@@ -24,14 +26,14 @@ class UnzippedTooLargeError(ValueError):
 
 
 def _check_encoding(start: bytes) -> None:
-    """Chuẩn Office chỉ cho UTF-8 và UTF-16. Kiểu khác, như UTF-7, viết được dấu "<" thành các
-    ký tự khác nên qua mặt được bộ đếm thẻ."""
+    """Chuẩn Office chỉ cho UTF-8 và UTF-16, nhưng vài phần mềm cũ ghi bảng mã 8 bit. Kiểu khác,
+    như UTF-7, viết được dấu "<" thành các ký tự khác nên qua mặt được bộ đếm thẻ."""
     start = start.replace(b"\x00", b"")  # đưa UTF-16 về dạng ASCII
     if not re.match(rb"<\?xml\s", start):
         return  # không khai thì XML là UTF-8 hoặc UTF-16
     declaration = _XML_DECLARATION.match(start)
     encodings = _ENCODING.findall(declaration[0]) if declaration else [b""]
-    if any(encoding.lower() not in (b"utf-8", b"utf-16") for encoding in encodings):
+    if not all(_SAFE_ENCODING.fullmatch(encoding.lower()) for encoding in encodings):
         raise BadZipFile("Kiểu mã hóa chữ không dùng trong file Office.")
 
 

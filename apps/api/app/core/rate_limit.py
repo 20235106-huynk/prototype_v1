@@ -53,7 +53,7 @@ def rate_limit(
 
 
 # Dùng chung cho các lần chạy AI trên bài giảng, nghe thử đoạn phải đọc mới và tách bảng chương trình.
-# AI gợi ý gói môn có hạn mức riêng (routes_packs.py); tải và đọc tài liệu (có OCR) hiện chưa giới hạn.
+# AI gợi ý gói môn (routes_packs.py), tải và đọc tài liệu (materials/router.py) có mức riêng.
 limit_ai_run = rate_limit("ai-run", max_requests=10, window_seconds=60)
 
 

@@ -284,6 +284,13 @@ def test_jpx_size_cannot_be_hidden():
     assert material_images.jpx_pixels(b"") == math.inf
 
 
+def test_jpx_with_more_channels_counts_as_more_pixels():
+    buffer = io.BytesIO()
+    Image.new("RGBA", (400, 300)).save(buffer, format="JPEG2000", no_jp2=True)
+
+    assert material_images.jpx_pixels(buffer.getvalue()) == pytest.approx(400 * 300 * 4 / 3)
+
+
 def test_pdf_mask_size_can_be_a_reference(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(material_images, "MAX_PIXELS", 200_000)
     doc = fitz.open(stream=_pdf_with_mask("400", "300"))
@@ -406,6 +413,7 @@ def _xml(encoding: str) -> bytes:
         b"\xef\xbb\xbf" + _xml("UTF-8"),
         b'<?xml version="1.0"?><a encoding="UTF-7"/>',
         b"<a/>",
+        *(_xml(name) for name in ("utf8", "US-ASCII", "ISO-8859-1", "iso-8859-15", "Windows-1258")),
     ],
 )
 def test_office_xml_encodings_are_accepted(data: bytes):
@@ -419,6 +427,8 @@ def test_office_xml_encodings_are_accepted(data: bytes):
         _xml("utf-7").replace(b'"', b"'"),
         _xml("UTF-7").replace(b"encoding=", b"\n encoding = "),
         _xml("JAVA"),
+        _xml("iso-2022-jp"),
+        _xml("windows-1252-utf-7"),
         # Phần khai dài hơn khối đọc đầu tiên.
         _xml("UTF-7").replace(b" encoding", b" " * 70_000 + b"encoding"),
     ],
