@@ -84,6 +84,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
+      - run: pnpm --filter @lecture/design-system test
       - run: pnpm build:web
 
   compose-validate:
