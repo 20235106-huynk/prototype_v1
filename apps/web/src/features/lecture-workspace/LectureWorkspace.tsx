@@ -51,10 +51,11 @@ export function LectureWorkspace({
 
   const stop = (jobId: string) =>
     cancel.run(async () => {
-      const result = await cancelRun(token, lecture.id, jobId);
-      setStopped({ jobId, text: cancelResult(result) });
+      // Đặt trước khi hủy, vì SSE có thể báo đã dừng sớm hơn câu trả lời của lệnh hủy.
       // Không dùng setChosenStep để sau này bài vẫn tự chuyển sang Slide khi xong.
       if (step === "outline") setStartAtOutline(true);
+      const result = await cancelRun(token, lecture.id, jobId);
+      setStopped({ jobId, text: cancelResult(result) });
       await state.reload();
       refreshUser();
     });
