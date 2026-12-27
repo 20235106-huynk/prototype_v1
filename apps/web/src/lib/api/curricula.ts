@@ -3,12 +3,17 @@ import type {
   CreateCurriculumPayload,
   Curriculum,
   CurriculumDetail,
+  ExtractionQuota,
   UpdateCurriculumPayload,
 } from "@lecture/design-system";
 import { apiFetch, form, json } from "./client";
 
 export function listCurricula(token: string) {
   return apiFetch<Curriculum[]>("/curricula", {}, token);
+}
+
+export function getExtractionQuota(token: string) {
+  return apiFetch<ExtractionQuota>("/curricula/quota", {}, token);
 }
 
 export function createCurriculum(token: string, payload: CreateCurriculumPayload) {

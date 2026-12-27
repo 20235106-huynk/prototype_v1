@@ -5,8 +5,9 @@ from typing import Literal
 from uuid import UUID
 
 from fastapi import UploadFile
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
 
+from app.domains.curricula.lesson_hints import minutes_for, pages_from_label
 from app.domains.curricula.models import CurriculumStatus
 from app.domains.lectures.standards_check import LessonActivity
 
@@ -38,6 +39,24 @@ class CurriculumItemResponse(CurriculumItem):
     id: UUID
     curriculum_id: UUID
 
+    @computed_field
+    @property
+    def duration_minutes(self) -> int | None:
+        return minutes_for(self.periods)
+
+    # Đọc từ page_label. Chưa so với số trang của tài liệu.
+    @computed_field
+    @property
+    def suggested_page_start(self) -> int | None:
+        pages = pages_from_label(self.page_label)
+        return pages[0] if pages else None
+
+    @computed_field
+    @property
+    def suggested_page_end(self) -> int | None:
+        pages = pages_from_label(self.page_label)
+        return pages[1] if pages else None
+
 
 class CreateCurriculumForm(BaseModel):
     """Gửi file (.xlsx, .docx, .pdf, .txt, .md kèm khoảng trang) hoặc chữ dán vào.
@@ -52,6 +71,15 @@ class CreateCurriculumForm(BaseModel):
     page_start: int | None = Field(default=None, ge=1)
     page_end: int | None = Field(default=None, ge=1)
     pasted_text: str | None = None
+    # Số credit giáo viên vừa đồng ý. Phí thật khác đi thì 409.
+    expected_cost: int | None = None
+
+
+class ExtractionQuota(BaseModel):
+    """Lượt AI tách bảng hôm nay, để web hỏi giáo viên trước khi trừ credit."""
+
+    free_left: int
+    cost: int  # phí nếu gửi file hoặc chữ dán bây giờ
 
 
 class UpdateCurriculumRequest(BaseModel):

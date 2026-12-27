@@ -1,7 +1,7 @@
 """Hình của slide: tạo bằng AI, tải lên, hình trong tài liệu, hình vẽ từ thông số, gỡ hình.
 
-File ảnh cũ không xóa ở đây vì bản slide trước và previous_slide có thể còn dùng; PR-PIPE-09
-dọn theo thư mục của bài.
+File ảnh cũ không xóa ở đây vì bản slide trước và previous_slide có thể còn dùng; xóa bài thì cả
+thư mục của bài được dọn (app/domains/cleanup.py).
 """
 
 import asyncio
@@ -18,33 +18,42 @@ from PIL import Image, ImageOps
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import settings
 from app.core.storage import get_storage
 from app.domains.lectures.editing import ensure_slides_unlocked, invalid, lock_for_edit
 from app.domains.lectures.models import Lecture, LectureJob, RunKind
 from app.domains.lectures.runs import conflict, start_run
 from app.domains.lectures.schemas import AttachImageForm, ImageRequestItem, UpdateFigureRequest
 from app.domains.lectures.source_images import LAYOUTS_WITHOUT_IMAGE
+from app.domains.materials.images import MAX_JPEG_PHOTO_PIXELS, MAX_PIXELS
 from app.domains.materials.models import LearningMaterial, MaterialImage
 from app.media.figures import Figure, FigureError, figure_file_name, render_figure
 from app.media.slide_spec import SlideDeckSpec, SlideSpec
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
-# Chặn trước khi giải nén: file nhỏ vẫn có thể bung ra chiếm hết RAM.
-MAX_PIXELS = 40_000_000
 MAX_EDGE = 2400
 
 
 def normalize_image(data: bytes, *, as_png: bool = False) -> tuple[bytes, str]:
     """Kiểm tra là ảnh thật rồi lưu lại thành ảnh mới không metadata. Trả (bytes, đuôi file)."""
     try:
-        with Image.open(io.BytesIO(data), formats=["PNG", "JPEG", "WEBP"]) as source:
-            if source.width * source.height > MAX_PIXELS:
-                raise invalid("Ảnh quá lớn, tối đa khoảng 40 triệu điểm ảnh.")
-            # Ảnh điện thoại nhiều khung được Pillow gọi là MPO.
-            keep_jpeg = source.format in ("JPEG", "MPO") and not as_png
-            upright = ImageOps.exif_transpose(source)
-            image = upright.convert("RGBA" if upright.has_transparency_data else "RGB")
+        image = Image.open(io.BytesIO(data), formats=["PNG", "JPEG", "WEBP"])
+        # Ảnh điện thoại nhiều khung được Pillow gọi là MPO.
+        is_jpeg = image.format in ("JPEG", "MPO")
+        # Chặn trước khi giải nén: file nhỏ vẫn có thể bung ra chiếm hết RAM. JPEG được mức cao hơn
+        # cho ảnh điện thoại 50 MP, 64 MP; WEBP cỡ đó tốn hơn 1 GB RAM.
+        if image.width * image.height > (MAX_JPEG_PHOTO_PIXELS if is_jpeg else MAX_PIXELS):
+            raise invalid(
+                f"Ảnh quá lớn. JPEG tối đa {MAX_JPEG_PHOTO_PIXELS // 1_000_000} triệu điểm ảnh, "
+                f"PNG và WEBP tối đa {MAX_PIXELS // 1_000_000} triệu."
+            )
+        keep_jpeg = is_jpeg and not as_png
+        # Ảnh lớn tốn 4 byte RAM mỗi điểm ảnh cho mỗi bản, nên không giữ bản thừa: JPEG giải mã
+        # luôn ở cỡ nhỏ (định dạng khác bỏ qua draft), xoay tại chỗ, chỉ đổi kiểu màu khi cần.
+        image.draft(None, (MAX_EDGE, MAX_EDGE))
+        ImageOps.exif_transpose(image, in_place=True)
+        mode = "RGBA" if image.has_transparency_data else "RGB"
+        if image.mode != mode:
+            image = image.convert(mode)
     except HTTPException:
         raise
     except Exception as error:
@@ -113,7 +122,6 @@ async def request_images(
         db,
         lecture_id=lecture.id,
         kind=RunKind.IMAGE,
-        cost=settings.COST_IMAGE_PER_SLIDE * len(prompts),
         target_slide_ids=list(prompts),
         run_input={"prompts": prompts},
     )
@@ -133,10 +141,14 @@ async def _own_material_image_key(db: AsyncSession, image_id: UUID, user_id: UUI
         .where(MaterialImage.id == image_id, LearningMaterial.user_id == user_id)
     )
     if key is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy hình trong tài liệu."
-        )
+        raise _material_image_not_found()
     return key
+
+
+def _material_image_not_found() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy hình trong tài liệu."
+    )
 
 
 async def attach_image(
@@ -156,7 +168,11 @@ async def attach_image(
         # Chép sang thư mục bài để xóa học liệu không làm mất hình trên slide.
         extension = PurePosixPath(source_key).suffix.lstrip(".").lower() or "png"
         key = _image_key(lecture.id, slide_id, source_key.encode(), extension)
-        await get_storage().copy_key(source_key, key)
+        try:
+            await get_storage().copy_key(source_key, key)
+        except FileNotFoundError as error:
+            # Tài liệu vừa bị xóa ở tab khác.
+            raise _material_image_not_found() from error
     else:
         key = await save_slide_image(lecture.id, slide_id, data, extension)
 

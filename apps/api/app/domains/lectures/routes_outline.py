@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import get_db
+from app.core.rate_limit import limit_ai_run
 from app.domains.auth.deps import get_current_user
 from app.domains.auth.models import User
 from app.domains.lectures.access import get_owned_lecture
@@ -16,6 +17,7 @@ from app.domains.lectures.schemas import (
     LectureDetail,
     LectureRun,
     RunAccepted,
+    RunRequest,
     SaveOutlineRequest,
 )
 from app.domains.lectures.source import lesson_sections, outline_source_hash
@@ -23,16 +25,24 @@ from app.domains.lectures.source import lesson_sections, outline_source_hash
 router = APIRouter(prefix="/lectures", tags=["Lectures: dàn ý"])
 
 
-# TODO(PR-CORE-03): Các lệnh chạy AI dùng chung giới hạn 10 lần/phút theo user_id.
 @router.post(
-    "/{lecture_id}/outline", response_model=RunAccepted, status_code=status.HTTP_202_ACCEPTED
+    "/{lecture_id}/outline",
+    response_model=RunAccepted,
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(limit_ai_run)],
 )
 async def create_outline(
+    body: RunRequest | None = None,
     lecture: Lecture = Depends(get_owned_lecture),
     db: AsyncSession = Depends(get_db),
 ) -> RunAccepted:
     """AI đề xuất dàn ý (0 credit trong hạn mức ngày, vượt ngưỡng thu COST_OVER_QUOTA_RUN)."""
-    job = await start_run(db, lecture_id=lecture.id, kind=RunKind.OUTLINE, cost=None)
+    job = await start_run(
+        db,
+        lecture_id=lecture.id,
+        kind=RunKind.OUTLINE,
+        expected_cost=body.expected_cost if body else None,
+    )
     return RunAccepted(job=LectureRun.model_validate(job))
 
 
@@ -66,21 +76,25 @@ async def save_outline(
 
 
 @router.post(
-    "/{lecture_id}/slides", response_model=RunAccepted, status_code=status.HTTP_202_ACCEPTED
+    "/{lecture_id}/slides",
+    response_model=RunAccepted,
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(limit_ai_run)],
 )
 async def create_slides(
     lecture: Lecture = Depends(get_owned_lecture),
     db: AsyncSession = Depends(get_db),
 ) -> RunAccepted:
     """Duyệt dàn ý và soạn slide (COST_SLIDE_GENERATION)."""
-    job = await start_run(
-        db, lecture_id=lecture.id, kind=RunKind.SLIDES, cost=settings.COST_SLIDE_GENERATION
-    )
+    job = await start_run(db, lecture_id=lecture.id, kind=RunKind.SLIDES)
     return RunAccepted(job=LectureRun.model_validate(job))
 
 
 @router.post(
-    "/{lecture_id}/quick-create", response_model=RunAccepted, status_code=status.HTTP_202_ACCEPTED
+    "/{lecture_id}/quick-create",
+    response_model=RunAccepted,
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(limit_ai_run)],
 )
 async def quick_create(
     lecture: Lecture = Depends(get_owned_lecture),
@@ -91,7 +105,6 @@ async def quick_create(
         db,
         lecture_id=lecture.id,
         kind=RunKind.SLIDES,
-        cost=settings.COST_SLIDE_GENERATION,
         run_input={"propose_outline": True},
     )
     return RunAccepted(job=LectureRun.model_validate(job))

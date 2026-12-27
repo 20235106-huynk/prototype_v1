@@ -44,5 +44,12 @@ def create_refresh_token(subject: str) -> str:
     return jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
 
 
+def create_file_token(key: str) -> str:
+    """Vé có hạn để mở một file riêng tư khi file nằm trên đĩa (STORAGE_BACKEND=local)."""
+    expire = datetime.now(UTC) + timedelta(seconds=settings.SIGNED_URL_EXPIRE_SECONDS)
+    payload = {"type": "file", "key": key, "exp": expire}
+    return jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
+
+
 def decode_token(token: str) -> dict[str, Any]:
     return jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])

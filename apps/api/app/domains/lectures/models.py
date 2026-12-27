@@ -2,8 +2,20 @@ import enum
 import uuid
 from typing import Any
 
-from sqlalchemy import Boolean, Enum, ForeignKey, Index, Integer, String, Text, text
+from sqlalchemy import (
+    Boolean,
+    ColumnElement,
+    Enum,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    and_,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base, TimestampMixin
@@ -34,8 +46,10 @@ class CustomSubjectPack(TimestampMixin, Base):
     critic_rubric: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
     # Khung tiết, đầu vào nên có, đầu ra phải có. Cấu trúc: SubjectStandards (standards_check.py).
     standards_json: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
-    # TODO(PR-DS-02): Thêm 3 cột preferred_elements, visual_style_prompt, background_motif.
-    # Migration 0008_extend_subject_packs_design_preset.
+    # Thiết kế riêng của môn (spec/04 mục 4.2): khối slide ưu tiên, phong cách vẽ hình, họa tiết nền.
+    preferred_elements: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
+    visual_style_prompt: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    background_motif: Mapped[str] = mapped_column(String(32), nullable=False, default="none")
     default_theme_name: Mapped[str] = mapped_column(
         String(32), nullable=False, default="academic_dark"
     )
@@ -110,11 +124,12 @@ class Lecture(TimestampMixin, Base):
     curriculum_item_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("curriculum_items.id", ondelete="SET NULL"),
+        index=True,
         nullable=True,
     )
     # Bài gốc, nếu bài này được nhân bản.
     source_lecture_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("lectures.id", ondelete="SET NULL"), nullable=True
+        UUID(as_uuid=True), ForeignKey("lectures.id", ondelete="SET NULL"), index=True, nullable=True
     )
 
     # Thông tin tiết dạy.
@@ -159,14 +174,16 @@ class LectureJob(TimestampMixin, Base):
     """Một lần chạy AI của một bài giảng, có tiến độ, chi phí và lỗi của riêng nó."""
 
     __tablename__ = "lecture_jobs"
-    # Mỗi bài chỉ có một lần chạy đang hoạt động, để bấm đúp không bị trừ tiền hai lần.
     __table_args__ = (
+        # Mỗi bài chỉ có một lần chạy đang hoạt động, để bấm đúp không bị trừ tiền hai lần.
         Index(
             "uq_lecture_jobs_active_run",
             "lecture_id",
             unique=True,
             postgresql_where=text("status NOT IN ('completed', 'failed', 'cancelled')"),
         ),
+        # Để đếm lượt miễn phí trong ngày.
+        Index("ix_lecture_jobs_user_kind_created", "user_id", "kind", "created_at"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -195,10 +212,13 @@ class LectureJob(TimestampMixin, Base):
     # Các slide cần làm (slide_rewrite, image, narration).
     target_slide_ids: Mapped[list[str] | None] = mapped_column(JSONB, nullable=True)
     # Đầu vào riêng của từng loại: gợi ý hình giáo viên đã sửa, cờ "Tạo nhanh",
-    # các slide cho phép viết đè lời đọc.
+    # các slide cho phép viết đè lời đọc. Worker ghi thêm phần đã làm xong: image_keys, voiced;
+    # và retried khi đã dùng lượt tự chạy lại vì lỗi tạm thời.
     run_input: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
-    # Chỉ dùng cho video: bản chụp slide lúc bấm nút, dấu vết để biết video đã cũ, giọng đọc.
+    # Video: bản chụp slide lúc bấm nút. Slides: bản nháp SlidesDraft để ARQ chạy lại đi tiếp, chưa
+    # phải slide của bài nên không trả ra API; lần chạy xong, lỗi hay bị dừng thì xóa.
     deck_snapshot: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    # Chỉ dùng cho video: dấu vết để biết video đã cũ, giọng đọc.
     input_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     voice: Mapped[str | None] = mapped_column(String(64), nullable=True)
     render_options: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
@@ -212,6 +232,25 @@ class LectureJob(TimestampMixin, Base):
     user = relationship("User", back_populates="lecture_jobs")
     lecture = relationship("Lecture", back_populates="jobs")
     credit_transactions = relationship("CreditTransaction", back_populates="lecture_job")
+
+    # Một điều kiện viết hai lần, cho bản ghi đã nạp và cho câu truy vấn: sửa thì sửa cả hai.
+    @hybrid_property
+    def has_video(self) -> bool:
+        """Lần dựng video đã thành công. Video hiện tại của bài là lần mới nhất như vậy."""
+        return (
+            self.kind == RunKind.VIDEO
+            and self.status == LectureJobStatus.COMPLETED
+            and self.video_key is not None
+        )
+
+    @has_video.inplace.expression
+    @classmethod
+    def _has_video_sql(cls) -> ColumnElement[bool]:
+        return and_(
+            cls.kind == RunKind.VIDEO,
+            cls.status == LectureJobStatus.COMPLETED,
+            cls.video_key.is_not(None),
+        )
 
     def __str__(self) -> str:
         return f"{self.kind.value} [{self.status.value}]"

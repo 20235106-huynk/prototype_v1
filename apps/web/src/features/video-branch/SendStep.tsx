@@ -2,7 +2,13 @@
 
 /** Bước Gửi học sinh: duyệt lời đọc, chọn giọng, làm video và chia sẻ. */
 import React, { useEffect, useState } from "react";
-import { DEFAULT_RENDER_OPTIONS, type Lecture } from "@lecture/design-system";
+import {
+  DEFAULT_RENDER_OPTIONS,
+  type Lecture,
+  type NarrationPayload,
+} from "@lecture/design-system";
+import { useCostConfirm } from "@/features/cost-confirm/use-cost-confirm";
+import { isVersionConflict } from "@/features/create-lecture/use-draft";
 import type { LectureState } from "@/features/lecture-workspace/use-lecture";
 import { writingNarration } from "@/features/lecture-workspace/writing";
 import { toSaveDeckPayload } from "@/features/slide-studio/save-payload";
@@ -11,6 +17,8 @@ import {
   disableShare,
   downloadVideo,
   enableShare,
+  getEstimate,
+  getLecture,
   previewNarration,
   saveDeck,
   writeNarration,
@@ -20,74 +28,141 @@ import { saveFile } from "@/lib/download";
 import { useAction } from "@/lib/use-action";
 import { Alert, Button, Card, CardContent } from "@/ui";
 import { NarrationReview } from "./NarrationReview";
+import { applyEdits } from "./narration-draft";
+import type { NarrationDraft } from "./use-narration-draft";
 import { VideoOptions } from "./VideoOptions";
 import { VideoPanel } from "./VideoPanel";
 
-export function SendStep({ state, lecture }: { state: LectureState; lecture: Lecture }) {
+export function SendStep({
+  state,
+  lecture,
+  draft,
+}: {
+  state: LectureState;
+  lecture: Lecture;
+  draft: NarrationDraft;
+}) {
   const { token, refreshUser } = useAuth();
   const [options, setOptions] = useState(
     lecture.render_options?.video ?? DEFAULT_RENDER_OPTIONS.video
   );
-  /** Lời đọc đang sửa, theo slide_id. */
-  const [edits, setEdits] = useState<Record<string, string>>({});
   const [audioUrl, setAudioUrl] = useState("");
+  const [videoCost, setVideoCost] = useState<number | null>(null);
   const { busy, error, run } = useAction();
+  const { runPaid, costDialog } = useCostConfirm();
 
-  // Máy chủ đổi lời đọc (lưu xong, AI viết lại) thì bỏ bản đang sửa.
-  const serverScripts = JSON.stringify(lecture.deck?.slides.map((s) => s.narration_script));
-  useEffect(() => setEdits({}), [serverScripts]);
+  // Đổi giọng, tốc độ hay lưu slide đều làm đổi phí cập nhật video. Chờ một nhịp vì thanh kéo
+  // tốc độ đổi liên tục.
+  const { voice, speech_rate } = options;
+  const latestVideoId = lecture.latest_video?.job_id;
+  useEffect(() => {
+    let ignore = false;
+    const timer = setTimeout(() => {
+      getEstimate(token, lecture.id, { voice, speech_rate })
+        .then((estimate) => !ignore && setVideoCost(estimate.video_cost))
+        .catch(() => !ignore && setVideoCost(null));
+    }, 300);
+    return () => {
+      ignore = true;
+      clearTimeout(timer);
+    };
+  }, [token, lecture.id, lecture.content_version, latestVideoId, voice, speech_rate]);
 
   const deck = lecture.deck;
   if (!deck) return <p className="text-sm text-fg-muted">Bài này chưa có slide.</p>;
 
-  const slides = deck.slides.map((s) => ({
-    ...s,
-    narration_script: edits[s.slide_id] ?? s.narration_script,
-  }));
-  const dirty = Object.keys(edits).length > 0;
+  const slides = applyEdits(deck.slides, draft.edits);
+  const dirty = draft.edited;
+  // Không hiện cảnh báo khi đang lưu vì SSE có thể trả về deck mới trước câu trả lời của lệnh lưu.
+  const conflicted = draft.conflictedIds.length > 0 && !busy;
+  const conflictedTitles = deck.slides
+    .filter((s) => draft.conflictedIds.includes(s.slide_id))
+    .map((s) => s.title);
   const unready = [
     ...lecture.missing_narration_slide_ids,
     ...lecture.stale_narration_slide_ids,
   ];
   const aiBusy = lecture.active_run !== null;
 
-  const saveFirst = async () => {
-    if (!dirty) return;
-    const payload = toSaveDeckPayload({ ...deck, slides }, lecture.content_version);
-    state.setLecture(await saveDeck(token, lecture.id, payload));
+  const saveEdits = async (confirmedSlideId?: string) => {
+    const sent = draft.edits;
+    const nextSlides = applyEdits(deck.slides, sent);
+    const payload = toSaveDeckPayload(
+      { ...deck, slides: nextSlides },
+      lecture.content_version,
+      confirmedSlideId
+    );
+    try {
+      const result = await saveDeck(token, lecture.id, payload);
+      state.setLecture(result);
+      draft.saved(sent, result);
+    } catch (err) {
+      // Tải bản mới để hiện hai lựa chọn; chữ đang sửa vẫn nằm trong bản nháp.
+      if (isVersionConflict(err)) {
+        await state.reload();
+      }
+      throw err;
+    }
   };
 
-  const confirmNarration = (slideId: string) =>
-    run(async () => {
-      const payload = toSaveDeckPayload({ ...deck, slides }, lecture.content_version, slideId);
-      state.setLecture(await saveDeck(token, lecture.id, payload));
-    });
+  const saveFirst = async () => {
+    if (!dirty) return;
+    await saveEdits();
+  };
 
-  const startRun = (action: () => Promise<unknown>) =>
+  const confirmNarration = (slideId: string) => run(() => saveEdits(slideId));
+
+  const writeScripts = (payload: NarrationPayload, shownCost?: number) =>
     run(async () => {
       await saveFirst();
-      await action();
+      await runPaid({
+        title: "Viết lời đọc",
+        shownCost,
+        quote: async () => (await getEstimate(token, lecture.id)).narration_cost,
+        start: (expected_cost) =>
+          writeNarration(token, lecture.id, { ...payload, expected_cost }),
+      });
       await state.reload();
       refreshUser();
     });
 
-  const build = () => {
-    const cost = state.estimate?.video_cost;
-    const price = cost === undefined ? "Làm video có tốn credit." : `Sẽ trừ ${cost} credit.`;
-    if (window.confirm(`${price} Bạn đồng ý?`)) {
-      startRun(() => createVideo(token, lecture.id, options));
-    }
-  };
+  // Lưu rồi mới hỏi phí, vì lời đọc vừa sửa cũng tính vào phí.
+  const build = () =>
+    run(async () => {
+      await saveFirst();
+      await runPaid({
+        title: "Làm video",
+        quote: async () => (await getEstimate(token, lecture.id, options)).video_cost,
+        start: (expected_cost) =>
+          createVideo(token, lecture.id, { ...options, expected_cost }),
+      });
+      await state.reload();
+      refreshUser();
+    });
 
   const preview = (slideId: string) =>
     run(async () => {
       await saveFirst();
-      const result = await previewNarration(token, lecture.id, {
-        slide_id: slideId,
-        voice: options.voice,
-        speech_rate: options.speech_rate,
-      });
-      setAudioUrl(result.audio_url);
+      try {
+        await runPaid({
+          title: "Nghe thử lời đọc",
+          shownCost: state.estimate?.preview_cost,
+          quote: async () => (await getEstimate(token, lecture.id)).preview_cost,
+          start: async (expected_cost) => {
+            const result = await previewNarration(token, lecture.id, {
+              slide_id: slideId,
+              voice: options.voice,
+              speech_rate: options.speech_rate,
+              expected_cost,
+            });
+            setAudioUrl(result.audio_url);
+          },
+        });
+      } finally {
+        // Mỗi lượt nghe làm đổi số lượt miễn phí và số dư; lỗi (402...) thì số đang hiện cũng cũ.
+        state.refreshEstimate();
+        refreshUser();
+      }
     });
 
   const changeShare = (enabled: boolean) =>
@@ -100,6 +175,10 @@ export function SendStep({ state, lecture }: { state: LectureState; lecture: Lec
   const download = () =>
     run(async () => saveFile(await downloadVideo(token, lecture.id), `${lecture.title}.mp4`));
 
+  // Chỉ lấy URL, không ghi đè bài đang mở để khỏi đụng lượt lưu đang chạy.
+  const getFreshVideoUrl = async () =>
+    (await getLecture(token, lecture.id)).latest_video?.video_url ?? null;
+
   const previewsLeft =
     state.estimate?.daily_free_remaining.narration_previews ?? lecture.narration_previews_left;
   const narrationRunsLeft = state.estimate?.daily_free_remaining.narration_runs;
@@ -109,6 +188,22 @@ export function SendStep({ state, lecture }: { state: LectureState; lecture: Lec
   return (
     <div className="space-y-4">
       {error && <Alert variant="danger">{error}</Alert>}
+      {conflicted && (
+        <Alert variant="warning" title="Lời đọc đã được đổi ở nơi khác">
+          <p>
+            Trong lúc bạn sửa, lời đọc đã thay đổi ở nơi khác ({conflictedTitles.join(", ")}). Phần
+            bạn đang sửa vẫn còn ở dưới và chưa được lưu.
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button type="button" size="sm" onClick={draft.keep}>
+              Giữ bản đang sửa
+            </Button>
+            <Button type="button" size="sm" variant="secondary" onClick={draft.discardConflicted}>
+              Bỏ, xem bản mới
+            </Button>
+          </div>
+        </Alert>
+      )}
       <Card>
         <CardContent className="space-y-4">
           <p className="text-sm">
@@ -121,8 +216,8 @@ export function SendStep({ state, lecture }: { state: LectureState; lecture: Lec
           <Button
             type="button"
             variant="secondary"
-            disabled={aiBusy || busy}
-            onClick={() => startRun(() => writeNarration(token, lecture.id))}
+            disabled={aiBusy || busy || conflicted}
+            onClick={() => writeScripts({}, state.estimate?.narration_cost)}
           >
             Viết lời đọc cho slide còn thiếu{narrationCost > 0 && ` (${narrationCost} credit)`}
           </Button>
@@ -132,19 +227,23 @@ export function SendStep({ state, lecture }: { state: LectureState; lecture: Lec
             <NarrationReview
               slides={slides}
               outdatedSlideIds={lecture.stale_narration_slide_ids}
-              onChange={(slideId, text) => setEdits((prev) => ({ ...prev, [slideId]: text }))}
+              symbolSlideIds={lecture.symbol_narration_slide_ids}
+              onChange={draft.change}
               onPreview={preview}
-              onRewrite={(slideId) =>
-                startRun(() =>
-                  writeNarration(token, lecture.id, { overwrite_slide_ids: [slideId] })
-                )
-              }
+              onRewrite={(slideId) => writeScripts({ overwrite_slide_ids: [slideId] })}
               onConfirm={confirmNarration}
-              rewriteDisabled={aiBusy || busy}
+              rewriteDisabled={aiBusy || busy || conflicted}
+              previewDisabled={busy || conflicted}
+              confirmDisabled={busy || conflicted}
               previewsLeft={previewsLeft}
               previewCost={previewCost}
             />
-            <Button type="button" loading={busy} disabled={!dirty} onClick={() => run(saveFirst)}>
+            <Button
+              type="button"
+              loading={busy}
+              disabled={!dirty || conflicted || busy}
+              onClick={() => run(saveFirst)}
+            >
               Lưu lời đọc
             </Button>
           </fieldset>
@@ -157,15 +256,18 @@ export function SendStep({ state, lecture }: { state: LectureState; lecture: Lec
         </p>
       )}
       <VideoPanel
+        videoId={latestVideoId ?? null}
         videoUrl={lecture.latest_video?.video_url ?? null}
+        getFreshVideoUrl={getFreshVideoUrl}
         videoOutdated={lecture.video_outdated}
         shareToken={lecture.share_token}
-        buildCost={state.estimate?.video_cost ?? null}
-        canBuild={unready.length === 0 && !aiBusy && !busy}
+        buildCost={videoCost}
+        canBuild={unready.length === 0 && !aiBusy && !busy && !conflicted}
         onBuild={build}
         onShareChange={changeShare}
         onDownload={download}
       />
+      {costDialog}
     </div>
   );
 }

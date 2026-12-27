@@ -3,6 +3,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.domains.materials.models import IndexingStatus
+
 
 class PageRange(BaseModel):
     """Một khoảng trang (với PPTX là khoảng slide), tính cả hai đầu."""
@@ -15,6 +17,13 @@ class ReadPagesRequest(PageRange):
     """Khoảng trang giáo viên muốn đọc thêm."""
 
 
+class IndexingProgress(PageRange):
+    """Khoảng trang của lần đọc nền đang chạy hoặc vừa lỗi, và số trang đã OCR trong đó."""
+
+    ocr_done: int
+    ocr_total: int
+
+
 class MaterialResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -24,10 +33,14 @@ class MaterialResponse(BaseModel):
     file_size: int
     char_count: int
     page_count: int = 1
-    # Rỗng khi file không có trang, hoặc PDF dài đang chờ chọn khoảng trang.
+    # Rỗng khi file không có trang, PDF dài đang chờ chọn khoảng trang, hoặc tài liệu tải lên
+    # trước khi có trường này (section_count > 0: đã đọc cả file).
     pages_read: list[PageRange] = Field(default_factory=list)
     ocr_used: bool = False
-    # TODO(PR-PIPE-02): Thêm indexing_status và indexing_error để web biết khi nào đọc xong.
+    indexing_status: IndexingStatus = IndexingStatus.READY
+    indexing_error: str | None = None
+    # Chỉ có khi indexing_status khác "ready".
+    indexing_progress: IndexingProgress | None = None
     section_count: int = 0
     created_at: datetime
 

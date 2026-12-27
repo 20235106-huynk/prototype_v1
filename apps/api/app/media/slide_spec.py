@@ -1,12 +1,24 @@
 import json
+import logging
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal, Self, get_args
 from uuid import uuid4
 
-from pydantic import BaseModel, Field
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    TypeAdapter,
+    ValidationError,
+    model_validator,
+)
 from pydantic.json_schema import SkipJsonSchema
 
 from app.media.figures import Figure
+
+logger = logging.getLogger(__name__)
 
 SlideThemeName = Literal[
     "academic_dark",
@@ -58,7 +70,334 @@ class ThemeTokens(BaseModel):
     mono_font_family: str = "'JetBrains Mono', 'DejaVu Sans Mono', monospace"
 
 
-# TODO(PR-DS-02): Khai báo 19 kiểu SlideElement, gộp thành union phân biệt bằng trường "type".
+BackgroundMotif = Literal[
+    "none",
+    "blueprint_grid",
+    "terminal_dots",
+    "editorial_lines",
+    "clean_cards",
+]
+
+
+# --- Khối chuyên môn trong slide ----------------------------------------------------------------
+# Bản TypeScript: packages/design-system/src/types/elements.ts. Tên trường và trường bắt buộc phải
+# giống hệt (test_slide_elements.py so hai file). Cách ghi công thức: spec/04 mục 2.
+
+# Hạ các giới hạn dưới đây thì khối đã lưu mà vượt mức sẽ mất khi mở lại bài (keep_valid_elements).
+MAX_SLIDE_ELEMENTS = 6
+
+Label = Annotated[str, StringConstraints(strip_whitespace=True, max_length=160)]
+Sentence = Annotated[str, StringConstraints(strip_whitespace=True, max_length=600)]
+Quote = Annotated[str, StringConstraints(strip_whitespace=True, max_length=1200)]
+Code = Annotated[str, Field(max_length=4000)]
+
+
+class ElementPart(BaseModel):
+    # AI hay ghi năm, số liệu thành số (1986) thay vì chữ.
+    model_config = ConfigDict(coerce_numbers_to_str=True)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _null_means_missing(cls, data: Any) -> Any:
+        """AI hay ghi null cho ô trống: coi như không gửi, để không mất cả khối."""
+        if isinstance(data, dict):
+            return {key: value for key, value in data.items() if value is not None}
+        return data
+
+
+# Toán, Lý, Hóa, Kỹ thuật
+
+
+class TheoremBoxElement(ElementPart):
+    type: Literal["theorem_box"]
+    kind: Literal["theorem", "definition", "corollary", "law", "lemma"]
+    label: Label | None = None
+    title: Label = Field(min_length=1)
+    # Được để trống: định nghĩa thường không có giả thiết.
+    hypothesis: Sentence
+    conclusion: Sentence = Field(min_length=1)
+    formula_latex: Sentence | None = None
+
+
+class FormulaSymbol(ElementPart):
+    symbol: Label = Field(min_length=1)
+    meaning: Sentence = Field(min_length=1)
+    unit: Label | None = None
+
+
+class FormulaLegendElement(ElementPart):
+    type: Literal["formula_legend"]
+    formula_latex: Sentence = Field(min_length=1)
+    caption: Sentence | None = None
+    items: list[FormulaSymbol] = Field(min_length=1, max_length=8)
+
+
+class DerivationStep(ElementPart):
+    label: Label | None = None
+    expression: Sentence = Field(min_length=1)
+    note: Sentence | None = None
+    is_latex: bool = False
+
+
+class StepDerivationElement(ElementPart):
+    type: Literal["step_derivation"]
+    title: Label | None = None
+    steps: list[DerivationStep] = Field(min_length=1, max_length=8)
+
+
+class PitfallAlertElement(ElementPart):
+    type: Literal["pitfall_alert"]
+    title: Label = Field(min_length=1)
+    mistake: Sentence = Field(min_length=1)
+    fix: Sentence = Field(min_length=1)
+    severity: Literal["warning", "danger"] = "warning"
+
+
+# Công nghệ thông tin
+
+
+class CodeSpotlightElement(ElementPart):
+    type: Literal["code_spotlight"]
+    code: Code = Field(min_length=1)
+    language: str = Field(max_length=32)
+    filename: Label | None = None
+    highlight_lines: list[Annotated[int, Field(ge=1)]] = Field(default_factory=list, max_length=50)
+    caption: Sentence | None = None
+
+
+class IoTraceElement(ElementPart):
+    type: Literal["io_trace"]
+    title: Label | None = None
+    input_label: Label | None = None
+    # Được để trống: có chương trình không cần đầu vào hoặc không in gì.
+    input: Code
+    output_label: Label | None = None
+    output: Code
+    note: Sentence | None = None
+
+
+class FlowNode(ElementPart):
+    id: Label = Field(min_length=1)
+    label: Label = Field(min_length=1)
+    sublabel: Label | None = None
+
+
+class FlowEdge(ElementPart):
+    # "from" là từ khóa của Python nên phải đặt tên khác; JSON vẫn ghi là "from".
+    model_config = ConfigDict(serialize_by_alias=True)
+
+    source: Label = Field(alias="from", min_length=1)
+    to: Label = Field(min_length=1)
+    label: Label | None = None
+
+
+class FlowDiagramElement(ElementPart):
+    type: Literal["flow_diagram"]
+    title: Label | None = None
+    direction: Literal["horizontal", "vertical"] = "horizontal"
+    nodes: list[FlowNode] = Field(min_length=3, max_length=5)
+    edges: list[FlowEdge] = Field(default_factory=list, max_length=10)
+
+    @model_validator(mode="after")
+    def _edges_join_known_nodes(self) -> Self:
+        ids = {node.id for node in self.nodes}
+        if len(ids) < len(self.nodes):
+            raise ValueError("Mỗi nút phải có id riêng.")
+        if any(edge.source not in ids or edge.to not in ids for edge in self.edges):
+            raise ValueError("Mũi tên phải nối hai nút có trong sơ đồ.")
+        return self
+
+
+class ComplexityChipsElement(ElementPart):
+    type: Literal["complexity_chips"]
+    time_complexity: Label = Field(min_length=1)
+    space_complexity: Label = Field(min_length=1)
+    pros: list[Sentence] = Field(max_length=6)
+    tradeoffs: list[Sentence] = Field(max_length=6)
+
+
+# Kinh tế, Xã hội, Pháp luật, Lịch sử
+
+
+class StatCard(ElementPart):
+    value: Label = Field(min_length=1)
+    label: Label = Field(min_length=1)
+    detail: Sentence | None = None
+    source: Label | None = None
+
+
+class StatCardsElement(ElementPart):
+    type: Literal["stat_cards"]
+    items: list[StatCard] = Field(min_length=2, max_length=3)
+
+
+class Milestone(ElementPart):
+    period: Label = Field(min_length=1)
+    title: Label = Field(min_length=1)
+    description: Sentence | None = None
+
+
+class TimelineStripElement(ElementPart):
+    type: Literal["timeline_strip"]
+    title: Label | None = None
+    milestones: list[Milestone] = Field(min_length=1, max_length=8)
+
+
+class CauseEffectRow(ElementPart):
+    left: Sentence = Field(min_length=1)
+    right: Sentence = Field(min_length=1)
+
+
+class CauseEffectMatrixElement(ElementPart):
+    type: Literal["cause_effect_matrix"]
+    mode: Literal["cause_effect", "contrast"] = "cause_effect"
+    left_title: Label = Field(min_length=1)
+    right_title: Label = Field(min_length=1)
+    rows: list[CauseEffectRow] = Field(min_length=1, max_length=6)
+
+
+class SourceQuoteElement(ElementPart):
+    type: Literal["source_quote"]
+    quote: Quote = Field(min_length=1)
+    attribution: Label | None = None
+    source_section_id: Label | None = None
+
+
+# Ngoại ngữ
+
+
+class VocabItem(ElementPart):
+    term: Label = Field(min_length=1)
+    part_of_speech: Label | None = None
+    ipa: Label | None = None
+    meaning: Sentence = Field(min_length=1)
+    example: Sentence | None = None
+
+
+class VocabCardElement(ElementPart):
+    type: Literal["vocab_card"]
+    items: list[VocabItem] = Field(min_length=1, max_length=8)
+
+
+class GrammarSlot(ElementPart):
+    text: Label = Field(min_length=1)
+    role: Label | None = None
+    highlight: bool = False
+
+
+class GrammarPatternElement(ElementPart):
+    type: Literal["grammar_pattern"]
+    title: Label | None = None
+    slots: list[GrammarSlot] = Field(min_length=1, max_length=8)
+    example: Sentence | None = None
+    note: Sentence | None = None
+
+
+class DialogueTurn(ElementPart):
+    speaker: Label = Field(min_length=1)
+    # Không ghi thì để trống, nơi vẽ tự xếp bên theo người nói.
+    side: Literal["left", "right"] | None = None
+    text: Sentence = Field(min_length=1)
+    translation: Sentence | None = None
+
+
+class DialogueBubblesElement(ElementPart):
+    type: Literal["dialogue_bubbles"]
+    context: Sentence | None = None
+    turns: list[DialogueTurn] = Field(min_length=1, max_length=8)
+
+
+class ErrorCorrection(ElementPart):
+    incorrect: Sentence = Field(min_length=1)
+    correct: Sentence = Field(min_length=1)
+    explanation: Sentence | None = None
+
+
+class ErrorCorrectionPairElement(ElementPart):
+    type: Literal["error_correction_pair"]
+    title: Label | None = None
+    pairs: list[ErrorCorrection] = Field(min_length=1, max_length=6)
+
+
+# Dùng chung cho mọi môn
+
+
+class Objective(ElementPart):
+    text: Sentence = Field(min_length=1)
+    bloom_level: BloomLevel | None = None
+
+
+class ObjectiveListElement(ElementPart):
+    type: Literal["objective_list"]
+    title: Label | None = None
+    items: list[Objective] = Field(min_length=1, max_length=8)
+
+
+class KeyTakeawaysElement(ElementPart):
+    type: Literal["key_takeaways"]
+    title: Label | None = None
+    items: list[Sentence] = Field(min_length=1, max_length=8)
+
+
+class MiniQuizElement(ElementPart):
+    type: Literal["mini_quiz"]
+    question: Sentence = Field(min_length=1)
+    options: list[Sentence] = Field(min_length=3, max_length=4)
+    correct_index: int = Field(ge=0)
+    explanation: Sentence | None = None
+
+    @model_validator(mode="after")
+    def _answer_is_an_option(self) -> Self:
+        if self.correct_index >= len(self.options):
+            raise ValueError("correct_index phải trỏ tới một đáp án trong options.")
+        return self
+
+
+SlideElement = Annotated[
+    TheoremBoxElement
+    | FormulaLegendElement
+    | StepDerivationElement
+    | PitfallAlertElement
+    | CodeSpotlightElement
+    | IoTraceElement
+    | FlowDiagramElement
+    | ComplexityChipsElement
+    | StatCardsElement
+    | TimelineStripElement
+    | CauseEffectMatrixElement
+    | SourceQuoteElement
+    | VocabCardElement
+    | GrammarPatternElement
+    | DialogueBubblesElement
+    | ErrorCorrectionPairElement
+    | ObjectiveListElement
+    | KeyTakeawaysElement
+    | MiniQuizElement,
+    Field(discriminator="type"),
+]
+
+_SLIDE_ELEMENT = TypeAdapter(SlideElement)
+
+# Tên khối ("theorem_box"...) → model.
+SLIDE_ELEMENT_MODELS: dict[str, type[ElementPart]] = {
+    get_args(model.model_fields["type"].annotation)[0]: model
+    for model in get_args(get_args(SlideElement)[0])
+}
+
+
+def keep_valid_elements(raw: Any) -> list[Any]:
+    """Bỏ riêng khối sai hoặc lạ, để một khối hỏng không làm mất cả bộ slide đã trả tiền."""
+    kept: list[Any] = []
+    for item in raw if isinstance(raw, list) else []:
+        try:
+            kept.append(_SLIDE_ELEMENT.validate_python(item))
+        except ValidationError as error:
+            logger.warning("Dropped a bad slide element: %s", error.errors(include_input=False))
+    if len(kept) > MAX_SLIDE_ELEMENTS:
+        logger.warning("Dropped %s extra slide elements", len(kept) - MAX_SLIDE_ELEMENTS)
+    return kept[:MAX_SLIDE_ELEMENTS]
+
+
 class SlideSpec(BaseModel):
     # Mã cố định, sắp xếp lại không đổi. Hình, âm thanh và so sánh cũ/mới dựa vào mã này.
     slide_id: str = Field(default_factory=lambda: str(uuid4()), max_length=64)
@@ -105,7 +444,10 @@ class SlideSpec(BaseModel):
     source_citations: list[str] = Field(default_factory=list)
     # Bản lưu trước của riêng slide này (cho slide_rewrite), ẩn khỏi JSON schema của LLM.
     previous_slide: SkipJsonSchema[dict[str, Any] | None] = None
-    # TODO(PR-DS-02): Thêm elements: list[SlideElement], mặc định rỗng để JSON cũ vẫn đọc được.
+    # Khối chuyên môn trong vùng nội dung; trống thì vẽ theo bullets, cột, công thức.
+    elements: Annotated[list[SlideElement], BeforeValidator(keep_valid_elements)] = Field(
+        default_factory=list
+    )
     estimated_duration_sec: float = Field(default=8.0, ge=2.0, le=180.0)
 
 
@@ -115,7 +457,7 @@ class SlideDeckSpec(BaseModel):
     pedagogical_framework: str = "Bloom's Taxonomy"
     target_audience: str = "Sinh viên / Người học"
     learning_objectives: list[str] = Field(default_factory=list)
-    # TODO(PR-DS-02): Thêm background_motif (mặc định "none"), LectureComposer gán theo gói môn.
+    background_motif: BackgroundMotif = "none"  # theo gói môn lúc soạn
     theme: ThemeTokens = Field(default_factory=ThemeTokens)
     # Không giới hạn ở đây: hạ MAX_DECK_SLIDES không được làm bài đã lưu mở không nổi.
     slides: list[SlideSpec] = Field(min_length=1)
@@ -125,6 +467,7 @@ class SlideDeckSpec(BaseModel):
 
 def visible_text(slide: SlideSpec) -> str:
     """Chữ người học nhìn thấy trên slide, mỗi ô một dòng (không gồm ghi chú, lời đọc)."""
+    # TODO(PR-DS-04): SlideCanvas vẽ slide.elements thì thêm chữ của các khối vào đây.
     parts = [
         slide.title,
         slide.subtitle,

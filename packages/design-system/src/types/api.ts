@@ -40,7 +40,15 @@ export interface PageRange {
 /** POST /materials/{id}/pages */
 export type ReadPagesPayload = PageRange;
 
-// TODO(PR-PIPE-02): Thêm indexing_status ("ready" | "processing" | "failed") và indexing_error.
+/** processing: máy chủ đang đọc ở nền, bài giảng chưa dùng được tài liệu. */
+export type IndexingStatus = "ready" | "processing" | "failed";
+
+/** Khoảng trang của lần đọc nền đang chạy hoặc vừa lỗi, và số trang đã OCR trong đó. */
+export interface IndexingProgress extends PageRange {
+  ocr_done: number;
+  ocr_total: number;
+}
+
 export interface Material {
   id: string;
   filename: string;
@@ -50,6 +58,10 @@ export interface Material {
   page_count: number;
   pages_read: PageRange[];
   ocr_used: boolean;
+  indexing_status: IndexingStatus;
+  indexing_error: string | null;
+  /** Chỉ có khi indexing_status khác "ready". */
+  indexing_progress: IndexingProgress | null;
   section_count: number;
   created_at: string;
 }
@@ -104,6 +116,11 @@ export interface CurriculumItemInput {
 export interface CurriculumItem extends CurriculumItemInput {
   id: string;
   curriculum_id: string;
+  /** Tính từ số tiết. */
+  duration_minutes: number | null;
+  /** Đọc từ page_label, chưa so với số trang của tài liệu. */
+  suggested_page_start: number | null;
+  suggested_page_end: number | null;
 }
 
 export interface CurriculumDetail extends Curriculum {
@@ -119,6 +136,14 @@ export interface CreateCurriculumPayload {
   page_start?: number;
   page_end?: number;
   pasted_text?: string;
+  /** Số credit giáo viên vừa đồng ý; phí thật khác đi thì 409 cost_changed. */
+  expected_cost?: number;
+}
+
+/** GET /curricula/quota: lượt AI tách bảng hôm nay. */
+export interface ExtractionQuota {
+  free_left: number;
+  cost: number;
 }
 
 /** PUT /curricula/{id}. Đặt status = "ready" khi giáo viên duyệt. */

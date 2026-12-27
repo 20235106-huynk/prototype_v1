@@ -140,6 +140,19 @@ async def test_run_waiting_in_queue_is_kept(session: AsyncSession):
     assert await _state(session, waiting) == (LectureJobStatus.QUEUED, 0)
 
 
+async def test_dead_run_is_reaped_once_after_its_lock_expired(session: AsyncSession, events: list):
+    """Worker chết giữa chừng, khóa in-progress đã hết hạn nên job trông như đang chờ."""
+    dead = await _add_run(session, idle_minutes=26)
+    redis = FakeRedis()
+    redis.add(dead, in_progress=False)
+
+    assert await reaper.reap_stale_jobs({"redis": redis}) == 1
+    assert await reaper.reap_stale_jobs({"redis": redis}) == 0
+
+    assert await _state(session, dead) == (LectureJobStatus.FAILED, 10)
+    assert events == [(str(dead.id), "failed")]
+
+
 async def test_finished_runs_are_ignored(session: AsyncSession):
     jobs = [await _add_run(session, idle_minutes=90, status=s) for s in runs.FINISHED_STATUSES]
 

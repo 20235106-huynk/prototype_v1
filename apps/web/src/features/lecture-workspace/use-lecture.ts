@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { AgentTraceEntry, Lecture, LectureEstimate } from "@lecture/design-system";
-import { getEstimate, getLecture, watchLecture } from "@/lib/api";
+import { type ConnectionState, getEstimate, getLecture, watchLecture } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useAction } from "@/lib/use-action";
 
@@ -14,13 +14,20 @@ export function useLecture(lectureId: string) {
   const [message, setMessage] = useState("");
   const [planText, setPlanText] = useState("");
   const [agentEvents, setAgentEvents] = useState<AgentTraceEntry[]>([]);
+  const [connection, setConnection] = useState<ConnectionState>("ok");
+  // Tăng lên khi bấm "Thử lại" để mở lại luồng tiến độ.
+  const [attempt, setAttempt] = useState(0);
   const { error, run } = useAction();
+
+  // Không lấy được chi phí thì nút vẫn bấm được, chỉ không ghi số credit.
+  const refreshEstimate = useCallback(() => {
+    getEstimate(token, lectureId).then(setEstimate).catch(() => setEstimate(null));
+  }, [token, lectureId]);
 
   const reload = useCallback(async () => {
     await run(async () => setLecture(await getLecture(token, lectureId)));
-    // Không lấy được chi phí thì nút vẫn bấm được, chỉ không ghi số credit.
-    getEstimate(token, lectureId).then(setEstimate).catch(() => setEstimate(null));
-  }, [run, token, lectureId]);
+    refreshEstimate();
+  }, [run, token, lectureId, refreshEstimate]);
 
   useEffect(() => {
     reload();
@@ -33,11 +40,22 @@ export function useLecture(lectureId: string) {
     setMessage("");
     setPlanText("");
     setAgentEvents([]);
-    return watchLecture(token, lectureId, {
-      onSnapshot: setLecture,
+    setConnection("ok");
+    return watchLecture(token, lectureId, activeRunId, {
+      // Mỗi lần nối lại bắt đầu bằng snapshot. Chữ phát trong lúc đứt không được gửi lại, nên bỏ
+      // phần đang dở để khỏi ghép hai đoạn cụt vào nhau.
+      onSnapshot: (snapshot) => {
+        setPlanText("");
+        setLecture(snapshot);
+      },
       onPlanChunk: ({ delta }) => setPlanText((prev) => prev + delta),
       onAgentEvent: (event) => setAgentEvents((prev) => [...prev, event]),
       onProgress: ({ status, progress, message: text }) => {
+        // Hai trạng thái này là làm lại từ đầu: bỏ chữ của lượt trước để không bị lặp.
+        if (status === "queued" || status === "analyzing") {
+          setPlanText("");
+          setAgentEvents([]);
+        }
         setMessage(text ?? "");
         setLecture((prev) =>
           prev?.active_run
@@ -45,14 +63,30 @@ export function useLecture(lectureId: string) {
             : prev
         );
       },
+      onConnection: setConnection,
+      // Bài mới nhất đã tới qua onSnapshot, chỉ còn chi phí và số dư là cũ.
       onFinished: () => {
-        reload();
+        refreshEstimate();
         refreshUser();
       },
     });
-  }, [activeRunId, token, lectureId, reload, refreshUser]);
+  }, [activeRunId, attempt, token, lectureId, refreshEstimate, refreshUser]);
 
-  return { lecture, setLecture, estimate, reload, error, message, planText, agentEvents };
+  const reconnect = () => setAttempt((n) => n + 1);
+
+  return {
+    lecture,
+    setLecture,
+    estimate,
+    reload,
+    refreshEstimate,
+    error,
+    message,
+    planText,
+    agentEvents,
+    connection,
+    reconnect,
+  };
 }
 
 export type LectureState = ReturnType<typeof useLecture>;

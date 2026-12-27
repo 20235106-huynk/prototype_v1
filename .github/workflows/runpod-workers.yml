@@ -32,7 +32,17 @@ jobs:
         include:
           - image: lecture-flux-worker
             context: infra/runpod/image_worker
-            smoke: "import runpod, torch; from diffusers import FluxPipeline"
+            # Không có GPU để vẽ hình, nhưng bộ tách nền chạy được bằng CPU: hình tròn đỏ
+            # trên nền trắng phải ra nền trong suốt.
+            smoke: |
+              import runpod, torch
+              from diffusers import FluxPipeline
+              from PIL import Image, ImageDraw
+              from background import remove_background
+              image = Image.new('RGB', (512, 512), 'white')
+              ImageDraw.Draw(image).ellipse((128, 128, 384, 384), fill='red')
+              alpha = remove_background(image).getchannel('A')
+              assert alpha.getpixel((4, 4)) < 32 and alpha.getpixel((256, 256)) > 224, alpha.getextrema()
           - image: lecture-tts-worker
             context: infra/runpod/tts_worker
             # Trọng số có sẵn trong image nên đọc thử được một câu bằng CPU.
@@ -62,7 +72,7 @@ jobs:
             -t "$IMAGE:$COMMIT_SHA" "${{ matrix.context }}"
           df -h /
 
-      # Runner không có GPU: worker hình chỉ kiểm tra import, worker giọng đọc chạy bằng CPU.
+      # Runner không có GPU: worker hình chỉ chạy bộ tách nền, worker giọng đọc đọc một câu.
       - name: Smoke test
         env:
           SMOKE: ${{ matrix.smoke }}

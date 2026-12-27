@@ -12,41 +12,77 @@ from app.domains.credits.service import CreditService
 from app.domains.lectures.models import Lecture, LectureJob, LectureJobStatus
 from app.domains.lectures.slide_images import normalize_image, save_slide_image
 from app.media import ImageGenService, SlideDeckSpec
-from app.workers.common import MAX_MEDIA_CONCURRENCY, finish_run, lecture_run, update_progress
+from app.workers.common import (
+    MAX_MEDIA_CONCURRENCY,
+    can_retry,
+    finish_run,
+    lecture_run,
+    run_all,
+    save_checkpoint,
+    update_progress,
+)
 
 logger = logging.getLogger(__name__)
 
 
-# TODO(PR-CORE-04): Lưu checkpoint sau từng hình, chạy lại thì bỏ qua hình đã có.
+async def _keep_image(job_id: UUID, slide_id: str, key: str) -> None:
+    def change(job: LectureJob) -> None:
+        image_keys = job.run_input.get("image_keys", {}) | {slide_id: key}
+        job.run_input = job.run_input | {"image_keys": image_keys}
+
+    await save_checkpoint(job_id, change)
+
+
 # TODO(PR-LIB-04): Hình mới vẽ được lưu vào kho; ghi DB bằng session riêng hoặc ghi lần lượt.
-async def generate_slide_images(lecture_id: UUID, prompts: dict[str, str]) -> dict[str, str]:
-    """Vẽ song song và lưu file. Trả slide_id → image_key của các hình thành công."""
+async def generate_slide_images(
+    job_id: UUID, lecture_id: UUID, prompts: dict[str, str]
+) -> tuple[dict[str, str], list[Exception]]:
+    """Vẽ song song, lưu file và ghi checkpoint sau từng hình.
+
+    Trả slide_id → image_key của các hình thành công, và lỗi của các hình còn lại.
+    """
     image_gen = ImageGenService()
     sem = asyncio.Semaphore(MAX_MEDIA_CONCURRENCY)
     keys: dict[str, str] = {}
+    errors: list[Exception] = []
 
     async def generate_one(slide_id: str, prompt: str) -> None:
         async with sem:
             # Một hình lỗi không được kéo đổ các hình khác; CancelledError vẫn bay ra.
             try:
+                # TODO(PR-LIB-03): Nối visual_style_prompt của gói môn vào lời nhắc.
                 raw = await image_gen.generate_image(prompt=prompt)
                 data, extension = await asyncio.to_thread(normalize_image, raw, as_png=True)
-                keys[slide_id] = await save_slide_image(lecture_id, slide_id, data, extension)
-            except Exception:
+                key = await save_slide_image(lecture_id, slide_id, data, extension)
+            except Exception as error:
                 logger.warning("Image of slide %s failed", slide_id, exc_info=True)
+                errors.append(error)
+                return
+            await _keep_image(job_id, slide_id, key)
+            keys[slide_id] = key
 
-    await asyncio.gather(*(generate_one(*item) for item in prompts.items()))
-    return keys
+    await run_all(generate_one(*item) for item in prompts.items())
+    return keys, errors
 
 
 @lecture_run
 async def run_image(ctx: dict[str, Any], job_id: str) -> str:
-    """Tạo hình cho các slide của lần chạy, hoàn tiền cho từng hình lỗi."""
+    """Tạo hình cho các slide của lần chạy, hoàn tiền cho từng hình lỗi.
+
+    Lời nhắc nằm trong run_input và không đổi, nên hình đã vẽ ở lượt trước luôn dùng lại được.
+    """
     async with AsyncSessionLocal() as db:
         job = await db.get_one(LectureJob, UUID(job_id))
         lecture_id, prompts = job.lecture_id, job.run_input["prompts"]
+        drawn = job.run_input.get("image_keys", {})
         await update_progress(db, job, LectureJobStatus.GENERATING_IMAGES, 10, "Đang vẽ hình...")
-    keys = await generate_slide_images(lecture_id, prompts)
+    missing = {slide_id: prompt for slide_id, prompt in prompts.items() if slide_id not in drawn}
+    new_keys, errors = await generate_slide_images(job.id, lecture_id, missing)
+    for error in errors:
+        if can_retry(ctx, job, error):
+            # lecture_run chạy lại và vẽ mọi hình còn thiếu, kể cả hình lỗi vì lý do khác.
+            raise error
+    keys = drawn | new_keys
 
     async def save(db: AsyncSession, job: LectureJob, lecture: Lecture) -> None:
         # Đọc deck mới nhất: giáo viên có thể đã sửa slide khác trong lúc vẽ.

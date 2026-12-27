@@ -78,12 +78,10 @@ async def _add_lecture(sessions: Sessions, user: User, **fields) -> Lecture:
     return lecture
 
 
-async def _start(
-    sessions: Sessions, lecture: Lecture, cost: int | None = 10, **options
-) -> LectureJob:
+async def _start(sessions: Sessions, lecture: Lecture, **options) -> LectureJob:
     async with sessions() as session:
         return await runs.start_run(
-            session, lecture_id=lecture.id, cost=cost, **{"kind": RunKind.SLIDES} | options
+            session, lecture_id=lecture.id, **{"kind": RunKind.SLIDES} | options
         )
 
 
@@ -143,12 +141,16 @@ async def test_runs_on_two_lectures_do_not_deadlock(
 
 
 async def test_insufficient_credits_creates_no_run(
-    real_sessions: Sessions, committed_user: User, queue: FakeQueue
+    real_sessions: Sessions,
+    committed_user: User,
+    queue: FakeQueue,
+    monkeypatch: pytest.MonkeyPatch,
 ):
+    monkeypatch.setattr(settings, "COST_SLIDE_GENERATION", 31)
     lecture = await _add_lecture(real_sessions, committed_user)
 
     with pytest.raises(HTTPException) as error:
-        await _start(real_sessions, lecture, cost=31)
+        await _start(real_sessions, lecture)
 
     assert error.value.status_code == 402
     assert queue.jobs == []
@@ -198,10 +200,15 @@ async def test_queue_failure_refunds_immediately(
 
 @pytest.mark.parametrize("cost", [10, 1, 0])
 async def test_failed_run_refunds_its_own_cost(
-    worker_sessions: Sessions, committed_user: User, queue: FakeQueue, cost: int
+    worker_sessions: Sessions,
+    committed_user: User,
+    queue: FakeQueue,
+    monkeypatch: pytest.MonkeyPatch,
+    cost: int,
 ):
+    monkeypatch.setattr(settings, "COST_SLIDE_GENERATION", cost)
     lecture = await _add_lecture(worker_sessions, committed_user)
-    job = await _start(worker_sessions, lecture, cost=cost)
+    job = await _start(worker_sessions, lecture)
 
     @common.lecture_run
     async def broken_run(ctx: dict, job_id: str) -> str:
@@ -344,7 +351,7 @@ async def test_last_free_run_is_used_once(
     lectures = [await _add_lecture(real_sessions, committed_user) for _ in range(3)]
 
     jobs = await asyncio.gather(
-        *(_start(real_sessions, lecture, None, kind=RunKind.OUTLINE) for lecture in lectures)
+        *(_start(real_sessions, lecture, kind=RunKind.OUTLINE) for lecture in lectures)
     )
 
     assert sorted(job.credit_cost for job in jobs) == [0, 1, 1]

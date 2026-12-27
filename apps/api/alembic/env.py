@@ -10,7 +10,8 @@ from app.core.config import settings
 from app.domains import Base
 
 config = context.config
-config.set_main_option("sqlalchemy.url", settings.DATABASE_URL)
+# Config coi % là ký tự đặc biệt, mà mật khẩu trong URL có thể chứa nó (ví dụ %40).
+config.set_main_option("sqlalchemy.url", settings.DATABASE_URL.replace("%", "%%"))
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)

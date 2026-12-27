@@ -8,11 +8,14 @@ from functools import wraps
 from typing import Any
 from uuid import UUID
 
+import asyncpg
 from sqlalchemy import select, update
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import AsyncSessionLocal
 from app.core.redis import publish_lecture_event
+from app.core.temporary_errors import is_temporary
 from app.domains.lectures.composer import EventCallback
 from app.domains.lectures.models import Lecture, LectureJob, LectureJobStatus
 from app.domains.lectures.runs import FINISHED_STATUSES, refund_failed_run
@@ -23,12 +26,24 @@ logger = logging.getLogger(__name__)
 # Số yêu cầu Runpod chạy song song tối đa trong một lần chạy, để bộ 20 slide không chiếm hết worker.
 MAX_MEDIA_CONCURRENCY = 3
 
-# Thời gian tối đa của một lần chạy. Phải ngắn hơn job_timeout của ARQ (workers/settings.py).
+# Thời gian tối đa của một lần chạy, gồm cả lượt chạy lại vì lỗi tạm thời. Phải ngắn hơn
+# job_timeout của ARQ (workers/settings.py).
 RUN_TIMEOUT_SEC = 1800
 
 # Khoảng cách giữa hai lần báo lần chạy còn sống, cũng là độ trễ tối đa để một lần chạy đang chờ
 # LLM nhận ra mình đã bị dừng.
 HEARTBEAT_SEC = 15
+
+# Chờ trước khi chạy lại vì lỗi tạm thời, để dịch vụ kịp hồi.
+RETRY_DELAY_SEC = 10
+
+# Lượt đầu lỗi muộn hơn mốc này thì không chạy lại: lượt sau dễ hết giờ, giáo viên chờ lâu hơn mà
+# mất cả phần lượt đầu đã làm được (ví dụ các hình đã vẽ xong).
+RETRY_BEFORE_SEC = RUN_TIMEOUT_SEC / 2
+
+# DB chớp. SQLAlchemy bọc lỗi asyncpg, kể cả lúc mở kết nối, trừ hai trường hợp nên phải kể riêng:
+# lỗi mạng (OSError) và lỗi asyncpg ở bước cài codec ngay sau khi kết nối.
+DB_ERRORS = (SQLAlchemyError, asyncpg.PostgresError, asyncpg.InterfaceError, OSError)
 
 RunFunction = Callable[[dict[str, Any], str], Awaitable[str]]
 
@@ -74,8 +89,56 @@ async def _heartbeat(job_id: UUID, stop: asyncio.Timeout) -> None:
             logger.warning("Heartbeat failed for run %s", job_id, exc_info=True)
 
 
+def can_retry(ctx: dict[str, Any], job: LectureJob, error: Exception) -> bool:
+    """Lỗi tạm thời, còn đủ giờ, và lần chạy chưa dùng lượt chạy lại duy nhất của nó."""
+    in_time = asyncio.get_running_loop().time() < ctx["retry_before"]
+    return in_time and is_temporary(error) and not (job.run_input or {}).get("retried")
+
+
+async def _prepare_retry(ctx: dict[str, Any], job_id: UUID, error: Exception) -> bool:
+    """Dùng lượt chạy lại của lần chạy. Trả False nếu không được chạy lại.
+
+    Ghi trước khi chờ, để worker chết lúc nào thì cũng không có lượt thứ ba vì lỗi tạm thời.
+    Trạng thái về queued vì lượt đầu lỗi do hệ thống: giáo viên bấm Dừng lúc chờ thì được hoàn đủ.
+    """
+    if not is_temporary(error):
+        return False
+    async with AsyncSessionLocal() as db:
+        job = await db.scalar(select(LectureJob).where(LectureJob.id == job_id).with_for_update())
+        if job is None or job.status in FINISHED_STATUSES:
+            raise RunStopped
+        if not can_retry(ctx, job, error):
+            return False
+        job.run_input = (job.run_input or {}) | {"retried": True}
+        job.status = LectureJobStatus.QUEUED
+        await db.commit()
+    await _publish_progress(
+        job, job.status, job.progress, "Dịch vụ AI đang bận, sẽ tự thử lại sau ít giây..."
+    )
+    return True
+
+
+async def _run_with_one_retry(run: RunFunction, ctx: dict[str, Any], job_id: str) -> str:
+    """Gặp lỗi tạm thời thì chờ rồi chạy lại đúng một lần; phần đã lưu được hàm `run` dùng tiếp."""
+    try:
+        return await run(ctx, job_id)
+    except Exception as error:
+        # Đang bị hủy (quá giờ, bị dừng, worker tắt) mà một việc con kịp báo lỗi thì không chạy lại.
+        if asyncio.current_task().cancelling():
+            raise
+        if not await _prepare_retry(ctx, UUID(job_id), error):
+            raise
+        logger.warning("Run %s hit a temporary error, retrying once", job_id, exc_info=True)
+    await asyncio.sleep(RETRY_DELAY_SEC)
+    if not await _touch_run(UUID(job_id)):
+        raise RunStopped
+    return await run(ctx, job_id)
+
+
 def lecture_run(run: RunFunction) -> RunFunction:
     """Gắn cho mọi hàm run_<kind>: chạy lỗi hoặc quá giờ thì đặt job failed và hoàn tiền.
+
+    Lỗi tạm thời thì tự chạy lại một lần trước, cả hai lượt chung một thời hạn.
 
     Lần chạy bị dừng giữa chừng thì trả "stopped", không hoàn thêm.
 
@@ -93,11 +156,12 @@ def lecture_run(run: RunFunction) -> RunFunction:
         # Hai thời hạn riêng để phân biệt bị dừng, quá giờ và worker tắt.
         stop = asyncio.timeout(None)
         deadline = asyncio.timeout(RUN_TIMEOUT_SEC)
+        ctx = ctx | {"retry_before": asyncio.get_running_loop().time() + RETRY_BEFORE_SEC}
         try:
             async with stop, deadline:
                 heartbeat = asyncio.create_task(_heartbeat(UUID(job_id), stop))
                 try:
-                    return await run(ctx, job_id)
+                    return await _run_with_one_retry(run, ctx, job_id)
                 finally:
                     heartbeat.cancel()
         except Exception as error:
@@ -145,6 +209,12 @@ async def update_progress(
     await db.commit()
     if saved is None:
         raise RunStopped
+    await _publish_progress(job, status, progress, message)
+
+
+async def _publish_progress(
+    job: LectureJob, status: LectureJobStatus, progress: int, message: str
+) -> None:
     await _publish_safely(
         job.lecture_id,
         "progress",
@@ -156,6 +226,25 @@ async def update_progress(
             "message": message,
         },
     )
+
+
+async def save_checkpoint(job_id: UUID, change: Callable[[LectureJob], None]) -> None:
+    """Giữ lại phần đã tốn tiền làm xong, để lượt chạy lại không phải làm lại.
+
+    Khóa dòng job nên nhiều việc song song gọi được. Lần chạy đã dừng thì không ghi, ném RunStopped.
+    DB lỗi thì chỉ ghi log: thiếu checkpoint chỉ làm lượt chạy lại tốn hơn, không đáng bỏ cả lượt này.
+    """
+    try:
+        async with AsyncSessionLocal() as db:
+            job = await db.scalar(
+                select(LectureJob).where(LectureJob.id == job_id).with_for_update()
+            )
+            if job is None or job.status in FINISHED_STATUSES:
+                raise RunStopped
+            change(job)
+            await db.commit()
+    except DB_ERRORS:
+        logger.warning("Could not save a checkpoint of run %s", job_id, exc_info=True)
 
 
 async def _publish_safely(lecture_id: UUID, event: str, data: dict[str, Any]) -> None:

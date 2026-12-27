@@ -20,12 +20,10 @@ export function getPagePreview(token: string, id: string, page: number) {
   return apiFetchBlob(`/materials/${id}/pages/${page}/preview`, token);
 }
 
-// TODO(PR-FE-03): Dùng hàm này cho chế độ "Chọn tài liệu đã có" trong form tạo bài.
 export function listMaterials(token: string) {
   return apiFetch<Material[]>("/materials", {}, token);
 }
 
-// TODO(PR-PIPE-02): Hỏi hàm này để biết indexing_status trong lúc tài liệu đang quét OCR.
 export function getMaterial(token: string, id: string) {
   return apiFetch<Material>(`/materials/${id}`, {}, token);
 }

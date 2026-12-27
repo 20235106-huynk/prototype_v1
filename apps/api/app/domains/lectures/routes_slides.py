@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
+from app.core.rate_limit import limit_ai_run
 from app.core.storage import get_storage
 from app.domains.auth.deps import get_current_user
 from app.domains.auth.models import User
@@ -67,6 +68,7 @@ async def restore_deck(
     "/{lecture_id}/slides/{slide_id}/rewrite",
     response_model=RunAccepted,
     status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(limit_ai_run)],
 )
 async def rewrite_slide(
     slide_id: str,
@@ -91,7 +93,10 @@ async def restore_slide(
 
 
 @router.post(
-    "/{lecture_id}/images", response_model=RunAccepted, status_code=status.HTTP_202_ACCEPTED
+    "/{lecture_id}/images",
+    response_model=RunAccepted,
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(limit_ai_run)],
 )
 async def create_images(
     body: CreateImagesRequest,

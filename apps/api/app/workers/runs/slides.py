@@ -12,10 +12,17 @@ from app.domains.lectures.composer import LectureComposer
 from app.domains.lectures.models import Lecture, LectureJob, LectureJobStatus, LectureStatus
 from app.domains.lectures.schemas import OutlineSection
 from app.domains.lectures.slide_images import draw_figure, set_drawn_figure
+from app.domains.lectures.slides_draft import SlidesDraft, slides_input_hash, usable_draft
 from app.domains.lectures.source import outline_source_hash, slides_source_hash
 from app.media.figures import figure_file_name
 from app.media.slide_spec import SlideSpec
-from app.workers.common import finish_run, lecture_run, run_event_publisher, update_progress
+from app.workers.common import (
+    finish_run,
+    lecture_run,
+    run_event_publisher,
+    save_checkpoint,
+    update_progress,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -50,63 +57,75 @@ async def draw_figures(lecture_id: UUID, slides: list[SlideSpec]) -> list[dict[s
     return failed
 
 
+async def write_draft(
+    db: AsyncSession, job: LectureJob, lecture: Lecture, *, quick: bool, input_hash: str
+) -> SlidesDraft:
+    """Gọi AI đề xuất dàn ý (Tạo nhanh) và soạn chữ cho cả bộ slide."""
+    composer = LectureComposer()
+    on_event = run_event_publisher(lecture.id, job.id)
+    trace: list[dict[str, Any]] = []
+    if quick:
+        await update_progress(db, job, LectureJobStatus.PLANNING, 10, "Đang đề xuất dàn ý...")
+        outline, trace = await composer.propose_outline(db=db, lecture=lecture, on_event=on_event)
+    else:
+        outline = [OutlineSection.model_validate(s) for s in lecture.outline_json]
+
+    async def section_done(done: int, total: int) -> None:
+        await update_progress(
+            db,
+            job,
+            LectureJobStatus.GENERATING_DECK,
+            20 + 70 * done // total,
+            f"Đã soạn xong {done}/{total} phần."
+            if done < total
+            else "Đang đọc lại và tinh chỉnh cả bài...",
+        )
+
+    await update_progress(db, job, LectureJobStatus.GENERATING_DECK, 20, "Đang soạn slide...")
+    deck, write_trace = await composer.write_slides(
+        db=db,
+        lecture=lecture,
+        outline=outline,
+        on_event=on_event,
+        on_section_done=section_done,
+    )
+    return SlidesDraft(
+        input_hash=input_hash, outline=outline, deck=deck, trace=trace + write_trace
+    )
+
+
 @lecture_run
 async def run_slides(ctx: dict[str, Any], job_id: str) -> str:
     """Soạn cả bộ slide, không vẽ hình AI.
 
     Tạo nhanh (`run_input.propose_outline`) thì tự đề xuất dàn ý trước. Dàn ý mới và bộ slide chỉ
     ghi cùng một giao dịch khi cả lần chạy thành công, nên lỗi chặng nào dàn ý, slide cũ vẫn còn.
+    Soạn xong chữ thì lưu bản nháp vào lần chạy, để ARQ chạy lại thì đi tiếp từ đó.
     """
-    # TODO(PR-CORE-04): Lưu bản nháp vào deck_snapshot ngay khi soạn xong chữ; chạy lại thì khỏi
-    # gọi LLM.
     # TODO(PR-LIB-04): Slide chưa có hình tài liệu thì tìm find_matching_element trong kho, lưu
     # visual_element_id; báo số hình lấy từ kho và số khung chờ vào agent_trace, SSE.
     async with AsyncSessionLocal() as db:
         job = await db.get_one(LectureJob, UUID(job_id))
         lecture = await db.get_one(Lecture, job.lecture_id)
-        composer = LectureComposer()
-        on_event = run_event_publisher(lecture.id, job.id)
         quick = bool((job.run_input or {}).get("propose_outline"))
-        trace: list[dict[str, Any]] = []
         await update_progress(db, job, LectureJobStatus.ANALYZING, 5, "Đang đọc học liệu...")
 
-        if quick:
-            # Hash của đúng thông tin đã đưa cho AI.
-            source_hash = outline_source_hash(lecture)
-            await update_progress(db, job, LectureJobStatus.PLANNING, 10, "Đang đề xuất dàn ý...")
-            outline, trace = await composer.propose_outline(
-                db=db, lecture=lecture, on_event=on_event
-            )
-        else:
-            outline = [OutlineSection.model_validate(s) for s in lecture.outline_json]
-        outline_json = [section.model_dump() for section in outline]
+        # Hai hash của đúng thông tin sắp đưa cho AI.
+        source_hash = outline_source_hash(lecture)
+        input_hash = await slides_input_hash(db, lecture, quick=quick)
+        draft = usable_draft(job.deck_snapshot, input_hash)
+        if draft is None:
+            draft = await write_draft(db, job, lecture, quick=quick, input_hash=input_hash)
+            saved_draft = draft.model_dump(mode="json")
+            await save_checkpoint(job.id, lambda run: setattr(run, "deck_snapshot", saved_draft))
 
-        async def section_done(done: int, total: int) -> None:
-            await update_progress(
-                db,
-                job,
-                LectureJobStatus.GENERATING_DECK,
-                20 + 70 * done // total,
-                f"Đã soạn xong {done}/{total} phần."
-                if done < total
-                else "Đang đọc lại và tinh chỉnh cả bài...",
-            )
-
-        await update_progress(
-            db, job, LectureJobStatus.GENERATING_DECK, 20, "Đang soạn slide..."
-        )
-        deck, write_trace = await composer.write_slides(
-            db=db,
-            lecture=lecture,
-            outline=outline,
-            on_event=on_event,
-            on_section_done=section_done,
-        )
+        deck, trace = draft.deck, draft.trace
         if any(slide.figure for slide in deck.slides):
             await update_progress(
                 db, job, LectureJobStatus.GENERATING_DECK, 92, "Đang vẽ hình khoa học..."
             )
-            write_trace += await draw_figures(lecture.id, deck.slides)
+            trace += await draw_figures(lecture.id, deck.slides)
+    outline_json = [section.model_dump() for section in draft.outline]
     deck.outline_hash = slides_source_hash(outline_json)
 
     async def save(_: AsyncSession, job: LectureJob, lecture: Lecture) -> None:
@@ -118,6 +137,7 @@ async def run_slides(ctx: dict[str, Any], job_id: str) -> str:
         lecture.deck_json = deck.model_dump(mode="json")
         lecture.slides_source_hash = deck.outline_hash
         lecture.status = LectureStatus.SLIDES_READY
-        job.agent_trace = trace + write_trace
+        job.agent_trace = trace
+        job.deck_snapshot = None  # bản nháp đã thành slide thật
 
     return "completed" if await finish_run(UUID(job_id), save) else "skipped"

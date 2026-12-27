@@ -5,11 +5,11 @@ from typing import Any
 
 import runpod
 import torch
+from background import remove_background
 from diffusers import FluxPipeline
 
 MODEL_ID = os.getenv("IMAGE_MODEL_ID", "black-forest-labs/FLUX.1-schnell")
 
-# TODO(PR-LIB-01): Nạp sẵn bộ tách nền một lần ở đây, lúc worker khởi động.
 # Load once at worker startup (module level) so subsequent jobs reuse GPU VRAM
 pipe = FluxPipeline.from_pretrained(MODEL_ID, torch_dtype=torch.bfloat16)
 pipe.to("cuda")
@@ -36,7 +36,10 @@ def handler(job: dict[str, Any]) -> dict[str, Any]:
         guidance_scale=0.0,
     ).images[0]
 
-    # TODO(PR-LIB-01): Nếu input có transparent_bg thì xóa phông và trả PNG RGBA.
+    # Tách nền lỗi thì để job thất bại, không trả ảnh còn nền.
+    if inp.get("transparent_bg") is True:
+        image = remove_background(image)
+
     buf = io.BytesIO()
     image.save(buf, format="PNG")
     return {
