@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.config import settings
 from app.core.storage import get_private_storage
 from app.domains.auth.models import User
+from app.domains.materials import indexing
 from app.domains.materials import router as materials_router
 from app.domains.materials.indexer import MaterialIndexer
 from app.domains.materials.models import LearningMaterial, MaterialSection
@@ -88,6 +89,8 @@ def ocr_pages(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
         return replies.get(page_label, f"Chữ của {page_label}.")
 
     monkeypatch.setattr(OCRService, "extract_markdown_from_image", fake)
+    # Ở đây chỉ thử cách đọc; đọc nền nằm ở test_material_indexing.py.
+    monkeypatch.setattr(indexing, "MAX_SYNC_OCR_PAGES", settings.OCR_MAX_PAGES)
     replies["calls"] = calls  # type: ignore[assignment]
     return replies
 
@@ -390,7 +393,8 @@ async def test_other_users_cannot_read_or_preview(
         preview = await client.get(
             f"{MATERIALS}/{material_id}/pages/1/preview", headers=admin_headers
         )
-        assert (read.status_code, preview.status_code) == (404, 404)
+        detail = await client.get(f"{MATERIALS}/{material_id}", headers=admin_headers)
+        assert {r.status_code for r in (read, preview, detail)} == {404}
 
 
 async def test_preview_returns_small_private_image(
@@ -458,6 +462,7 @@ async def test_photos_become_one_material_in_order(
         return f"Ảnh rộng {width}."
 
     monkeypatch.setattr(OCRService, "extract_markdown_from_image", fake)
+    monkeypatch.setattr(indexing, "MAX_SYNC_OCR_PAGES", settings.OCR_MAX_PAGES)
     widths = [100, 200, 300, 400, 500]
     files = _photos(*[(f"anh{w}.png", (w, 50)) for w in widths])
 

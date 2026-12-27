@@ -24,7 +24,6 @@ export function listMaterials(token: string) {
   return apiFetch<Material[]>("/materials", {}, token);
 }
 
-// TODO(PR-PIPE-02): Hỏi hàm này để biết indexing_status trong lúc tài liệu đang quét OCR.
 export function getMaterial(token: string, id: string) {
   return apiFetch<Material>(`/materials/${id}`, {}, token);
 }

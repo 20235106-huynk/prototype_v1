@@ -26,6 +26,11 @@ MAX_SHEET_COLUMNS = 200
 # Nhiều ô có thể dùng chung một chuỗi dài, nên chữ đọc ra lớn hơn file rất nhiều.
 MAX_SHEET_CHARS = 5_000_000
 CHUNK_CHARS = 6000
+# Mỗi chặng là một lần gọi LLM, chạy lần lượt trong EXTRACT_TIMEOUT_SEC (15 phút). 50 chặng là
+# 300.000 ký tự: đủ cho MAX_ITEMS (500) bài, mỗi bài 600 ký tự. Kế hoạch cả năm thường 140 bài.
+MAX_CHUNKS = 50
+# Đọc ngần này chặng đầu (khoảng 30 trang) mà chưa thấy bài nào thì coi như không phải chương trình.
+MAX_EMPTY_CHUNKS = 10
 MAX_LINE_CHARS = 5000
 MAX_HEADER_CHARS = 500
 
@@ -332,11 +337,22 @@ def _same_lesson(a: CurriculumItem, b: CurriculumItem) -> bool:
     return a.model_dump(exclude={"item_index"}) == b.model_dump(exclude={"item_index"})
 
 
+def checked_chunks(text: str) -> list[str]:
+    """Chia chặng; quá dài thì báo 422, vì cắt bớt sẽ mất bài mà giáo viên không biết."""
+    chunks = split_chunks(text)
+    if len(chunks) > MAX_CHUNKS:
+        raise _unprocessable(
+            f"Nội dung quá dài (hơn {MAX_CHUNKS * CHUNK_CHARS // 1000}.000 ký tự). "
+            "Hãy giữ lại phần phân phối bài học."
+        )
+    return chunks
+
+
 async def extract_items(source_text: str) -> Extraction:
     """AI tách chữ thành bảng bài học theo cấu trúc cố định, lần lượt từng chặng."""
     items: list[CurriculumItem] = []
     structure: list[LessonActivity] | None = None
-    for chunk in split_chunks(source_text):
+    for number, chunk in enumerate(checked_chunks(source_text), start=1):
         last_topic = items[-1].topic if items else ""
         if settings.LLM_MOCK_MODE:
             data = _mock_read(chunk)
@@ -348,7 +364,7 @@ async def extract_items(source_text: str) -> Extraction:
             parsed = parsed[1:]
         items += parsed
         structure = structure or parse_structure(data.get("lesson_structure"))
-        if len(items) >= MAX_ITEMS:
+        if len(items) >= MAX_ITEMS or (not items and number >= MAX_EMPTY_CHUNKS):
             break
     if not items:
         raise ExtractionError("Không tìm thấy bài học nào trong nội dung đã nạp.")

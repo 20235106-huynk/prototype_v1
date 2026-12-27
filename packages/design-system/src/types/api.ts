@@ -40,7 +40,15 @@ export interface PageRange {
 /** POST /materials/{id}/pages */
 export type ReadPagesPayload = PageRange;
 
-// TODO(PR-PIPE-02): Thêm indexing_status ("ready" | "processing" | "failed") và indexing_error.
+/** processing: máy chủ đang đọc ở nền, bài giảng chưa dùng được tài liệu. */
+export type IndexingStatus = "ready" | "processing" | "failed";
+
+/** Khoảng trang của lần đọc nền đang chạy hoặc vừa lỗi, và số trang đã OCR trong đó. */
+export interface IndexingProgress extends PageRange {
+  ocr_done: number;
+  ocr_total: number;
+}
+
 export interface Material {
   id: string;
   filename: string;
@@ -50,6 +58,10 @@ export interface Material {
   page_count: number;
   pages_read: PageRange[];
   ocr_used: boolean;
+  indexing_status: IndexingStatus;
+  indexing_error: string | null;
+  /** Chỉ có khi indexing_status khác "ready". */
+  indexing_progress: IndexingProgress | null;
   section_count: number;
   created_at: string;
 }

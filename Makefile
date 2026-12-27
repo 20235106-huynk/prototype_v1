@@ -1,4 +1,4 @@
-.PHONY: env up down prod-up prod-down logs migrate seed-admin dev-api dev-worker dev-renderer dev-web check
+.PHONY: env up down prod-up prod-down logs migrate seed-admin dev-api dev-worker dev-renderer dev-web check backup-db
 
 env:
 	cp -n .env.example .env || true
@@ -40,8 +40,8 @@ check:
 	cd apps/api && python3 -m compileall -q app alembic
 	pnpm typecheck
 
-# TODO(PR-OPS-04): Thêm target backup-db chạy infra/vps/backup-db.sh (pg_dump -Fc, đẩy lên R2,
-# xóa bản cũ hơn BACKUP_RETENTION_DAYS, mặc định 14 ngày).
+backup-db:
+	bash infra/vps/backup-db.sh
 
 # TODO(PR-OPS-06): Thêm target smoke-test chạy infra/vps/smoke-test.sh (web, /health, packs,
 # đăng nhập, credits) để kiểm tra sau mỗi lần deploy.

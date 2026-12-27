@@ -1,11 +1,6 @@
 /**
- * Khối thành phần chuyên môn đặt trong slide (spec/04 mục 2), phân biệt bằng trường "type".
- * Bản Python ở apps/api/app/media/slide_spec.py phải dùng đúng các tên trường này.
- *
- * Quy ước công thức (spec/04 mục 2):
- * - Trường chỉ chứa công thức (formula_latex, symbol_latex): LaTeX thuần, không có dấu $.
- * - Câu chữ có ghi "xen công thức" ở dưới: công thức đặt giữa $...$, dấu đô la thật viết \$.
- * - Mọi trường còn lại là chữ thường, không đọc $.
+ * Hợp đồng kiểu dữ liệu cho Design System 3 tầng theo môn học (spec/04 mục 2).
+ * Gồm 5 họa tiết nền mờ (`BackgroundMotif`) và Discriminated Union 19 khối `SlideElement`.
  */
 import type { BloomLevel } from "./slide";
 
@@ -16,143 +11,250 @@ export type BackgroundMotif =
   | "editorial_lines"
   | "clean_cards";
 
-interface ElementBase<Type extends string> {
-  type: Type;
-  /** Tiêu đề riêng của khối. */
-  title?: string | null;
-}
+// ---------------------------------------------------------------------------
+// 2.1. Toán – Lý – Hóa – Kỹ thuật (4 khối)
+// ---------------------------------------------------------------------------
 
-// Toán, Lý, Hóa, Kỹ thuật
+export type TheoremKind = "theorem" | "definition" | "corollary" | "law" | "lemma";
 
-export interface TheoremBoxElement extends ElementBase<"theorem_box"> {
-  variant: "theorem" | "law" | "definition" | "corollary";
-  /** Câu chữ xen công thức $...$. */
-  hypothesis?: string | null;
-  /** Câu chữ xen công thức $...$. */
+export interface TheoremBoxElement {
+  type: "theorem_box";
+  kind: TheoremKind;
+  /** Nhãn hiển thị tùy biến (ví dụ "Định lý Pytago"); bỏ trống sẽ suy từ `kind`. */
+  label?: string | null;
+  title: string;
+  hypothesis: string;
   conclusion: string;
+  formula_latex?: string | null;
 }
 
-export interface FormulaLegendElement extends ElementBase<"formula_legend"> {
-  /** LaTeX thuần, không có $. */
+export interface FormulaSymbolItem {
+  symbol: string;
+  meaning: string;
+  /** Đơn vị chuẩn SI (ví dụ "N", "kg", "m/s^2"). */
+  unit?: string | null;
+}
+
+export interface FormulaLegendElement {
+  type: "formula_legend";
   formula_latex: string;
-  /** symbol_latex là LaTeX thuần; meaning xen công thức $...$; unit là chữ thường, ví dụ "m/s^2". */
-  quantities: { symbol_latex: string; meaning: string; unit?: string | null }[];
+  caption?: string | null;
+  items: FormulaSymbolItem[];
 }
 
-export interface StepDerivationElement extends ElementBase<"step_derivation"> {
-  /** note là phép biến đổi dẫn tới bước này. Cả content và note xen công thức $...$. */
-  steps: { content: string; note?: string | null }[];
+export interface DerivationStep {
+  label?: string | null;
+  expression: string;
+  /** Ghi chú phép biến đổi ngắn ở mũi tên chuyển bước. */
+  note?: string | null;
+  is_latex?: boolean;
 }
 
-export interface PitfallAlertElement extends ElementBase<"pitfall_alert"> {
-  /** Câu chữ xen công thức $...$. */
-  message: string;
+export interface StepDerivationElement {
+  type: "step_derivation";
+  title?: string | null;
+  steps: DerivationStep[];
 }
 
-// Công nghệ thông tin
+export type PitfallSeverity = "warning" | "danger";
 
-export interface CodeSpotlightElement extends ElementBase<"code_spotlight"> {
+export interface PitfallAlertElement {
+  type: "pitfall_alert";
+  title: string;
+  mistake: string;
+  fix: string;
+  severity?: PitfallSeverity;
+}
+
+// ---------------------------------------------------------------------------
+// 2.2. CNTT & Lập trình (4 khối)
+// ---------------------------------------------------------------------------
+
+export interface CodeSpotlightElement {
+  type: "code_spotlight";
   code: string;
-  language?: string | null;
+  language: string;
   filename?: string | null;
-  /** Số thứ tự dòng, tính từ 1. */
+  /** Các số dòng cần tô sáng (1-indexed). */
   highlight_lines?: number[];
+  caption?: string | null;
 }
 
-export interface IoTraceElement extends ElementBase<"io_trace"> {
+export interface IoTraceElement {
+  type: "io_trace";
+  title?: string | null;
+  input_label?: string | null;
   input: string;
+  output_label?: string | null;
   output: string;
+  note?: string | null;
 }
 
-export interface FlowDiagramElement extends ElementBase<"flow_diagram"> {
-  /** 3 đến 5 nút theo thứ tự; edge_label ghi trên mũi tên đi ra từ nút đó. */
-  nodes: { label: string; edge_label?: string | null }[];
-  /** Sơ đồ chu trình: nút cuối nối về nút đầu. */
-  is_cycle?: boolean;
+export interface FlowDiagramNode {
+  id: string;
+  label: string;
+  sublabel?: string | null;
 }
 
-export interface ComplexityChipsElement extends ElementBase<"complexity_chips"> {
-  time_complexity?: string | null;
-  space_complexity?: string | null;
-  advantages?: string[];
-  trade_offs?: string[];
+export interface FlowDiagramEdge {
+  from: string;
+  to: string;
+  label?: string | null;
 }
 
-// Kinh tế, Xã hội, Pháp luật, Lịch sử
-
-export interface StatCardsElement extends ElementBase<"stat_cards"> {
-  /** 2 đến 3 thẻ. */
-  cards: { value: string; description: string; source_section_id?: string | null }[];
+export interface FlowDiagramElement {
+  type: "flow_diagram";
+  title?: string | null;
+  direction?: "horizontal" | "vertical";
+  nodes: FlowDiagramNode[];
+  edges?: FlowDiagramEdge[];
 }
 
-export interface TimelineStripElement extends ElementBase<"timeline_strip"> {
-  milestones: { time: string; description: string }[];
+export interface ComplexityChipsElement {
+  type: "complexity_chips";
+  time_complexity: string;
+  space_complexity: string;
+  pros: string[];
+  tradeoffs: string[];
 }
 
-export interface CauseEffectMatrixElement extends ElementBase<"cause_effect_matrix"> {
-  /** cause_effect: trái dẫn tới phải. comparison: hai góc nhìn đối chiếu. */
-  relation: "cause_effect" | "comparison";
-  left: { heading: string; items: string[] };
-  right: { heading: string; items: string[] };
+// ---------------------------------------------------------------------------
+// 2.3. Kinh tế – Xã hội – Pháp luật – Quản trị & Ngữ văn – Lịch sử (4 khối)
+// ---------------------------------------------------------------------------
+
+export interface StatCardItem {
+  value: string;
+  label: string;
+  detail?: string | null;
+  source?: string | null;
 }
 
-export interface SourceQuoteElement extends ElementBase<"source_quote"> {
+export interface StatCardsElement {
+  type: "stat_cards";
+  items: StatCardItem[];
+}
+
+export interface TimelineMilestone {
+  period: string;
+  title: string;
+  description?: string | null;
+}
+
+export interface TimelineStripElement {
+  type: "timeline_strip";
+  title?: string | null;
+  milestones: TimelineMilestone[];
+}
+
+export interface CauseEffectRow {
+  left: string;
+  right: string;
+}
+
+export interface CauseEffectMatrixElement {
+  type: "cause_effect_matrix";
+  mode?: "cause_effect" | "contrast";
+  left_title: string;
+  right_title: string;
+  rows: CauseEffectRow[];
+}
+
+export interface SourceQuoteElement {
+  type: "source_quote";
   quote: string;
   attribution?: string | null;
   source_section_id?: string | null;
 }
 
-// Ngoại ngữ
+// ---------------------------------------------------------------------------
+// 2.4. Ngoại ngữ (4 khối)
+// ---------------------------------------------------------------------------
 
-export interface VocabCardElement extends ElementBase<"vocab_card"> {
-  word: string;
+export interface VocabItem {
+  term: string;
   part_of_speech?: string | null;
   ipa?: string | null;
   meaning: string;
-  /** Câu ví dụ; từ khóa cần in đậm đặt giữa hai cặp dấu **. */
   example?: string | null;
 }
 
-export interface GrammarPatternElement extends ElementBase<"grammar_pattern"> {
-  /** role là vai trò ngữ pháp, ví dụ "Chủ ngữ". */
-  parts: { text: string; role?: string | null }[];
+export interface VocabCardElement {
+  type: "vocab_card";
+  items: VocabItem[];
 }
 
-export interface DialogueBubblesElement extends ElementBase<"dialogue_bubbles"> {
-  turns: { speaker: "A" | "B"; name?: string | null; text: string }[];
+export interface GrammarSlot {
+  text: string;
+  role?: string | null;
+  highlight?: boolean;
 }
 
-export interface ErrorCorrectionPairElement extends ElementBase<"error_correction_pair"> {
+export interface GrammarPatternElement {
+  type: "grammar_pattern";
+  title?: string | null;
+  slots: GrammarSlot[];
+  example?: string | null;
+  note?: string | null;
+}
+
+export interface DialogueTurn {
+  speaker: string;
+  side?: "left" | "right";
+  text: string;
+  translation?: string | null;
+}
+
+export interface DialogueBubblesElement {
+  type: "dialogue_bubbles";
+  context?: string | null;
+  turns: DialogueTurn[];
+}
+
+export interface ErrorCorrectionItem {
   incorrect: string;
   correct: string;
-  /** Đoạn sai cần gạch ngang, chép đúng như trong incorrect. */
-  incorrect_part?: string | null;
-  /** Đoạn đã sửa cần tô xanh, chép đúng như trong correct. */
-  correct_part?: string | null;
+  explanation?: string | null;
 }
 
-// Dùng chung cho mọi môn
-
-export interface ObjectiveListElement extends ElementBase<"objective_list"> {
-  /** text xen công thức $...$. */
-  objectives: { text: string; bloom_level?: BloomLevel | null }[];
+export interface ErrorCorrectionPairElement {
+  type: "error_correction_pair";
+  title?: string | null;
+  pairs: ErrorCorrectionItem[];
 }
 
-export interface KeyTakeawaysElement extends ElementBase<"key_takeaways"> {
-  /** Mỗi ý xen công thức $...$. */
+// ---------------------------------------------------------------------------
+// 2.5. Sư phạm dùng chung cho mọi môn (3 khối)
+// ---------------------------------------------------------------------------
+
+export interface ObjectiveItem {
+  text: string;
+  bloom_level?: BloomLevel | null;
+}
+
+export interface ObjectiveListElement {
+  type: "objective_list";
+  title?: string | null;
+  items: ObjectiveItem[];
+}
+
+export interface KeyTakeawaysElement {
+  type: "key_takeaways";
+  title?: string | null;
   items: string[];
 }
 
-export interface MiniQuizElement extends ElementBase<"mini_quiz"> {
-  /** Câu chữ xen công thức $...$. */
+export interface MiniQuizElement {
+  type: "mini_quiz";
   question: string;
-  /** 3 đến 4 đáp án, xen công thức $...$. */
   options: string[];
-  /** Vị trí đáp án đúng trong options, tính từ 0. */
+  /** Chỉ số đáp án đúng trong mảng `options` (0-indexed). */
   correct_index: number;
-  /** Câu chữ xen công thức $...$. */
   explanation?: string | null;
 }
+
+// ---------------------------------------------------------------------------
+// Discriminated Union (19 khối) & Bảng hằng số mô tả
+// ---------------------------------------------------------------------------
 
 export type SlideElement =
   | TheoremBoxElement
@@ -177,46 +279,133 @@ export type SlideElement =
 
 export type SlideElementType = SlideElement["type"];
 
-/** subject_packs là mã các gói môn nên dùng khối; "general" nghĩa là môn nào cũng dùng được. */
-export const SLIDE_ELEMENT_META: Record<
-  SlideElementType,
-  { label: string; subject_packs: string[] }
-> = {
-  theorem_box: { label: "Khung định lý", subject_packs: ["stem_math_physics"] },
-  formula_legend: { label: "Giải nghĩa công thức", subject_packs: ["stem_math_physics"] },
-  step_derivation: { label: "Biến đổi từng bước", subject_packs: ["stem_math_physics"] },
-  pitfall_alert: { label: "Lỗi thường gặp", subject_packs: ["stem_math_physics"] },
-  code_spotlight: { label: "Đoạn mã trọng tâm", subject_packs: ["computer_science"] },
-  io_trace: { label: "Đầu vào, đầu ra", subject_packs: ["computer_science"] },
+export type SlideElementGroup =
+  | "stem_math_physics"
+  | "computer_science"
+  | "humanities_business"
+  | "languages"
+  | "general";
+
+export interface SlideElementMeta {
+  label: string;
+  description: string;
+  group: SlideElementGroup;
+  suggested_packs: string[];
+}
+
+export const SLIDE_ELEMENT_META: Record<SlideElementType, SlideElementMeta> = {
+  theorem_box: {
+    label: "Khung Định lý / Định luật",
+    description: "Tách rõ giả thiết và kết luận kèm nhãn phân loại định lý, định nghĩa, hệ quả",
+    group: "stem_math_physics",
+    suggested_packs: ["stem_math_physics"],
+  },
+  formula_legend: {
+    label: "Giải phẫu công thức",
+    description: "Công thức KaTeX nổi bật đi kèm thẻ giải nghĩa ký hiệu và đơn vị chuẩn SI",
+    group: "stem_math_physics",
+    suggested_packs: ["stem_math_physics"],
+  },
+  step_derivation: {
+    label: "Biến đổi từng bước",
+    description: "Chuỗi các bước giải mẫu nối tiếp kèm ghi chú phép biến đổi ngắn",
+    group: "stem_math_physics",
+    suggested_packs: ["stem_math_physics"],
+  },
+  pitfall_alert: {
+    label: "Cảnh báo lỗi thường gặp",
+    description: "Nhấn mạnh sai lầm phổ biến (sai dấu, quên đổi đơn vị, thiếu điều kiện) và cách tránh",
+    group: "stem_math_physics",
+    suggested_packs: ["stem_math_physics", "computer_science"],
+  },
+  code_spotlight: {
+    label: "Mã nguồn tô sáng dòng",
+    description: "Khung code kiểu IDE có đánh số dòng và làm nổi bật các dòng trọng tâm",
+    group: "computer_science",
+    suggested_packs: ["computer_science"],
+  },
+  io_trace: {
+    label: "Đầu vào → Đầu ra (I/O Trace)",
+    description: "Cặp thẻ Input và Output giúp minh họa kết quả chạy thử trực quan",
+    group: "computer_science",
+    suggested_packs: ["computer_science"],
+  },
   flow_diagram: {
-    label: "Sơ đồ luồng",
-    subject_packs: ["computer_science", "natural_sciences"],
+    label: "Sơ đồ luồng / Kiến trúc",
+    description: "Chuỗi 3–5 nút nối mũi tên có nhãn vẽ bằng SVG sắc nét",
+    group: "computer_science",
+    suggested_packs: ["computer_science", "natural_sciences"],
   },
   complexity_chips: {
-    label: "Độ phức tạp và đánh đổi",
-    subject_packs: ["computer_science"],
+    label: "Độ phức tạp & Đánh đổi",
+    description: "Nhãn Time/Space Big-O kèm so sánh ưu điểm và đánh đổi kỹ thuật",
+    group: "computer_science",
+    suggested_packs: ["computer_science"],
   },
   stat_cards: {
-    label: "Thẻ số liệu",
-    subject_packs: ["humanities_business", "literature_history", "natural_sciences"],
+    label: "Thẻ số liệu nổi bật",
+    description: "Lưới 2–3 con số hoặc mốc trọng tâm cỡ lớn kèm mô tả và nguồn trích dẫn",
+    group: "humanities_business",
+    suggested_packs: ["humanities_business", "natural_sciences", "literature_history"],
   },
   timeline_strip: {
-    label: "Trục thời gian",
-    subject_packs: ["humanities_business", "literature_history"],
+    label: "Trục thời gian / Giai đoạn",
+    description: "Chuỗi 3–5 mốc lịch sử, chu kỳ kinh tế hoặc quy trình quản trị nối tiếp",
+    group: "humanities_business",
+    suggested_packs: ["humanities_business", "literature_history"],
   },
   cause_effect_matrix: {
-    label: "Nhân quả, đối chiếu",
-    subject_packs: ["humanities_business", "literature_history", "natural_sciences"],
+    label: "Khung Nhân – Quả / Đối chiếu",
+    description: "Hai vế đối xứng trình bày nguyên nhân – hệ quả hoặc hai góc nhìn đối lập",
+    group: "humanities_business",
+    suggested_packs: ["humanities_business", "natural_sciences", "literature_history"],
   },
   source_quote: {
     label: "Trích dẫn nguyên văn",
-    subject_packs: ["humanities_business", "literature_history"],
+    description: "Hộp trích dẫn văn bản, tác phẩm hoặc điều khoản kèm nguồn mục sec_XX",
+    group: "humanities_business",
+    suggested_packs: ["humanities_business", "literature_history"],
   },
-  vocab_card: { label: "Thẻ từ vựng", subject_packs: ["languages"] },
-  grammar_pattern: { label: "Cấu trúc câu", subject_packs: ["languages"] },
-  dialogue_bubbles: { label: "Hội thoại", subject_packs: ["languages"] },
-  error_correction_pair: { label: "Câu sai, câu đúng", subject_packs: ["languages"] },
-  objective_list: { label: "Mục tiêu bài học", subject_packs: ["general"] },
-  key_takeaways: { label: "Ghi nhớ", subject_packs: ["general"] },
-  mini_quiz: { label: "Câu hỏi nhanh", subject_packs: ["general"] },
+  vocab_card: {
+    label: "Thẻ từ vựng & IPA",
+    description: "Từ mục tiêu, từ loại, phiên âm quốc tế /IPA/, nghĩa và câu ví dụ",
+    group: "languages",
+    suggested_packs: ["languages"],
+  },
+  grammar_pattern: {
+    label: "Cấu trúc ngữ pháp",
+    description: "Các khối thành phần câu ghép thành công thức ngữ pháp trực quan",
+    group: "languages",
+    suggested_packs: ["languages"],
+  },
+  dialogue_bubbles: {
+    label: "Hội thoại phân vai",
+    description: "Bong bóng lời thoại 2 nhân vật A – B minh họa ngữ cảnh giao tiếp",
+    group: "languages",
+    suggested_packs: ["languages"],
+  },
+  error_correction_pair: {
+    label: "Đối chiếu Sai ✗ → Đúng ✓",
+    description: "Đặt câu sai phổ biến cạnh câu diễn đạt đúng kèm giải thích ngắn",
+    group: "languages",
+    suggested_packs: ["languages"],
+  },
+  objective_list: {
+    label: "Mục tiêu bài học (Bloom)",
+    description: "Danh sách mục tiêu cần đạt đầu bài gắn với bậc nhận thức Bloom",
+    group: "general",
+    suggested_packs: ["general"],
+  },
+  key_takeaways: {
+    label: "Tóm tắt ghi nhớ",
+    description: "Các ý chốt cuối chương kèm dấu tích kiểm tra",
+    group: "general",
+    suggested_packs: ["general"],
+  },
+  mini_quiz: {
+    label: "Câu hỏi tự kiểm tra nhanh",
+    description: "Trắc nghiệm 3–4 đáp án kèm đáp án đúng và giải thích ngắn",
+    group: "general",
+    suggested_packs: ["general"],
+  },
 };

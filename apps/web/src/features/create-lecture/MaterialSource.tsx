@@ -7,6 +7,7 @@ import { Button } from "@/ui";
 import { pageCountLabel } from "./describe-material";
 import { MaterialInput } from "./MaterialInput";
 import { MaterialPicker } from "./MaterialPicker";
+import { MaterialReading } from "./MaterialReading";
 
 type Mode = "upload" | "existing";
 
@@ -22,6 +23,7 @@ export function MaterialSource({
   onFilesChange,
   onCancelUpload,
   onChoose,
+  onMaterialUpdate,
 }: {
   label: string;
   material: Material | null;
@@ -29,6 +31,8 @@ export function MaterialSource({
   onFilesChange: (files: File[]) => void;
   onCancelUpload: () => void;
   onChoose: (material: Material) => void;
+  /** Tài liệu đang dùng vừa đổi trạng thái đọc. */
+  onMaterialUpdate: (material: Material) => void;
 }) {
   const [mode, setMode] = useState<Mode>("upload");
   const name = useId();
@@ -84,6 +88,9 @@ export function MaterialSource({
         <Button type="button" size="sm" variant="secondary" onClick={cancelUpload}>
           Hủy tải
         </Button>
+      )}
+      {material && (
+        <MaterialReading key={material.id} material={material} onUpdate={onMaterialUpdate} />
       )}
     </div>
   );

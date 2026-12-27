@@ -4,18 +4,16 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import type { User } from "@lecture/design-system";
 import {
-  accountOf,
   ApiError,
-  clearSession,
-  endSession,
+  clearAuthTokens,
+  configureAuthHandlers,
   errorMessage,
-  getAccessToken,
   getMe,
+  getStoredAccessToken,
+  getStoredRefreshToken,
   login,
-  onSessionRejected,
-  saveSession,
-  SESSION_CHANGED,
-  SESSION_EXPIRED,
+  refreshAccessToken,
+  storeAuthTokens,
 } from "@/lib/api";
 
 interface AuthContextValue {
@@ -24,8 +22,6 @@ interface AuthContextValue {
   token: string;
   user: User | null;
   error: string;
-  /** Có phiên đã lưu nhưng chưa kiểm tra được (mất mạng, máy chủ lỗi). */
-  restoreError: string;
   signIn: (email: string, password: string) => Promise<void>;
   signOut: () => void;
   /** Tải lại số credit. */
@@ -39,53 +35,68 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [token, setToken] = useState("");
   const [user, setUser] = useState<User | null>(null);
   const [error, setError] = useState("");
-  const [restoreError, setRestoreError] = useState("");
 
   const signOut = useCallback(() => {
-    endSession(token);
+    clearAuthTokens();
     setToken("");
     setUser(null);
     setError("");
-    setRestoreError("");
-  }, [token]);
+  }, []);
 
   useEffect(() => {
-    onSessionRejected(() => {
-      setToken("");
-      setUser(null);
-      setError(SESSION_EXPIRED);
+    return configureAuthHandlers({
+      onTokensRefreshed: (nextAccess) => setToken(nextAccess),
+      onAuthFailure: signOut,
     });
-    const saved = getAccessToken();
-    if (!saved) {
-      setReady(true);
-      return;
-    }
-    getMe(saved)
-      .then((me) => {
-        // getMe có thể vừa làm mới token, còn tab khác có thể vừa đổi tài khoản.
-        const latest = getAccessToken();
-        if (accountOf(latest) !== me.id) return setRestoreError(SESSION_CHANGED);
-        setToken(latest);
+  }, [signOut]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function restoreSession() {
+      const savedAccess = getStoredAccessToken();
+      const savedRefresh = getStoredRefreshToken();
+      if (!savedAccess && !savedRefresh) {
+        if (!cancelled) setReady(true);
+        return;
+      }
+
+      try {
+        const initialToken = savedAccess || (await refreshAccessToken());
+        if (!initialToken) {
+          if (!cancelled) signOut();
+          return;
+        }
+        const me = await getMe(initialToken);
+        if (cancelled) return;
+        setToken(getStoredAccessToken() ?? initialToken);
         setUser(me);
-      })
-      .catch((err) => {
-        // Chỉ bỏ phiên khi máy chủ từ chối; lỗi mạng hay máy chủ thì giữ để thử lại.
-        const rejected = err instanceof ApiError && (err.status === 401 || err.status === 403);
-        if (!rejected) setRestoreError(errorMessage(err));
-        else if (getAccessToken() === saved) clearSession();
-      })
-      .finally(() => setReady(true));
-  }, []);
+      } catch (err) {
+        if (cancelled) return;
+        if (!(err instanceof ApiError) || (err.status !== 0 && err.status < 500)) {
+          signOut();
+        }
+      } finally {
+        if (!cancelled) setReady(true);
+      }
+    }
+
+    void restoreSession();
+    return () => {
+      cancelled = true;
+    };
+  }, [signOut]);
 
   async function signIn(email: string, password: string) {
     setError("");
     try {
       const res = await login(email, password);
-      saveSession(res);
+      storeAuthTokens(res.access_token, res.refresh_token);
       const me = await getMe(res.access_token);
-      setToken(res.access_token);
+      setToken(getStoredAccessToken() ?? res.access_token);
       setUser(me);
     } catch (err) {
+      clearAuthTokens();
       setError(errorMessage(err));
     }
   }
@@ -95,7 +106,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [token]);
 
   return (
-    <AuthContext.Provider value={{ ready, token, user, error, restoreError, signIn, signOut, refreshUser }}>
+    <AuthContext.Provider value={{ ready, token, user, error, signIn, signOut, refreshUser }}>
       {children}
     </AuthContext.Provider>
   );

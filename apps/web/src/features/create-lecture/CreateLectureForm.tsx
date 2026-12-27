@@ -23,6 +23,7 @@ export function CreateLectureForm({
   onFilesChange,
   onCancelUpload,
   onChooseMaterial,
+  onMaterialUpdate,
   uploading,
   submitting,
   onSubmit,
@@ -40,6 +41,7 @@ export function CreateLectureForm({
   onFilesChange: (files: File[]) => void;
   onCancelUpload: () => void;
   onChooseMaterial: (material: Material) => void;
+  onMaterialUpdate: (material: Material) => void;
   /** Đang tải file: chưa đi tiếp được nhưng vẫn gõ được thông tin. */
   uploading: boolean;
   /** Đang gửi: khóa cả form để nội dung không đổi giữa chừng. */
@@ -58,7 +60,6 @@ export function CreateLectureForm({
     onSubmit();
   }
 
-  // TODO(PR-PIPE-02): Tài liệu đang "processing" thì hỏi lại mỗi 2 giây, chờ "ready" mới đi tiếp.
   return (
     <form onSubmit={handleSubmit}>
       <fieldset disabled={submitting} className="space-y-5">
@@ -69,6 +70,7 @@ export function CreateLectureForm({
           onFilesChange={onFilesChange}
           onCancelUpload={onCancelUpload}
           onChoose={onChooseMaterial}
+          onMaterialUpdate={onMaterialUpdate}
         />
 
         {paged && <PageRangePicker material={material} pages={pages} onChange={onPagesChange} />}
