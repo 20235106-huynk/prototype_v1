@@ -134,7 +134,16 @@ export function PrepareStep({
     setLoadAttempt((attempt) => attempt + 1);
   };
 
-  /** Đọc đủ trang rồi mới đổi nguồn, để dàn ý không chạy trên khoảng trang mới đọc một phần. */
+  const updateMaterial = (next: Material) => {
+    setMaterial((current) => (current?.id === next.id ? next : current));
+    // Có chữ rồi thì bài mới biết tài liệu còn thiếu gì.
+    if (next.indexing_status === "ready") state.reload();
+  };
+
+  /**
+   * Gọi đọc trang trước rồi mới đổi nguồn. Máy chủ còn đang đọc nền thì vẫn lưu nguồn ngay, để rời
+   * trang không mất lựa chọn; dàn ý không chạy được cho tới khi đọc xong.
+   */
   const saveSource = async (source: Material, contentVersion: number) => {
     setMaterial(await readChosenPages(token, source, pages));
     // Đổi sang tài liệu không chia trang thì máy chủ tự xóa khoảng trang cũ.
@@ -248,6 +257,7 @@ export function PrepareStep({
             onFilesChange={upload}
             onCancelUpload={uploader.cancel}
             onChoose={chooseMaterial}
+            onMaterialUpdate={updateMaterial}
           />
           {paged && <PageRangePicker material={material} pages={pages} onChange={changePages} />}
           <CurriculumPicker

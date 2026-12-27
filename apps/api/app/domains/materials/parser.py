@@ -6,7 +6,7 @@ import re
 import threading
 import unicodedata
 from collections import Counter
-from collections.abc import Iterable, Iterator
+from collections.abc import Coroutine, Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -23,6 +23,7 @@ from pptx.presentation import Presentation as PptxPresentation
 
 from app.core.config import settings
 from app.domains.materials import images as material_images
+from app.domains.materials import isolated
 from app.domains.materials.images import (
     ExtractedImage,
     ImageTooLargeError,
@@ -50,6 +51,13 @@ PAGED_EXTENSIONS = IMAGE_EXTENSIONS | PDF_EXTENSIONS | {".pptx"}
 
 PREVIEW_WIDTH = 480
 OCR_CONCURRENCY = 3
+# Mỗi mục tốn một lần gọi LLM để tóm tắt. 500 mục là khoảng 1,5 triệu ký tự, tức một file Word
+# chừng 800 trang; mục lục của ngần ấy mục cũng gần đầy ngữ cảnh của LLM lúc lên dàn ý.
+MAX_SECTIONS = 500
+SECTION_CHARS = 3000
+MAX_TEXT_CHARS = MAX_SECTIONS * SECTION_CHARS
+# Ghi vào PDF ghép từ ảnh chụp, để lúc OCR lấy lại đúng ảnh gốc thay vì vẽ lại trang.
+_PHOTO_SET = "lecture-studio-photos"
 # Tiêu đề do máy tự đặt, không phải tiêu đề thật của tài liệu.
 _AUTO_HEADING = re.compile(r"(?:Page|Slide|Trang|Section)\s+\d+(?:\s*\(.*\))?", re.IGNORECASE)
 SCAN_COVERAGE = 0.8
@@ -145,6 +153,8 @@ def _reading_photo(name: str) -> Iterator[None]:
             f"{name} có định dạng chưa hỗ trợ (HEIC hoặc AVIF). "
             "Vui lòng chuyển sang JPG hoặc PNG rồi tải lên."
         ) from exc
+    except MemoryError:
+        raise
     except Exception as exc:
         raise _unreadable(
             f"{name} bị hỏng, không mở được. Vui lòng chụp hoặc chọn lại."
@@ -163,6 +173,7 @@ def images_to_pdf(images: list[bytes]) -> tuple[bytes, list[bytes]]:
 
     with _FITZ_LOCK:
         doc = fitz.open()
+        doc.set_metadata({"subject": _PHOTO_SET})
         for jpeg, (width, height) in zip(jpegs, sizes, strict=True):
             page = doc.new_page(width=width, height=height)
             page.insert_image(page.rect, stream=jpeg)
@@ -189,14 +200,23 @@ def _unreadable(detail: str) -> HTTPException:
     return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=detail)
 
 
+def too_long() -> HTTPException:
+    return _unreadable(
+        "Tài liệu quá dài, không đọc hết được trong một lần. "
+        "Vui lòng tách thành nhiều file, mỗi file vài chương."
+    )
+
+
 @contextmanager
 def _reading(kind: str) -> Iterator[None]:
     """File hỏng làm thư viện đọc ném đủ loại lỗi; giáo viên cần một câu 422 dễ hiểu."""
     try:
         yield
-    except HTTPException:
+    except (HTTPException, MemoryError):
         raise
     except Exception as exc:
+        if "alloc" in str(exc):  # MuPDF báo hết RAM bằng lỗi thường: "malloc (N bytes) failed"
+            raise MemoryError from exc
         raise _unreadable(
             f"File {kind} bị hỏng hoặc không đúng định dạng, không mở được. "
             "Vui lòng lưu lại file rồi tải lên."
@@ -390,7 +410,13 @@ def _draw_page(page: fitz.Page, zoom: float, image_limit: int) -> fitz.Pixmap:
         )
     largest = math.sqrt(material_images.MAX_PIXELS / (page.rect.width * page.rect.height))
     zoom = min(zoom, largest)
-    return page.get_pixmap(matrix=fitz.Matrix(zoom, zoom))
+    fitz.TOOLS.reset_mupdf_warnings()
+    pixmap = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom))
+    # Thiếu RAM để giải mã một hình thì MuPDF bỏ hình đó và chỉ ghi cảnh báo. Trang thiếu hình mà
+    # vẫn đem OCR thì mất chữ mà không ai biết.
+    if "alloc" in fitz.TOOLS.mupdf_warnings():
+        raise MemoryError
+    return pixmap
 
 
 def _image_png(doc: fitz.Document, xref: int, smask: int) -> tuple[bytes, bytes | None] | None:
@@ -461,7 +487,30 @@ def _cut_pdf(content: bytes, first: int, last: int) -> bytes:
 
 
 def _draw_for_ocr(page: fitz.Page, image_limit: int) -> bytes:
+    """Ảnh gửi OCR: ảnh JPEG gốc nếu PDF do images_to_pdf ghép, còn lại vẽ trang thành PNG."""
+    images = page.get_images()
+    if page.parent.metadata.get("subject") == _PHOTO_SET and len(images) == 1:
+        photo = page.parent.extract_image(images[0][0])
+        if photo and photo["ext"] == "jpeg":
+            return photo["image"]
     return _draw_page(page, 150 / 72, image_limit).tobytes("png")
+
+
+def pages_to_ocr(content: bytes, pages: Iterable[int]) -> list[int]:
+    """Những trang trong `pages` sẽ phải gửi OCR, theo đúng cách chọn của _scan_pdf.
+
+    Chỉ đọc lớp chữ, không vẽ trang nào, nên đủ nhanh để gọi ngay trong request.
+    """
+    found: list[int] = []
+    with _reading("PDF"), _FITZ_LOCK, fitz.open(stream=content, filetype="pdf") as doc:
+        for number in pages:
+            page = doc.load_page(number - 1)
+            text = (page.get_text("text") or "").strip()
+            if _too_little_text(text) or (
+                not settings.OCR_MOCK_MODE and _needs_vision_ocr(page, text)
+            ):
+                found.append(number)
+    return found
 
 
 def _scan_pdf(content: bytes, first: int, last: int) -> list[tuple[int, str, bytes | None]]:
@@ -494,9 +543,25 @@ def _scan_pdf(content: bytes, first: int, last: int) -> list[tuple[int, str, byt
     return pages
 
 
+async def _gather_or_stop[T](jobs: Iterable[Coroutine[Any, Any, T]]) -> list[T]:
+    """Như asyncio.gather, nhưng một trang lỗi thì hủy các trang còn lại, khỏi tốn tiền thêm."""
+    try:
+        async with asyncio.TaskGroup() as group:
+            tasks = [group.create_task(job) for job in jobs]
+    except ExceptionGroup as errors:
+        raise errors.exceptions[0] from errors
+    return [task.result() for task in tasks]
+
+
 class DocumentProcessor:
-    def __init__(self, ocr_service: OCRService | None = None) -> None:
+    def __init__(
+        self,
+        ocr_service: OCRService | None = None,
+        *,
+        optional_ocr_timeout: float | None = None,
+    ) -> None:
         self.ocr = ocr_service or OCRService()
+        self.optional_ocr_timeout = optional_ocr_timeout or OPTIONAL_OCR_TIMEOUT_SEC
 
     async def process(
         self,
@@ -532,11 +597,11 @@ class DocumentProcessor:
             return self._paged_result([(1, ocr_md)], page_count=1, ocr_used=True)
 
         if ext == ".docx":
-            text, images = await asyncio.to_thread(_read_docx, content)
+            text, images = await isolated.run(_read_docx, content)
             return replace(self._unpaged_result(text), images=images)
 
         if ext == ".pptx":
-            slides, images = await asyncio.to_thread(_read_pptx, content, page_range)
+            slides, images = await isolated.run(_read_pptx, content, page_range)
             first, last = page_range or (1, len(slides))
             result = self._paged_result(
                 list(enumerate(slides, start=1))[first - 1 : last],
@@ -546,7 +611,7 @@ class DocumentProcessor:
             )
             return replace(result, images=images)
 
-        total = await asyncio.to_thread(pdf_page_count, content)
+        total = await isolated.run(pdf_page_count, content)
         if page_range is None and total > settings.OCR_MAX_PAGES:
             return ProcessedMaterial(
                 text="",
@@ -556,10 +621,10 @@ class DocumentProcessor:
                 needs_page_range=True,
             )
         first, last = page_range or (1, total)
-        images = await asyncio.to_thread(_read_pdf_images, content, first, last)
+        images = await isolated.run(_read_pdf_images, content, first, last)
         if settings.PARSER_BACKEND in {"docling_http", "mineru_http"} and settings.PARSER_SERVICE_URL:
             if (first, last) != (1, total):
-                content = await asyncio.to_thread(_cut_pdf, content, first, last)
+                content = await isolated.run(_cut_pdf, content, first, last)
             result = await self._parse_pdf_via_sidecar(
                 filename=filename, content=content, first=first, last=last, total=total
             )
@@ -578,8 +643,8 @@ class DocumentProcessor:
                 )
             return number, markdown
 
-        pages = await asyncio.gather(*(read(n, image) for n, image in enumerate(images, start=1)))
-        return self._paged_result(list(pages), page_count=len(images), ocr_used=True)
+        pages = await _gather_or_stop(read(n, image) for n, image in enumerate(images, start=1))
+        return self._paged_result(pages, page_count=len(images), ocr_used=True)
 
     async def _parse_pdf_via_sidecar(
         self, *, filename: str, content: bytes, first: int, last: int, total: int
@@ -591,6 +656,8 @@ class DocumentProcessor:
             resp.raise_for_status()
             data = resp.json()
         markdown = self._clean_text(str(data.get("markdown") or data.get("text") or ""))
+        if len(markdown) > MAX_TEXT_CHARS:
+            raise too_long()
         # Sidecar không cho biết chữ thuộc trang nào, nên mỗi mục mang cả khoảng đã gửi.
         sections = self._page_sections(markdown, first, last, "Page")
         return ProcessedMaterial(
@@ -605,27 +672,26 @@ class DocumentProcessor:
         self, content: bytes, *, first: int, last: int, total: int
     ) -> ProcessedMaterial:
         """Đọc lớp chữ trên CPU, chỉ gọi OCR cho trang scan, vỡ font hoặc bị trộn hai cột."""
-        scanned = await asyncio.to_thread(_scan_pdf, content, first, last)
+        scanned = await isolated.run(_scan_pdf, content, first, last)
         markdowns = {number: f"## Page {number}\n\n{text}" for number, text, _ in scanned}
-        ocr_used = False
+        limit = asyncio.Semaphore(OCR_CONCURRENCY)
 
         async def read(number: int, image: bytes) -> str:
+            mime = "image/jpeg" if image.startswith(b"\xff\xd8") else "image/png"
             return await self.ocr.extract_markdown_from_image(
-                image_bytes=image, mime_type="image/png", page_label=f"Page {number}"
+                image_bytes=image, mime_type=mime, page_label=f"Page {number}"
             )
 
-        # Trang scan đọc trước: lỗi thì cả lần đọc lỗi, khỏi tốn tiền cho trang đã đủ chữ.
-        optional: list[tuple[int, str, bytes]] = []
-        for number, text, image in scanned:
-            if image is None:
-                continue
-            if _too_little_text(text):
+        async def read_scan(number: int, image: bytes) -> None:
+            async with limit:
                 markdowns[number] = await read(number, image)
-                ocr_used = True
-            else:
-                optional.append((number, text, image))
 
-        limit = asyncio.Semaphore(OCR_CONCURRENCY)
+        # Trang scan đọc trước: lỗi thì cả lần đọc lỗi, khỏi tốn tiền cho trang đã đủ chữ.
+        to_ocr = [page for page in scanned if page[2] is not None]
+        scans = [(number, image) for number, text, image in to_ocr if _too_little_text(text)]
+        optional = [page for page in to_ocr if not _too_little_text(page[1])]
+        await _gather_or_stop(read_scan(*page) for page in scans)
+        ocr_used = bool(scans)
         ocr_failed = False
 
         async def improve(number: int, text: str, image: bytes) -> None:
@@ -635,7 +701,7 @@ class DocumentProcessor:
                 if ocr_failed:  # tránh chờ hết hạn từng trang
                     return
                 try:
-                    async with asyncio.timeout(OPTIONAL_OCR_TIMEOUT_SEC):
+                    async with asyncio.timeout(self.optional_ocr_timeout):
                         markdown = await read(number, image)
                 except Exception:
                     logger.warning("OCR lỗi ở trang %s, giữ lớp chữ", number, exc_info=True)
@@ -650,6 +716,8 @@ class DocumentProcessor:
 
     def _unpaged_result(self, raw_text: str) -> ProcessedMaterial:
         cleaned = self._clean_text(raw_text)
+        if len(cleaned) > MAX_TEXT_CHARS:  # chặn trước khi chia mục
+            raise too_long()
         sections = self._split_sections(cleaned)
         for section in sections:
             section.update(page_start=None, page_end=None)
@@ -675,6 +743,8 @@ class DocumentProcessor:
         label: str = "Page",
     ) -> ProcessedMaterial:
         """Tách mục theo từng trang để số trang của mỗi mục chính xác."""
+        if sum(len(markdown) for _, markdown in pages) > MAX_TEXT_CHARS:
+            raise too_long()
         texts: list[str] = []
         sections: list[dict[str, Any]] = []
         for number, markdown in pages:
@@ -748,7 +818,7 @@ class DocumentProcessor:
         return [*chunks, text] if text else chunks
 
     @staticmethod
-    def _split_sections(text: str, max_chars: int = 3000) -> list[dict[str, Any]]:
+    def _split_sections(text: str, max_chars: int = SECTION_CHARS) -> list[dict[str, Any]]:
         if not text:
             return []
 
