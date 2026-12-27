@@ -76,6 +76,24 @@ Làm theo hướng dẫn từng lệnh trong [infra/runpod/README.md](../infra/r
 - Đặt giới hạn `workers_max` vừa phải trên Runpod (ví dụ `2` hoặc `3` worker mỗi endpoint) để kiểm soát trần chi phí theo giờ cao điểm.
 - Cài lịch chạy `pg_dump` sao lưu PostgreSQL mỗi ngày.
 
+### Mẫu CORS cho bucket Cloudflare R2
+
+Dán vào **R2 → chọn bucket → Settings → CORS Policy**, làm cho cả `lecture-assets` và `lecture-private`. Đổi `https://tenmien.com` thành tên miền thật, không có dấu `/` ở cuối.
+
+```json
+[
+  {
+    "AllowedOrigins": ["https://tenmien.com"],
+    "AllowedMethods": ["GET", "HEAD"],
+    "AllowedHeaders": ["Range"],
+    "ExposeHeaders": ["Content-Length", "Content-Range", "Accept-Ranges", "ETag"],
+    "MaxAgeSeconds": 3600
+  }
+]
+```
+
+`Range` cho phép trình phát video xin từng đoạn của file khi tua.
+
 ---
 
 ## 5. Lộ trình công việc tiếp theo
