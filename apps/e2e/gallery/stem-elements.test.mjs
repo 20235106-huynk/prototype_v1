@@ -37,7 +37,7 @@ test("không có khối thì slide y như cũ", () => {
 
 test("khối chưa có bản vẽ thì bỏ qua, khối bên cạnh vẫn hiện", () => {
   const markup = renderSlide({
-    slide: { elements: [{ type: "code_spotlight", code: "x", language: "py" }, theorem({})] },
+    slide: { elements: [{ type: "key_takeaways", items: ["x"] }, theorem({})] },
   });
   assert.equal(markup.match(/data-element=/g).length, 1);
 });

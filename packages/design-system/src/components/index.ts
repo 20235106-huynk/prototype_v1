@@ -4,5 +4,7 @@ export * from "./fit-slide";
 export * from "./text-metrics";
 export * from "./elements/inline-math";
 export * from "./elements/element-fit";
+export * from "./elements/cs-fit";
 export * from "./elements/StemElements";
+export * from "./elements/CsElements";
 export * from "./elements/ElementRenderer";

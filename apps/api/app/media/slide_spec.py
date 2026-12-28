@@ -468,7 +468,16 @@ class SlideDeckSpec(BaseModel):
 # Phải khớp với `shownElements` trong packages/design-system/src/components/elements/element-fit.ts.
 _HIDDEN_ELEMENT_LAYOUTS = frozenset({"title", "two_column", "visual_focus"})
 _DRAWN_ELEMENT_TYPES = frozenset(
-    {"theorem_box", "formula_legend", "step_derivation", "pitfall_alert"}
+    {
+        "theorem_box",
+        "formula_legend",
+        "step_derivation",
+        "pitfall_alert",
+        "code_spotlight",
+        "io_trace",
+        "flow_diagram",
+        "complexity_chips",
+    }
 )
 
 
@@ -500,6 +509,31 @@ def _element_text_parts(element: SlideElement) -> list[str | None]:
         return parts
     if isinstance(element, PitfallAlertElement):
         return [element.title, element.mistake, element.fix]
+    if isinstance(element, CodeSpotlightElement):
+        return [element.filename, element.language, element.code, element.caption]
+    if isinstance(element, IoTraceElement):
+        return [
+            element.title,
+            element.input_label,
+            element.input,
+            element.output_label,
+            element.output,
+            element.note,
+        ]
+    if isinstance(element, FlowDiagramElement):
+        parts = [element.title]
+        for node in element.nodes:
+            parts.extend([node.label, node.sublabel])
+        for edge in element.edges:
+            parts.append(edge.label)
+        return parts
+    if isinstance(element, ComplexityChipsElement):
+        return [
+            element.time_complexity,
+            element.space_complexity,
+            *element.pros,
+            *element.tradeoffs,
+        ]
     return []
 
 

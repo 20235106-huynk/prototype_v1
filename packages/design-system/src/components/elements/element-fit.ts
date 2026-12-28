@@ -20,6 +20,7 @@ import {
   sum,
 } from "../text-metrics.ts";
 import { splitInlineMath } from "./inline-math.ts";
+import { csElementFontSizes, csElementHeight } from "./cs-fit.ts";
 
 /** Bố cục không vẽ khối chuyên môn; phải khớp với `visible_elements` ở `apps/api/app/media/slide_spec.py`. */
 const HIDDEN_ELEMENT_LAYOUTS = new Set<SlideLayout>(["title", "two_column", "visual_focus"]);
@@ -30,6 +31,10 @@ const DRAWN_ELEMENT_TYPES = new Set<SlideElementType>([
   "formula_legend",
   "step_derivation",
   "pitfall_alert",
+  "code_spotlight",
+  "io_trace",
+  "flow_diagram",
+  "complexity_chips",
 ]);
 
 /** Trả các khối thật sự được vẽ trên slide; bố cục title, two_column, visual_focus trả mảng rỗng. */
@@ -387,6 +392,11 @@ export function elementsHeight(elements: SlideElement[], width: number, scale: n
         return stepDerivationHeight(el, width, scale);
       case "pitfall_alert":
         return pitfallAlertHeight(el, width, scale);
+      case "code_spotlight":
+      case "io_trace":
+      case "flow_diagram":
+      case "complexity_chips":
+        return csElementHeight(el, width, scale);
       default:
         return 0;
     }
@@ -394,26 +404,32 @@ export function elementsHeight(elements: SlideElement[], width: number, scale: n
   return sum(heights) + ELEMENT_SIZES.gap * scale * (elements.length - 1);
 }
 
+export interface ElementFontSizes {
+  text: number[];
+  code: number[];
+}
+
 /** Cỡ chữ chính (trước khi thu) của từng khối, để fitSlide xét `tooDense`. Không gồm nhãn, đơn vị. */
-export function elementTextSizes(elements: SlideElement[], width: number): number[] {
-  const sizes: number[] = [];
+export function elementTextSizes(elements: SlideElement[], width: number): ElementFontSizes {
+  const text: number[] = [];
+  const code: number[] = [];
   for (const el of elements) {
     switch (el.type) {
       case "theorem_box": {
         const s = ELEMENT_SIZES.theorem;
-        sizes.push(s.textFontSize);
+        text.push(s.textFontSize);
         if (el.formula_latex?.trim()) {
           const inner = Math.max(120, width - 2 * s.padX - s.borderLeft - 2 * s.formulaPadX);
-          sizes.push(fitFormulaSize(el.formula_latex, inner, s.formulaMaxSize) * KATEX_SCALE);
+          text.push(fitFormulaSize(el.formula_latex, inner, s.formulaMaxSize) * KATEX_SCALE);
         }
         break;
       }
       case "formula_legend": {
         const s = ELEMENT_SIZES.formulaLegend;
         const inner = Math.max(120, width - 2 * s.padX - 2 * s.formulaPadX);
-        sizes.push(fitFormulaSize(el.formula_latex, inner, s.formulaMaxSize) * KATEX_SCALE);
+        text.push(fitFormulaSize(el.formula_latex, inner, s.formulaMaxSize) * KATEX_SCALE);
         if (el.items.length > 0) {
-          sizes.push(s.meaningFontSize);
+          text.push(s.meaningFontSize);
         }
         break;
       }
@@ -429,19 +445,28 @@ export function elementTextSizes(elements: SlideElement[], width: number): numbe
               120,
               innerWidth - 2 * s.stepPadX - 2 - labelW - s.labelGap
             );
-            sizes.push(fitFormulaSize(step.expression, exprInner, s.exprFormulaMaxSize) * KATEX_SCALE);
+            text.push(fitFormulaSize(step.expression, exprInner, s.exprFormulaMaxSize) * KATEX_SCALE);
           } else {
-            sizes.push(s.exprFontSize);
+            text.push(s.exprFontSize);
           }
         }
         break;
       }
       case "pitfall_alert": {
         const s = ELEMENT_SIZES.pitfall;
-        sizes.push(s.textFontSize);
+        text.push(s.textFontSize);
+        break;
+      }
+      case "code_spotlight":
+      case "io_trace":
+      case "flow_diagram":
+      case "complexity_chips": {
+        const sizes = csElementFontSizes(el);
+        text.push(...sizes.text);
+        code.push(...sizes.code);
         break;
       }
     }
   }
-  return sizes;
+  return { text, code };
 }
