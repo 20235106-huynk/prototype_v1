@@ -28,5 +28,5 @@ Hai worker dùng chung base image `runpod/pytorch:3.1.1-cu1281-torch280-ubuntu24
 ## Đánh đổi
 - Qwen4 FP8 trên L40S 48 GB khá sát và không có trong danh sách GPU của vLLM. Nếu tràn thì phải dùng H100, chi phí cao hơn.
 - Base image CUDA 12.8 chỉ chạy trên máy Runpod có driver đủ mới.
-- Đổi sang FLUX.2 phải sửa `handler.py` (`Flux2KleinPipeline`), làm ở `PR-AI-02`.
-- Giá trị mặc định trong `config.py` và `.env.example` vẫn là tên model cũ cho tới khi `PR-AI-02` và `PR-AI-06` xong.
+- `PR-AI-02` đã đổi `handler.py` sang `Flux2KleinPipeline` và cập nhật mặc định trong `config.py`, `.env.example`, nhưng vẫn **chưa chạy thử trên GPU thật**.
+- Các cấu hình của LLM/TTS vẫn chờ nghiệm thu ở `PR-AI-06`.

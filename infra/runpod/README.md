@@ -2,9 +2,9 @@
 
 Kiến trúc chuẩn tách 3 model AI thành **3 Runpod Serverless Endpoint** độc lập (chọn **Secure Cloud**, bật **FlashBoot**, `--workers-min 0` để **scale-to-zero** không tốn tiền lúc nhàn rỗi).
 
-> Lý do chọn từng model: [ADR 007](../../spec/decisions/007-ai-model-choices.md). Các model này **chưa được chạy thử trên Runpod**; việc nghiệm thu nằm ở thẻ `PR-AI-02`, `PR-AI-03` và `PR-AI-06`.
+> Lý do chọn từng model: [ADR 007](../../spec/decisions/007-ai-model-choices.md). Các model này **chưa được chạy thử trên Runpod**; việc nghiệm thu nằm ở các thẻ sau (`PR-AI-03`, `PR-AI-06` và phần chạy thử GPU của worker hình).
 >
-> `image_worker` hiện vẫn dùng pipeline của FLUX.1. Chỉ đặt `IMAGE_MODEL_ID` sang FLUX.2 như lệnh mẫu bên dưới sau khi `PR-AI-02` xong.
+> Code `image_worker` đã đổi sang `Flux2KleinPipeline` (`black-forest-labs/FLUX.2-klein-4B`), nhưng **CHƯA được chạy thử trên GPU thật**. Giữ `IMAGE_GEN_ENABLED=false` trên server tới khi nghiệm thu xong trên GPU.
 
 > **Image build sẵn**: GitHub Actions (`.github/workflows/runpod-workers.yml`) build, kiểm tra và push hai worker lên `ghcr.io/20235106-huynk/lecture-flux-worker` và `ghcr.io/20235106-huynk/lecture-tts-worker`, tag là mã commit đầy đủ. Dùng các image này cho `--image` thì không cần build trên máy. Hai package phải để public thì Runpod mới tải được mà không cần đăng nhập.
 

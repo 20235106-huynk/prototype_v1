@@ -14,7 +14,7 @@ WORKDIR /app
 # cũng ghim đúng bản đã chạy thử, tránh bản mới làm hỏng.
 RUN pip3 install --no-cache-dir \
     "runpod~=1.7.6" \
-    "diffusers>=0.31.0" \
+    "diffusers==0.43.0" \
     "transformers==5.27.1" \
     "accelerate>=1.0.0" \
     "sentencepiece" \

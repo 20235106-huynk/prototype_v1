@@ -110,7 +110,7 @@ Hình vẽ từ thông số sửa được: giáo viên bấm **Sửa hình**, �
 
 Nếu không nơi nào có, slide vẫn đủ chữ và bố cục, còn chỗ đặt hình là một khung xám kèm gợi ý nên minh họa điều gì. Giáo viên có thể:
 
-- **Tạo bằng AI**, 2 credit mỗi hình. Có thể sửa gợi ý trước khi tạo, và chọn nhiều khung để tạo một lượt. Trước khi bấm tạo, giao diện báo rõ hai điều: (1) đây là hình minh họa không chữ, luôn gắn nhãn `Hình AI` trong trình sửa để giáo viên kiểm tra (ở môn có hình vẽ từ thông số thì nhắc thêm không nên dùng hình AI cho sơ đồ cần số liệu chính xác), và (2) **hình tạo ra sẽ được lưu vào kho hình chung của môn học** (ẩn câu gợi ý và người tạo) để các bài giảng sau dùng lại.
+- **Tạo bằng AI**, 2 credit mỗi hình. Có thể sửa gợi ý trước khi tạo, và chọn nhiều khung để tạo một lượt. Trước khi bấm tạo, giao diện báo rõ hai điều: (1) đây là hình minh họa không chữ, luôn gắn nhãn `Hình AI` trong trình sửa để giáo viên kiểm tra (ở môn có hình vẽ từ thông số thì nhắc thêm không nên dùng hình AI cho sơ đồ cần số liệu chính xác), và (2) **hình tạo ra sẽ được lưu vào kho hình chung của môn học** (ẩn câu gợi ý và người tạo) để các bài giảng sau dùng lại. Khi máy chủ tắt tính năng này (`IMAGE_GEN_ENABLED=false`), lựa chọn này được ẩn khỏi giao diện; giáo viên vẫn tự thêm hình hoặc gỡ hình bình thường.
 - **Thêm hình của tôi**, miễn phí, dùng hình giáo viên tự tìm hoặc ảnh chụp riêng của trường lớp; hình này luôn riêng tư, không đưa vào kho chung.
 - **Gỡ hình**, miễn phí, xóa hình đang gắn trên slide (kể cả hình trích nhầm từ tài liệu gốc) để trả về khung chờ hình.
 

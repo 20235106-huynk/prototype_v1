@@ -118,6 +118,8 @@ export function SlideStudio({
   if (!slide) return null;
   const currentLocked = isSlideLocked(slide.slide_id);
   const isUnsavedNew = isNewSlide(slide.slide_id);
+  // Chưa tải xong estimate thì vẫn hiện, để ô đang gõ không biến mất.
+  const aiImages = estimate?.image_generation_enabled !== false;
   const atMaxSlides =
     estimate !== null && slides.length >= estimate.max_deck_slides;
   const needsReviewUnchecked =
@@ -343,6 +345,7 @@ export function SlideStudio({
             <SlideImageBox
               slide={slide}
               costPerImage={estimate?.image_cost_per_slide ?? null}
+              aiImages={aiImages}
               disabled={busy || currentLocked || isUnsavedNew}
               hintDisabled={currentLocked}
               aiDisabled={aiBusy || isUnsavedNew}
@@ -402,16 +405,18 @@ export function SlideStudio({
           </div>
         </fieldset>
 
-        <ImageBatchPanel
-          slides={slides}
-          isSlideLocked={isSlideLocked}
-          costPerImage={estimate?.image_cost_per_slide ?? null}
-          disabled={locked || busy}
-          aiDisabled={aiBusy}
-          creating={creatingImages}
-          warnAiFigure={warnAiFigure}
-          onCreate={onCreateImages}
-        />
+        {aiImages && (
+          <ImageBatchPanel
+            slides={slides}
+            isSlideLocked={isSlideLocked}
+            costPerImage={estimate?.image_cost_per_slide ?? null}
+            disabled={locked || busy}
+            aiDisabled={aiBusy}
+            creating={creatingImages}
+            warnAiFigure={warnAiFigure}
+            onCreate={onCreateImages}
+          />
+        )}
       </CardContent>
     </Card>
   );

@@ -10,6 +10,7 @@ import { shownHint } from "./image-requests";
 export function SlideImageBox({
   slide,
   costPerImage,
+  aiImages = true,
   disabled,
   hintDisabled = false,
   aiDisabled,
@@ -24,6 +25,8 @@ export function SlideImageBox({
 }: {
   slide: SlideSpec;
   costPerImage: number | null;
+  /** Bật/tắt tạo hình bằng AI theo cấu hình máy chủ. */
+  aiImages?: boolean;
   /** Slide đang được xử lý: khóa mọi thao tác hình. */
   disabled: boolean;
   /** Khóa ô gợi ý khi slide đang được AI xử lý. */
@@ -52,49 +55,59 @@ export function SlideImageBox({
       </p>
       {unsavedNew && (
         <p className="text-xs text-fg-muted">
-          Đang chờ lưu slide mới, lưu xong mới tạo hoặc thêm hình được.
+          {aiImages
+            ? "Đang chờ lưu slide mới, lưu xong mới tạo hoặc thêm hình được."
+            : "Đang chờ lưu slide mới, lưu xong mới thêm hình được."}
         </p>
       )}
-      <div>
-        <FieldLabel htmlFor="slide-image-hint">Gợi ý hình cho AI</FieldLabel>
-        <Textarea
-          id="slide-image-hint"
-          rows={2}
-          maxLength={1000}
-          placeholder="Để trống thì AI vẽ theo tên slide."
-          disabled={hintDisabled}
-          value={shownHint(slide)}
-          onChange={(e) => onHintChange(e.target.value)}
-        />
-      </div>
+      {aiImages && (
+        <div>
+          <FieldLabel htmlFor="slide-image-hint">Gợi ý hình cho AI</FieldLabel>
+          <Textarea
+            id="slide-image-hint"
+            rows={2}
+            maxLength={1000}
+            placeholder="Để trống thì AI vẽ theo tên slide."
+            disabled={hintDisabled}
+            value={shownHint(slide)}
+            onChange={(e) => onHintChange(e.target.value)}
+          />
+        </div>
+      )}
       {slide.image_source === "drawn" && slide.figure && (
         <FigureEditor key={slide.slide_id} figure={slide.figure} onSave={onUpdateFigure} />
       )}
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          loading={creating}
-          disabled={disabled || aiDisabled}
-          onClick={onCreate}
-        >
-          Tạo bằng AI{costPerImage !== null && ` (${costPerImage} credit)`}
-        </Button>
-        {hasImage && (
-          <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={onRemove}>
-            Gỡ hình
-          </Button>
-        )}
-        {warnAiFigure && (
-          <span className="text-xs text-fg-muted">
-            Hình AI có thể sai chi tiết, không nên dùng cho sơ đồ cần số liệu chính xác.
-          </span>
-        )}
-      </div>
-      <p className="text-xs text-fg-muted">
-        Hình minh họa AI không có chữ và sẽ được lưu vào kho hình chung của môn học.
-      </p>
+      {(aiImages || hasImage) && (
+        <div className="flex flex-wrap items-center gap-2">
+          {aiImages && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              loading={creating}
+              disabled={disabled || aiDisabled}
+              onClick={onCreate}
+            >
+              Tạo bằng AI{costPerImage !== null && ` (${costPerImage} credit)`}
+            </Button>
+          )}
+          {hasImage && (
+            <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={onRemove}>
+              Gỡ hình
+            </Button>
+          )}
+          {aiImages && warnAiFigure && (
+            <span className="text-xs text-fg-muted">
+              Hình AI có thể sai chi tiết, không nên dùng cho sơ đồ cần số liệu chính xác.
+            </span>
+          )}
+        </div>
+      )}
+      {aiImages && (
+        <p className="text-xs text-fg-muted">
+          Hình minh họa AI không có chữ và sẽ được lưu vào kho hình chung của môn học.
+        </p>
+      )}
       <FieldLabel htmlFor="slide-image">Thêm hình của tôi (miễn phí)</FieldLabel>
       <Input
         id="slide-image"

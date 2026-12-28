@@ -1571,9 +1571,9 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `infra/runpod/image_worker/handler.py` & `Dockerfile`
   - `apps/api/app/core/config.py` & `.env.example`
 - **Checklist triển khai & Review PR**:
-  - [ ] Đổi `FluxPipeline` sang `Flux2KleinPipeline` với `black-forest-labs/FLUX.2-klein-4B` (4 bước, `guidance_scale=1.0`), ghim phiên bản `diffusers` có pipeline này; đổi giá trị mặc định của `IMAGE_MODEL_ID` và `IMAGE_GEN_MODEL`
-  - [ ] Giới hạn `width` và `height` nằm trong khoảng `256..1280` và tự làm tròn về bội số của `16` (yêu cầu bắt buộc của kiến trúc DiT trong FLUX)
-  - [ ] Bọc lời gọi `pipe(...)` trong `torch.inference_mode()` và bắt riêng `torch.cuda.OutOfMemoryError` → tự gọi `torch.cuda.empty_cache()` rồi trả JSON lỗi gọn để worker vẫn sống nhận job kế tiếp
+  - [x] Đổi `FluxPipeline` sang `Flux2KleinPipeline` với `black-forest-labs/FLUX.2-klein-4B` (4 bước, `guidance_scale=1.0`), ghim phiên bản `diffusers` có pipeline này; đổi giá trị mặc định của `IMAGE_MODEL_ID` và `IMAGE_GEN_MODEL`
+  - [x] Giới hạn `width` và `height` nằm trong khoảng `256..1280` và tự làm tròn về bội số của `16` (yêu cầu bắt buộc của kiến trúc DiT trong FLUX)
+  - [x] Bọc lời gọi `pipe(...)` trong `torch.inference_mode()` và bắt riêng `torch.cuda.OutOfMemoryError` → tự gọi `torch.cuda.empty_cache()` rồi trả JSON lỗi gọn để worker vẫn sống nhận job kế tiếp
   - [ ] Build, đẩy image lên registry và chạy kiểm thử thực tế trên Runpod Serverless với `IMAGE_GEN_MOCK_MODE=false` cho cả ảnh cảnh nền và ảnh sticker tách nền `RGBA`
   - [ ] Review PR: Đính kèm log thời gian phản hồi thực tế ở trạng thái warm (<5 giây/ảnh) và ảnh mẫu sinh ra vào mô tả PR
 

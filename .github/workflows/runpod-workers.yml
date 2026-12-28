@@ -36,7 +36,7 @@ jobs:
             # trên nền trắng phải ra nền trong suốt.
             smoke: |
               import runpod, torch
-              from diffusers import FluxPipeline
+              from diffusers import Flux2KleinPipeline
               from PIL import Image, ImageDraw
               from background import remove_background
               image = Image.new('RGB', (512, 512), 'white')
