@@ -11,7 +11,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Query, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import load_only, selectinload
 
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal, get_db
@@ -68,6 +68,8 @@ NULLABLE_FIELDS = {"material_id", "curriculum_item_id", "source_page_start", "so
 END_EVENTS = {"completed", "failed", "cancelled"}
 # Sự kiện của lần chạy khác có thể tới dồn dập: chỉ hỏi DB tối đa một lần mỗi khoảng này.
 FINISH_CHECK_SEC = 5.0
+# Số bài tối đa trả về trong danh sách bài giảng.
+LIST_LECTURES_LIMIT = 500
 
 
 @router.post("", response_model=LectureDetail, status_code=status.HTTP_201_CREATED)
@@ -128,10 +130,39 @@ async def list_lectures(
 ) -> list[LectureSummary]:
     result = await db.execute(
         select(Lecture)
-        .options(selectinload(Lecture.jobs))
+        .options(
+            load_only(
+                Lecture.id,
+                Lecture.material_id,
+                Lecture.title,
+                Lecture.grade_level,
+                Lecture.duration_minutes,
+                Lecture.subject_pack,
+                Lecture.language,
+                Lecture.status,
+                Lecture.created_at,
+                Lecture.updated_at,
+                raiseload=True,
+            ),
+            selectinload(Lecture.jobs).load_only(
+                LectureJob.id,
+                LectureJob.lecture_id,
+                LectureJob.kind,
+                LectureJob.status,
+                LectureJob.progress,
+                LectureJob.credit_cost,
+                LectureJob.target_slide_ids,
+                LectureJob.agent_trace,
+                LectureJob.video_key,
+                LectureJob.error_message,
+                LectureJob.created_at,
+                LectureJob.updated_at,
+                raiseload=True,
+            ),
+        )
         .where(Lecture.user_id == current_user.id)
         .order_by(Lecture.created_at.desc())
-        .limit(50)
+        .limit(LIST_LECTURES_LIMIT)
     )
     return [to_lecture_summary(lecture) for lecture in result.scalars().all()]
 
