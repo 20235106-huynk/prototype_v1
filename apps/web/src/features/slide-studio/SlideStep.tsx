@@ -19,6 +19,7 @@ import {
 import { useAuth } from "@/lib/auth";
 import { saveFile } from "@/lib/download";
 import { useAction } from "@/lib/use-action";
+import { useFreshImages } from "@/lib/use-fresh-images";
 import { Alert } from "@/ui";
 import { mergeDeck } from "./merge-deck";
 import { toSaveDeckPayload } from "./save-payload";
@@ -28,6 +29,7 @@ export function SlideStep({ state, lecture }: { state: LectureState; lecture: Le
   const { token, refreshUser } = useAuth();
   const [deck, setDeck] = useState<SlideDeckSpec | null>(lecture.deck);
   const { busy, error, run } = useAction();
+  const renderImage = useFreshImages(state.refreshImages);
 
   // Bản mà chỗ đang sửa bắt đầu từ đó. So với nó để biết giáo viên đã sửa gì.
   const baseDeck = useRef(lecture.deck);
@@ -86,6 +88,7 @@ export function SlideStep({ state, lecture }: { state: LectureState; lecture: Le
       <SlideStudio
         deck={deck}
         onDeckChange={setDeck}
+        renderImage={renderImage}
         showCitations={lecture.render_options?.slide.show_citations ?? true}
         estimate={state.estimate}
         dirty={dirty}

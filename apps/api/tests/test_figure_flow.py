@@ -15,7 +15,7 @@ from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.storage import get_storage
+from app.core.storage import get_private_storage
 from app.domains.auth.models import User
 from app.domains.lectures import runs, slide_images
 from app.domains.lectures.composer import (
@@ -187,7 +187,7 @@ async def test_no_figures_means_no_mention_and_no_figure(
 async def test_source_image_wins_over_figure(db_session, normal_user, monkeypatch):
     material = await _material(db_session, normal_user)
     key = f"materials/{material.id}/images/a.png"
-    await get_storage().upload_bytes(key, make_image())
+    await get_private_storage().upload_bytes(key, make_image())
     db_session.add(
         MaterialImage(
             material_id=material.id,
@@ -377,7 +377,7 @@ async def test_run_draws_figures(
     assert len(renders) == 2  # hai slide cùng thông số chỉ vẽ một lần
     name = figure_file_name(FIGURE.validate_python(GRAPH))
     assert slides[0]["image_key"] == f"lectures/{lecture.id}/visuals/{name}"
-    assert await get_storage().download_bytes(slides[0]["image_key"]) == PNG
+    assert await get_private_storage().download_bytes(slides[0]["image_key"]) == PNG
     assert any(data.get("message") == "Đang vẽ hình khoa học..." for _, data in events.sent)
 
 
@@ -684,7 +684,7 @@ async def test_removing_one_figure_keeps_the_other_slide(
     removed, kept = response.json()["deck"]["slides"]
     assert (removed["figure"], removed["image_key"]) == (None, None)
     assert kept["figure"]["expression"] == "x^2"
-    assert await get_storage().download_bytes(kept["image_key"]) == PNG
+    assert await get_private_storage().download_bytes(kept["image_key"]) == PNG
 
 
 async def test_duplicate_keeps_the_drawn_figure(
@@ -699,7 +699,7 @@ async def test_duplicate_keeps_the_drawn_figure(
     slide = copy["deck"]["slides"][0]
     assert (slide["image_source"], slide["figure"]["expression"]) == ("drawn", "x^2")
     assert slide["image_key"].startswith(f"lectures/{copy['id']}/")
-    assert await get_storage().download_bytes(slide["image_key"]) == PNG
+    assert await get_private_storage().download_bytes(slide["image_key"]) == PNG
 
 
 # --- Vẽ thật -------------------------------------------------------------------------------------
@@ -716,4 +716,4 @@ async def test_put_draws_a_real_png(client, db_session, normal_user, user_header
 
     assert response.status_code == 200, response.text
     key = response.json()["deck"]["slides"][0]["image_key"]
-    assert (await get_storage().download_bytes(key)).startswith(b"\x89PNG\r\n")
+    assert (await get_private_storage().download_bytes(key)).startswith(b"\x89PNG\r\n")

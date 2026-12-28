@@ -1,6 +1,7 @@
 import asyncio
 import shutil
 from abc import ABC, abstractmethod
+from collections.abc import Iterable
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -55,7 +56,7 @@ def is_missing_key(error: ClientError) -> bool:
 
 
 class StorageProvider(ABC):
-    """Kho file. Kho công khai chứa hình và lời đọc; kho riêng tư chứa video và tài liệu gốc."""
+    """Kho file. Dữ liệu bài giảng và học liệu nằm ở kho riêng tư; kho công khai chỉ còn để dọn file cũ."""
 
     def __init__(self, *, private: bool = False) -> None:
         self.private = private
@@ -120,6 +121,10 @@ class StorageProvider(ABC):
         Không thu hồi được: ai có URL đều mở được cho tới khi hết SIGNED_URL_EXPIRE_SECONDS.
         """
 
+    async def get_signed_urls(self, keys: Iterable[str]) -> dict[str, str]:
+        """URL có hạn cho nhiều khóa cùng lúc. Danh sách rỗng trả {}."""
+        return {key: await self.get_signed_url(key) for key in dict.fromkeys(keys)}
+
     @abstractmethod
     async def get_internal_url(self, key: str) -> str:
         """URL để dịch vụ khác của hệ thống (renderer) tải file, không dùng cho trình duyệt."""
@@ -177,29 +182,42 @@ class S3StorageProvider(StorageProvider):
                 raise
         return clean_key
 
-    async def _sign(self, key: str, *, endpoint: str, expires_in: int) -> str:
+    async def _sign_many(
+        self, keys: Iterable[str], *, endpoint: str, expires_in: int
+    ) -> dict[str, str]:
         """Ký ngay trong tiến trình, không gọi mạng. Địa chỉ máy chủ nằm trong chữ ký."""
+        unique = list(dict.fromkeys(keys))
+        if not unique:
+            return {}
         options = self._client_kwargs() | {"endpoint_url": endpoint}
         config = Config(signature_version="s3v4")
         async with self._session.client(**options, config=config) as client:
-            return await client.generate_presigned_url(
-                "get_object",
-                Params={"Bucket": self.bucket, "Key": key.lstrip("/")},
-                ExpiresIn=expires_in,
-            )
+            return {
+                key: await client.generate_presigned_url(
+                    "get_object",
+                    Params={"Bucket": self.bucket, "Key": key.lstrip("/")},
+                    ExpiresIn=expires_in,
+                )
+                for key in unique
+            }
 
     async def get_signed_url(self, key: str) -> str:
-        return await self._sign(
-            key,
+        urls = await self.get_signed_urls([key])
+        return urls[key]
+
+    async def get_signed_urls(self, keys: Iterable[str]) -> dict[str, str]:
+        return await self._sign_many(
+            keys,
             endpoint=settings.S3_PUBLIC_ENDPOINT_URL or settings.S3_ENDPOINT_URL,
             expires_in=settings.SIGNED_URL_EXPIRE_SECONDS,
         )
 
     async def get_internal_url(self, key: str) -> str:
         # Trong Docker, S3_PUBLIC_URL là localhost nên renderer không mở được: ký theo địa chỉ nội bộ.
-        return await self._sign(
-            key, endpoint=settings.S3_ENDPOINT_URL, expires_in=INTERNAL_URL_EXPIRE_SECONDS
+        urls = await self._sign_many(
+            [key], endpoint=settings.S3_ENDPOINT_URL, expires_in=INTERNAL_URL_EXPIRE_SECONDS
         )
+        return urls[key]
 
     async def _delete_key(self, key: str) -> None:
         async with self._session.client(**self._client_kwargs()) as client:
@@ -307,11 +325,11 @@ def _create_storage(*, private: bool) -> StorageProvider:
 
 @lru_cache
 def get_storage() -> StorageProvider:
-    """Kho công khai: hình và lời đọc của slide."""
+    """Kho công khai (file cũ trước khi chuyển sang kho riêng tư)."""
     return _create_storage(private=False)
 
 
 @lru_cache
 def get_private_storage() -> StorageProvider:
-    """Kho riêng tư: video và tài liệu gốc giáo viên tải lên."""
+    """Kho riêng tư: tài liệu gốc, hình, lời đọc và video của bài giảng."""
     return _create_storage(private=True)

@@ -76,7 +76,7 @@ async def to_lecture_detail(
     """Toàn bộ một bài giảng. Truyền `owner` để tính lượt nghe thử mà không lazy-load quan hệ."""
     deck = SlideDeckSpec.model_validate(lecture.deck_json) if lecture.deck_json else None
     if deck:
-        fill_media_urls(deck)
+        await fill_media_urls(deck)
 
     video_run = latest_video_run(lecture)
     latest_video = None

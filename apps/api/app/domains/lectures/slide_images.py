@@ -18,7 +18,7 @@ from PIL import Image, ImageOps
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.storage import get_storage
+from app.core.storage import get_private_storage
 from app.domains.lectures.editing import ensure_slides_unlocked, invalid, lock_for_edit
 from app.domains.lectures.models import Lecture, LectureJob, RunKind
 from app.domains.lectures.runs import conflict, start_run
@@ -81,14 +81,14 @@ def _image_key(lecture_id: UUID, slide_id: str, content: bytes, extension: str) 
 async def save_slide_image(lecture_id: UUID, slide_id: str, data: bytes, extension: str) -> str:
     key = _image_key(lecture_id, slide_id, data, extension)
     content_type = mimetypes.types_map.get(f".{extension}", "application/octet-stream")
-    return await get_storage().upload_bytes(key, data, content_type=content_type)
+    return await get_private_storage().upload_bytes(key, data, content_type=content_type)
 
 
 async def draw_figure(lecture_id: UUID, figure: Figure) -> str:
     """Vẽ và lưu hình khoa học. Không vẽ được thì FigureError. Tên file là hash thông số."""
     png = await render_figure(figure)
     key = f"lectures/{lecture_id}/visuals/{figure_file_name(figure)}"
-    return await get_storage().upload_bytes(key, png, content_type="image/png")
+    return await get_private_storage().upload_bytes(key, png, content_type="image/png")
 
 
 def set_drawn_figure(slide: SlideSpec, figure: Figure, key: str) -> None:
@@ -169,7 +169,7 @@ async def attach_image(
         extension = PurePosixPath(source_key).suffix.lstrip(".").lower() or "png"
         key = _image_key(lecture.id, slide_id, source_key.encode(), extension)
         try:
-            await get_storage().copy_key(source_key, key)
+            await get_private_storage().copy_key(source_key, key)
         except FileNotFoundError as error:
             # Tài liệu vừa bị xóa ở tab khác.
             raise _material_image_not_found() from error
@@ -239,7 +239,7 @@ async def copy_deck_images(deck: SlideDeckSpec, lecture_id: UUID) -> None:
             # Tên có hash của khóa nguồn nên hai file nguồn không đè lên nhau.
             target = _image_key(lecture_id, slide.slide_id, source.encode(), extension)
             try:
-                copied[source] = await get_storage().copy_key(source, target)
+                copied[source] = await get_private_storage().copy_key(source, target)
             except FileNotFoundError:
                 copied[source] = None
         if copied[source]:

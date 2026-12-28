@@ -44,7 +44,7 @@ from sqlalchemy.pool import NullPool
 from app.core import rate_limit
 from app.core.config import settings
 from app.core.database import get_db
-from app.core.security import create_access_token, hash_password
+from app.core.security import create_access_token, decode_token, hash_password
 from app.domains import cleanup
 from app.domains.auth.models import User, UserRole
 from app.domains.materials import isolated
@@ -64,6 +64,13 @@ def auth_headers(user: User) -> dict[str, str]:
     """Header đăng nhập của một user trong test."""
     token = create_access_token(subject=str(user.id), role=user.role.value)
     return {"Authorization": f"Bearer {token}"}
+
+
+def signed_key(url: str) -> str:
+    """Khóa của file mà URL ký trỏ tới. Hai lần ký một file cho hai URL khác nhau."""
+    prefix, _, ticket = url.rpartition("/")
+    assert prefix == f"{settings.API_V1_PREFIX}/files"
+    return decode_token(ticket)["key"]
 
 
 @pytest.fixture(autouse=True)

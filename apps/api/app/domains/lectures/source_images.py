@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.storage import get_storage
+from app.core.storage import get_private_storage
 from app.domains.lectures.models import Lecture
 from app.domains.lectures.source import lesson_sections
 from app.domains.materials.models import LearningMaterial, MaterialImage
@@ -124,7 +124,7 @@ async def attach_images(
         used_keys.add(image.target_key)
         try:
             # Chép sang chỗ của bài để xóa học liệu không làm bài mất hình.
-            await get_storage().copy_key(image.source_key, image.target_key)
+            await get_private_storage().copy_key(image.source_key, image.target_key)
         except Exception:
             # Thiếu một hình không đáng bỏ cả lần soạn: slide vẫn còn khung chờ.
             logger.warning("Could not copy image %s", image.source_key, exc_info=True)

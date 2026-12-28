@@ -14,7 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.storage import StorageProvider, get_storage, is_missing_key
+from app.core.storage import StorageProvider, get_private_storage, is_missing_key
 from app.domains.auth.models import User
 from app.domains.credits.daily_quota import add_use
 from app.domains.credits.models import CreditTransactionType
@@ -143,7 +143,7 @@ async def voice_slide(
 
     Ghi audio_key và audio_hash vào `slide`. TTS trả âm thanh hỏng thì ném lỗi và không lưu.
     """
-    storage = get_storage()
+    storage = get_private_storage()
     base = _audio_base(lecture_id, slide, voice=voice, language=language, speech_rate=speech_rate)
     try:
         stored = await _stored_voice(storage, base)
@@ -175,7 +175,7 @@ async def preview(
 
     `before_tts` chỉ được gọi khi phải đọc mới, để bên gọi chặn được trước khi gọi TTS.
     """
-    storage, user_id = get_storage(), lecture.user_id
+    storage, user_id = get_private_storage(), lecture.user_id
     options = {"voice": voice, "language": lecture.language, "speech_rate": speech_rate}
     base = _audio_base(lecture.id, slide, **options)
     user = await db.get_one(User, user_id)
@@ -183,7 +183,7 @@ async def preview(
     await db.commit()
     try:
         if stored := await _stored_voice(storage, base):
-            return storage.get_public_url(f"{base}.{stored.ext}")
+            return await storage.get_signed_url(f"{base}.{stored.ext}")
         await before_tts()
         _preview_cost(user, expected_cost)  # phí đổi, thiếu credit thì báo trước khi gọi TTS
         spoken = await _read_aloud(slide, **options)
@@ -198,7 +198,7 @@ async def preview(
             detail="Chưa đọc được giọng, bạn thử lại sau. Bạn không bị trừ credit hay lượt.",
         ) from error
     await db.commit()
-    return storage.get_public_url(audio_key)
+    return await storage.get_signed_url(audio_key)
 
 
 def _preview_cost(user: User, expected_cost: int | None) -> int:
@@ -227,7 +227,7 @@ async def _charge_and_save(
         .with_for_update()
         .execution_options(populate_existing=True)
     )
-    storage = get_storage()
+    storage = get_private_storage()
     async with asyncio.timeout(SAVE_PREVIEW_TIMEOUT_SEC):
         if stored := await _stored_voice(storage, base):
             return f"{base}.{stored.ext}"

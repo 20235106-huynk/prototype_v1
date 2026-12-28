@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.rate_limit import rate_limit
-from app.core.storage import get_private_storage, get_storage
+from app.core.storage import get_private_storage
 from app.domains.auth.deps import get_current_user
 from app.domains.auth.models import User
 from app.domains.cleanup import FileOwner, remove_files_twice
@@ -389,20 +389,22 @@ async def list_material_images(
 ) -> list[MaterialImageResponse]:
     """Hình gốc lấy từ tài liệu, để giáo viên chọn đưa lên slide."""
     material = await _get_owned(db, material_id, current_user.id)
-    images = await db.scalars(
-        select(MaterialImage).where(MaterialImage.material_id == material.id)
+    images = sorted(
+        await db.scalars(select(MaterialImage).where(MaterialImage.material_id == material.id)),
+        key=_image_order,
     )
+    urls = await get_private_storage().get_signed_urls(image.storage_key for image in images)
     return [
         MaterialImageResponse(
             id=image.id,
             material_id=image.material_id,
             section_code=image.section_code,
             page_label=image.page_label,
-            image_url=get_storage().get_public_url(image.storage_key),
+            image_url=urls[image.storage_key],
             width=image.width,
             height=image.height,
         )
-        for image in sorted(images, key=_image_order)
+        for image in images
     ]
 
 

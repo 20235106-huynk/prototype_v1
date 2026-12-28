@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal
-from app.core.storage import StorageProvider, get_private_storage, get_storage
+from app.core.storage import StorageProvider, get_private_storage
 from app.domains.lectures.models import Lecture, LectureJob, LectureJobStatus
 from app.domains.lectures.narration import voice_slide
 from app.domains.lectures.runs import FINISHED_STATUSES
@@ -122,7 +122,7 @@ async def render_mp4(
     job: LectureJob, deck: SlideDeckSpec, audio: list[tuple[bytes, str]], options: RenderOptions
 ) -> bytes:
     """Xuất MP4 bằng Remotion; Remotion lỗi hoặc bị tắt thì ghép ảnh tĩnh bằng FFmpeg."""
-    storage = get_storage()
+    storage = get_private_storage()
     if settings.RENDERER_ENGINE == "remotion":
         try:
             for slide in deck.slides:

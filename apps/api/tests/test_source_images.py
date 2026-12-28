@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.storage import LocalStorageProvider, get_storage
+from app.core.storage import LocalStorageProvider, get_private_storage
 from app.domains.auth.models import User
 from app.domains.lectures.composer import LectureComposer
 from app.domains.lectures.models import Lecture
@@ -24,7 +24,7 @@ async def _picture(
 ) -> str:
     """Hình ở trang `page`, mặc định thuộc mục sec_0<page>; trả khóa file nguồn."""
     key = f"materials/{material.user_id}/{material.id}/images/p{page}-{section}.png"
-    await get_storage().upload_bytes(key, f"hình {page}".encode())
+    await get_private_storage().upload_bytes(key, f"hình {page}".encode())
     db.add(
         MaterialImage(
             material_id=material.id,
@@ -107,7 +107,7 @@ async def test_mock_copies_first_section_picture_to_the_lecture(
     assert (slide.layout, slide.image_source, slide.image_prompt) == ("image_split", "material", None)
     assert slide.image_hint
     assert slide.image_key.startswith(f"lectures/{lecture.id}/visuals/")
-    assert await get_storage().download_bytes(slide.image_key) == "hình 2".encode()
+    assert await get_private_storage().download_bytes(slide.image_key) == "hình 2".encode()
 
     # Soạn lại ra cùng một file.
     again = _with_picture(await _write(db_session, lecture, _section("sec_02")))
@@ -158,7 +158,7 @@ async def test_pictures_that_must_not_be_used(
 
     slides = await _write(db_session, lecture, _section("sec_01"))
 
-    used = [await get_storage().download_bytes(s.image_key) for s in _with_picture(slides)]
+    used = [await get_private_storage().download_bytes(s.image_key) for s in _with_picture(slides)]
     assert used == (["hình 2".encode()] if case == "outside_pages" else [])
 
 

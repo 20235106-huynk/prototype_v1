@@ -11,7 +11,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.storage import get_storage
+from app.core.storage import get_private_storage
 from app.domains.materials import images as material_images
 from app.domains.materials.images import ExtractedImage, nearest_section
 from app.domains.materials.indexer import MaterialIndexer
@@ -65,7 +65,7 @@ async def store_images(
         digest = hashlib.sha256(image.data).hexdigest()[:16]
         key = f"materials/{user_id}/{material_id}/images/{digest}.png"
         if key not in stored:
-            await get_storage().upload_bytes(key, image.data, content_type="image/png")
+            await get_private_storage().upload_bytes(key, image.data, content_type="image/png")
             stored[key] = image
     return stored
 
