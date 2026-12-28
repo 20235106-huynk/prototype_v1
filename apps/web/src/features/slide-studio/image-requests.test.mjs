@@ -8,6 +8,7 @@ import { toSaveDeckPayload } from "./save-payload.ts";
 const slide = (id, fields = {}) => ({
   slide_id: id,
   slide_number: 1,
+  layout: "bullets",
   title: "Tên " + id,
   bullets: [],
   left_column: [],
@@ -75,6 +76,8 @@ test("chỉ chọn được khung còn trống", () => {
     slide("chi-loi-nhac", { image_hint: null }),
     slide(createNewSlideId()),
     slide("dang-khoa"),
+    slide("mo-dau", { layout: "title" }),
+    slide("hai-cot", { layout: "two_column" }),
   ];
 
   assert.deepEqual(ids(emptyFrames(slides, (id) => id === "dang-khoa")), ["trong", "chi-loi-nhac"]);

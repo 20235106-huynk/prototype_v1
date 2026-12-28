@@ -32,6 +32,7 @@ from app.media.slide_spec import SlideDeckSpec, SlideSpec
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 MAX_EDGE = 2400
+NO_IMAGE_SPACE = "Bố cục của slide này không hiện hình, hãy đổi bố cục trước."
 
 
 def normalize_image(data: bytes, *, as_png: bool = False) -> tuple[bytes, str]:
@@ -119,6 +120,8 @@ async def request_images(
     prompts: dict[str, str] = {}
     for item in items:
         slide = find_slide(deck, item.slide_id)
+        if slide.layout in LAYOUTS_WITHOUT_IMAGE:
+            raise invalid(NO_IMAGE_SPACE)
         edited = (item.image_prompt or "").strip()
         prompts[slide.slide_id] = edited or slide.image_prompt or slide.image_hint or slide.title
     return await start_run(
@@ -158,7 +161,8 @@ async def attach_image(
     db: AsyncSession, lecture: Lecture, slide_id: str, form: AttachImageForm
 ) -> Lecture:
     """Gắn hình của giáo viên hoặc hình trong tài liệu vào slide."""
-    find_slide(deck_of(lecture), slide_id)
+    if find_slide(deck_of(lecture), slide_id).layout in LAYOUTS_WITHOUT_IMAGE:
+        raise invalid(NO_IMAGE_SPACE)
     if form.file is not None:
         source, source_key = "teacher", None
         data, extension = await _read_upload(form.file)
@@ -199,7 +203,7 @@ def _figure_invalid(message: str) -> HTTPException:
 
 def _check_shows_image(slide: SlideSpec) -> None:
     if slide.layout in LAYOUTS_WITHOUT_IMAGE:
-        raise _figure_invalid("Bố cục của slide này không hiện hình, hãy đổi bố cục trước.")
+        raise _figure_invalid(NO_IMAGE_SPACE)
 
 
 async def update_figure(
