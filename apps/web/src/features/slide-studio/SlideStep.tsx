@@ -1,10 +1,11 @@
 "use client";
 
 /** Bước Slide: dùng bản nháp tự lưu và gọi máy chủ để khôi phục, thêm hình, tải PowerPoint. */
-import React from "react";
+import React, { useRef, useState } from "react";
 import type { Lecture } from "@lecture/design-system";
 import type { LectureState } from "@/features/lecture-workspace/use-lecture";
 import { isSlideLocked, writingWholeLecture } from "@/features/lecture-workspace/writing";
+import { uncheckedSlides } from "@/features/presenter/presenting";
 import {
   attachImage,
   createImages,
@@ -20,6 +21,7 @@ import { saveFile } from "@/lib/download";
 import { useAction } from "@/lib/use-action";
 import { useFreshImages } from "@/lib/use-fresh-images";
 import { Alert } from "@/ui";
+import { isNewSlide } from "./deck-actions";
 import { SlideStudio } from "./SlideStudio";
 import type { DeckDraftState } from "./use-deck-draft";
 
@@ -35,6 +37,9 @@ export function SlideStep({
   const { token, refreshUser } = useAuth();
   const { busy, error, run } = useAction();
   const renderImage = useFreshImages(state.refreshImages);
+  const runningRef = useRef(false);
+  const confirmedUncheckedDownloadRef = useRef(false);
+  const [creatingImages, setCreatingImages] = useState(false);
 
   const deck = draft.deck;
   if (!deck) return <p className="text-sm text-fg-muted">Bài này chưa có slide.</p>;
@@ -54,14 +59,21 @@ export function SlideStep({
     void state.reload();
   };
 
-  /** Lưu, chạy một lệnh AI rồi tải lại để thấy tiến độ. */
-  const startRun = (action: () => Promise<unknown>) =>
-    run(async () => {
-      await saveFirst();
-      await action();
-      await state.reload();
-      refreshUser();
-    });
+  /** Lưu, chạy một lệnh AI rồi tải lại để thấy tiến độ. Chống bấm đúp bằng ref. */
+  const startRun = async (action: () => Promise<unknown>) => {
+    if (runningRef.current) return;
+    runningRef.current = true;
+    try {
+      await run(async () => {
+        await saveFirst();
+        await action();
+        await state.reload();
+        refreshUser();
+      });
+    } finally {
+      runningRef.current = false;
+    }
+  };
 
   return (
     <div className="space-y-3">
@@ -86,6 +98,7 @@ export function SlideStep({
         saveError={draft.error}
         hasConflict={draft.hasConflict}
         busy={busy}
+        creatingImages={creatingImages}
         locked={writingWholeLecture(lecture)}
         isSlideLocked={(slideId) => isSlideLocked(lecture, slideId)}
         aiBusy={lecture.active_run !== null}
@@ -106,16 +119,35 @@ export function SlideStep({
             state.setLecture(await restoreSlide(token, lecture.id, slideId));
           })
         }
-        onDownload={() =>
-          run(async () => {
+        onDownload={() => {
+          const pending = uncheckedSlides(deck);
+          if (pending.length > 0 && !confirmedUncheckedDownloadRef.current) {
+            const ok = window.confirm(
+              `Còn ${pending.length} slide chưa xác nhận kiểm tra (slide ${pending.join(", ")}). Vẫn tải PowerPoint?`
+            );
+            if (!ok) return;
+            confirmedUncheckedDownloadRef.current = true;
+          }
+          void run(async () => {
             await saveFirst();
             saveFile(await downloadPptx(token, lecture.id), `${lecture.title}.pptx`);
-          })
-        }
-        onRewrite={(slideId) => startRun(() => rewriteSlide(token, lecture.id, slideId))}
-        onCreateImage={(slideId) =>
-          startRun(() => createImages(token, lecture.id, { slides: [{ slide_id: slideId }] }))
-        }
+          });
+        }}
+        onRewrite={(slideId) => void startRun(() => rewriteSlide(token, lecture.id, slideId))}
+        onCreateImages={async (slideIds) => {
+          const ids = Array.from(new Set(slideIds)).filter((id) => !isNewSlide(id));
+          if (ids.length === 0 || runningRef.current) return;
+          setCreatingImages(true);
+          try {
+            await startRun(() =>
+              createImages(token, lecture.id, {
+                slides: ids.map((slide_id) => ({ slide_id })),
+              })
+            );
+          } finally {
+            setCreatingImages(false);
+          }
+        }}
         onAttachImage={(slideId, file) =>
           run(async () => {
             await saveFirst();
