@@ -1,0 +1,13 @@
+{
+  "name": "@lecture/e2e",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "test:browser": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/node": "^22.0.0",
+    "typescript": "^5.7.0"
+  }
+}

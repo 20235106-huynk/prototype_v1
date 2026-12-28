@@ -1,0 +1,10 @@
+# Mức RAM giống docker-compose.prod.yml, để bài thử lộ ra dịch vụ nào không đủ.
+services:
+  api:
+    mem_limit: 1536m
+  worker:
+    mem_limit: 1536m
+  renderer:
+    mem_limit: 3000m
+  web:
+    mem_limit: 512m
