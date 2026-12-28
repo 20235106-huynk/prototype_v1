@@ -14,7 +14,7 @@ from app.domains.auth.models import User
 from app.domains.elements.models import ElementKind, ElementStatus, VisualElement
 from app.domains.elements.service import concept_key_of
 from app.domains.lectures import slide_images
-from app.domains.lectures.models import Lecture
+from app.domains.lectures.models import Lecture, LectureStatus
 from app.domains.lectures.schemas import ImageRequestItem
 from app.domains.lectures.source_images import LAYOUTS_WITHOUT_IMAGE
 from app.media import ImageGenService
@@ -190,6 +190,7 @@ async def _draw(sessions: Sessions, user: User, slides: list[dict], *items: Imag
         user,
         deck_json={"deck_title": "Quang hợp", "slides": slides},
         subject_pack="natural_sciences",
+        status=LectureStatus.SLIDES_READY,
     )
     async with sessions() as db:
         job = await slide_images.request_images(db, await db.get_one(Lecture, lecture.id), list(items))
