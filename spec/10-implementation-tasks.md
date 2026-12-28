@@ -1482,9 +1482,9 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/api/app/domains/elements/service.py` *(mới)*
   - `apps/api/app/core/config.py` (thêm `ELEMENT_REUSE_SIMILARITY_THRESHOLD: float = 0.86`)
 - **Checklist triển khai & Review PR**:
-  - [ ] Viết hàm `find_matching_element(db, concept_text, subject_pack, kind)`: tìm bằng `pgvector` cosine similarity (nếu bật `EMBEDDING_ENABLED=true`, ưu tiên bản ghi `verified` và cùng `subject_pack` hoặc `'shared'`) + fallback khớp chuẩn hóa `concept_key` khi chạy local tắt embedding
-  - [ ] Khi tìm thấy: tăng `usage_count += 1` và trả ngay hình trên R2/MinIO; hàm tìm **không bao giờ** gọi model vẽ hình
-  - [ ] Viết hàm `create_visual_element(...)` chỉ dùng trong lần chạy `image`: ghép `concept_prompt + pack.visual_style_prompt + "isolated subject, no text, no labels, no watermark"`, gọi `ImageGenService` (`transparent_bg=True` cho `sticker`/`character`), lưu lên `elements/{subject_pack}/{uuid}.png` và ghi vào `visual_elements`
+  - [x] Viết hàm `find_matching_element(db, concept_text, subject_pack, kind)`: tìm bằng `pgvector` cosine similarity (nếu bật `EMBEDDING_ENABLED=true`, ưu tiên bản ghi `verified` và cùng `subject_pack` hoặc `'shared'`) + fallback khớp chuẩn hóa `concept_key` khi chạy local tắt embedding
+  - [x] Khi tìm thấy: tăng `usage_count += 1` và trả ngay hình trên R2/MinIO; hàm tìm **không bao giờ** gọi model vẽ hình
+  - [x] Viết hàm `create_visual_element(...)` chỉ dùng trong lần chạy `image`: ghép `concept_prompt + pack.visual_style_prompt + "isolated subject, no text, no labels, no watermark"`, gọi `ImageGenService` (`transparent_bg=True` cho `sticker`/`character`), lưu lên `elements/{subject_pack}/{uuid}.png` và ghi vào `visual_elements`
   - [ ] Review PR: Đảm bảo các bản ghi có `status == "hidden"` bị loại bỏ hoàn toàn khỏi mọi câu truy vấn tìm kiếm
 
 ---
