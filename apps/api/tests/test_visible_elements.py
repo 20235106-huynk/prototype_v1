@@ -1,4 +1,4 @@
-"""Khối chuyên môn được tính vào lời đọc và video, chỉ khi thật sự được vẽ (PR-DS-04, 05)."""
+"""Khối chuyên môn được tính vào lời đọc và video, chỉ khi thật sự được vẽ (PR-DS-04 đến 06)."""
 
 from typing import Any
 
@@ -80,6 +80,35 @@ ELEMENTS: dict[str, tuple[dict[str, Any], list[str]]] = {
             "tradeoffs": ["Khó đọc"],
         },
         ["O(n)", "O(1)", "Nhanh", "Khó đọc"],
+    ),
+    # Mã nguồn không nằm trong lời đọc, giống source_citations của slide.
+    "stat_cards": (
+        {
+            "items": [
+                {"value": "1986", "label": "Đổi mới", "detail": "Đại hội VI", "source": "sec_01"},
+                {"value": "+8%", "label": "Tăng trưởng"},
+            ]
+        },
+        ["1986", "Đổi mới", "Đại hội VI", "+8%", "Tăng trưởng"],
+    ),
+    "timeline_strip": (
+        {
+            "title": "Các mốc",
+            "milestones": [{"period": "1945", "title": "Độc lập", "description": "Ba Đình"}],
+        },
+        ["Các mốc", "1945", "Độc lập", "Ba Đình"],
+    ),
+    "cause_effect_matrix": (
+        {
+            "left_title": "Nguyên nhân",
+            "right_title": "Hệ quả",
+            "rows": [{"left": "Cầu giảm", "right": "Giá giảm"}],
+        },
+        ["Nguyên nhân", "Hệ quả", "Cầu giảm", "Giá giảm"],
+    ),
+    "source_quote": (
+        {"quote": "Tự do", "attribution": "Hiến pháp", "source_section_id": "sec_02"},
+        ["Tự do", "Hiến pháp"],
     ),
 }
 NOT_DRAWN = {"type": "key_takeaways", "items": ["Ý chốt"]}

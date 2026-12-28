@@ -477,6 +477,10 @@ _DRAWN_ELEMENT_TYPES = frozenset(
         "io_trace",
         "flow_diagram",
         "complexity_chips",
+        "stat_cards",
+        "timeline_strip",
+        "cause_effect_matrix",
+        "source_quote",
     }
 )
 
@@ -534,6 +538,23 @@ def _element_text_parts(element: SlideElement) -> list[str | None]:
             *element.pros,
             *element.tradeoffs,
         ]
+    if isinstance(element, StatCardsElement):
+        parts = []
+        for item in element.items:
+            parts.extend([item.value, item.label, item.detail])
+        return parts
+    if isinstance(element, TimelineStripElement):
+        parts = [element.title]
+        for milestone in element.milestones:
+            parts.extend([milestone.period, milestone.title, milestone.description])
+        return parts
+    if isinstance(element, CauseEffectMatrixElement):
+        parts = [element.left_title, element.right_title]
+        for row in element.rows:
+            parts.extend([row.left, row.right])
+        return parts
+    if isinstance(element, SourceQuoteElement):
+        return [element.quote, element.attribution]
     return []
 
 

@@ -1366,9 +1366,9 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `packages/design-system/src/components/elements/HumanitiesElements.tsx` *(mới)*
   - `packages/design-system/src/components/elements/ElementRenderer.tsx`
 - **Checklist triển khai & Review PR**:
-  - [ ] Hiện thực `StatCards` (lưới 2–3 thẻ con số lớn nổi bật kèm mô tả ngắn và nguồn trích dẫn)
-  - [ ] Hiện thực `TimelineStrip` (trục thời gian ngang cho 3–5 mốc giai đoạn/sự kiện)
-  - [ ] Hiện thực `CauseEffectMatrix` (2 cột đối xứng có mũi tên nhân quả ở giữa) và `SourceQuote` (khung trích dẫn nguyên văn có dấu ngoặc kép lớn & mã `sec_XX`)
+  - [x] Hiện thực `StatCards` (lưới 2–3 thẻ con số lớn nổi bật kèm mô tả ngắn và nguồn trích dẫn)
+  - [x] Hiện thực `TimelineStrip` (trục thời gian ngang cho 3–5 mốc giai đoạn/sự kiện)
+  - [x] Hiện thực `CauseEffectMatrix` (2 cột đối xứng có mũi tên nhân quả ở giữa) và `SourceQuote` (khung trích dẫn nguyên văn có dấu ngoặc kép lớn & mã `sec_XX`)
   - [ ] Review PR: Kiểm tra độ tương phản chữ đặc biệt trên hai bảng màu sáng `modern_light` và `minimal_slate` (mặc định của nhóm môn này)
 
 ---
