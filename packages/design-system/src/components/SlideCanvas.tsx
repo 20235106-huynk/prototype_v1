@@ -7,6 +7,7 @@ import {
   SLIDE_SIZES,
   SUBTITLE_ZONE,
 } from "./fit-slide";
+import { SlideBackdropMotif } from "./SlideBackdropMotif";
 
 // TODO(PR-DS-08): Thêm progressRatio và getStepProgress(step, total), mặc định 1 khi xem trên web.
 export interface SlideMotionState {
@@ -16,12 +17,11 @@ export interface SlideMotionState {
   getItemOpacity?: (index: number) => number;
 }
 
-// TODO(PR-DS-03): Cho prop deck nhận thêm background_motif.
 export interface SlideCanvasProps {
   slide: SlideSpec;
   deck: Pick<
     SlideDeckSpec,
-    "deck_title" | "pedagogical_framework" | "theme"
+    "deck_title" | "pedagogical_framework" | "theme" | "background_motif"
   >;
   totalSlides: number;
   /** Logical canvas width (default 1920). Use 1280 for 720p renders. */
@@ -145,6 +145,7 @@ export function SlideCanvas({
     <div
       style={{
         position: "relative",
+        isolation: "isolate",
         width,
         height,
         backgroundColor: theme.background_color,
@@ -160,7 +161,7 @@ export function SlideCanvas({
         boxSizing: "border-box",
       }}
     >
-      {/* TODO(PR-DS-03): Đặt <SlideBackdropMotif> dưới lớp nội dung, pointerEvents: "none". */}
+      <SlideBackdropMotif motif={deck.background_motif} theme={theme} scale={scale} />
       {/* Top Brand Gradient Accent Bar */}
       <div
         style={{

@@ -3,11 +3,17 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "test:browser": "playwright test"
+    "test:browser": "playwright test",
+    "test:gallery": "playwright test --config playwright.gallery.config.ts",
+    "test:markup": "node --test gallery/*.test.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",
     "@types/node": "^22.0.0",
+    "esbuild": "^0.25.0",
+    "katex": "^0.18.2",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
     "typescript": "^5.7.0"
   }
 }

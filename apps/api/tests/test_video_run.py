@@ -4,7 +4,7 @@ import asyncio
 import io
 import subprocess
 from collections.abc import AsyncGenerator, Callable
-from typing import Any
+from typing import Any, get_args
 from uuid import UUID
 
 import httpx
@@ -34,6 +34,7 @@ from app.media import (
     TTSService,
     remotion_client,
 )
+from app.media.slide_spec import BackgroundMotif
 from app.media.tts import audio_duration_sec
 from app.workers import common
 from app.workers.runs import video as video_worker
@@ -196,6 +197,21 @@ def test_input_hash_covers_only_what_viewers_see_and_hear():
 
     slower = RenderOptions.model_validate({"video": {"speech_rate": 0.9}})
     assert video_input_hash(_deck("Một", "Hai"), slower, "vi") != base
+
+
+def test_background_motif_makes_the_video_old_only_when_drawn():
+    options = RenderOptions()
+    deck = _deck("Một", "Hai")
+    # Hash của bộ slide này trước khi có họa tiết: video đã làm không được bị báo là đã cũ.
+    before_motifs = "34c8af013203d7741e066c3e84ba412baebf82c53a444486bfb1fb3ffa87b2c0"
+    assert video_input_hash(deck, options, "vi") == before_motifs
+
+    hashes = {
+        video_input_hash(deck.model_copy(update={"background_motif": motif}), options, "vi")
+        for motif in get_args(BackgroundMotif)
+    }
+    assert before_motifs in hashes
+    assert len(hashes) == 5
 
 
 async def test_video_is_outdated_only_after_a_visible_change(

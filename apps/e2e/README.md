@@ -11,5 +11,6 @@ Một trình duyệt thật đi hết việc của giáo viên: tải tài liệ
   E2E_WEB_URL=http://localhost:3000 pnpm test:browser
   ```
 
+- `gallery/` chụp từng kiểu slide mẫu bằng đúng `SlideCanvas`, để xem bằng mắt và bắt lỗi tràn khung mà không cần dựng hệ thống. Ảnh nằm trong artifact `slide-gallery`. `pnpm test:markup` chỉ cần Node; `pnpm test:gallery` cần Chrome.
 - Cần Google Chrome. Phần kiểm tra file đã xóa gọi `docker compose exec minio`, nên phải chạy trên máy đang có các container.
 - Bài thử tạo và xóa bài giảng bằng tài khoản admin mặc định trong `.env.example`. Không trỏ vào hệ thống thật.

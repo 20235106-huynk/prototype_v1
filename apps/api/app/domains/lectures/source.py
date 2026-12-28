@@ -71,8 +71,8 @@ def video_input_hash(deck: SlideDeckSpec, options: RenderOptions, language: str)
     Không gồm ghi chú đứng lớp, kết quả đối chiếu và gợi ý hình. Thêm thứ mới vào SlideCanvas thì
     thêm cả ở đây.
     """
-    # TODO(PR-DS-03, PR-DS-04): Thêm background_motif và slide.elements, chỉ khi khác mặc định để
-    # video cũ không bị báo là đã cũ.
+    # TODO(PR-DS-04): Thêm slide.elements, chỉ khi khác mặc định để video cũ không bị báo là đã
+    # cũ.
     slides = [
         {
             "text": [slide.title, slide.subtitle or "", slide.formula_latex or ""]
@@ -86,16 +86,17 @@ def video_input_hash(deck: SlideDeckSpec, options: RenderOptions, language: str)
         }
         for slide in deck.slides
     ]
-    return _digest(
-        {
-            "title": deck.deck_title,
-            "framework": deck.pedagogical_framework,
-            "theme": deck.theme.model_dump(),
-            "slides": slides,
-            "video": options.video.model_dump(),
-            "language": language,
-        }
-    )
+    payload: dict[str, Any] = {
+        "title": deck.deck_title,
+        "framework": deck.pedagogical_framework,
+        "theme": deck.theme.model_dump(),
+        "slides": slides,
+        "video": options.video.model_dump(),
+        "language": language,
+    }
+    if deck.background_motif and deck.background_motif != "none":
+        payload["background_motif"] = deck.background_motif
+    return _digest(payload)
 
 
 def narration_source_hash(slide: SlideSpec) -> str:
