@@ -303,7 +303,10 @@ async def test_slides_rerun_continues_from_the_draft(
     assert lecture.deck_json["slides"] == draft["deck"]["slides"]
     assert lecture.outline_json == draft["outline"]
     assert (lecture.content_version, lecture.status) == (2, LectureStatus.SLIDES_READY)
-    assert job.agent_trace == draft["trace"]
+    # Sau bản nháp chỉ thêm dòng báo tìm hình trong kho.
+    written = len(draft["trace"])
+    assert job.agent_trace[:written] == draft["trace"]
+    assert [step["agent"] for step in job.agent_trace[written:]] == ["ElementLibrary"]
     assert job.deck_snapshot is None
     assert amounts == [-10]
 
