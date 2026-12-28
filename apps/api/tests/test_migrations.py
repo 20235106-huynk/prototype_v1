@@ -245,7 +245,9 @@ async def test_visual_elements_table_both_ways(empty_database_url: str):
     async def state() -> tuple:
         db = await _connect(empty_database_url)
         table = await db.fetchval("SELECT to_regclass('visual_elements')")
-        types = await db.fetchval("SELECT count(*) FROM pg_type WHERE typname LIKE 'visual_element_%'")
+        types = await db.fetchval(
+            "SELECT count(*) FROM pg_type WHERE typname LIKE 'visual_element%' AND typtype = 'e'"
+        )
         indexes = {
             row["indexname"]: row["indexdef"]
             for row in await db.fetch(
