@@ -6,7 +6,10 @@ import {
   hasImageSlot as slideHasImageSlot,
   SLIDE_SIZES,
   SUBTITLE_ZONE,
+  textColumnWidth,
 } from "./fit-slide";
+import { ELEMENT_SIZES, shownElements } from "./elements/element-fit";
+import { ElementRenderer } from "./elements/ElementRenderer";
 import { SlideBackdropMotif } from "./SlideBackdropMotif";
 
 // TODO(PR-DS-08): Thêm progressRatio và getStepProgress(step, total), mặc định 1 khi xem trên web.
@@ -40,7 +43,7 @@ export interface SlideCanvasProps {
     alt: string,
     style: React.CSSProperties
   ) => React.ReactNode;
-  renderFormulaHtml?: (latex: string) => string | null;
+  renderFormulaHtml?: (latex: string, inline?: boolean) => string | null;
 }
 
 export function SlideCanvas({
@@ -92,6 +95,8 @@ export function SlideCanvas({
   const isVisualFocus = slide.layout === "visual_focus";
 
   const hasImageSlot = slideHasImageSlot(slide, showImagePlaceholder);
+  const elements = shownElements(slide);
+  const contentWidth = textColumnWidth(hasImageSlot);
   // Không có hình thì thẻ là nội dung chính nên hiện đủ mọi ý, không cắt còn 3.
   const cards = hasImageSlot ? slide.bullets.slice(0, 3) : slide.bullets;
   const cardColumns = cards.length === 4 ? 2 : Math.min(3, cards.length);
@@ -348,9 +353,6 @@ export function SlideCanvas({
           ) : (
             <>
               <div style={{ flex: 1, minWidth: 0 }}>
-                {/* TODO(PR-DS-04): Vẽ slide.elements qua ElementRenderer (theorem_box,
-                    formula_legend, step_derivation, pitfall_alert); không có elements thì vẽ như
-                    cũ. */}
                 {/* TODO(PR-DS-05): Thêm code_spotlight, io_trace, flow_diagram, complexity_chips
                     vào ElementRenderer. */}
                 {/* TODO(PR-DS-06): Thêm stat_cards, timeline_strip, cause_effect_matrix,
@@ -426,6 +428,30 @@ export function SlideCanvas({
                       {/* Trình duyệt đặt phông riêng cho thẻ code; phải theo phông của <pre> như lúc ước cỡ chữ. */}
                       <code style={{ fontFamily: "inherit" }}>{slide.code_block}</code>
                     </pre>
+                  </div>
+                )}
+
+                {/* Khối thành phần chuyên môn */}
+                {elements.length > 0 && (
+                  <div
+                    style={{
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: bodyPx(ELEMENT_SIZES.gap),
+                      marginBottom: slide.bullets.length > 0 ? bodyPx(ELEMENT_SIZES.gap) : 0,
+                    }}
+                  >
+                    {elements.map((element, idx) => (
+                      <ElementRenderer
+                        key={idx}
+                        element={element}
+                        theme={theme}
+                        bodyPx={bodyPx}
+                        bodyTextPx={bodyTextPx}
+                        contentWidth={contentWidth}
+                        renderFormulaHtml={renderFormulaHtml}
+                      />
+                    ))}
                   </div>
                 )}
 

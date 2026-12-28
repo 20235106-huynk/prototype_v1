@@ -34,8 +34,8 @@ export function renderSlide({ slide, deck, width = 1920 }: GallerySlide): string
       totalSlides={8}
       width={width}
       height={(width * 9) / 16}
-      renderFormulaHtml={(latex: string) =>
-        katex.renderToString(latex, { displayMode: true, throwOnError: false })
+      renderFormulaHtml={(latex: string, inline?: boolean) =>
+        katex.renderToString(latex, { displayMode: !inline, throwOnError: false })
       }
     />
   );

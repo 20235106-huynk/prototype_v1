@@ -10,7 +10,7 @@ from app.domains.lectures.models import Lecture
 from app.domains.lectures.schemas import OutlineSection, RenderOptions
 from app.domains.materials.indexer import MaterialIndexer
 from app.domains.materials.models import LearningMaterial, MaterialSection
-from app.media.slide_spec import SlideDeckSpec, SlideSpec, visible_text
+from app.media.slide_spec import SlideDeckSpec, SlideSpec, visible_elements, visible_text
 
 
 async def lesson_sections(db: AsyncSession, lecture: Lecture) -> list[MaterialSection]:
@@ -71,10 +71,9 @@ def video_input_hash(deck: SlideDeckSpec, options: RenderOptions, language: str)
     Không gồm ghi chú đứng lớp, kết quả đối chiếu và gợi ý hình. Thêm thứ mới vào SlideCanvas thì
     thêm cả ở đây.
     """
-    # TODO(PR-DS-04): Thêm slide.elements, chỉ khi khác mặc định để video cũ không bị báo là đã
-    # cũ.
-    slides = [
-        {
+    slides: list[dict[str, Any]] = []
+    for slide in deck.slides:
+        entry: dict[str, Any] = {
             "text": [slide.title, slide.subtitle or "", slide.formula_latex or ""]
             + [slide.code_block or "", slide.code_language or "", slide.callout or ""],
             "lists": [slide.bullets, slide.left_column, slide.right_column],
@@ -84,8 +83,9 @@ def video_input_hash(deck: SlideDeckSpec, options: RenderOptions, language: str)
             "citations": slide.source_citations if options.slide.show_citations else [],
             "narration": slide.narration_script,
         }
-        for slide in deck.slides
-    ]
+        if drawn := visible_elements(slide):
+            entry["elements"] = [el.model_dump(mode="json") for el in drawn]
+        slides.append(entry)
     payload: dict[str, Any] = {
         "title": deck.deck_title,
         "framework": deck.pedagogical_framework,

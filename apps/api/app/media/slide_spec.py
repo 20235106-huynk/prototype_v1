@@ -465,10 +465,47 @@ class SlideDeckSpec(BaseModel):
     outline_hash: SkipJsonSchema[str | None] = None
 
 
+# Phải khớp với `shownElements` trong packages/design-system/src/components/elements/element-fit.ts.
+_HIDDEN_ELEMENT_LAYOUTS = frozenset({"title", "two_column", "visual_focus"})
+_DRAWN_ELEMENT_TYPES = frozenset(
+    {"theorem_box", "formula_legend", "step_derivation", "pitfall_alert"}
+)
+
+
+def visible_elements(slide: SlideSpec) -> list[SlideElement]:
+    """Các khối chuyên môn thật sự được vẽ trên slide (khớp với shownElements ở TypeScript)."""
+    if slide.layout in _HIDDEN_ELEMENT_LAYOUTS or not slide.elements:
+        return []
+    return [el for el in slide.elements if el.type in _DRAWN_ELEMENT_TYPES]
+
+
+def _element_text_parts(element: SlideElement) -> list[str | None]:
+    if isinstance(element, TheoremBoxElement):
+        return [
+            element.label,
+            element.title,
+            element.hypothesis,
+            element.conclusion,
+            element.formula_latex,
+        ]
+    if isinstance(element, FormulaLegendElement):
+        parts: list[str | None] = [element.formula_latex, element.caption]
+        for item in element.items:
+            parts.extend([item.symbol, item.meaning, item.unit])
+        return parts
+    if isinstance(element, StepDerivationElement):
+        parts = [element.title]
+        for step in element.steps:
+            parts.extend([step.label, step.expression, step.note])
+        return parts
+    if isinstance(element, PitfallAlertElement):
+        return [element.title, element.mistake, element.fix]
+    return []
+
+
 def visible_text(slide: SlideSpec) -> str:
     """Chữ người học nhìn thấy trên slide, mỗi ô một dòng (không gồm ghi chú, lời đọc)."""
-    # TODO(PR-DS-04): SlideCanvas vẽ slide.elements thì thêm chữ của các khối vào đây.
-    parts = [
+    parts: list[str | None] = [
         slide.title,
         slide.subtitle,
         *slide.bullets,
@@ -478,6 +515,8 @@ def visible_text(slide: SlideSpec) -> str:
         slide.code_block,
         slide.callout,
     ]
+    for element in visible_elements(slide):
+        parts.extend(_element_text_parts(element))
     return "\n".join(part for part in parts if part)
 
 
