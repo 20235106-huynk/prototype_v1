@@ -11,6 +11,7 @@ import { useCostConfirm } from "@/features/cost-confirm/use-cost-confirm";
 import { isVersionConflict } from "@/features/create-lecture/use-draft";
 import type { LectureState } from "@/features/lecture-workspace/use-lecture";
 import { writingNarration } from "@/features/lecture-workspace/writing";
+import { uncheckedSlides } from "@/features/presenter/presenting";
 import { toSaveDeckPayload } from "@/features/slide-studio/save-payload";
 import {
   createVideo,
@@ -32,6 +33,7 @@ import { applyEdits } from "./narration-draft";
 import type { NarrationDraft } from "./use-narration-draft";
 import { VideoOptions } from "./VideoOptions";
 import { VideoPanel } from "./VideoPanel";
+import { pendingNarration, revoicedSlides, videoIsCurrent } from "./video-plan";
 
 export function SendStep({
   state,
@@ -83,6 +85,18 @@ export function SendStep({
     ...lecture.missing_narration_slide_ids,
     ...lecture.stale_narration_slide_ids,
   ];
+  const { waiting, aiWillWrite } = pendingNarration(
+    slides,
+    lecture.stale_narration_slide_ids,
+    Object.keys(draft.edits)
+  );
+  const isCurrent = videoIsCurrent({
+    hasVideo: Boolean(lecture.latest_video),
+    outdated: lecture.video_outdated,
+    hasUnsavedNarration: dirty,
+    options,
+    builtOptions: lecture.render_options?.video ?? DEFAULT_RENDER_OPTIONS.video,
+  });
   const aiBusy = lecture.active_run !== null;
 
   const saveEdits = async (confirmedSlideId?: string) => {
@@ -132,8 +146,42 @@ export function SendStep({
     run(async () => {
       await saveFirst();
       await runPaid({
-        title: "Làm video",
-        quote: async () => (await getEstimate(token, lecture.id, options)).video_cost,
+        title: lecture.latest_video?.video_url ? "Cập nhật video" : "Làm video",
+        quote: async () => {
+          const estimate = await getEstimate(token, lecture.id, options);
+          const revoiced = revoicedSlides(slides, estimate.video_update);
+          const unchecked = uncheckedSlides(deck);
+          const hasDetails = estimate.video_update !== null || unchecked.length > 0;
+          const details = hasDetails ? (
+            <div className="space-y-2 text-sm">
+              {estimate.video_update && (
+                <>
+                  {revoiced.length > 0 ? (
+                    <div>
+                      <p>Đọc lại giọng {revoiced.length} slide:</p>
+                      <ul className="mt-1 list-disc space-y-0.5 pl-5">
+                        {revoiced.map((slide) => (
+                          <li key={slide.slide_number}>
+                            Slide {slide.slide_number}: {slide.title}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : (
+                    <p>Không slide nào phải đọc lại giọng.</p>
+                  )}
+                  <p>Hình của cả video được dựng lại.</p>
+                </>
+              )}
+              {unchecked.length > 0 && (
+                <p className="text-fg-muted">
+                  Slide {unchecked.join(", ")} còn cần kiểm tra nội dung.
+                </p>
+              )}
+            </div>
+          ) : undefined;
+          return { cost: estimate.video_cost, details };
+        },
         start: (expected_cost) =>
           createVideo(token, lecture.id, { ...options, expected_cost }),
       });
@@ -215,14 +263,22 @@ export function SendStep({
               ` (còn ${narrationRunsLeft} lượt viết lời đọc miễn phí hôm nay)`}
             {narrationCost > 0 && `; lượt viết tiếp theo thu ${narrationCost} credit`}.
           </p>
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={aiBusy || busy || conflicted}
-            onClick={() => writeScripts({}, state.estimate?.narration_cost)}
-          >
-            Viết lời đọc cho slide còn thiếu{narrationCost > 0 && ` (${narrationCost} credit)`}
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={aiBusy || busy || conflicted || aiWillWrite.length === 0}
+              onClick={() => writeScripts({}, state.estimate?.narration_cost)}
+            >
+              Viết lời đọc cho slide thiếu hoặc đã cũ
+              {narrationCost > 0 && ` (${narrationCost} credit)`}
+            </Button>
+            {aiWillWrite.length === 0 && (
+              <span className="text-sm text-fg-muted">
+                Không có slide nào cần AI viết lời đọc.
+              </span>
+            )}
+          </div>
           <VideoOptions options={options} onChange={setOptions} />
           {audioUrl && (
             <audio
@@ -246,6 +302,7 @@ export function SendStep({
             <NarrationReview
               slides={slides}
               outdatedSlideIds={lecture.stale_narration_slide_ids}
+              waitingSlideIds={waiting}
               symbolSlideIds={lecture.symbol_narration_slide_ids}
               onChange={draft.change}
               onPreview={preview}
@@ -279,9 +336,10 @@ export function SendStep({
         videoUrl={lecture.latest_video?.video_url ?? null}
         getFreshVideoUrl={getFreshVideoUrl}
         videoOutdated={lecture.video_outdated}
+        videoCurrent={isCurrent}
         shareToken={lecture.share_token}
         buildCost={videoCost}
-        canBuild={unready.length === 0 && !aiBusy && !busy && !conflicted}
+        canBuild={unready.length === 0 && !aiBusy && !busy && !conflicted && !isCurrent}
         onBuild={build}
         onShareChange={changeShare}
         onDownload={download}

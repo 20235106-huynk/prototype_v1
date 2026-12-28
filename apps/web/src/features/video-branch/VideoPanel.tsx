@@ -1,8 +1,8 @@
 "use client";
 
 /** Dựng, xem, tải và chia sẻ video của bài giảng. */
-import React from "react";
-import { Alert, Button, Card, CardContent, CardHeader, CardTitle } from "@/ui";
+import React, { useEffect, useRef, useState } from "react";
+import { Alert, Button, Card, CardContent, CardHeader, CardTitle, FieldLabel, Input } from "@/ui";
 import { VideoPlayer } from "./VideoPlayer";
 
 export interface VideoPanelProps {
@@ -12,10 +12,12 @@ export interface VideoPanelProps {
   /** Xin URL mới khi URL đang phát hết hạn. */
   getFreshVideoUrl: () => Promise<string | null>;
   videoOutdated: boolean;
+  /** true khi video đã có và không có thay đổi nào so với lần dựng trước. */
+  videoCurrent: boolean;
   /** null nghĩa là link chia sẻ đang tắt. */
   shareToken: string | null;
   buildCost: number | null;
-  /** false khi còn slide thiếu lời đọc hoặc lời đọc đã cũ. */
+  /** false khi còn slide thiếu lời đọc, lời đọc đã cũ hoặc video đang mới nhất. */
   canBuild: boolean;
   onBuild: () => void;
   onShareChange: (enabled: boolean) => void;
@@ -27,6 +29,7 @@ export function VideoPanel({
   videoUrl,
   getFreshVideoUrl,
   videoOutdated,
+  videoCurrent,
   shareToken,
   buildCost,
   canBuild,
@@ -34,8 +37,30 @@ export function VideoPanel({
   onShareChange,
   onDownload,
 }: VideoPanelProps) {
-  // TODO(PR-FE-14): Trước khi cập nhật video, hiện danh sách slide bị ảnh hưởng và phí lấy từ
-  //   /estimate.
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "fallback">("idle");
+  const linkInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setCopyState("idle");
+  }, [shareToken]);
+
+  const shareUrl = shareToken ? `${window.location.origin}/s/${shareToken}` : "";
+
+  const copyLink = async () => {
+    if (!shareUrl) return;
+    try {
+      if (!navigator.clipboard?.writeText) {
+        throw new Error("no_clipboard");
+      }
+      await navigator.clipboard.writeText(shareUrl);
+      setCopyState("copied");
+    } catch {
+      linkInput.current?.focus();
+      linkInput.current?.select();
+      setCopyState("fallback");
+    }
+  };
+
   return (
     <Card>
       <CardHeader>
@@ -47,16 +72,36 @@ export function VideoPanel({
           <VideoPlayer key={videoId} initialUrl={videoUrl} getFreshUrl={getFreshVideoUrl} />
         )}
         {shareToken && (
-          // TODO(PR-FE-14): Thêm nút sao chép link chia sẻ.
-          <p className="break-all text-sm">
-            Link cho học sinh: {window.location.origin}/s/{shareToken}
-          </p>
+          <div className="space-y-1.5">
+            <FieldLabel htmlFor="share-link">Link cho học sinh</FieldLabel>
+            <div className="flex flex-wrap items-center gap-2">
+              <Input
+                ref={linkInput}
+                id="share-link"
+                readOnly
+                value={shareUrl}
+                onClick={(e) => e.currentTarget.select()}
+                className="min-w-0 flex-1"
+              />
+              <Button type="button" variant="secondary" onClick={copyLink}>
+                {copyState === "copied" ? "Đã sao chép" : "Sao chép link"}
+              </Button>
+            </div>
+            {copyState === "fallback" && (
+              <p className="text-xs text-fg-muted">
+                Không sao chép tự động được, hãy bấm Ctrl+C để chép link đã chọn.
+              </p>
+            )}
+          </div>
         )}
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button type="button" disabled={!canBuild} onClick={onBuild}>
             {videoUrl ? "Cập nhật video" : "Làm video"}
             {buildCost !== null && ` (${buildCost} credit)`}
           </Button>
+          {videoUrl && videoCurrent && (
+            <span className="text-sm text-fg-muted">Video đang là bản mới nhất.</span>
+          )}
           {videoUrl && (
             <Button type="button" variant="secondary" onClick={onDownload}>
               Tải video

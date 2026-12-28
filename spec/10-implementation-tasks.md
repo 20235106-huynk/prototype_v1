@@ -1177,10 +1177,10 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/web/src/features/video-branch/NarrationReview.tsx` & `VideoPanel.tsx` *(mới)*
   - `apps/web/src/lib/api.ts`
 - **Checklist triển khai & Review PR**:
-  - [ ] Sửa lời đọc từng slide, chọn giọng và tốc độ, nghe thử; hiện số lượt miễn phí ngày còn lại (vượt hạn mức ngày thì hỏi xác nhận `1 credit`)
-  - [ ] Slide có lời đọc cũ (do đổi chữ, đổi thông số `figure` hoặc đổi hình ở slide trọng tâm hình): ba lựa chọn *Cho AI viết lại*, *Tự sửa*, hoặc *Vẫn khớp*; liệt kê rõ số slide sửa tay đang chờ quyết định, còn slide chưa xử lý thì khóa nút dựng
-  - [ ] **Cập nhật video** hiện danh sách slide bị ảnh hưởng và phí lấy từ `/estimate`
-  - [ ] Xem và tải MP4; bật, sao chép và tắt link chia sẻ; hiện "Video đang là bản cũ" khi lệch slide
+  - [x] Sửa lời đọc từng slide, chọn giọng và tốc độ, nghe thử; hiện số lượt miễn phí ngày còn lại (vượt hạn mức ngày thì hỏi xác nhận `1 credit`)
+  - [x] Slide có lời đọc cũ (do đổi chữ, đổi thông số `figure` hoặc đổi hình ở slide trọng tâm hình): ba lựa chọn *Cho AI viết lại*, *Tự sửa*, hoặc *Vẫn khớp*; liệt kê rõ số slide sửa tay đang chờ quyết định, còn slide chưa xử lý thì khóa nút dựng
+  - [x] **Cập nhật video** hiện danh sách slide bị ảnh hưởng và phí lấy từ `/estimate`
+  - [x] Xem và tải MP4; bật, sao chép và tắt link chia sẻ; hiện "Video đang là bản cũ" khi lệch slide
   - [ ] Review PR: Đổi thứ tự slide không yêu cầu duyệt lại lời đọc
 
 ---
