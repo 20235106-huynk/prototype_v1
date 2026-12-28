@@ -562,7 +562,6 @@ export function SlideCanvas({
  * Responsive 16:9 wrapper that scales the canonical 1920x1080 SlideCanvas smoothly
  * into any container width inside the Next.js Studio Live Preview.
  */
-// TODO(PR-FE-13): Trình chiếu dùng khung này: truyền chế độ ẩn khung chờ hình.
 export function ResponsiveSlideViewport({
   className,
   ...canvasProps
