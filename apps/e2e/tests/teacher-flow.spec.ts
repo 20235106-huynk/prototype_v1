@@ -129,6 +129,7 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
     await expect(image).toBeVisible();
     for (const theme of ["dark", "light"]) {
       await page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
+      await page.waitForTimeout(500); // chờ hiệu ứng chuyển màu xong
       await shot(page, `kho-hinh-${theme}`);
     }
 
