@@ -8,6 +8,7 @@ from openai import AsyncOpenAI
 from sqlalchemy import ColumnElement, and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import embeddings
 from app.core.config import settings
 from app.core.llm_json import extract_json
 from app.domains.materials.models import LearningMaterial, MaterialSection
@@ -26,13 +27,8 @@ class MaterialIndexer:
     """
 
     def __init__(self) -> None:
-        self._embed_client: AsyncOpenAI | None = None
-        if settings.EMBEDDING_ENABLED and settings.EMBEDDING_BASE_URL:
-            self._embed_client = AsyncOpenAI(
-                base_url=settings.EMBEDDING_BASE_URL,
-                api_key=settings.EMBEDDING_API_KEY or settings.RUNPOD_API_KEY or "not-needed",
-                timeout=60.0,
-            )
+        # Giữ thuộc tính này để test cũ có thể bật nhánh tìm vector mà không cần dịch vụ thật.
+        self._embed_client: bool = bool(settings.EMBEDDING_ENABLED and settings.EMBEDDING_BASE_URL)
         self._llm_client: AsyncOpenAI | None = None
         if settings.ENABLE_SEMANTIC_SECTION_SUMMARY and not settings.LLM_MOCK_MODE:
             self._llm_client = AsyncOpenAI(
@@ -252,15 +248,7 @@ class MaterialIndexer:
     async def _embed_text(self, text: str) -> list[float] | None:
         if not self._embed_client:
             return None
-        try:
-            resp = await self._embed_client.embeddings.create(
-                model=settings.EMBEDDING_MODEL,
-                input=text[:4000],
-            )
-            vec = resp.data[0].embedding
-            return vec if len(vec) == settings.EMBEDDING_DIM else None
-        except Exception:
-            return None
+        return await embeddings.embed_text(text)
 
     @staticmethod
     def _detect_page_label(heading: str, content: str) -> str:

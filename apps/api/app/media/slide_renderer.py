@@ -574,7 +574,9 @@ class SlideRenderer:
 
             if generated_image_bytes is not None:
                 try:
-                    gen_img = Image.open(io.BytesIO(generated_image_bytes)).convert("RGB")
+                    gen_img = Image.open(io.BytesIO(generated_image_bytes))
+                    has_alpha = gen_img.has_transparency_data
+                    gen_img = gen_img.convert("RGBA" if has_alpha else "RGB")
                     gen_img.thumbnail((500, 380))
                     img_x = self.WIDTH - margin_x - gen_img.width
                     img_y = 175
@@ -587,7 +589,8 @@ class SlideRenderer:
                         outline=primary,
                         width=3,
                     )
-                    canvas.paste(gen_img, (img_x, img_y))
+                    mask = gen_img.getchannel("A") if has_alpha else None
+                    canvas.paste(gen_img, (img_x, img_y), mask)
                 except Exception:
                     pass
 

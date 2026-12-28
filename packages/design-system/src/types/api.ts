@@ -77,6 +77,31 @@ export interface MaterialImage {
   height: number;
 }
 
+export type ElementKind = "sticker" | "character" | "scene" | "motif";
+
+export type ElementStatus = "auto" | "verified" | "hidden";
+
+/** Một hình trong kho tái sử dụng (ElementResponse ở Python). */
+export interface LibraryElement {
+  id: string;
+  title: string;
+  kind: ElementKind;
+  subject_pack: string;
+  tags: string[];
+  status: ElementStatus;
+  has_alpha: boolean;
+  width: number;
+  height: number;
+  usage_count: number;
+  image_url: string;
+}
+
+/** GET /elements: một trang kết quả tìm kiếm kho hình. */
+export interface ElementPage {
+  items: LibraryElement[];
+  total: number;
+}
+
 export type CurriculumStatus = "extracting" | "draft" | "ready" | "failed";
 
 /** Một hoạt động trong tiết dạy. time_share là phần thời gian của tiết, từ 0 đến 1. */

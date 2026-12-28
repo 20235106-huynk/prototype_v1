@@ -420,6 +420,7 @@ class SlideSpec(BaseModel):
     # Lưu trong database là image_key, audio_key. Máy chủ điền image_url, audio_url khi trả về.
     image_key: str | None = None
     image_source: ImageSource | None = None
+    visual_element_id: str | None = None
     # Thông số của hình khoa học (image_source = "drawn"). Ẩn khỏi JSON schema vì union rất dài;
     # prompt soạn slide tự mô tả các loại gói môn cho phép.
     figure: SkipJsonSchema[Figure | None] = None

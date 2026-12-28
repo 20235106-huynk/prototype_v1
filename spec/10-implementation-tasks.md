@@ -1465,9 +1465,9 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/api/app/admin/views.py`
   - `apps/api/alembic/versions/0011_create_visual_elements_table.py` *(mới)*
 - **Checklist triển khai & Review PR**:
-  - [ ] Tạo model `VisualElement` (`visual_elements`) với đầy đủ các cột theo `spec/04`: `subject_pack`, `kind` (`sticker`|`character`|`scene`|`motif`), `concept_key`, `title`, `tags`, `prompt_used`, `storage_key`, `width`, `height`, `has_alpha`, `embedding Vector(1024)`, `usage_count`, `status` (`auto`|`verified`|`hidden`), `is_public`, `created_by_id`
-  - [ ] Gắn chỉ mục `HNSW` (`vector_cosine_ops`) trên cột `embedding` và chỉ mục B-Tree trên `(subject_pack, status)`
-  - [ ] Đăng ký `VisualElementAdmin` vào `app/admin/views.py` hiển thị ảnh thu nhỏ, số lượt tái sử dụng `usage_count`, bộ lọc theo `subject_pack` và trạng thái `status`
+  - [x] Tạo model `VisualElement` (`visual_elements`) với đầy đủ các cột theo `spec/04`: `subject_pack`, `kind` (`sticker`|`character`|`scene`|`motif`), `concept_key`, `title`, `tags`, `prompt_used`, `storage_key`, `width`, `height`, `has_alpha`, `embedding Vector(1024)`, `usage_count`, `status` (`auto`|`verified`|`hidden`), `is_public`, `created_by_id`
+  - [x] Gắn chỉ mục `HNSW` (`vector_cosine_ops`) trên cột `embedding` và chỉ mục B-Tree trên `(subject_pack, status)`
+  - [x] Đăng ký `VisualElementAdmin` vào `app/admin/views.py` hiển thị ảnh thu nhỏ, số lượt tái sử dụng `usage_count`, bộ lọc theo `subject_pack` và trạng thái `status`
   - [ ] Review PR: Chạy `alembic upgrade head` & `downgrade -1` mượt và mở `/admin` thấy mục quản lý `Visual Elements` hoạt động
 
 ---
@@ -1482,9 +1482,9 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/api/app/domains/elements/service.py` *(mới)*
   - `apps/api/app/core/config.py` (thêm `ELEMENT_REUSE_SIMILARITY_THRESHOLD: float = 0.86`)
 - **Checklist triển khai & Review PR**:
-  - [ ] Viết hàm `find_matching_element(db, concept_text, subject_pack, kind)`: tìm bằng `pgvector` cosine similarity (nếu bật `EMBEDDING_ENABLED=true`, ưu tiên bản ghi `verified` và cùng `subject_pack` hoặc `'shared'`) + fallback khớp chuẩn hóa `concept_key` khi chạy local tắt embedding
-  - [ ] Khi tìm thấy: tăng `usage_count += 1` và trả ngay hình trên R2/MinIO; hàm tìm **không bao giờ** gọi model vẽ hình
-  - [ ] Viết hàm `create_visual_element(...)` chỉ dùng trong lần chạy `image`: ghép `concept_prompt + pack.visual_style_prompt + "isolated subject, no text, no labels, no watermark"`, gọi `ImageGenService` (`transparent_bg=True` cho `sticker`/`character`), lưu lên `elements/{subject_pack}/{uuid}.png` và ghi vào `visual_elements`
+  - [x] Viết hàm `find_matching_element(db, concept_text, subject_pack, kind)`: tìm bằng `pgvector` cosine similarity (nếu bật `EMBEDDING_ENABLED=true`, ưu tiên bản ghi `verified` và cùng `subject_pack` hoặc `'shared'`) + fallback khớp chuẩn hóa `concept_key` khi chạy local tắt embedding
+  - [x] Khi tìm thấy: tăng `usage_count += 1` và trả ngay hình trên R2/MinIO; hàm tìm **không bao giờ** gọi model vẽ hình
+  - [x] Viết hàm `create_visual_element(...)` chỉ dùng trong lần chạy `image`: ghép `concept_prompt + pack.visual_style_prompt + "isolated subject, no text, no labels, no watermark"`, gọi `ImageGenService` (`transparent_bg=True` cho `sticker`/`character`), lưu lên `elements/{subject_pack}/{uuid}.png` và ghi vào `visual_elements`
   - [ ] Review PR: Đảm bảo các bản ghi có `status == "hidden"` bị loại bỏ hoàn toàn khỏi mọi câu truy vấn tìm kiếm
 
 ---
@@ -1498,10 +1498,10 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 - **File chạm tới**:
   - `apps/api/app/workers/lecture_jobs.py`
 - **Checklist triển khai & Review PR**:
-  - [ ] Lần chạy `slides` chỉ gọi `find_matching_element(...)` cho slide chưa có hình từ tài liệu, lưu `slide.visual_element_id`; không thấy thì để khung chờ
-  - [ ] Lần chạy `image` tạo hình mới theo yêu cầu của giáo viên và lưu vào kho
-  - [ ] Giữ nền trong suốt khi vẽ slide ra PNG: `media/slide_renderer.py` (dòng 465) đang `.convert("RGB")` làm mất nền trong suốt; cần dán ảnh kèm mask alpha
-  - [ ] Ghi nhận vào `agent_trace` và dòng tiến độ SSE số hình lấy từ kho và số khung chờ (ví dụ: *"Đã dùng 2 hình có sẵn, 1 chỗ chờ thêm hình"*)
+  - [x] Lần chạy `slides` chỉ gọi `find_matching_element(...)` cho slide chưa có hình từ tài liệu, lưu `slide.visual_element_id`; không thấy thì để khung chờ
+  - [x] Lần chạy `image` tạo hình mới theo yêu cầu của giáo viên và lưu vào kho
+  - [x] Giữ nền trong suốt khi vẽ slide ra PNG: `media/slide_renderer.py` (dòng 465) đang `.convert("RGB")` làm mất nền trong suốt; cần dán ảnh kèm mask alpha
+  - [x] Ghi nhận vào `agent_trace` và dòng tiến độ SSE số hình lấy từ kho và số khung chờ (ví dụ: *"Đã dùng 2 hình có sẵn, 1 chỗ chờ thêm hình"*)
   - [ ] Review PR: Kiểm tra khi chạy song song `MAX_MEDIA_CONCURRENCY = 3` không bị lỗi xung đột session SQLAlchemy (mỗi lượt ghi kho mở session ngắn độc lập hoặc ghi tuần tự sau khi nhận ảnh)
 
 ---
@@ -1517,10 +1517,10 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/api/app/main.py` (gắn router `/api/v1/elements`)
   - `apps/api/app/domains/lectures/router.py` (hỗ trợ gắn miễn phí `visual_element_id` vào 1 slide)
 - **Checklist triển khai & Review PR**:
-  - [ ] Mở `GET /api/v1/elements?subject_pack=...&kind=...&q=...` trả danh sách element công khai (`status != 'hidden'`), sắp xếp theo độ khớp từ khóa/ngữ nghĩa, ưu tiên `verified` và `usage_count` cao
-  - [ ] Không trả `prompt_used` và người tạo ra ngoài, vì gợi ý của giáo viên có thể chứa thông tin riêng
-  - [ ] Mở `PATCH /api/v1/admin/elements/{element_id}` (chỉ Admin) để đổi nhanh `status` (`verified` / `hidden`), `title` và `tags`
-  - [ ] Hỗ trợ chọn gắn một `visual_element_id` có sẵn vào slide bất kỳ với chi phí **0 credit**
+  - [x] Mở `GET /api/v1/elements?subject_pack=...&kind=...&q=...` trả danh sách element công khai (`status != 'hidden'`), sắp xếp theo độ khớp từ khóa/ngữ nghĩa, ưu tiên `verified` và `usage_count` cao
+  - [x] Không trả `prompt_used` và người tạo ra ngoài, vì gợi ý của giáo viên có thể chứa thông tin riêng
+  - [x] Mở `PATCH /api/v1/admin/elements/{element_id}` (chỉ Admin) để đổi nhanh `status` (`verified` / `hidden`), `title` và `tags`
+  - [x] Hỗ trợ chọn gắn một `visual_element_id` có sẵn vào slide bất kỳ với chi phí **0 credit**
   - [ ] Review PR: Kiểm tra phân trang (`limit <= 50`, `offset`) trên `GET /api/v1/elements` để phản hồi luôn nhẹ
 
 ---
@@ -1536,9 +1536,9 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/web/src/features/slide-studio/SlideStudio.tsx`
   - `apps/web/src/lib/api.ts`
 - **Checklist triển khai & Review PR**:
-  - [ ] Tạo `ElementLibraryModal.tsx` có thanh tìm kiếm `q`, bộ lọc theo môn học (mặc định chọn sẵn môn của bài giảng hiện tại + kho dùng chung) và lọc theo loại (`Sticker tách nền`, `Nhân vật`, `Cảnh minh họa`)
-  - [ ] Hiển thị lưới ảnh trên nền caro mờ để giáo viên nhận biết rõ các ảnh PNG đã tách nền trong suốt, kèm huy hiệu `✓ Đã duyệt` cho hình `verified` và nhãn `Miễn phí (0 credit)`
-  - [ ] Thêm tab/khung nhỏ *"Chưa thấy hình cần tìm? Nhập mô tả để tạo bằng AI (2 credits)"* ngay trong modal, gọi `POST /lectures/{id}/images` cho slide đang chọn
+  - [x] Tạo `ElementLibraryModal.tsx` có thanh tìm kiếm `q`, bộ lọc theo môn học (mặc định chọn sẵn môn của bài giảng hiện tại + kho dùng chung) và lọc theo loại (`Sticker tách nền`, `Nhân vật`, `Cảnh minh họa`)
+  - [x] Hiển thị lưới ảnh trên nền caro mờ để giáo viên nhận biết rõ các ảnh PNG đã tách nền trong suốt, kèm huy hiệu `✓ Đã duyệt` cho hình `verified` và nhãn `Miễn phí (0 credit)`
+  - [x] Thêm tab/khung nhỏ *"Chưa thấy hình cần tìm? Nhập mô tả để tạo bằng AI (2 credits)"* ngay trong modal, gọi `POST /lectures/{id}/images` cho slide đang chọn
   - [ ] Review PR: Đính kèm ảnh chụp modal trên cả giao diện Sáng và Tối, kiểm tra chọn hình từ kho cập nhật khung 16:9 ngay lập tức không trừ credit
 
 ---
