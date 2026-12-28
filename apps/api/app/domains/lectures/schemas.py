@@ -9,7 +9,6 @@ from uuid import UUID
 
 from fastapi import UploadFile
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-from pydantic.json_schema import SkipJsonSchema
 
 from app.core.config import settings
 from app.domains.lectures.models import LectureJobStatus, LectureStatus, RunKind
@@ -73,11 +72,10 @@ class SubjectPackDraft(BaseModel):
     preferred_layouts: list[SlideLayout] = Field(min_length=1, max_length=8)
     critic_rubric: list[str] = Field(min_length=1, max_length=8)
     default_theme_name: SlideThemeName = "academic_dark"
-    # Khi sửa gói, trường nào không gửi thì giữ giá trị đang có. Ẩn khỏi JSON schema vì schema này
-    # nằm trong prompt của trợ lý AI, mà AI chưa được hướng dẫn chọn (PR-DS-09).
-    preferred_elements: SkipJsonSchema[list[str]] = Field(default_factory=list, max_length=19)
-    visual_style_prompt: SkipJsonSchema[str] = Field(default="", max_length=1000)
-    background_motif: SkipJsonSchema[BackgroundMotif] = "none"
+    # Khi sửa gói, trường nào không gửi thì giữ giá trị đang có.
+    preferred_elements: list[str] = Field(default_factory=list, max_length=19)
+    visual_style_prompt: str = Field(default="", max_length=1000)
+    background_motif: BackgroundMotif = "none"
     # None khi sửa gói nghĩa là giữ tiêu chuẩn đang có.
     standards: SubjectStandards | None = None
 
