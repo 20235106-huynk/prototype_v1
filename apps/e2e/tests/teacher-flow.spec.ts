@@ -131,7 +131,7 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
 
     await page.bringToFront();
     await page.keyboard.press("ArrowRight");
-    await expect(page.getByText(/^Slide 2 \//)).toBeVisible();
+    await expect(page.getByText(/^Slide 2 \//).filter({ visible: true }).last()).toBeVisible();
     await expect(shownTitle).toBeHidden();
     await shot(audience, "man-hoc-sinh-slide-2");
     await audience.close();
