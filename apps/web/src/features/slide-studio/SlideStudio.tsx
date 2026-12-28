@@ -1,7 +1,7 @@
 "use client";
 
 /** Xem trước và sửa từng slide. Lưu không tốn credit và không tạo lại video. */
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   fitSlide,
   ResponsiveSlideViewport,
@@ -17,6 +17,14 @@ import {
 } from "@lecture/design-system";
 import { renderFormulaHtml } from "@/lib/formula";
 import { Alert, Button, Card, CardContent, Select } from "@/ui";
+import {
+  addSlide,
+  duplicateSlide,
+  isNewSlide,
+  moveSlide,
+  removeSlide,
+  type DeckActionResult,
+} from "./deck-actions";
 import { GroundingPanel } from "./GroundingPanel";
 import { SlideFields } from "./SlideFields";
 import { SlideImageBox } from "./SlideImageBox";
@@ -80,12 +88,34 @@ export function SlideStudio({
   onRemoveImage: (slideId: string) => void;
   onUpdateFigure: (slideId: string, figure: Figure) => void;
 }) {
-  const [selectedIdx, setSelectedIdx] = useState(0);
   const slides = deck.slides;
-  const safeIdx = Math.min(selectedIdx, slides.length - 1);
+  // Nhớ cả slide_id và vị trí để không nhảy slide khi nơi khác thêm/xóa phía trước.
+  const [selection, setSelection] = useState<{ id: string | null; idx: number }>({
+    id: slides[0]?.slide_id ?? null,
+    idx: 0,
+  });
+  const foundIdx =
+    selection.id !== null ? slides.findIndex((s) => s.slide_id === selection.id) : -1;
+  const safeIdx =
+    foundIdx !== -1
+      ? foundIdx
+      : Math.min(Math.max(selection.idx, 0), Math.max(slides.length - 1, 0));
   const slide = slides[safeIdx];
+
+  useEffect(() => {
+    if (!slide) return;
+    if (selection.id !== slide.slide_id || selection.idx !== safeIdx) {
+      setSelection({ id: slide.slide_id, idx: safeIdx });
+    }
+  }, [slide, selection.id, selection.idx, safeIdx]);
+
   if (!slide) return null;
   const currentLocked = isSlideLocked(slide.slide_id);
+  const isUnsavedNew = isNewSlide(slide.slide_id);
+  const atMaxSlides =
+    estimate !== null && slides.length >= estimate.max_deck_slides;
+  const needsReviewUnchecked =
+    slide.grounding_status === "needs_review" && !slide.teacher_reviewed;
   // Xét cả bản chiếu lẫn bản video có phụ đề. Khung chờ hình chỉ hiện khi soạn nên không tính.
   const tooDense = [false, true].some(
     (reserveSubtitleSpace) =>
@@ -114,6 +144,20 @@ export function SlideStudio({
       ...deck,
       slides: slides.map((s, idx) => (idx === safeIdx ? { ...s, ...patch } : s)),
     });
+  }
+
+  function applyDeckAction(result: DeckActionResult) {
+    onDeckChange(result.deck);
+    setSelection({
+      id: result.deck.slides[result.index]?.slide_id ?? null,
+      idx: result.index,
+    });
+  }
+
+  function confirmRemoveSlide() {
+    if (window.confirm("Xóa slide này?")) {
+      applyDeckAction(removeSlide(deck, safeIdx));
+    }
   }
 
   return (
@@ -197,16 +241,14 @@ export function SlideStudio({
         </div>
         {saveError && <Alert variant="danger">Chưa lưu được: {saveError}</Alert>}
 
-        {/* TODO(PR-FE-06): Thêm nút thêm, nhân bản, chuyển trái/phải, xóa (khóa khi còn 1 slide);
-            đánh lại slide_number, giữ slide_id (slide mới để trống), chuyển selectedIdx theo. */}
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           {slides.map((s, idx) => (
             <Button
               key={s.slide_id}
               type="button"
               size="sm"
               variant={idx === safeIdx ? "primary" : "secondary"}
-              onClick={() => setSelectedIdx(idx)}
+              onClick={() => setSelection({ id: s.slide_id, idx })}
             >
               Slide {s.slide_number}
               {isSlideLocked(s.slide_id) && " · đang xử lý"}
@@ -214,6 +256,64 @@ export function SlideStudio({
             </Button>
           ))}
         </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            disabled={locked || atMaxSlides}
+            onClick={() => applyDeckAction(addSlide(deck, safeIdx))}
+          >
+            Thêm slide sau
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            title="Bản sao không kèm hình"
+            disabled={locked || atMaxSlides || needsReviewUnchecked}
+            onClick={() => applyDeckAction(duplicateSlide(deck, safeIdx))}
+          >
+            Nhân bản
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            disabled={locked || safeIdx === 0}
+            onClick={() => applyDeckAction(moveSlide(deck, safeIdx, -1))}
+          >
+            Chuyển trái
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            disabled={locked || safeIdx === slides.length - 1}
+            onClick={() => applyDeckAction(moveSlide(deck, safeIdx, 1))}
+          >
+            Chuyển phải
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            disabled={locked || slides.length <= 1 || currentLocked}
+            onClick={confirmRemoveSlide}
+          >
+            Xóa slide
+          </Button>
+          <span className="text-xs text-fg-muted">Bản sao không kèm hình.</span>
+        </div>
+        {atMaxSlides && estimate && (
+          <p className="text-xs text-fg-muted">Bài đã đủ {estimate.max_deck_slides} slide.</p>
+        )}
+        {needsReviewUnchecked && (
+          <p className="text-xs text-fg-muted">
+            Bấm Tôi đã kiểm tra trước khi nhân bản slide này.
+          </p>
+        )}
 
         <fieldset disabled={currentLocked} className="grid gap-6 lg:grid-cols-12">
           <div className="space-y-3 lg:col-span-7">
@@ -237,8 +337,9 @@ export function SlideStudio({
             <SlideImageBox
               slide={slide}
               costPerImage={estimate?.image_cost_per_slide ?? null}
-              disabled={busy || currentLocked}
-              aiDisabled={aiBusy}
+              disabled={busy || currentLocked || isUnsavedNew}
+              aiDisabled={aiBusy || isUnsavedNew}
+              unsavedNew={isUnsavedNew}
               onCreate={() => onCreateImage(slide.slide_id)}
               onAttach={(file) => onAttachImage(slide.slide_id, file)}
               onRemove={() => onRemoveImage(slide.slide_id)}
@@ -264,7 +365,7 @@ export function SlideStudio({
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={aiBusy || busy}
+                disabled={aiBusy || busy || isUnsavedNew}
                 onClick={() => onRewrite(slide.slide_id)}
               >
                 AI soạn lại slide này

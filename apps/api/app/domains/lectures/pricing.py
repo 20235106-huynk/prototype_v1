@@ -155,4 +155,5 @@ async def estimate_costs(
         missing_image_slide_ids=_missing_image_slide_ids(lecture),
         video_cost=video_cost(video_update),
         video_update=video_update,
+        max_deck_slides=settings.MAX_DECK_SLIDES,
     )

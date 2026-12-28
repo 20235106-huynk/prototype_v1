@@ -394,6 +394,7 @@ async def test_estimate_shows_real_costs(
         "slides_cost": 10,
         "slide_rewrite_cost": 1,
         "image_cost_per_slide": 2,
+        "max_deck_slides": settings.MAX_DECK_SLIDES,
         "narration_cost": 0,
         "preview_cost": 0,
         "daily_free_remaining": {

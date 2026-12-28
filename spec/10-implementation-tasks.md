@@ -1027,9 +1027,9 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 - **File chạm tới**:
   - `apps/web/src/features/slide-studio/SlideStudio.tsx`
 - **Checklist triển khai & Review PR**:
-  - [ ] Thêm cụm nút thao tác cho trang đang chọn: `+ Thêm trang sau`, `Nhân bản` (khóa khi đạt trần 30 trang), `← Chuyển trái`, `Chuyển phải →`, `Xóa trang` (khóa nút Xóa khi chỉ còn 1 trang)
-  - [ ] Viết hàm chuẩn hóa đánh lại `slide_number` liên tục từ `1..N` sau mỗi thao tác còn `slide_id` giữ nguyên; slide thêm mới để trống `slide_id` cho máy chủ cấp và mang `grounding_status = "manual"`. Hình và âm thanh đi theo `slide_id`, web không gửi URL
-  - [ ] Cập nhật `selectedIdx` mượt mà theo trang vừa thêm/di chuyển/xóa
+  - [x] Thêm cụm nút thao tác cho trang đang chọn: `+ Thêm trang sau`, `Nhân bản` (khóa khi đạt trần `MAX_DECK_SLIDES`; slide còn cần kiểm tra thì phải bấm **Tôi đã kiểm tra** trước), `← Chuyển trái`, `Chuyển phải →`, `Xóa trang` (khóa nút Xóa khi chỉ còn 1 trang)
+  - [x] Viết hàm chuẩn hóa đánh lại `slide_number` liên tục từ `1..N` sau mỗi thao tác còn `slide_id` giữ nguyên; slide thêm mới để trống `slide_id` cho máy chủ cấp và mang `grounding_status = "manual"`. Hình và âm thanh đi theo `slide_id`, web không gửi URL
+  - [x] Cập nhật `selectedIdx` mượt mà theo trang vừa thêm/di chuyển/xóa
   - [ ] Review PR: Kiểm tra sau khi đảo chỗ và thêm trang mới, lưu slide gửi payload hợp lệ qua `PATCH /lectures/{id}/deck`
 
 ---
