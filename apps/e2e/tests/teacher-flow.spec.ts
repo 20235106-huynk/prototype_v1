@@ -1,7 +1,7 @@
 /** Từ tài liệu tới link cho học sinh, đúng thứ tự một giáo viên sẽ làm. */
 import { statSync } from "node:fs";
 import { devices, expect, test } from "@playwright/test";
-import { expectNoSidewaysScroll, shot, storedFiles, waitForRun } from "./helpers";
+import { addQuizToSlide2, expectNoSidewaysScroll, shot, storedFiles, waitForRun } from "./helpers";
 
 // Tài khoản mặc định trong .env.example.
 const EMAIL = process.env.E2E_EMAIL ?? "admin@example.com";
@@ -129,6 +129,7 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
   });
 
   await test.step("đứng lớp với hai màn hình", async () => {
+    const removeQuiz = await addQuizToSlide2(page, lectureId);
     await page.getByRole("link", { name: "Đứng lớp" }).click();
     const opening = page.waitForEvent("popup");
     await page.getByRole("button", { name: "Hai màn hình" }).click();
@@ -144,9 +145,42 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
     await expect(page.getByText(/^Slide 2 \//).filter({ visible: true }).last()).toBeVisible();
     await expect(shownTitle).toBeHidden();
     await shot(audience, "man-hoc-sinh-slide-2");
+
+    // Đáp án chỉ hiện khi giáo viên muốn, và tự giấu lại khi rời slide.
+    const showAnswer = page.getByRole("button", { name: "Hiện đáp án" });
+    const answer = audience.locator("[data-correct]");
+    await expect(audience.locator("[data-option]").filter({ visible: true })).toHaveCount(3);
+    await expect(answer).toHaveCount(0);
+    await showAnswer.click();
+    await expect(answer).toHaveCount(1);
+    await expect(audience.getByText("Đáp án B")).toBeVisible();
+    await shot(page, "man-giao-vien-hien-dap-an");
+    await shot(audience, "man-hoc-sinh-hien-dap-an");
+    await page.getByRole("button", { name: "Ẩn đáp án" }).click();
+    await expect(answer).toHaveCount(0);
+    await page.keyboard.press("a");
+    await expect(answer).toHaveCount(1);
+    await page.keyboard.press("ArrowRight");
+    await expect(page.getByText(/^Slide 3 \//).filter({ visible: true }).last()).toBeVisible();
+    await expect(showAnswer).toBeHidden();
+    await page.keyboard.press("ArrowLeft");
+    await expect(showAnswer).toBeVisible();
+    await expect(answer).toHaveCount(0);
+
     await audience.close();
     await expect(page.getByRole("button", { name: "Mở lại cửa sổ học sinh" })).toBeVisible();
-    await page.getByRole("link", { name: "Quay lại bài giảng" }).click();
+
+    await page.getByRole("button", { name: "Đổi cách chiếu" }).click();
+    await page.getByRole("button", { name: "Một màn hình" }).click();
+    await expect(page.locator("[data-option]").filter({ visible: true })).toHaveCount(3);
+    await expect(page.locator("[data-correct]")).toHaveCount(0);
+    await shot(page, "mot-man-hinh-cau-hoi");
+    await showAnswer.click();
+    await expect(page.locator("[data-correct]")).toHaveCount(1);
+    await shot(page, "mot-man-hinh-dap-an");
+    await page.evaluate(() => (document.fullscreenElement ? document.exitFullscreen() : undefined));
+    await removeQuiz();
+    await page.getByRole("link", { name: "Quay lại bài" }).click();
   });
 
   await test.step("viết lời đọc và nghe thử", async () => {
