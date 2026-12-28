@@ -53,12 +53,12 @@ services:
       timeout: 5s
       retries: 10
 
-  # TODO(PR-OPS-02): Thêm healthcheck (curl http://127.0.0.1:8000/health) và mem_limit (~1024m).
   api:
     build:
       context: ./apps/api
       dockerfile: Dockerfile
     restart: unless-stopped
+    mem_limit: 1536m
     env_file:
       - path: .env
         required: false
@@ -77,13 +77,19 @@ services:
       sh -c "uv run alembic upgrade head &&
              uv run python -m app.cli seed-admin &&
              uv run uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 2 --proxy-headers --forwarded-allow-ips='*'"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
 
-  # TODO(PR-OPS-02): Đặt mem_limit cho worker (~1200m).
   worker:
     build:
       context: ./apps/api
       dockerfile: Dockerfile
     restart: unless-stopped
+    mem_limit: 1536m
     env_file:
       - path: .env
         required: false
@@ -100,9 +106,9 @@ services:
         condition: service_started
     command: uv run arq app.workers.settings.WorkerSettings
 
-  # TODO(PR-OPS-02): Thêm healthcheck (node -e fetch 127.0.0.1:4000/health) và mem_limit (~3500m).
   renderer:
     shm_size: "1gb" # 64 MB mặc định làm Chromium crash
+    mem_limit: 3000m
     build:
       context: .
       dockerfile: apps/renderer/Dockerfile
@@ -111,8 +117,13 @@ services:
       PORT: "4000"
       REMOTION_API_TOKEN: ${REMOTION_API_TOKEN:-internal-renderer-token}
       REMOTION_MAX_CONCURRENCY: ${REMOTION_MAX_CONCURRENCY:-1}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
 
-  # TODO(PR-OPS-02): Thêm healthcheck (node -e fetch 127.0.0.1:3000) và mem_limit (~768m).
   web:
     build:
       context: .
@@ -120,11 +131,18 @@ services:
       args:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-https://localhost}
     restart: unless-stopped
+    mem_limit: 512m
     env_file:
       - path: .env
         required: false
     depends_on:
       - api
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
 
 volumes:
   postgres_data:

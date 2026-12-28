@@ -1684,9 +1684,9 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/api/app/main.py`
   - `docker-compose.prod.yml`
 - **Checklist triển khai & Review PR**:
-  - [ ] Mở rộng `GET /health` của FastAPI thêm tùy chọn kiểm tra nhanh `SELECT 1` trên Postgres và `PING` trên Redis (trả `503` nếu đứt kết nối hạ tầng lõi)
-  - [ ] Bổ sung `healthcheck` trong `docker-compose.prod.yml`: với `api` dùng `curl -fsS http://127.0.0.1:8000/health`; với `renderer` (`node:22-bookworm-slim` không cài `curl`/`wget`) và `web` (`node:22-alpine`) dùng `node -e "fetch('http://127.0.0.1:4000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"` (và cổng `:3000` cho `web`, dùng `127.0.0.1` tránh lỗi phân giải IPv6 `::1` trên Alpine)
-  - [ ] Đặt `mem_limit` hợp lý cho cấu hình VPS 8 GB RAM (ví dụ `renderer: 3500m`, `api: 1024m`, `worker: 1200m`, `web: 768m`)
+  - [x] Mở rộng `GET /health` của FastAPI thêm tùy chọn kiểm tra nhanh `SELECT 1` trên Postgres và `PING` trên Redis (trả `503` nếu đứt kết nối hạ tầng lõi)
+  - [x] Bổ sung `healthcheck` trong `docker-compose.prod.yml`: với `api` dùng `curl -fsS http://127.0.0.1:8000/health`; với `renderer` (`node:22-bookworm-slim` không cài `curl`/`wget`) và `web` (`node:22-alpine`) dùng `node -e "fetch('http://127.0.0.1:4000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"` (và cổng `:3000` cho `web`, dùng `127.0.0.1` tránh lỗi phân giải IPv6 `::1` trên Alpine)
+  - [x] Đặt `mem_limit` hợp lý cho cấu hình VPS 8 GB RAM (`renderer: 3000m`, `api: 1536m`, `worker: 1536m`, `web: 512m`)
   - [ ] Review PR: Chạy `docker compose -f docker-compose.prod.yml config -q` hợp lệ không báo lỗi cú pháp Compose
 
 ---

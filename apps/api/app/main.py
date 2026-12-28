@@ -2,14 +2,16 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.admin.views import setup_admin
 from app.core import private_files
 from app.core.access_log import hide_secret_paths
 from app.core.config import settings
+from app.core.health import check_dependencies
 from app.core.redis import close_redis
 from app.domains import api_router
 
@@ -52,6 +54,15 @@ if settings.STORAGE_BACKEND == "local":
 
 
 @app.get("/health", tags=["Health"])
-# TODO(PR-OPS-02): Kiểm tra thêm SELECT 1 (Postgres) và PING (Redis); đứt kết nối thì trả 503.
-async def health_check() -> dict[str, str]:
-    return {"status": "ok", "service": settings.APP_NAME}
+async def health_check() -> JSONResponse:
+    deps = await check_dependencies()
+    all_ok = all(value == "ok" for value in deps.values())
+    payload = {
+        "status": "ok" if all_ok else "error",
+        "service": settings.APP_NAME,
+        **deps,
+    }
+    return JSONResponse(
+        content=payload,
+        status_code=status.HTTP_200_OK if all_ok else status.HTTP_503_SERVICE_UNAVAILABLE,
+    )

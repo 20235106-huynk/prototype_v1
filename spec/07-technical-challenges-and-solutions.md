@@ -77,7 +77,7 @@ Theo tài liệu vận hành trên Linux/Docker của Remotion, có 3 nguyên nh
 3. Tham số `concurrency` mặc định mở số tab bằng nửa số nhân CPU (tối đa 8).
 
 ### Cấu hình khắc phục trực tiếp
-1. **Trong [docker-compose.yml](../docker-compose.yml) và [docker-compose.prod.yml](../docker-compose.prod.yml)** (dịch vụ `renderer`): `shm_size: "1gb"`. Trần RAM của container (`mem_limit`) làm ở `PR-OPS-02`.
+1. **Trong [docker-compose.yml](../docker-compose.yml) và [docker-compose.prod.yml](../docker-compose.prod.yml)** (dịch vụ `renderer`): `shm_size: "1gb"`. Trong `docker-compose.prod.yml`, đặt trần RAM (`mem_limit`): `renderer` `3000m`, `api` `1536m`, `worker` `1536m`, `web` `512m` (`api` và `worker` đọc file trong tiến trình con nên cần trần RAM đủ lớn để không từ chối file nặng). Xem trạng thái sức khỏe qua `docker compose -f docker-compose.prod.yml ps` và mức RAM thực tế qua `docker stats` (lưu ý Docker Compose chỉ đánh dấu `unhealthy`, không tự khởi động lại container).
 2. **Trong [apps/renderer/src/server.ts](../apps/renderer/src/server.ts)**: `concurrency` tối đa 2 (máy 1 nhân thì 1, vì Remotion báo lỗi khi vượt số nhân), `mediaCacheSizeInBytes` 256 MB, `gl: "swiftshader"`. Remotion không có tùy chọn `args` để thêm cờ tùy ý; `--no-zygote` đã được Remotion tự thêm.
 
 Chromium bị hệ điều hành tắt vì hết RAM thì Remotion thử lại một lần rồi báo lỗi; renderer trả 500 và worker chuyển sang FFmpeg.
