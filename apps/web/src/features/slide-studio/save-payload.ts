@@ -27,7 +27,8 @@ function toSlideInput(slide: SlideSpec): SlideInput {
     image_hint: slide.image_hint,
     elements: slide.elements,
     speaker_notes: slide.speaker_notes,
-    narration_script: slide.narration_script,
+    // Máy chủ coi lời chỉ có khoảng trắng là đã có lời đọc, video sẽ im lặng ở slide đó.
+    narration_script: slide.narration_script.trim() ? slide.narration_script : "",
     teacher_reviewed: slide.teacher_reviewed,
   };
 }
