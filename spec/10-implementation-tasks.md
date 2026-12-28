@@ -1139,10 +1139,10 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/web/src/features/slide-studio/GroundingPanel.tsx` *(mới)*
   - `apps/web/src/lib/api.ts`
 - **Checklist triển khai & Review PR**:
-  - [ ] Tự lưu sau khi ngừng gõ, gửi kèm `content_version`; gặp `409` thì mời tải bản mới và không làm mất chữ đang gõ; hiện cảnh báo `slides_outdated` nếu dàn ý Bước 2 đã đổi mà chưa soạn lại slide
-  - [ ] Hiện nhãn "Cần kiểm tra" kèm từng ý trong `grounding_issues`, đoạn gốc để đối chiếu và nút **Tôi đã kiểm tra** (slide `manual` do giáo viên tự thêm không hiện cảnh báo này)
-  - [ ] Nút **AI soạn lại slide này** ghi số credit; tách rõ nút **Khôi phục slide này** (khi slide có `previous_slide`) và **Khôi phục bộ slide trước** (khi bài có `deck_previous_json`)
-  - [ ] Khóa đúng phạm vi: chạy `outline`/`slides` mới khóa cả bài; chạy `slide_rewrite` hoặc `image` chỉ khóa đúng các slide đang xử lý, các slide khác và lúc dựng `video` vẫn sửa bình thường
+  - [x] Tự lưu sau khi ngừng gõ, gửi kèm `content_version`; gặp `409` thì mời tải bản mới và không làm mất chữ đang gõ; hiện cảnh báo `slides_outdated` nếu dàn ý Bước 2 đã đổi mà chưa soạn lại slide
+  - [x] Hiện nhãn "Cần kiểm tra" kèm từng ý trong `grounding_issues`, đoạn gốc để đối chiếu và nút **Tôi đã kiểm tra** (slide `manual` do giáo viên tự thêm không hiện cảnh báo này)
+  - [x] Nút **AI soạn lại slide này** ghi số credit; tách rõ nút **Khôi phục slide này** (khi slide có `previous_slide`) và **Khôi phục bộ slide trước** (khi bài có `deck_previous_json`)
+  - [x] Khóa đúng phạm vi: chạy `outline`/`slides` mới khóa cả bài; chạy `slide_rewrite` hoặc `image` chỉ khóa đúng các slide đang xử lý, các slide khác và lúc dựng `video` vẫn sửa bình thường
   - [ ] Review PR: Mở hai tab cùng sửa thì không tab nào ghi đè âm thầm
 
 ---

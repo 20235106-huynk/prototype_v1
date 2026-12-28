@@ -72,6 +72,11 @@ export interface SourceSection {
   page_end: number | null;
 }
 
+/** Một mục tài liệu mà slide tham chiếu, kèm nội dung gốc. */
+export interface SlideSource extends SourceSection {
+  content: string;
+}
+
 /** Câu trả lời của mọi lệnh chạy AI (202). */
 export interface RunAccepted {
   job: LectureRun;

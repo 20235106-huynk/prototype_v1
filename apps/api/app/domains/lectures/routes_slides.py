@@ -27,8 +27,10 @@ from app.domains.lectures.schemas import (
     LectureRun,
     RunAccepted,
     SaveDeckRequest,
+    SlideSource,
     UpdateFigureRequest,
 )
+from app.domains.lectures.source import lesson_sections
 from app.media.pptx_exporter import PPTXExporter
 from app.media.slide_spec import SlideDeckSpec
 
@@ -194,3 +196,21 @@ async def export_pptx(
     return Response(
         content, media_type=PPTX_MEDIA_TYPE, headers={"Content-Disposition": disposition}
     )
+
+
+@router.get("/{lecture_id}/slides/{slide_id}/sources", response_model=list[SlideSource])
+async def get_slide_sources(
+    slide_id: str,
+    lecture: Lecture = Depends(get_viewable_lecture),
+    db: AsyncSession = Depends(get_db),
+) -> list[SlideSource]:
+    """Lấy các mục tài liệu gốc trong source_section_ids của slide."""
+    deck = SlideDeckSpec.model_validate(lecture.deck_json) if lecture.deck_json else None
+    slide = next((s for s in deck.slides if s.slide_id == slide_id), None) if deck else None
+    if slide is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy slide.")
+    if not slide.source_section_ids:
+        return []
+    wanted = set(slide.source_section_ids)
+    sections = await lesson_sections(db, lecture)
+    return [SlideSource.model_validate(s) for s in sections if s.section_code in wanted]
