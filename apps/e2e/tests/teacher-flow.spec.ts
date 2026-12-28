@@ -89,6 +89,8 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
     await page.getByRole("button", { name: "Sửa hình" }).click();
     await page.getByLabel("Hàm số", { exact: true }).fill("x^2 - 2*x - 3");
     await expect(page.getByText("Đã vẽ lại", { exact: true })).toBeVisible({ timeout: MINUTE });
+    // Khung sửa đang mở nên không được còn nút "Sửa hình" nào sót lại.
+    await expect(page.getByRole("button", { name: "Sửa hình" })).toHaveCount(0);
     await shot(page, "hinh-ve-lai");
   });
 
