@@ -181,10 +181,16 @@ async def test_teacher_sees_how_many_pages_are_done(api, ocr, queue):
     uploaded = await _upload_scan(api, 5)
     done: list[int] = []
 
+    async def pages_done() -> int:
+        return (await _get(api, uploaded["id"]))["indexing_progress"]["ocr_done"]
+
     async def look(page_label: str) -> None:
         if page_label == "Page 5":
-            await asyncio.sleep(0.2)  # chờ các trang trước được ghi lại
-            done.append((await _get(api, uploaded["id"]))["indexing_progress"]["ocr_done"])
+            # Chờ các trang trước được ghi lại. Máy chậm có thể lâu, nên không chờ một số giây cố định.
+            async with asyncio.timeout(10):
+                while (pages := await pages_done()) < 4:
+                    await asyncio.sleep(0.05)
+            done.append(pages)
 
     ocr.on_call = look
     await _run_job(queue)
