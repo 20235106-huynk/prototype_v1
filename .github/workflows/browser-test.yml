@@ -20,6 +20,35 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Vẽ từng kiểu slide mẫu rồi chụp lại, không dựng hệ thống nên chỉ mất khoảng một phút.
+  slide-gallery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: apps/e2e
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/e2e/pnpm-lock.yaml
+      # Cùng phông với image của renderer (apps/renderer/Dockerfile).
+      - run: sudo apt-get update && sudo apt-get install -y fonts-dejavu-core fonts-noto-core
+      - run: pnpm install --frozen-lockfile --ignore-workspace
+      - run: pnpm test:markup
+      - run: pnpm test:gallery
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: slide-gallery
+          path: apps/e2e/screenshots/gallery
+          retention-days: 14
+
   teacher-flow:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
