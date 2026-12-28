@@ -114,9 +114,9 @@ function SlideScene({
     activeSubtitle = subtitleChunks[idx] ?? null;
   }
 
-  const renderFormulaHtml = React.useCallback((latex: string) => {
+  const renderFormulaHtml = React.useCallback((latex: string, inline = false) => {
     try {
-      return katex.renderToString(latex, { displayMode: true, throwOnError: false });
+      return katex.renderToString(latex, { displayMode: !inline, throwOnError: false });
     } catch {
       return null;
     }

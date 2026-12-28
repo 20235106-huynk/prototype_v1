@@ -44,6 +44,8 @@ export interface SlideThemePreset extends ThemeTokens {
   label: string;
   description: string;
   is_dark: boolean;
+  warning_color: string;
+  danger_color: string;
 }
 
 /** Nguồn của hình: lấy từ tài liệu, AI tạo, giáo viên tự thêm, hoặc vẽ từ thông số. */

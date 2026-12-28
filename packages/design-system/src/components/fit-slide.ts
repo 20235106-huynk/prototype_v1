@@ -1,4 +1,19 @@
 import type { SlideSpec } from "../types/slide";
+import {
+  BOLD_RATIO,
+  KATEX_SCALE,
+  MONO_RATIO,
+  countLines,
+  fitFormulaSize,
+  formulaHeight,
+  sum,
+} from "./text-metrics.ts";
+import {
+  ELEMENT_SIZES,
+  elementTextSizes,
+  elementsHeight,
+  shownElements,
+} from "./elements/element-fit.ts";
 
 /**
  * Tính cỡ chữ để nội dung nằm gọn trong khung 16:9. Chỉ dựa vào chữ, không đo DOM, nên web và
@@ -57,46 +72,20 @@ export const SLIDE_SIZES = {
   image: { flex: 0.88, maxHeight: 520, maxHeightAboveCards: 460, minHeightAboveCards: 260 },
 };
 
-/** Cỡ chữ KaTeX tự nhân thêm (.katex { font-size: 1.21em } trong katex.css). */
-const KATEX_SCALE = 1.21;
-
 /** Cỡ chữ nhỏ nhất còn đọc được trên khung 1920: ý 29px thu còn 75%. */
 const MIN_TEXT_SIZE = 21.75;
 /** Ngưỡng riêng cho code: code dài 19px thu còn 75% (spec/04). */
 const MIN_CODE_SIZE = 14;
 
-/** Bề ngang trung bình của một ký tự so với cỡ chữ, ước hơi rộng để chừa dư cho phông thay thế. */
-const TEXT_RATIO = 0.56;
-const BOLD_RATIO = 0.62;
-const MONO_RATIO = 0.61;
-
 const CONTENT_WIDTH = 1920 - 2 * SLIDE_SIZES.page.paddingX;
 const COLUMN_GAP = SLIDE_SIZES.stage.columnGap;
 
-/** Số dòng khi ngắt theo từ; từ dài hơn một dòng thì bị cắt sang dòng sau. */
-function countLines(text: string, width: number, fontSize: number, ratio = TEXT_RATIO): number {
-  const perLine = Math.max(1, Math.floor(width / (fontSize * ratio)));
-  let lines = 0;
-  // NFC để chữ Việt gõ dạng tách dấu không bị đếm mỗi dấu là một ký tự.
-  for (const paragraph of text.normalize("NFC").split("\n")) {
-    // -1: dòng còn trống. 0 trở lên: đã có chữ hoặc dấu cách thụt đầu dòng.
-    let used = -1;
-    lines += 1;
-    for (const word of paragraph.split(" ")) {
-      const next = used + 1 + word.length;
-      if (next <= perLine) {
-        used = next;
-        continue;
-      }
-      if (used >= 0) lines += 1;
-      lines += Math.ceil(word.length / perLine) - 1;
-      used = word.length % perLine || perLine;
-    }
-  }
-  return lines;
+/** Bề rộng cột chữ theo khung chuẩn 1920 (đủ ngang hoặc chia cột khi có hình). */
+export function textColumnWidth(withImage: boolean): number {
+  return withImage
+    ? (CONTENT_WIDTH - COLUMN_GAP) / (1 + SLIDE_SIZES.image.flex)
+    : CONTENT_WIDTH;
 }
-
-const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
 
 function fitTitleSize(slide: SlideSpec): number {
   const sizes = slide.layout === "title" ? [68, 52, 44] : [52, 44, 38];
@@ -159,78 +148,6 @@ function listHeight(
   return sum(heights) + style.gap * scale * (items.length - 1);
 }
 
-/** Vị trí ngay sau dấu } khớp với dấu { ở vị trí open. */
-function groupEnd(latex: string, open: number): number {
-  let depth = 0;
-  for (let i = open; i < latex.length; i += 1) {
-    if (latex[i] === "\\") i += 1;
-    else if (latex[i] === "{") depth += 1;
-    else if (latex[i] === "}" && --depth === 0) return i + 1;
-  }
-  return latex.length;
-}
-
-/** Phân số chỉ rộng bằng phần dài hơn của tử và mẫu: thay cả phân số bằng phần đó. */
-function keepWiderPart(latex: string): string {
-  const frac = /\\[dt]?frac\s*\{/.exec(latex);
-  if (!frac) return latex;
-  const open = frac.index + frac[0].length - 1;
-  const numeratorEnd = groupEnd(latex, open);
-  const denominatorOpen = latex.indexOf("{", numeratorEnd);
-  if (denominatorOpen < 0) return latex;
-  const denominatorEnd = groupEnd(latex, denominatorOpen);
-  const numerator = keepWiderPart(latex.slice(open + 1, numeratorEnd - 1));
-  const denominator = keepWiderPart(latex.slice(denominatorOpen + 1, denominatorEnd - 1));
-  const wider = rowWidth(numerator) > rowWidth(denominator) ? numerator : denominator;
-  return latex.slice(0, frac.index) + wider + keepWiderPart(latex.slice(denominatorEnd));
-}
-
-const OPERATORS =
-  /[=+<>-]|\\(cdot|times|div|pm|mp|leq?|geq?|neq?|approx|equiv|mid|to|Rightarrow|Leftrightarrow|in|subset|cup|cap)(?![a-zA-Z])/g;
-
-/** Bề ngang một dòng công thức, tính theo em, từ các ký hiệu nhìn thấy. */
-function rowWidth(row: string): number {
-  const glyphs = row
-    .replace(/\\(begin|end)\{[^}]*\}/g, "")
-    .replace(/\\(left|right|text|mathrm)(?![a-zA-Z])/g, "")
-    .replace(/\\[,;:! ]/g, "")
-    .replace(/\\q?quad/g, "xx")
-    .replace(/\\(sin|cos|tan|cot|log|ln|lim|max|min)(?![a-zA-Z])/g, "$1")
-    .replace(OPERATORS, "=")
-    .replace(/\\[a-zA-Z]+/g, "x")
-    .replace(/[{}^_&\s]/g, "");
-  const operators = glyphs.split("=").length - 1;
-  const brackets = glyphs.replace(/[^()[\]|]/g, "").length;
-  // Dấu phép tính kèm khoảng trống hai bên rộng khoảng gấp đôi chữ, ngoặc thì hẹp.
-  return operators * 1.2 + brackets * 0.39 + (glyphs.length - operators - brackets) * 0.62;
-}
-
-function fitFormulaSize(latex: string, width: number): number {
-  const rows = keepWiderPart(latex).split("\\\\");
-  const widest = Math.max(1, ...rows.map(rowWidth));
-  return Math.min(34, width / (widest * KATEX_SCALE));
-}
-
-/** Chiều cao các dòng, tính theo em. Chỉ dòng có phân số, tích phân, tổng mới cao hơn. */
-function stackedRowsHeight(latex: string): number {
-  const rows = latex.trim().replace(/\\\\$/, "").split("\\\\");
-  return sum(rows.map((row) => (/\\([dt]?frac|int|sum|prod|lim)/.test(row) ? 2.6 : 1.4)));
-}
-
-function formulaHeight(latex: string, size: number): number {
-  // Các khối \begin…\end đứng cạnh nhau (ma trận) thì chỉ khối cao nhất quyết định chiều cao.
-  let tallestBlock = 1.4;
-  const outside = latex.replace(/\\begin\{([^}]+)\}([\s\S]*?)\\end\{\1\}/g, (_, _name, body) => {
-    tallestBlock = Math.max(tallestBlock, stackedRowsHeight(body));
-    return "x";
-  });
-  const em = stackedRowsHeight(outside) + tallestBlock - 1.4;
-  const katexSize = size * KATEX_SCALE;
-  // Lề trong và lề dưới của hộp, KaTeX chừa thêm 1em trên và dưới.
-  const boxSpacing = 2 * SLIDE_SIZES.formula.padY + SLIDE_SIZES.blockGap;
-  return boxSpacing + katexSize * 2 + em * katexSize;
-}
-
 function codeHeight(code: string, width: number, style: SlideFit["code"], scale: number): number {
   const size = style.fontSize * scale;
   const { padding } = SLIDE_SIZES.code;
@@ -290,13 +207,12 @@ export function fitSlide(slide: SlideSpec, options: SlideFitOptions): SlideFit {
     ? { fontSize: 22, lineHeight: 1.45, gap: 20, padX: 22, padY: 16, minHeight: 0 }
     : { fontSize: 29, lineHeight: 1.45, gap: 20, padX: 32, padY: 28, minHeight: 200 };
 
-  const textWidth = withImage
-    ? (CONTENT_WIDTH - COLUMN_GAP) / (1 + SLIDE_SIZES.image.flex)
-    : CONTENT_WIDTH;
+  const textWidth = textColumnWidth(withImage);
   const formulaInner = textWidth - 2 * SLIDE_SIZES.formula.padX - SLIDE_SIZES.formula.border;
   const formulaSize = slide.formula_latex
     ? fitFormulaSize(slide.formula_latex, formulaInner)
     : 34;
+  const drawn = shownElements(slide);
 
   const heightAt = (scale: number): number => {
     if (slide.layout === "title") return 0;
@@ -311,14 +227,25 @@ export function fitSlide(slide: SlideSpec, options: SlideFitOptions): SlideFit {
       const imageRoom = SLIDE_SIZES.image.minHeightAboveCards + COLUMN_GAP;
       return cardsHeight(cards, card, scale) + (withImage ? imageRoom : 0);
     }
+    const formulaBoxSpacing = 2 * SLIDE_SIZES.formula.padY + SLIDE_SIZES.blockGap;
     const formula = slide.formula_latex
-      ? formulaHeight(slide.formula_latex, formulaSize * scale)
+      ? formulaHeight(slide.formula_latex, formulaSize * scale, formulaBoxSpacing)
       : 0;
     const codeBox = slide.code_block ? codeHeight(slide.code_block, textWidth, code, scale) : 0;
+    const elementsBox =
+      drawn.length > 0
+        ? elementsHeight(drawn, textWidth, scale) +
+          (slide.bullets.length > 0 ? ELEMENT_SIZES.gap * scale : 0)
+        : 0;
     const { summaryPadX, summaryPadY } = SLIDE_SIZES.bullet;
     const cardPadding =
       slide.layout === "summary" ? { x: summaryPadX, y: summaryPadY } : undefined;
-    return formula + codeBox + listHeight(slide.bullets, textWidth, bullet, scale, cardPadding);
+    return (
+      formula +
+      codeBox +
+      elementsBox +
+      listHeight(slide.bullets, textWidth, bullet, scale, cardPadding)
+    );
   };
 
   let bodyScale = 1;
@@ -345,6 +272,7 @@ export function fitSlide(slide: SlideSpec, options: SlideFitOptions): SlideFit {
   } else if (slide.layout !== "title") {
     if (slide.bullets.length) textSizes.push(bullet.fontSize);
     if (slide.formula_latex) textSizes.push(formulaSize * KATEX_SCALE);
+    if (drawn.length) textSizes.push(...elementTextSizes(drawn, textWidth));
     if (slide.code_block) codeSize = code.fontSize;
   }
   const tooDense =

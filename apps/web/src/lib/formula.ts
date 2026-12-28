@@ -1,10 +1,10 @@
 import katex from "katex";
 
 /** Đổi công thức LaTeX thành HTML cho SlideCanvas, giống như trong video. */
-export function renderFormulaHtml(latex: string): string | null {
+export function renderFormulaHtml(latex: string, inline = false): string | null {
   if (!latex.trim()) return null;
   try {
-    return katex.renderToString(latex, { displayMode: true, throwOnError: false });
+    return katex.renderToString(latex, { displayMode: !inline, throwOnError: false });
   } catch {
     return null;
   }

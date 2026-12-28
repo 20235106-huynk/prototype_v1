@@ -52,14 +52,14 @@ Mỗi tờ slide (`SlideSpec`) giữ nguyên một trong 8 bố cục nền (`la
 - `literature_history` (Ngữ văn – Lịch sử) và `humanities_business` (Kinh tế – Xã hội – Pháp luật – Quản trị) dùng chung bộ khối trích dẫn văn bản, trục thời gian, nhân – quả và số liệu (mục 2.3).
 - `languages` dùng bộ khối Ngoại ngữ (mục 2.4).
 
-**Tên trường** của từng khối nằm ở [`types/elements.ts`](../packages/design-system/src/types/elements.ts); bản Python dùng đúng các tên đó.
+**Tên trường** của từng khối nằm ở [`types/elements.ts`](../packages/design-system/src/types/elements.ts); bản Python dùng đúng các tên đó. Ba bố cục `title`, `two_column`, `visual_focus` không vẽ khối trong `elements` (và cũng không tính chúng vào lời đọc hay hash video).
 
 **Quy ước công thức trong các khối:**
 
 | Loại trường | Gồm | Cách ghi |
 | :--- | :--- | :--- |
 | Chỉ có công thức | `formula_latex`, `formula_legend` (`items[].symbol`), `steps[].expression` khi `is_latex` là `true` | LaTeX thuần, không có dấu `$`: `F = ma`, `\vec{F}` |
-| Câu chữ có thể xen công thức | `theorem_box` (`hypothesis`, `conclusion`), `formula_legend` (`items[].meaning`), `step_derivation` (`note`, và `expression` khi không đặt `is_latex`), `pitfall_alert` (`mistake`, `fix`), `objective_list` (`items[].text`), `key_takeaways` (`items`), `mini_quiz` (`question`, `options`, `explanation`) | Công thức đặt giữa `$...$`, dấu đô la thật viết `\$`: `Khi $a = 0$ thì vật đứng yên hoặc chuyển động thẳng đều` |
+| Câu chữ có thể xen công thức | `theorem_box` (`hypothesis`, `conclusion`), `formula_legend` (`items[].meaning`), `step_derivation` (`note`, và `expression` khi không đặt `is_latex`), `pitfall_alert` (`mistake`, `fix`), `objective_list` (`items[].text`), `key_takeaways` (`items`), `mini_quiz` (`question`, `options`, `explanation`) | Công thức đặt giữa `$...$`, dấu đô la thật viết `\$`: `Khi $a = 0$ thì vật đứng yên hoặc chuyển động thẳng đều`. Dấu `$` mở không đứng trước khoảng trắng; dấu `$` đóng không đứng sau khoảng trắng và không đứng ngay trước chữ số; cặp rỗng (`$$`) hoặc thiếu dấu đóng giữ nguyên chữ |
 | Còn lại | code, phiên âm, đơn vị, số liệu, ngày tháng và mọi trường khác | Chữ thường, không đọc `$`: `m/s^2`, `$5` |
 
 ### 2.1. Toán – Lý – Hóa – Kỹ thuật (`stem_math_physics`)
