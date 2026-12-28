@@ -54,39 +54,33 @@ def _folders(owner: FileOwner, owner_id: UUID, user_id: UUID) -> list[tuple[Stor
     return [(private, f"curricula/{user_id}/{owner_id}/")]
 
 
-async def _is_used(
-    db: AsyncSession, storage: StorageProvider, folder: str, user_id: UUID
-) -> bool:
+async def _is_used(db: AsyncSession, folder: str, user_id: UUID) -> bool:
     """Còn bài giảng hay chương trình nào của người này trỏ tới file trong thư mục không.
 
     Bài nhân bản và hình lấy từ tài liệu đều được chép sang thư mục riêng, nên bình thường là không.
-    Vẫn kiểm tra vì xóa nhầm thì không lấy lại được.
+    Vẫn kiểm tra đủ mọi nơi trên cả hai kho vì xóa nhầm thì không lấy lại được.
     """
-    if storage.private:
-        used = or_(
-            exists().where(LectureJob.user_id == user_id, LectureJob.video_key.startswith(folder)),
-            exists().where(
-                Curriculum.user_id == user_id, Curriculum.storage_key.startswith(folder)
+    # Khóa hình và lời đọc nằm trong JSON của slide, kể cả previous_slide.
+    used = or_(
+        exists().where(
+            Lecture.user_id == user_id,
+            or_(
+                cast(Lecture.deck_json, Text).contains(folder),
+                cast(Lecture.deck_previous_json, Text).contains(folder),
             ),
-        )
-    else:
-        # Khóa hình và lời đọc nằm trong JSON của slide, kể cả previous_slide.
-        used = or_(
-            exists().where(
-                Lecture.user_id == user_id,
-                or_(
-                    cast(Lecture.deck_json, Text).contains(folder),
-                    cast(Lecture.deck_previous_json, Text).contains(folder),
-                ),
+        ),
+        exists().where(
+            LectureJob.user_id == user_id,
+            or_(
+                LectureJob.video_key.startswith(folder),
+                cast(LectureJob.deck_snapshot, Text).contains(folder),
+                cast(LectureJob.run_input, Text).contains(folder),
             ),
-            exists().where(
-                LectureJob.user_id == user_id,
-                or_(
-                    cast(LectureJob.deck_snapshot, Text).contains(folder),
-                    cast(LectureJob.run_input, Text).contains(folder),
-                ),
-            ),
-        )
+        ),
+        exists().where(
+            Curriculum.user_id == user_id, Curriculum.storage_key.startswith(folder)
+        ),
+    )
     return bool(await db.scalar(select(used)))
 
 
@@ -100,7 +94,7 @@ async def remove_files(owner: FileOwner, owner_id: UUID, user_id: UUID) -> None:
         try:
             async with AsyncSessionLocal() as db:
                 keep = await db.get(_MODELS[owner], owner_id) is not None or await _is_used(
-                    db, storage, folder, user_id
+                    db, folder, user_id
                 )
             if keep:
                 logger.warning("Kept files under %s (%s storage): still in use", folder, place)

@@ -4,12 +4,13 @@ import { useCallback, useEffect, useState } from "react";
 import type { AgentTraceEntry, Lecture, LectureEstimate } from "@lecture/design-system";
 import { type ConnectionState, getEstimate, getLecture, watchLecture } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { keepImageUrls, replaceImageUrls } from "@/lib/media-urls";
 import { useAction } from "@/lib/use-action";
 
 /** Bài giảng đang mở, chi phí dự kiến và tiến độ của lần chạy đang hoạt động. */
 export function useLecture(lectureId: string) {
   const { token, refreshUser } = useAuth();
-  const [lecture, setLecture] = useState<Lecture | null>(null);
+  const [lecture, setRawLecture] = useState<Lecture | null>(null);
   const [estimate, setEstimate] = useState<LectureEstimate | null>(null);
   const [message, setMessage] = useState("");
   const [planText, setPlanText] = useState("");
@@ -19,6 +20,11 @@ export function useLecture(lectureId: string) {
   const [attempt, setAttempt] = useState(0);
   const { error, run } = useAction();
 
+  // Mọi bản bài giảng mới đều giữ lại URL hình cũ nếu hình không đổi.
+  const setLecture = useCallback((next: Lecture) => {
+    setRawLecture((prev) => keepImageUrls(prev, next));
+  }, []);
+
   // Không lấy được chi phí thì nút vẫn bấm được, chỉ không ghi số credit.
   const refreshEstimate = useCallback(() => {
     getEstimate(token, lectureId).then(setEstimate).catch(() => setEstimate(null));
@@ -27,7 +33,13 @@ export function useLecture(lectureId: string) {
   const reload = useCallback(async () => {
     await run(async () => setLecture(await getLecture(token, lectureId)));
     refreshEstimate();
-  }, [run, token, lectureId, refreshEstimate]);
+  }, [run, token, lectureId, setLecture, refreshEstimate]);
+
+  // Lấy lại URL hình mới khi hình bị lỗi mà không đụng tới nội dung đang sửa.
+  const refreshImages = useCallback(async () => {
+    const fresh = await getLecture(token, lectureId);
+    setRawLecture((prev) => replaceImageUrls(prev, fresh));
+  }, [token, lectureId]);
 
   useEffect(() => {
     reload();
@@ -57,7 +69,7 @@ export function useLecture(lectureId: string) {
           setAgentEvents([]);
         }
         setMessage(text ?? "");
-        setLecture((prev) =>
+        setRawLecture((prev) =>
           prev?.active_run
             ? { ...prev, active_run: { ...prev.active_run, status, progress } }
             : prev
@@ -70,7 +82,7 @@ export function useLecture(lectureId: string) {
         refreshUser();
       },
     });
-  }, [activeRunId, attempt, token, lectureId, refreshEstimate, refreshUser]);
+  }, [activeRunId, attempt, token, lectureId, setLecture, refreshEstimate, refreshUser]);
 
   const reconnect = () => setAttempt((n) => n + 1);
 
@@ -79,6 +91,7 @@ export function useLecture(lectureId: string) {
     setLecture,
     estimate,
     reload,
+    refreshImages,
     refreshEstimate,
     error,
     message,

@@ -28,7 +28,7 @@ from app.domains.lectures.source import narration_source_hash, slides_source_has
 from app.media.slide_renderer import SlideRenderer
 from app.media.slide_spec import SlideDeckSpec, SlideSpec
 from app.workers.runs import slide_rewrite as worker
-from tests.conftest import auth_headers
+from tests.conftest import auth_headers, signed_key
 from tests.test_outline_flow import (  # noqa: F401 (events, sessions là fixture)
     LECTURES,
     Events,
@@ -191,7 +191,7 @@ async def test_save_keeps_server_fields_and_ignores_client_media(
     assert saved["content_version"] == detail["content_version"] + 1 == lecture.content_version
     assert saved["slides_outdated"] is False
     # URL chỉ có ở bản trả về, không nằm trong database.
-    assert saved["deck"]["slides"][2]["image_url"].endswith("visuals/1.png")
+    assert signed_key(saved["deck"]["slides"][2]["image_url"]) == stored[2]["image_key"]
     assert all(s["image_url"] is None and s["audio_url"] is None for s in stored)
 
     themed = await _saved(client, user_headers, saved, _payload(saved, theme_name="modern_light"))

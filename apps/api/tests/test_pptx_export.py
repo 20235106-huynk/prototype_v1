@@ -14,7 +14,7 @@ from pptx.oxml.ns import qn
 from pptx.util import Inches
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.storage import get_storage
+from app.core.storage import get_private_storage
 from app.domains.auth.models import User
 from app.domains.lectures.models import Lecture
 from app.media.formula_image import render_formula
@@ -308,7 +308,7 @@ async def test_download_with_vietnamese_name_and_stored_images(
     client: httpx.AsyncClient, db_session: AsyncSession, normal_user: User, user_headers
 ):
     key = f"tests/{uuid.uuid4()}.png"
-    await get_storage().upload_bytes(key, _image(), "image/png")
+    await get_private_storage().upload_bytes(key, _image(), "image/png")
     title = 'Đạo hàm 1/2 "ôn"\r\nX-Evil: 1\x01'
     lecture = await _lecture(
         db_session,

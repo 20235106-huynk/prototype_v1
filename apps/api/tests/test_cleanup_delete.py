@@ -109,7 +109,7 @@ async def _material(sessions: Sessions, user: User) -> tuple[LearningMaterial, s
     material_id = uuid.uuid4()
     folder = f"materials/{user.id}/{material_id}"
     source = await get_private_storage().upload_bytes(f"{folder}/sach.pdf", b"pdf")
-    image = await get_storage().upload_bytes(f"{folder}/images/a.png", b"hinh")
+    image = await get_private_storage().upload_bytes(f"{folder}/images/a.png", b"hinh")
     material = LearningMaterial(
         id=material_id,
         user_id=user.id,
@@ -313,12 +313,14 @@ async def test_deleting_a_lecture_removes_files_but_keeps_the_ledger(
             tx_type=CreditTransactionType.JOB_CHARGE,
         ),
     )
-    public = [f"lectures/{lecture.id}/visuals/a.png", f"lectures/{lecture.id}/audio/b.wav"]
-    private = [video, f"lectures/{lecture.id}/videos/cu.mp4"]
+    media = [f"lectures/{lecture.id}/visuals/a.png", f"lectures/{lecture.id}/audio/b.wav"]
+    # File cũ chưa chuyển khỏi kho công khai cũng phải mất.
+    public = media
+    private = [video, f"lectures/{lecture.id}/videos/cu.mp4", *media]
     other = f"lectures/{copy.id}/visuals/a.png"
-    for key in (*public, other):
+    for key in public:
         await get_storage().upload_bytes(key, b"x")
-    for key in private:
+    for key in (*private, other):
         await get_private_storage().upload_bytes(key, b"x")
     share = f"{API}/share/{lecture.share_token}"
     assert (await api.get(share)).status_code == 200
@@ -328,7 +330,7 @@ async def test_deleting_a_lecture_removes_files_but_keeps_the_ledger(
 
     assert not any([await _exists(get_storage(), key) for key in public])
     assert not any([await _exists(get_private_storage(), key) for key in private])
-    assert await _exists(get_storage(), other)
+    assert await _exists(get_private_storage(), other)
     assert (await api.get(share)).status_code == 404
     assert (await api.get(url, headers=headers)).status_code == 404
     assert (await api.delete(url, headers=headers)).status_code == 404
@@ -352,8 +354,8 @@ async def test_duplicate_keeps_its_images_when_the_original_is_deleted(
     api, headers, real_sessions: Sessions, committed_user: User
 ):
     lecture_id = uuid.uuid4()
-    image = await get_storage().upload_bytes(f"lectures/{lecture_id}/visuals/a.png", b"hinh")
-    audio = await get_storage().upload_bytes(f"lectures/{lecture_id}/audio/a.wav", b"tieng")
+    image = await get_private_storage().upload_bytes(f"lectures/{lecture_id}/visuals/a.png", b"hinh")
+    audio = await get_private_storage().upload_bytes(f"lectures/{lecture_id}/audio/a.wav", b"tieng")
     old = {"slide_id": "s1", "slide_number": 1, "title": "Cũ", "image_key": image}
     await _lecture(
         real_sessions,
@@ -368,19 +370,22 @@ async def test_duplicate_keeps_its_images_when_the_original_is_deleted(
 
     assert (await api.delete(url, headers=headers)).status_code == 204
 
-    assert not await _exists(get_storage(), image)
+    assert not await _exists(get_private_storage(), image)
     detail = (await api.get(f"{API}/lectures/{copy['id']}", headers=headers)).json()
     [slide] = detail["deck"]["slides"]
-    assert await get_storage().download_bytes(slide["image_key"]) == b"hinh"
+    assert await get_private_storage().download_bytes(slide["image_key"]) == b"hinh"
     assert str(lecture_id) not in str(detail["deck"])
 
 
-@pytest.mark.parametrize("place", ["deck", "previous_deck", "previous_slide", "audio", "snapshot"])
+@pytest.mark.parametrize("get_store", [get_storage, get_private_storage])
+@pytest.mark.parametrize(
+    "place", ["deck", "previous_deck", "previous_slide", "audio", "snapshot", "run_input"]
+)
 async def test_files_used_by_another_lecture_are_kept(
-    api, headers, real_sessions: Sessions, committed_user: User, place: str
+    api, headers, real_sessions: Sessions, committed_user: User, place: str, get_store: Any
 ):
     lecture = await _lecture(real_sessions, committed_user)
-    key = await get_storage().upload_bytes(f"lectures/{lecture.id}/visuals/a.png", b"x")
+    key = await get_store().upload_bytes(f"lectures/{lecture.id}/visuals/a.png", b"x")
     old = {"slide_id": "s1", "slide_number": 1, "title": "Cũ", "image_key": key}
     fields: dict[str, Any] = {
         "deck": {"deck_json": _deck(key)},
@@ -388,15 +393,18 @@ async def test_files_used_by_another_lecture_are_kept(
         "previous_slide": {"deck_json": _deck(None, previous_slide=old)},
         "audio": {"deck_json": _deck(None, audio_key=key)},
         "snapshot": {},
+        "run_input": {},
     }[place]
     other = await _lecture(real_sessions, committed_user, **fields)
     if place == "snapshot":
         await _run(real_sessions, other, deck_snapshot=_deck(key))
+    if place == "run_input":
+        await _run(real_sessions, other, run_input={"figure_key": key})
 
     response = await api.delete(f"{API}/lectures/{lecture.id}", headers=headers)
 
     assert response.status_code == 204
-    assert await _exists(get_storage(), key)
+    assert await _exists(get_store(), key)
 
 
 async def test_video_used_by_another_lecture_is_kept(
@@ -417,12 +425,12 @@ async def test_active_run_blocks_deleting(
 ):
     lecture = await _lecture(real_sessions, committed_user)
     await _run(real_sessions, lecture, status=LectureJobStatus.QUEUED)
-    key = await get_storage().upload_bytes(f"lectures/{lecture.id}/visuals/a.png", b"x")
+    key = await get_private_storage().upload_bytes(f"lectures/{lecture.id}/visuals/a.png", b"x")
 
     response = await api.delete(f"{API}/lectures/{lecture.id}", headers=headers)
 
     assert (response.status_code, response.json()["detail"]["code"]) == (409, "run_active")
-    assert await _exists(get_storage(), key)
+    assert await _exists(get_private_storage(), key)
 
 
 async def test_only_the_owner_can_delete(
@@ -598,25 +606,25 @@ async def test_second_pass_removes_files_written_after_the_delete(
     lecture = await _lecture(real_sessions, committed_user)
     await api.delete(f"{API}/lectures/{lecture.id}", headers=headers)
     # Worker của lần chạy vừa dừng ghi nốt hình đang vẽ.
-    late = await get_storage().upload_bytes(f"lectures/{lecture.id}/visuals/muon.png", b"x")
+    late = await get_private_storage().upload_bytes(f"lectures/{lecture.id}/visuals/muon.png", b"x")
 
     [((name, *args), options)] = cleanup_queue
     assert name in {function.__qualname__ for function in WorkerSettings.functions}
     assert options["_defer_by"].total_seconds() > RUN_TIMEOUT_SEC
     await remove_deleted_files({}, *args)
 
-    assert not await _exists(get_storage(), late)
+    assert not await _exists(get_private_storage(), late)
 
 
 async def test_second_pass_never_touches_a_lecture_that_exists(
     real_sessions: Sessions, committed_user: User
 ):
     lecture = await _lecture(real_sessions, committed_user)
-    key = await get_storage().upload_bytes(f"lectures/{lecture.id}/visuals/a.png", b"x")
+    key = await get_private_storage().upload_bytes(f"lectures/{lecture.id}/visuals/a.png", b"x")
 
     await remove_deleted_files({}, "lecture", str(lecture.id), str(committed_user.id))
 
-    assert await _exists(get_storage(), key)
+    assert await _exists(get_private_storage(), key)
 
 
 async def test_worker_of_a_deleted_lecture_stops_quietly(
@@ -637,7 +645,7 @@ async def test_original_deleted_while_being_duplicated(
     api, headers, real_sessions: Sessions, committed_user: User, monkeypatch
 ):
     lecture_id = uuid.uuid4()
-    key = await get_storage().upload_bytes(f"lectures/{lecture_id}/visuals/a.png", b"x")
+    key = await get_private_storage().upload_bytes(f"lectures/{lecture_id}/visuals/a.png", b"x")
     await _lecture(
         real_sessions,
         committed_user,
@@ -659,7 +667,7 @@ async def test_original_deleted_while_being_duplicated(
 
     assert (response.status_code, response.json()["detail"]["code"]) == (409, "version_conflict")
     assert await _count(real_sessions, Lecture, Lecture.user_id == committed_user.id) == 0
-    assert not await _exists(get_storage(), copied[0])
+    assert not await _exists(get_private_storage(), copied[0])
 
 
 # --- Xóa học liệu ---
@@ -677,12 +685,12 @@ async def test_material_in_use_is_kept_until_the_last_lecture_goes(
     # Xóa bài không đụng tới tài liệu của bài.
     await api.delete(f"{API}/lectures/{lecture.id}", headers=headers)
     assert await _exists(get_private_storage(), material.storage_key)
-    assert await _exists(get_storage(), image)
+    assert await _exists(get_private_storage(), image)
 
     assert (await api.delete(url, headers=headers)).status_code == 204
 
     assert not await _exists(get_private_storage(), material.storage_key)
-    assert not await _exists(get_storage(), image)
+    assert not await _exists(get_private_storage(), image)
     for model in (MaterialSection, MaterialImage):
         assert await _count(real_sessions, model, model.material_id == material.id) == 0
     assert (await api.delete(url, headers=headers)).status_code == 404
@@ -711,7 +719,7 @@ async def test_slide_keeps_a_material_image_after_the_material_is_deleted(
     assert response.status_code == 204
     detail = (await api.get(f"{API}/lectures/{lecture.id}", headers=headers)).json()
     key = detail["deck"]["slides"][0]["image_key"]
-    assert await get_storage().download_bytes(key) == b"hinh"
+    assert await get_private_storage().download_bytes(key) == b"hinh"
 
 
 async def test_old_slide_pointing_straight_at_a_material_image_keeps_it(
@@ -723,8 +731,8 @@ async def test_old_slide_pointing_straight_at_a_material_image_keeps_it(
     response = await api.delete(f"{API}/materials/{material.id}", headers=headers)
 
     assert response.status_code == 204
-    assert await _exists(get_storage(), image)
-    assert not await _exists(get_private_storage(), material.storage_key)
+    # File gốc nằm chung thư mục nên cũng được giữ: thà thừa một file còn hơn mất hình trên slide.
+    assert await _exists(get_private_storage(), image)
 
 
 async def test_lecture_being_created_blocks_deleting_its_material(
@@ -738,7 +746,7 @@ async def test_lecture_being_created_blocks_deleting_its_material(
         await db.commit()
 
     assert (await task).status_code == 409
-    assert await _exists(get_storage(), image)
+    assert await _exists(get_private_storage(), image)
 
 
 async def test_lecture_cannot_be_created_with_a_material_being_deleted(

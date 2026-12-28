@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.rate_limit import limit_ai_run
-from app.core.storage import get_storage
+from app.core.storage import get_private_storage
 from app.domains.auth.deps import get_current_user
 from app.domains.auth.models import User
 from app.domains.lectures import deck_editing, slide_images
@@ -155,7 +155,7 @@ async def _download_slide_images(deck: SlideDeckSpec) -> dict[int, bytes]:
     async def download(number: int, key: str) -> None:
         async with limit:
             try:
-                images[number] = await get_storage().download_bytes(key)
+                images[number] = await get_private_storage().download_bytes(key)
             except Exception:
                 logger.warning("Không tải được hình %s khi xuất PowerPoint", key, exc_info=True)
 

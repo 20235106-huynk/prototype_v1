@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import settings
 from app.core.database import get_db
-from app.core.storage import get_storage
+from app.core.storage import get_private_storage
 from app.domains.auth.models import User
 from app.domains.credits.models import CreditTransaction
 from app.domains.curricula.models import Curriculum, CurriculumItem, CurriculumStatus
@@ -576,7 +576,7 @@ async def test_video_rerun_does_not_voice_again(
     remotion_works: bool,
 ):
     """Lượt 1 tắt lúc đang dựng; lượt 2 dựng tiếp từ âm thanh đã lưu và vẫn có đủ hình."""
-    image_key = await get_storage().upload_bytes(f"test/{uuid.uuid4()}.png", b"hinh")
+    image_key = await get_private_storage().upload_bytes(f"test/{uuid.uuid4()}.png", b"hinh")
     deck = _deck(2, image_key=image_key)
     for slide in deck.slides:
         slide.narration_script = f"Lời {slide.slide_id}"

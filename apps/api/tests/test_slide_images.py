@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import settings
-from app.core.storage import get_storage
+from app.core.storage import get_private_storage
 from app.domains.auth.models import User
 from app.domains.credits.models import CreditTransaction
 from app.domains.lectures import routes_lecture, runs, slide_images
@@ -127,7 +127,7 @@ async def _upload(
 async def _saved_image(response: httpx.Response, slide_id: str = "s1") -> Image.Image:
     assert response.status_code == 200, response.text
     key = _slides(response.json()["deck"])[slide_id]["image_key"]
-    return Image.open(io.BytesIO(await get_storage().download_bytes(key)))
+    return Image.open(io.BytesIO(await get_private_storage().download_bytes(key)))
 
 
 # --- POST /images ---
@@ -323,7 +323,7 @@ async def test_upload_unknown_slide_and_other_owner(
 
 async def _material_image(db: AsyncSession, owner: User) -> MaterialImage:
     key = f"materials/{uuid.uuid4()}/hinh.jpg"
-    await get_storage().upload_bytes(key, make_image(image_format="JPEG"))
+    await get_private_storage().upload_bytes(key, make_image(image_format="JPEG"))
     material = LearningMaterial(
         user_id=owner.id, filename="a.pdf", content_type="x", file_size=1, storage_key="x"
     )
@@ -347,8 +347,8 @@ async def test_attach_material_image_copies_file(client, db_session, normal_user
     assert slide["image_source"] == "material"
     assert slide["image_key"].startswith(f"lectures/{lecture.id}/visuals/s1-")
     assert slide["image_key"].endswith(".jpg")
-    copied = await get_storage().download_bytes(slide["image_key"])
-    assert copied == await get_storage().download_bytes(image.storage_key)
+    copied = await get_private_storage().download_bytes(slide["image_key"])
+    assert copied == await get_private_storage().download_bytes(image.storage_key)
 
 
 async def test_material_image_of_another_user_is_404(
@@ -369,7 +369,7 @@ async def test_material_deleted_while_attaching_its_image_is_404(
 ):
     lecture = await _lecture(db_session, normal_user)
     image = await _material_image(db_session, normal_user)
-    storage = get_storage()
+    storage = get_private_storage()
     copy_key = storage.copy_key
 
     async def delete_then_copy(source_key: str, target_key: str) -> str:
@@ -488,7 +488,7 @@ async def test_run_refunds_only_failed_images(sessions, committed_user, monkeypa
         slide = slides[slide_id]
         assert (slide["image_source"], slide["image_prompt"]) == ("ai", prompt)
         assert slide["image_key"].endswith(".png")
-        data = await get_storage().download_bytes(slide["image_key"])
+        data = await get_private_storage().download_bytes(slide["image_key"])
         assert Image.open(io.BytesIO(data)).format == "PNG"
     assert slides["s2"]["image_key"] is None
 

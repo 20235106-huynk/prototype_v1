@@ -11,7 +11,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.storage import S3StorageProvider, get_storage
+from app.core.storage import S3StorageProvider, get_private_storage
 from app.domains.auth.models import User
 from app.domains.credits.models import CreditTransaction
 from app.domains.lectures.models import Lecture, LectureJob, LectureStatus, RunKind
@@ -48,7 +48,7 @@ def _narrated(number: int, **fields: Any) -> dict:
 
 async def _file(data: bytes, key: str | None = None) -> str:
     key = key or f"lectures/{uuid.uuid4()}/visuals/a.png"
-    return await get_storage().upload_bytes(key, data)
+    return await get_private_storage().upload_bytes(key, data)
 
 
 async def _lecture(db: AsyncSession, user: User, *slides: dict, **fields: Any) -> Lecture:
@@ -164,11 +164,11 @@ async def test_images_survive_deleting_the_original(
     await db_session.execute(delete(Lecture).where(Lecture.id == source.id))
     await db_session.commit()
     for key in (shared, first, second):
-        (Path(settings.LOCAL_STORAGE_DIR) / key).unlink()
+        (Path(settings.LOCAL_PRIVATE_STORAGE_DIR) / key).unlink()
 
     after = (await client.get(f"{LECTURES}/{body['id']}", headers=user_headers)).json()
     assert [slide["image_key"] for slide in after["deck"]["slides"]] == copied
-    contents = [await get_storage().download_bytes(key) for key in copied]
+    contents = [await get_private_storage().download_bytes(key) for key in copied]
     assert contents == [b"chung", b"chung", b"mot", b"hai"]
 
 
@@ -223,7 +223,7 @@ async def test_storage_failure_leaves_no_half_copy(
         assert not db_session.in_transaction()
         raise OSError("kho file hỏng")
 
-    monkeypatch.setattr(get_storage(), "copy_key", broken)
+    monkeypatch.setattr(get_private_storage(), "copy_key", broken)
     # Để request đọc lại từ DB như thật; không thì session của test đã có sẵn đối tượng.
     db_session.expunge_all()
     with pytest.raises(OSError):

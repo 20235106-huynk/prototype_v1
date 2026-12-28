@@ -10,6 +10,7 @@ import {
   SLIDE_THEME_LIST,
   type Figure,
   type LectureEstimate,
+  type SlideCanvasProps,
   type SlideDeckSpec,
   type SlideSpec,
   type SlideThemeName,
@@ -23,6 +24,7 @@ import { SlideImageBox } from "./SlideImageBox";
 export function SlideStudio({
   deck,
   onDeckChange,
+  renderImage,
   showCitations,
   estimate,
   dirty,
@@ -44,6 +46,7 @@ export function SlideStudio({
 }: {
   deck: SlideDeckSpec;
   onDeckChange: (next: SlideDeckSpec) => void;
+  renderImage?: SlideCanvasProps["renderImage"];
   showCitations: boolean;
   estimate: LectureEstimate | null;
   dirty: boolean;
@@ -169,6 +172,7 @@ export function SlideStudio({
               totalSlides={slides.length}
               showCitations={showCitations}
               showImagePlaceholder
+              renderImage={renderImage}
               renderFormulaHtml={renderFormulaHtml}
               className="border border-border shadow-elevated"
             />

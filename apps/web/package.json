@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "next dev --port 3000",
     "build": "next build",
-    "start": "next start --port 3000"
+    "start": "next start --port 3000",
+    "test": "node --test src/lib/media-urls.test.mjs"
   },
   "dependencies": {
     "@lecture/design-system": "workspace:*",

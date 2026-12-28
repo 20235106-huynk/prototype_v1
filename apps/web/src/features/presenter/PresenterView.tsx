@@ -2,7 +2,11 @@
 
 /** Màn hình của giáo viên khi đứng lớp: slide đang chiếu, slide kế tiếp và ghi chú. */
 import React from "react";
-import { ResponsiveSlideViewport, type SlideDeckSpec } from "@lecture/design-system";
+import {
+  ResponsiveSlideViewport,
+  type SlideCanvasProps,
+  type SlideDeckSpec,
+} from "@lecture/design-system";
 import { renderFormulaHtml } from "@/lib/formula";
 import { Button, Card, CardContent } from "@/ui";
 
@@ -10,9 +14,15 @@ export interface PresenterViewProps {
   deck: SlideDeckSpec;
   slideIndex: number;
   onSlideIndexChange: (index: number) => void;
+  renderImage?: SlideCanvasProps["renderImage"];
 }
 
-export function PresenterView({ deck, slideIndex, onSlideIndexChange }: PresenterViewProps) {
+export function PresenterView({
+  deck,
+  slideIndex,
+  onSlideIndexChange,
+  renderImage,
+}: PresenterViewProps) {
   const slide = deck.slides[slideIndex];
   const nextSlide = deck.slides[slideIndex + 1];
   if (!slide) return null;
@@ -28,6 +38,7 @@ export function PresenterView({ deck, slideIndex, onSlideIndexChange }: Presente
           slide={slide}
           deck={deck}
           totalSlides={deck.slides.length}
+          renderImage={renderImage}
           renderFormulaHtml={renderFormulaHtml}
         />
         <div className="flex gap-2">
@@ -50,6 +61,7 @@ export function PresenterView({ deck, slideIndex, onSlideIndexChange }: Presente
             slide={nextSlide}
             deck={deck}
             totalSlides={deck.slides.length}
+            renderImage={renderImage}
             renderFormulaHtml={renderFormulaHtml}
           />
         )}

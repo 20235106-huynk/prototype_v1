@@ -14,7 +14,7 @@ from pptx import Presentation
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.core.storage import get_private_storage, get_storage
+from app.core.storage import get_private_storage
 from app.domains.auth.models import User
 from app.domains.materials import images as material_images
 from app.domains.materials import router as materials_router
@@ -22,6 +22,7 @@ from app.domains.materials.indexer import MaterialIndexer
 from app.domains.materials.models import LearningMaterial, MaterialImage, MaterialSection
 from app.domains.materials.parser import DocumentProcessor
 from app.domains.materials.schemas import ReadPagesRequest
+from tests.conftest import signed_key
 from tests.sample_files import DOCX_TYPE, PPTX_TYPE, make_docx, make_pdf, make_pptx
 
 MATERIALS = "/api/v1/materials"
@@ -84,7 +85,7 @@ async def _images(
 
 
 async def _open(image: dict[str, Any]) -> Image.Image:
-    data = await get_storage().download_bytes(image["image_url"].removeprefix("/storage/"))
+    data = await get_private_storage().download_bytes(signed_key(image["image_url"]))
     return Image.open(io.BytesIO(data))
 
 
@@ -121,7 +122,7 @@ async def test_pdf_images_go_to_the_section_above_them(
     ]
     for image in images:
         assert image["material_id"] == material_id
-        assert image["image_url"].split("/")[-2] == "images"
+        assert signed_key(image["image_url"]).split("/")[-2] == "images"
         saved = await _open(image)
         assert (saved.format, saved.mode) == ("PNG", "RGB")
         assert saved.size == (image["width"], image["height"]) == (400, 300)
@@ -253,7 +254,7 @@ async def test_reading_pages_adds_only_their_images_without_logos(
         "Page 11",
         "Page 20",
     ]
-    assert len({i["image_url"] for i in images}) == 5
+    assert len({signed_key(i["image_url"]) for i in images}) == 5
 
 
 async def test_docx_images_follow_paragraph_order(
@@ -524,7 +525,7 @@ def test_split_prefers_natural_boundaries(separator: str, ending: str):
 
 
 async def test_local_copy_survives_deleting_the_source():
-    storage = get_storage()
+    storage = get_private_storage()
     await storage.upload_bytes("materials/a/x.png", b"picture")
 
     key = await storage.copy_key("materials/a/x.png", "/lectures/b/visuals/x.png")

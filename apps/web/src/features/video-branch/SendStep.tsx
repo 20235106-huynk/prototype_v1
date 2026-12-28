@@ -47,6 +47,7 @@ export function SendStep({
     lecture.render_options?.video ?? DEFAULT_RENDER_OPTIONS.video
   );
   const [audioUrl, setAudioUrl] = useState("");
+  const [audioExpired, setAudioExpired] = useState(false);
   const [videoCost, setVideoCost] = useState<number | null>(null);
   const { busy, error, run } = useAction();
   const { runPaid, costDialog } = useCostConfirm();
@@ -156,6 +157,7 @@ export function SendStep({
               expected_cost,
             });
             setAudioUrl(result.audio_url);
+            setAudioExpired(false);
           },
         });
       } finally {
@@ -222,7 +224,24 @@ export function SendStep({
             Viết lời đọc cho slide còn thiếu{narrationCost > 0 && ` (${narrationCost} credit)`}
           </Button>
           <VideoOptions options={options} onChange={setOptions} />
-          {audioUrl && <audio src={audioUrl} controls autoPlay className="w-full" />}
+          {audioUrl && (
+            <audio
+              src={audioUrl}
+              controls
+              autoPlay
+              onError={() => {
+                setAudioUrl("");
+                setAudioExpired(true);
+              }}
+              className="w-full"
+            />
+          )}
+          {audioExpired && (
+            <Alert variant="warning">
+              Đoạn nghe thử đã hết hạn. Bạn bấm Nghe thử để nghe lại; lời đọc chưa đổi thì không mất
+              phí.
+            </Alert>
+          )}
           <fieldset disabled={writingNarration(lecture)} className="space-y-4">
             <NarrationReview
               slides={slides}

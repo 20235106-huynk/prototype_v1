@@ -916,12 +916,12 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/web/src/features/slide-studio/` & `apps/web/src/features/video-branch/`
   - `spec/08-local-dev-and-deployment.md`
 - **Checklist triển khai & Review PR**:
-  - [ ] Ghi và đọc `materials/*/*/images/`, `lectures/*/visuals/`, `lectures/*/audio/` ở kho riêng tư; API trả URL ký có hạn
-  - [ ] Mở bài lâu hơn hạn của URL thì hình và lời đọc vẫn dùng được, không làm mất chữ chưa lưu
-  - [ ] URL ký đổi mỗi lần gọi: không làm giáo viên tải lại toàn bộ hình sau mỗi lần lưu, và không bị lưu vào `deck_json`
-  - [ ] Renderer, FFmpeg, PowerPoint, nhân bản bài và xóa bài đọc đúng kho mới
-  - [ ] Thêm bước chép file cũ sang bucket riêng tư vào danh sách việc khi triển khai (`spec/08`)
-  - [ ] Viết test: địa chỉ công khai của hình và lời đọc không mở được, URL ký mở được, hết hạn thì bị từ chối
+  - [x] Ghi và đọc `materials/*/*/images/`, `lectures/*/visuals/`, `lectures/*/audio/` ở kho riêng tư; API trả URL ký có hạn
+  - [x] Mở bài lâu hơn hạn của URL thì hình và lời đọc vẫn dùng được, không làm mất chữ chưa lưu
+  - [x] URL ký đổi mỗi lần gọi: không làm giáo viên tải lại toàn bộ hình sau mỗi lần lưu, và không bị lưu vào `deck_json`
+  - [x] Renderer, FFmpeg, PowerPoint, nhân bản bài và xóa bài đọc đúng kho mới
+  - [x] Thêm bước chép file cũ sang bucket riêng tư vào danh sách việc khi triển khai (`spec/08`)
+  - [x] Viết test: địa chỉ công khai của hình và lời đọc không mở được, URL ký mở được, hết hạn thì bị từ chối
 
 ---
 

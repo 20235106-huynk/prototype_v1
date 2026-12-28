@@ -120,7 +120,7 @@ async def test_slide_is_voiced_again_when_its_audio_is_gone(
     """audio_hash khớp nhưng không tải lại được file thì phải đọc lại, không làm hỏng video."""
     first = await _build(sessions, lecture, VIDEO)
     spoken.clear()
-    (Path(settings.LOCAL_STORAGE_DIR) / first[2].audio_key).unlink()
+    (Path(settings.LOCAL_PRIVATE_STORAGE_DIR) / first[2].audio_key).unlink()
 
     await _build(sessions, lecture, VIDEO)
 

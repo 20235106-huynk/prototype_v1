@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import settings
 from app.core.database import get_db
-from app.core.storage import LocalStorageProvider, get_private_storage, get_storage
+from app.core.storage import LocalStorageProvider, get_private_storage
 from app.domains.auth.models import User
 from app.domains.credits.models import CreditTransaction
 from app.domains.lectures import narration, runs
@@ -39,7 +39,7 @@ from app.media import RemotionClient, SlideDeckSpec, TTSService
 from app.workers import common
 from app.workers.runs import narration as narration_worker
 from app.workers.runs import video as video_worker
-from tests.conftest import auth_headers, needs_ffmpeg
+from tests.conftest import auth_headers, needs_ffmpeg, signed_key
 
 Sessions = async_sessionmaker[AsyncSession]
 LECTURES = "/api/v1/lectures"
@@ -299,7 +299,7 @@ async def test_replaying_a_preview_is_free(
 
     first, again = await listen("s1"), await listen("s1")
     assert first.status_code == 200, first.text
-    assert first.json() == again.json()
+    assert signed_key(first.json()["audio_url"]) == signed_key(again.json()["audio_url"])
     assert (spoken, normal_user.daily_preview_count, normal_user.credit_balance) == (["Một"], 1, 30)
 
     assert (await listen("s2")).status_code == 200
@@ -402,7 +402,8 @@ async def test_simultaneous_previews_are_counted_once(
     )
 
     assert (first.status_code, second.status_code) == (200, 200), (first.text, second.text)
-    assert first.json() == second.json()
+    keys = [signed_key(response.json()["audio_url"]) for response in (first, second)]
+    assert keys[0] == keys[1]
     assert await _charges(real_sessions, committed_user) == charges
 
 
@@ -470,8 +471,8 @@ async def test_simultaneous_previews_cannot_overspend(
 
     assert sorted(r.status_code for r in responses) == [200, refused], [r.text for r in responses]
     paid = next(r for r in responses if r.status_code == 200)
-    saved = list((get_storage().root / f"lectures/{lecture.id}/audio").iterdir())
-    assert [file.name for file in saved] == [paid.json()["audio_url"].rsplit("/", 1)[-1]]
+    saved = list((get_private_storage().root / f"lectures/{lecture.id}/audio").iterdir())
+    assert [file.name for file in saved] == [signed_key(paid.json()["audio_url"]).rsplit("/", 1)[-1]]
     assert await _charges(real_sessions, committed_user) == charges
 
 
@@ -518,7 +519,7 @@ async def test_preview_is_not_charged_when_storage_cannot_be_checked(
     assert response.status_code == 503, response.text
     assert "không bị trừ credit" in response.json()["detail"]
     assert lookups == lookups_before_failure + 1
-    assert not list((get_storage().root / f"lectures/{lecture.id}/audio").glob("*"))
+    assert not list((get_private_storage().root / f"lectures/{lecture.id}/audio").glob("*"))
     assert await _charges(real_sessions, committed_user) == (0, 30, [])
 
 
@@ -602,7 +603,7 @@ async def test_unreadable_voice_is_neither_saved_nor_charged(
         return (await client.post(url, headers=user_headers, json={"slide_id": "s1"})).status_code
 
     assert await listen() == 503
-    assert not list((get_storage().root / f"lectures/{lecture.id}/audio").glob("*"))
+    assert not list((get_private_storage().root / f"lectures/{lecture.id}/audio").glob("*"))
     assert (normal_user.daily_preview_count, normal_user.credit_balance) == (0, 30)
 
     assert await listen() == 200
@@ -624,12 +625,12 @@ async def test_unreadable_stored_voice_is_read_again(spoken: list[str], broken: 
     slide = SlideDeckSpec.model_validate(_deck("Một")).slides[0]
     lecture_id, options = uuid4(), {"voice": "vi-male-1", "language": "vi", "speech_rate": 1.0}
     first = await voice_slide(lecture_id, slide, **options)
-    await get_storage().upload_bytes(slide.audio_key, broken)
+    await get_private_storage().upload_bytes(slide.audio_key, broken)
 
     again = await voice_slide(lecture_id, slide, **options)
 
     assert (again, spoken) == (first, ["Một", "Một"])
-    assert await get_storage().download_bytes(slide.audio_key) == first.data
+    assert await get_private_storage().download_bytes(slide.audio_key) == first.data
 
 
 async def test_video_voice_is_read_again_when_storage_refuses(
@@ -683,8 +684,11 @@ async def test_video_is_built_from_the_snapshot(
     assert await video_worker.run_video({}, str(first.id)) == "completed"
 
     assert sorted(spoken) == ["Hai", "Một"]
-    assert all(slide.audio_url for slide in rendered[0].slides)
+    assert [signed_key(s.audio_url) for s in rendered[0].slides] == [
+        s.audio_key for s in rendered[0].slides
+    ]
     job = await _get(sessions, first)
+    assert "/files/" not in json.dumps(job.deck_snapshot)
     assert await get_private_storage().download_bytes(job.video_key) == b"mp4 1"
     durations = [slide.estimated_duration_sec for slide in rendered[0].slides]
     assert job.video_chapters == [
