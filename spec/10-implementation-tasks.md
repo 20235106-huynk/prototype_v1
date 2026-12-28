@@ -1158,11 +1158,11 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/web/src/features/presenter/PresenterView.tsx` *(mới)*
   - `packages/design-system/src/components/SlideCanvas.tsx`
 - **Checklist triển khai & Review PR**:
-  - [ ] Cửa sổ học sinh chỉ có slide toàn màn hình; cửa sổ giáo viên có ghi chú, slide kế tiếp và đồng hồ; hai cửa sổ đồng bộ qua `BroadcastChannel`
-  - [ ] Lớp học chỉ có một màn hình phản chiếu: chế độ một cửa sổ **không bao giờ** hiện ghi chú
-  - [ ] Điều khiển bằng phím mũi tên, phím cách và bút trình chiếu (Page Up, Page Down)
-  - [ ] Tải sẵn slide và hình khi mở, để mất mạng giữa giờ vẫn chiếu tiếp được
-  - [ ] Nhắc một lần nếu còn slide chưa kiểm tra; ẩn khung chờ hình
+  - [x] Cửa sổ học sinh chỉ có slide toàn màn hình; cửa sổ giáo viên có ghi chú, slide kế tiếp và đồng hồ; hai cửa sổ đồng bộ qua `BroadcastChannel`
+  - [x] Lớp học chỉ có một màn hình phản chiếu: chế độ một cửa sổ **không bao giờ** hiện ghi chú
+  - [x] Điều khiển bằng phím mũi tên, phím cách và bút trình chiếu (Page Up, Page Down)
+  - [x] Tải sẵn slide và hình khi mở, để mất mạng giữa giờ vẫn chiếu tiếp được
+  - [x] Nhắc một lần nếu còn slide chưa kiểm tra; ẩn khung chờ hình
   - [ ] Review PR: Thử trên máy chiếu hoặc màn hình thứ hai thật
 
 ---
