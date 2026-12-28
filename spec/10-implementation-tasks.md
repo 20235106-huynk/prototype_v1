@@ -1082,9 +1082,9 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/web/src/lib/api.ts`
   - `apps/web/src/app/page.tsx`
 - **Checklist triển khai & Review PR**:
-  - [ ] Tách danh sách lịch sử bài giảng sang `LectureHistoryList.tsx` có ô lọc nhanh theo tên bài và môn học
-  - [ ] Thêm nút Xóa bài giảng (chỉ bật cho bài không có lần chạy đang hoạt động) có hộp xác nhận ngắn trước khi gọi `DELETE /api/v1/lectures/{id}`
-  - [ ] Nếu xóa đúng bài đang được mở xem, tự chuyển vùng hiển thị sang bài kế tiếp hoặc trạng thái mặc định an toàn
+  - [x] Tách danh sách lịch sử bài giảng sang `LectureHistoryList.tsx` có ô lọc nhanh theo tên bài và môn học
+  - [x] Thêm nút Xóa bài giảng (chỉ bật cho bài không có lần chạy đang hoạt động) có hộp xác nhận ngắn trước khi gọi `DELETE /api/v1/lectures/{id}`
+  - [x] Nếu xóa đúng bài đang được mở xem, tự chuyển vùng hiển thị sang bài kế tiếp hoặc trạng thái mặc định an toàn
   - [ ] Review PR: Kiểm tra không còn lỗi TypeScript (`pnpm typecheck` xanh) và `page.tsx` ngắn gọn dễ đọc hơn
 
 ---
