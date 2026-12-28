@@ -23,7 +23,12 @@ export function withHint(slide: SlideSpec, text: string): SlideSpec {
   };
 }
 
-/** Các slide đã lưu, không bị khóa, có gợi ý hoặc lời nhắc nhưng chưa có hình. */
+/** Bố cục có chỗ đặt hình không. Phải khớp LAYOUTS_WITHOUT_IMAGE ở máy chủ. */
+export function layoutShowsImage(layout: SlideSpec["layout"]): boolean {
+  return layout !== "title" && layout !== "two_column";
+}
+
+/** Các slide đã lưu, không bị khóa, bố cục đặt được hình, có gợi ý hoặc lời nhắc nhưng chưa có hình. */
 export function emptyFrames(
   slides: SlideSpec[],
   isLocked: (slideId: string) => boolean
@@ -32,6 +37,7 @@ export function emptyFrames(
     (slide) =>
       !isNewSlide(slide.slide_id) &&
       !isLocked(slide.slide_id) &&
+      layoutShowsImage(slide.layout) &&
       !slide.image_key &&
       !slide.image_url &&
       !slide.figure &&

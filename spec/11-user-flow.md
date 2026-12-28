@@ -114,6 +114,8 @@ Nếu không nơi nào có, slide vẫn đủ chữ và bố cục, còn chỗ �
 - **Thêm hình của tôi**, miễn phí, dùng hình giáo viên tự tìm hoặc ảnh chụp riêng của trường lớp; hình này luôn riêng tư, không đưa vào kho chung.
 - **Gỡ hình**, miễn phí, xóa hình đang gắn trên slide (kể cả hình trích nhầm từ tài liệu gốc) để trả về khung chờ hình.
 
+Bố cục **Mở đầu** (`title`) và **Hai cột** (`two_column`) không có chỗ đặt hình. Ở hai bố cục này, giao diện khóa nút tạo và thêm hình, kèm lời nhắc đổi bố cục; máy chủ cũng từ chối và không trừ credit. Slide đang có hình mà chuyển sang hai bố cục này thì hình được giữ lại, đổi về bố cục khác là hiện lại, và vẫn gỡ được.
+
 Chưa thêm hình cũng không sao. Khung xám chỉ dành cho người soạn, học sinh không bao giờ thấy. Khi trình chiếu và trong video, khung được ẩn và chữ tự dàn lại; riêng slide dùng bố cục ưu tiên hình lớn (`visual_focus`) mà không có hình sẽ tự dàn các ô giải thích thành thẻ nội dung cân đối để trang chiếu không bị trống. Trong file PowerPoint, khung chờ là ô giữ chỗ hình sẵn có của phần mềm: bấm vào là chèn được, còn lúc chiếu thì không hiện.
 
 ### Bước 4A — Đứng lớp

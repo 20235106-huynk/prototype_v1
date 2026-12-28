@@ -178,6 +178,29 @@ async def test_images_reject_bad_slide_list(
     assert normal_user.credit_balance == 30
 
 
+@pytest.mark.parametrize("layout", ["title", "two_column"])
+async def test_layout_without_image_is_rejected_for_free(
+    client, db_session, normal_user, user_headers, events, layout
+):
+    deck = _deck(_slide(1), _slide(2, layout=layout, image_key="lectures/cu.png"))
+    lecture = await _lecture(db_session, normal_user, deck_json=deck)
+    body = {"slides": [{"slide_id": "s1"}, {"slide_id": "s2"}]}
+
+    created = await client.post(f"{LECTURES}/{lecture.id}/images", headers=user_headers, json=body)
+    uploaded = await _upload(client, user_headers, lecture, make_image(), slide_id="s2")
+    removed = await client.delete(_url(lecture, "s2"), headers=user_headers)
+
+    assert (created.status_code, uploaded.status_code) == (422, 422)
+    assert "đổi bố cục" in created.json()["detail"]
+    assert "đổi bố cục" in uploaded.json()["detail"]
+    # Hình có từ trước khi đổi bố cục vẫn gỡ được.
+    assert removed.status_code == 200, removed.text
+    assert _slides(removed.json()["deck"])["s2"]["image_key"] is None
+    assert events.jobs == []
+    await db_session.refresh(normal_user)
+    assert normal_user.credit_balance == 30
+
+
 # --- PUT image ---
 
 

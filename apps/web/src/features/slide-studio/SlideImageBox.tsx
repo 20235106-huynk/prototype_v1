@@ -5,7 +5,7 @@ import React from "react";
 import type { Figure, SlideSpec } from "@lecture/design-system";
 import { Badge, Button, FieldLabel, Input, Textarea } from "@/ui";
 import { FigureEditor } from "./FigureEditor";
-import { shownHint } from "./image-requests";
+import { layoutShowsImage, shownHint } from "./image-requests";
 
 export function SlideImageBox({
   slide,
@@ -46,6 +46,7 @@ export function SlideImageBox({
   onUpdateFigure: (figure: Figure) => Promise<void>;
 }) {
   const hasImage = Boolean(slide.image_url || slide.image_key || slide.figure);
+  const canPlaceImage = layoutShowsImage(slide.layout);
 
   // TODO(PR-LIB-06): Thêm nút mở ElementLibraryModal để chọn hình có sẵn của môn.
   return (
@@ -53,6 +54,12 @@ export function SlideImageBox({
       <p className="text-xs font-medium">
         Hình minh họa {slide.image_source === "ai" && <Badge variant="warning">Hình AI</Badge>}
       </p>
+      {!canPlaceImage && (
+        <p className="text-xs text-warning">
+          Bố cục này không có chỗ đặt hình, hãy đổi bố cục nếu muốn thêm hình.
+          {hasImage && " Hình đang có vẫn được giữ và sẽ hiện lại khi đổi bố cục."}
+        </p>
+      )}
       {unsavedNew && (
         <p className="text-xs text-fg-muted">
           {aiImages
@@ -90,7 +97,7 @@ export function SlideImageBox({
               variant="secondary"
               size="sm"
               loading={creating}
-              disabled={disabled || aiDisabled}
+              disabled={disabled || aiDisabled || !canPlaceImage}
               onClick={onCreate}
             >
               Tạo bằng AI{costPerImage !== null && ` (${costPerImage} credit)`}
@@ -119,7 +126,7 @@ export function SlideImageBox({
         key={`file-${slide.slide_id}`}
         type="file"
         accept=".png,.jpg,.jpeg,.webp"
-        disabled={disabled}
+        disabled={disabled || !canPlaceImage}
         onChange={(e) => e.target.files?.[0] && onAttach(e.target.files[0])}
       />
     </div>

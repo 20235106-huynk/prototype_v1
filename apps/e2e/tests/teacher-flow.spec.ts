@@ -96,15 +96,25 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
 
   await test.step("thêm hình của giáo viên và hình AI", async () => {
     const remove = page.getByRole("button", { name: "Gỡ hình" });
-    await slideButton(3).click();
+    const createByAi = page.getByRole("button", { name: /^Tạo bằng AI/ });
+    // Slide 1 "Mở đầu" và slide 3 "Hai cột" không có chỗ đặt hình.
+    for (const number of [1, 3]) {
+      await slideButton(number).click();
+      await expect(page.getByText(/^Bố cục này không có chỗ đặt hình/)).toBeVisible();
+      await expect(createByAi).toBeDisabled();
+      await expect(page.locator("#slide-image")).toBeDisabled();
+    }
+    await shot(page, "bo-cuc-khong-co-hinh");
+
+    await slideButton(4).click();
     await expect(remove).toBeHidden();
     await page.locator("#slide-image").setInputFiles("fixtures/hinh-tron.png");
     await expect(remove).toBeVisible();
     await shot(page, "hinh-cua-giao-vien");
 
-    await slideButton(1).click();
+    await slideButton(5).click();
     await expect(remove).toBeHidden();
-    await page.getByRole("button", { name: /^Tạo bằng AI/ }).click();
+    await createByAi.click();
     await waitForRun(page, remove, 2 * MINUTE);
     await shot(page, "hinh-ai");
   });
