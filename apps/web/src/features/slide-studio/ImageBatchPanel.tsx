@@ -13,6 +13,7 @@ export function ImageBatchPanel({
   disabled,
   aiDisabled,
   creating = false,
+  warnAiFigure = false,
   onCreate,
 }: {
   slides: SlideSpec[];
@@ -21,6 +22,7 @@ export function ImageBatchPanel({
   disabled: boolean;
   aiDisabled: boolean;
   creating?: boolean;
+  warnAiFigure?: boolean;
   onCreate: (slideIds: string[]) => void;
 }) {
   const frames = emptyFrames(slides, isSlideLocked);
@@ -102,6 +104,11 @@ export function ImageBatchPanel({
         <span className="text-xs text-fg-muted">
           Hình không có chữ và sẽ được lưu vào kho hình chung của môn học.
         </span>
+        {warnAiFigure && (
+          <span className="text-xs text-fg-muted">
+            Hình AI có thể sai chi tiết, không nên dùng cho sơ đồ cần số liệu chính xác.
+          </span>
+        )}
       </div>
     </div>
   );
