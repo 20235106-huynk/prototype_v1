@@ -1,6 +1,6 @@
 # 10. Danh Sách Công Việc Chi Tiết Theo Thẻ Trello & Pull Request (83 Cards)
 
-Tài liệu này chia nhỏ toàn bộ lộ trình phát triển từ `prototype_v1` lên sản phẩm thực tế thành **83 thẻ Trello nguyên tử**. Track 0 (luồng sử dụng của giáo viên, theo [11-user-flow.md](11-user-flow.md)) được ưu tiên trước các phần mở rộng.
+Tài liệu này chia nhỏ toàn bộ lộ trình phát triển từ `prototype_v1` lên sản phẩm thực tế thành **84 thẻ Trello nguyên tử**. Track 0 (luồng sử dụng của giáo viên, theo [11-user-flow.md](11-user-flow.md)) được ưu tiên trước các phần mở rộng.
 **Nguyên tắc vàng**: **1 Thẻ Trello = 1 Nhánh Git = 1 Pull Request nhỏ** (80–300 dòng code, làm trong 1–2.5 giờ) để người review đọc hiểu toàn bộ diff bằng mắt trong **5–15 phút**.
 
 ---

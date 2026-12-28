@@ -42,7 +42,12 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
     await page.locator("#subject").selectOption("stem_math_physics");
     await page.locator("#objectives").fill("Vẽ được parabol\nTìm được đỉnh và trục đối xứng");
     await shot(page, "chuan-bi");
-    await page.getByRole("button", { name: "Tiếp tục đến dàn ý" }).click();
+    const next = page.getByRole("button", { name: "Tiếp tục đến dàn ý" });
+    await next.click();
+    // Tài liệu mẫu cố ý không có bài giải mẫu: hệ thống báo trước, bấm lần nữa mới đi tiếp.
+    await expect(page.getByText("Tài liệu còn thiếu: Ví dụ có lời giải")).toBeVisible();
+    await shot(page, "tai-lieu-con-thieu");
+    await next.click();
     await expect(page).toHaveURL(/\/lectures\/[0-9a-f-]{36}/);
   });
   const lectureId = page.url().match(/lectures\/([0-9a-f-]{36})/)![1];
