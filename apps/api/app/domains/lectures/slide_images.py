@@ -9,7 +9,7 @@ import hashlib
 import io
 import mimetypes
 import re
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from pathlib import PurePosixPath
 from uuid import UUID
 
@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.storage import get_private_storage
+from app.domains.elements.service import ELEMENT_NOT_FOUND, count_use, usable_element
 from app.domains.lectures.editing import ensure_slides_unlocked, invalid, lock_for_edit
 from app.domains.lectures.models import Lecture, LectureJob, RunKind
 from app.domains.lectures.runs import conflict, start_run
@@ -174,18 +175,29 @@ def _material_image_not_found() -> HTTPException:
 async def attach_image(
     db: AsyncSession, lecture: Lecture, slide_id: str, form: AttachImageForm
 ) -> Lecture:
-    """Gắn hình của giáo viên hoặc hình trong tài liệu vào slide."""
+    """Gắn hình của giáo viên, hình trong tài liệu hoặc hình từ kho vào slide."""
     if find_slide(deck_of(lecture), slide_id).layout in LAYOUTS_WITHOUT_IMAGE:
         raise invalid(NO_IMAGE_SPACE)
+    element_id: UUID | None = None
     if form.file is not None:
         source, source_key = "teacher", None
         data, extension = await _read_upload(form.file)
-    else:
+    elif form.material_image_id is not None:
         source = "material"
         source_key = await _own_material_image_key(db, form.material_image_id, lecture.user_id)
+    else:
+        element = await usable_element(db, form.element_id)
+        source, source_key, element_id = "ai", element.storage_key, element.id
     # Đóng giao dịch đọc để không giữ kết nối trong lúc chờ kho file.
     await db.commit()
-    if source_key is not None:
+    if element_id is not None:
+        try:
+            key = await copy_element_image(lecture.id, slide_id, source_key)
+        except FileNotFoundError as error:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail=ELEMENT_NOT_FOUND
+            ) from error
+    elif source_key is not None:
         # Chép sang thư mục bài để xóa học liệu không làm mất hình trên slide.
         extension = PurePosixPath(source_key).suffix.lstrip(".").lower() or "png"
         key = _image_key(lecture.id, slide_id, source_key.encode(), extension)
@@ -198,10 +210,16 @@ async def attach_image(
         key = await save_slide_image(lecture.id, slide_id, data, extension)
 
     def apply(slide: SlideSpec) -> None:
+        if slide.layout in LAYOUTS_WITHOUT_IMAGE:
+            raise invalid(NO_IMAGE_SPACE)
         slide.image_key, slide.image_source, slide.figure = key, source, None
-        slide.visual_element_id = None
+        slide.visual_element_id = str(element_id) if element_id is not None else None
 
-    return await _edit_slide(db, lecture.id, slide_id, apply)
+    async def after_apply() -> None:
+        if element_id is not None:
+            await count_use(db, element_id)
+
+    return await _edit_slide(db, lecture.id, slide_id, apply, after_apply=after_apply)
 
 
 async def remove_image(db: AsyncSession, lecture_id: UUID, slide_id: str) -> Lecture:
@@ -277,6 +295,7 @@ async def _edit_slide(
     apply: Callable[[SlideSpec], None],
     *,
     content_version: int | None = None,
+    after_apply: Callable[[], Awaitable[None]] | None = None,
 ) -> Lecture:
     lecture = await lock_for_edit(db, lecture_id, content_version=content_version)
     ensure_slides_unlocked(lecture, {slide_id})
@@ -284,5 +303,7 @@ async def _edit_slide(
     apply(find_slide(deck, slide_id))
     lecture.deck_json = deck.model_dump(mode="json")
     lecture.content_version += 1
+    if after_apply is not None:
+        await after_apply()
     await db.commit()
     return lecture

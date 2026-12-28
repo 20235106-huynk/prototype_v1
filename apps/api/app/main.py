@@ -42,7 +42,6 @@ app.add_middleware(
 
 hide_secret_paths()
 
-# TODO(PR-LIB-05): Gắn router /elements và PATCH /admin/elements/{id}.
 app.include_router(api_router, prefix=settings.API_V1_PREFIX)
 setup_admin(app)
 

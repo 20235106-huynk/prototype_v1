@@ -81,7 +81,7 @@ Phí của `outline`, `narration`, `narration/preview` và `videos` có thể đ
 | `POST` | `/lectures/{lecture_id}/deck/restore` | 0 | Đổi chỗ cả bộ slide hiện tại với `deck_previous_json` (trước lần chạy `slides` gần nhất). `409` khi đang chạy `slide_rewrite`, `image` hoặc `narration` |
 | `POST` | `/lectures/{lecture_id}/slides/{slide_id}/rewrite` | 1 | AI soạn lại một slide; chỉ cất bản cũ của slide đó vào `previous_slide` trên chính slide đó |
 | `POST` | `/lectures/{lecture_id}/slides/{slide_id}/restore` | 0 | Đổi chỗ nội dung của riêng một slide với `previous_slide` của nó (không ảnh hưởng các slide khác) |
-| `POST` | `/lectures/{lecture_id}/images` | 2 mỗi hình | Tạo hình AI cho danh sách `slide_id`, kèm gợi ý đã sửa; lưu hình vào kho chung của môn (`PR-PIPE-08`). Trả `409 not_ready` khi `IMAGE_GEN_ENABLED=false` |
+| `POST` | `/lectures/{lecture_id}/images` | 2 mỗi hình | Tạo hình AI cho danh sách `slide_id`, kèm gợi ý đã sửa và `kind` (`scene` là hình đầy đủ, mặc định; `sticker` là hình tách nền); lưu hình vào kho chung của môn (`PR-PIPE-08`). Trả `409 not_ready` khi `IMAGE_GEN_ENABLED=false` |
 | `PUT` | `/lectures/{lecture_id}/slides/{slide_id}/image` | 0 | Tải hình riêng tư của giáo viên hoặc gắn hình có sẵn theo ID, thay hình đang có (`PR-PIPE-08`, `PR-LIB-05`). Ảnh PNG, JPEG, WEBP, tối đa 10 MB; JPEG tối đa 65 triệu điểm ảnh, PNG và WEBP 40 triệu; quá mức thì `422` |
 | `DELETE` | `/lectures/{lecture_id}/slides/{slide_id}/image` | 0 | Gỡ hình (hoặc hình vẽ `figure`) khỏi slide về lại khung chờ hình (`PR-PIPE-08`) |
 | `PUT` | `/lectures/{lecture_id}/slides/{slide_id}/figure` | 0 | Sửa thông số hình khoa học và vẽ lại ngay, không qua lần chạy; đánh dấu lời đọc của slide đó cần xem lại. Thông số sai trả `422` kèm tên trường (`PR-PIPE-14`) |
@@ -108,8 +108,8 @@ Phí của `outline`, `narration`, `narration/preview` và `videos` có thể đ
 ### 1.7. Kho Visual Element tái sử dụng (`/api/v1/elements`) — Lộ trình mở rộng (thẻ `PR-LIB-05` theo thiết kế tại [spec/04](04-subject-design-and-element-library.md))
 | Method | Đường dẫn | Quyền | Chức năng |
 | :--- | :--- | :---: | :--- |
-| `GET` | `/elements` | Đã đăng nhập | Tìm kiếm / lọc kho Visual Element theo `subject_pack`, `kind` (`sticker`, `character`, `scene`) và từ khóa ngữ nghĩa `q` |
-| `PATCH` | `/admin/elements/{element_id}` | Admin | Duyệt chuẩn (`status = verified`) hoặc ẩn hình kém chất lượng (`status = hidden`) |
+| `GET` | `/elements` | Đã đăng nhập | Tìm kiếm / lọc kho Visual Element theo `subject_pack` (kèm kho dùng chung `shared`), `kind` (`sticker`, `character`, `scene`, `motif`) và từ khóa ngữ nghĩa `q`. Phân trang bằng `limit` (tối đa 50) và `offset`, trả `items` và `total` |
+| `PATCH` | `/admin/elements/{element_id}` | Admin | Duyệt chuẩn (`status = verified`) hoặc ẩn hình kém chất lượng (`status = hidden`); sửa được `title` và `tags` |
 
 Kho không có lệnh tạo hình riêng. Hình mới luôn được tạo qua `POST /lectures/{lecture_id}/images`, để mọi lần trừ credit đi chung một đường. API không trả `prompt_used` của người khác.
 

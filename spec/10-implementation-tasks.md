@@ -1517,10 +1517,10 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/api/app/main.py` (gắn router `/api/v1/elements`)
   - `apps/api/app/domains/lectures/router.py` (hỗ trợ gắn miễn phí `visual_element_id` vào 1 slide)
 - **Checklist triển khai & Review PR**:
-  - [ ] Mở `GET /api/v1/elements?subject_pack=...&kind=...&q=...` trả danh sách element công khai (`status != 'hidden'`), sắp xếp theo độ khớp từ khóa/ngữ nghĩa, ưu tiên `verified` và `usage_count` cao
-  - [ ] Không trả `prompt_used` và người tạo ra ngoài, vì gợi ý của giáo viên có thể chứa thông tin riêng
-  - [ ] Mở `PATCH /api/v1/admin/elements/{element_id}` (chỉ Admin) để đổi nhanh `status` (`verified` / `hidden`), `title` và `tags`
-  - [ ] Hỗ trợ chọn gắn một `visual_element_id` có sẵn vào slide bất kỳ với chi phí **0 credit**
+  - [x] Mở `GET /api/v1/elements?subject_pack=...&kind=...&q=...` trả danh sách element công khai (`status != 'hidden'`), sắp xếp theo độ khớp từ khóa/ngữ nghĩa, ưu tiên `verified` và `usage_count` cao
+  - [x] Không trả `prompt_used` và người tạo ra ngoài, vì gợi ý của giáo viên có thể chứa thông tin riêng
+  - [x] Mở `PATCH /api/v1/admin/elements/{element_id}` (chỉ Admin) để đổi nhanh `status` (`verified` / `hidden`), `title` và `tags`
+  - [x] Hỗ trợ chọn gắn một `visual_element_id` có sẵn vào slide bất kỳ với chi phí **0 credit**
   - [ ] Review PR: Kiểm tra phân trang (`limit <= 50`, `offset`) trên `GET /api/v1/elements` để phản hồi luôn nhẹ
 
 ---
