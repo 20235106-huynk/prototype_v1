@@ -32,6 +32,8 @@ export interface SlideCanvasProps {
   /** Logical canvas height (default 1080). Use 720 for 720p renders. */
   height?: number;
   showCitations?: boolean;
+  /** Hiện đáp án đúng của mini_quiz (mặc định true; tắt khi chưa muốn lộ đáp án). */
+  revealAnswer?: boolean;
   /** Chỉ màn soạn bật: trình chiếu và video không được lộ khung trống cho học sinh. */
   showImagePlaceholder?: boolean;
   subtitleText?: string | null;
@@ -53,6 +55,7 @@ export function SlideCanvas({
   width = 1920,
   height = 1080,
   showCitations = true,
+  revealAnswer = true,
   showImagePlaceholder = false,
   subtitleText = null,
   reserveSubtitleSpace = Boolean(subtitleText),
@@ -353,10 +356,6 @@ export function SlideCanvas({
           ) : (
             <>
               <div style={{ flex: 1, minWidth: 0 }}>
-                {/* TODO(PR-DS-06): Thêm stat_cards, timeline_strip, cause_effect_matrix,
-                    source_quote. */}
-                {/* TODO(PR-DS-07): Thêm khối Ngoại ngữ và khối dùng chung; đủ 19 case trong
-                    ElementRenderer. */}
                 {/* Formula Block (STEM) */}
                 {slide.formula_latex && (
                   <div
@@ -447,6 +446,8 @@ export function SlideCanvas({
                         bodyPx={bodyPx}
                         bodyTextPx={bodyTextPx}
                         contentWidth={contentWidth}
+                        showCitations={showCitations}
+                        revealAnswer={revealAnswer}
                         renderFormulaHtml={renderFormulaHtml}
                       />
                     ))}

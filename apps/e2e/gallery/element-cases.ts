@@ -1,7 +1,7 @@
 /** Khuôn test trình duyệt dùng chung: mỗi khối một bản ngắn, dài và dài cạnh hình, ở hai cỡ khung. */
 import { test } from "@playwright/test";
 import { loadRenderSlide } from "./build";
-import { expectContentFits, openSlide } from "./page";
+import { expectContentFits, expectReadable, openSlide } from "./page";
 
 export const IMAGE =
   "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='800' height='600'/>";
@@ -30,6 +30,21 @@ export function testElementsFit(
           await expectContentFits(await openSlide(page, `${type}-${name}-${width}`, markup));
         });
       }
+    }
+  }
+}
+
+/** Hai bảng màu sáng dễ thiếu tương phản nhất. */
+export function testElementsReadable(samples: Record<string, { long: object }>) {
+  for (const name of ["modern_light", "minimal_slate"]) {
+    for (const [type, { long }] of Object.entries(samples)) {
+      test(`${type} đủ tương phản trên ${name}`, async ({ page }) => {
+        const renderSlide = await loadRenderSlide();
+        const markup = renderSlide({ slide: { elements: [long] }, deck: { theme: { name } } });
+        const slide = await openSlide(page, `${type}-${name}`, markup);
+        await expectContentFits(slide);
+        await expectReadable(slide);
+      });
     }
   }
 }

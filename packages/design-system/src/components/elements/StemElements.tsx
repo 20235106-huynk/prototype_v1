@@ -17,6 +17,9 @@ export interface ElementRenderContext {
   bodyTextPx: (val: number) => number;
   /** Bề rộng cột nội dung ở khung chuẩn 1920px (full hoặc cột chữ của image_split). */
   contentWidth: number;
+  showCitations?: boolean;
+  /** Hiện đáp án đúng và lời giải của mini_quiz (mặc định true). */
+  revealAnswer?: boolean;
   renderFormulaHtml?: (latex: string, inline?: boolean) => string | null;
 }
 

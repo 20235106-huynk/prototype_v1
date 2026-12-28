@@ -8,9 +8,11 @@ export interface GallerySlide {
   slide: Partial<SlideSpec>;
   deck?: Partial<SlideDeckSpec>;
   width?: number;
+  showCitations?: boolean;
+  revealAnswer?: boolean;
 }
 
-export function renderSlide({ slide, deck, width = 1920 }: GallerySlide): string {
+export function renderSlide({ slide, deck, width = 1920, showCitations, revealAnswer }: GallerySlide): string {
   const fullSlide = {
     slide_id: "s1",
     slide_number: 1,
@@ -32,6 +34,8 @@ export function renderSlide({ slide, deck, width = 1920 }: GallerySlide): string
       slide={fullSlide}
       deck={fullDeck}
       totalSlides={8}
+      showCitations={showCitations}
+      revealAnswer={revealAnswer}
       width={width}
       height={(width * 9) / 16}
       renderFormulaHtml={(latex: string, inline?: boolean) =>
