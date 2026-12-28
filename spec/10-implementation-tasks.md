@@ -1,6 +1,6 @@
 # 10. Danh Sách Công Việc Chi Tiết Theo Thẻ Trello & Pull Request (83 Cards)
 
-Tài liệu này chia nhỏ toàn bộ lộ trình phát triển từ `prototype_v1` lên sản phẩm thực tế thành **83 thẻ Trello nguyên tử**. Track 0 (luồng sử dụng của giáo viên, theo [11-user-flow.md](11-user-flow.md)) được ưu tiên trước các phần mở rộng.
+Tài liệu này chia nhỏ toàn bộ lộ trình phát triển từ `prototype_v1` lên sản phẩm thực tế thành **84 thẻ Trello nguyên tử**. Track 0 (luồng sử dụng của giáo viên, theo [11-user-flow.md](11-user-flow.md)) được ưu tiên trước các phần mở rộng.
 **Nguyên tắc vàng**: **1 Thẻ Trello = 1 Nhánh Git = 1 Pull Request nhỏ** (80–300 dòng code, làm trong 1–2.5 giờ) để người review đọc hiểu toàn bộ diff bằng mắt trong **5–15 phút**.
 
 ---
@@ -43,7 +43,7 @@ Dự án có **9 thẻ sinh file migration mới** nối tiếp `0002_custom_sub
 ```mermaid
 flowchart LR
     T0["Track 0: PR-FLOW-01..13\n(Luồng sử dụng của giáo viên)"]
-    T1["Track 1: PR-TEST-01..05 & PR-CORE-01..07\n(Test & Gia cố lõi Backend)"]
+    T1["Track 1: PR-TEST-01..06 & PR-CORE-01..07\n(Test & Gia cố lõi Backend)"]
     T2["Track 2: PR-PIPE-01..15\n(PDF 2 cột, hình gốc, hình khoa học, OCR nền, PPTX, Cache TTS)"]
     T3["Track 3: PR-FE-01..17\n(Web UX & Trình sửa SlideStudio)"]
     T4["Track 4: PR-DS-01..09\n(Design System 3 tầng theo môn)"]
@@ -375,7 +375,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 
 ---
 
-## Track 1: Kiểm Thử Tự Động, Bảo Mật API & Độ Bền Dữ Liệu Lõi (12 Thẻ)
+## Track 1: Kiểm Thử Tự Động, Bảo Mật API & Độ Bền Dữ Liệu Lõi (13 Thẻ)
 
 ### `[PR-TEST-01]` Dựng khung chạy `pytest-asyncio` và DB Rollback Fixture ✅
 - **Labels**: `backend`, `testing`, `P0`, `Size-S` (1.5h · ~120 dòng)
@@ -462,6 +462,24 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - [x] Test chia sẻ công khai: Admin bật `is_public=True` cho gói của giáo viên → mọi user đều thấy bản sao trong `GET /packs`, gói gốc vẫn riêng tư
   - [x] Test bảo vệ gói hệ thống: gọi `DELETE /api/v1/packs/general` hoặc một trong 7 gói mặc định bị từ chối `400`/`404`
   - [x] Review PR: Đảm bảo kiểm tra đủ cả 3 quyền: chủ sở hữu, người dùng khác và Admin
+
+---
+
+### `[PR-TEST-06]` Thử cả hệ thống bằng trình duyệt thật trên GitHub Actions
+- **Labels**: `testing`, `dev-ops`, `P1`, `Size-M` (4h · ~350 dòng)
+- **Blocked by**: `PR-FE-17`, `PR-OPS-02`
+- **Nhánh Git**: `test/pr-test-06-browser-flow`
+- **Giải thích bối cảnh & Lý do**:
+  Test hiện có chỉ kiểm tra từng phần của API và các hàm của web. Chưa có gì thử lúc web, API, worker, renderer và kho file chạy cùng nhau, nên lỗi ở chỗ ghép nối chỉ lộ ra khi có người bấm thử.
+- **File chạm tới**:
+  - `apps/e2e/` *(mới)*
+  - `.github/workflows/browser-test.yml` *(mới)*
+- **Checklist triển khai & Review PR**:
+  - [x] Dựng cả hệ thống bằng `docker compose` với AI giả lập và mức RAM của `docker-compose.prod.yml`
+  - [x] Một trình duyệt đi hết luồng: tải tài liệu → dàn ý → sửa slide, hình → trình chiếu hai màn hình → PowerPoint → lời đọc → video → link học sinh trên cỡ màn hình điện thoại → xóa bài
+  - [x] Xóa bài xong thì file của bài trong MinIO cũng mất
+  - [x] Video phải do renderer dựng, không phải FFmpeg dự phòng; ghi lại RAM cao nhất của từng dịch vụ
+  - [ ] Review PR: Xem ảnh từng bước trong Artifacts, ghi lại chỗ nào giao diện khó hiểu
 
 ---
 

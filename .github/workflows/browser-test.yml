@@ -1,0 +1,100 @@
+name: Browser test
+
+# Dựng cả hệ thống với AI giả lập rồi cho trình duyệt đi hết việc của giáo viên.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "apps/**"
+      - "packages/**"
+      - "docker-compose.yml"
+      - "pnpm-lock.yaml"
+      - ".env.example"
+      - ".github/workflows/browser-test.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: browser-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  teacher-flow:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      COMPOSE_FILE: docker-compose.yml:apps/e2e/compose.yml
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/e2e/pnpm-lock.yaml
+      # Gói này đứng ngoài workspace, nếu không Playwright sẽ lọt vào image của web.
+      - run: pnpm install --frozen-lockfile --ignore-workspace
+        working-directory: apps/e2e
+      - run: pnpm exec tsc --noEmit
+        working-directory: apps/e2e
+
+      - name: Build
+        run: |
+          cp .env.example .env
+          docker compose build
+
+      - name: Start
+        run: |
+          docker compose up -d
+          for _ in $(seq 60); do
+            curl -fsS -o /dev/null http://localhost:8000/health &&
+              curl -fsS -o /dev/null http://localhost:3000 && exit 0
+            sleep 3
+          done
+          docker compose ps
+          exit 1
+
+      - name: Watch memory
+        run: |
+          mkdir -p apps/e2e/results
+          (while docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' >> /tmp/memory.txt; do sleep 1; done) &
+
+      - name: Browser test
+        working-directory: apps/e2e
+        run: pnpm exec playwright test
+
+      # Renderer lỗi thì worker lặng lẽ dựng bằng FFmpeg và bài thử vẫn xanh, nên phải soi log.
+      - name: Video came from the renderer
+        run: |
+          ! docker compose logs --no-color worker | grep "falling back to FFmpeg"
+
+      - name: Memory and logs
+        if: always()
+        run: |
+          mkdir -p apps/e2e/logs
+          docker compose logs --no-color > apps/e2e/logs/services.log
+          cp /tmp/memory.txt apps/e2e/logs/ || true
+          {
+            echo "| Service | Peak RAM | Killed for memory |"
+            echo "|---|---:|---|"
+            for name in api worker renderer web; do
+              id=$(docker compose ps -aq "$name")
+              peak=$(docker compose exec -T "$name" cat /sys/fs/cgroup/memory.peak || echo 0)
+              killed=$(docker inspect -f '{{.State.OOMKilled}} (restarts: {{.RestartCount}})' "$id")
+              echo "| $name | $((peak / 1048576)) MiB | $killed |"
+            done
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: browser-test
+          path: |
+            apps/e2e/screenshots
+            apps/e2e/report
+            apps/e2e/results
+            apps/e2e/logs
+          retention-days: 14

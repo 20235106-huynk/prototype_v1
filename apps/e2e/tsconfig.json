@@ -1,0 +1,6 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "types": ["node"], "lib": ["dom", "dom.iterable", "esnext"] },
+  "include": ["**/*.ts"],
+  "exclude": ["node_modules"]
+}

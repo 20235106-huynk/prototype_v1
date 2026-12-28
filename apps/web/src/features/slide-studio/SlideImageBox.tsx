@@ -75,7 +75,12 @@ export function SlideImageBox({
         </div>
       )}
       {slide.image_source === "drawn" && slide.figure && (
-        <FigureEditor key={slide.slide_id} figure={slide.figure} onSave={onUpdateFigure} />
+        // Hai key cùng cấp phải khác nhau, trùng thì React để sót khung sửa hình cũ trên trang.
+        <FigureEditor
+          key={`figure-${slide.slide_id}`}
+          figure={slide.figure}
+          onSave={onUpdateFigure}
+        />
       )}
       {(aiImages || hasImage) && (
         <div className="flex flex-wrap items-center gap-2">
@@ -111,7 +116,7 @@ export function SlideImageBox({
       <FieldLabel htmlFor="slide-image">Thêm hình của tôi (miễn phí)</FieldLabel>
       <Input
         id="slide-image"
-        key={slide.slide_id}
+        key={`file-${slide.slide_id}`}
         type="file"
         accept=".png,.jpg,.jpeg,.webp"
         disabled={disabled}
