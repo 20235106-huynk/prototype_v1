@@ -154,7 +154,6 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
   });
 
   await test.step("làm video", async () => {
-    await page.locator("#resolution").selectOption("720p");
     await page.getByRole("button", { name: /^Làm video/ }).click();
     await shot(page, "hoi-phi-video");
     await page.getByRole("button", { name: /^Đồng ý, trừ/ }).click();

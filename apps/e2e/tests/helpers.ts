@@ -1,5 +1,6 @@
 /** Hàm dùng chung cho bài thử trình duyệt. */
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { expect, type Locator, type Page } from "@playwright/test";
 
 let shotCount = 0;
@@ -27,7 +28,12 @@ export function storedFiles(lectureId: string): string[] {
     cwd: "../..",
     encoding: "utf8",
   });
-  return output.split("\n").filter((line) => line.includes(lectureId));
+  // Video nằm ở thư mục băm từ ID bài, cách tính ở apps/api/app/domains/lectures/video_files.py.
+  const idBytes = Buffer.from(lectureId.replaceAll("-", ""), "hex");
+  const videoFolder = createHash("sha256").update(idBytes).digest("hex").slice(0, 32);
+  return output
+    .split("\n")
+    .filter((line) => line.includes(lectureId) || line.includes(videoFolder));
 }
 
 /** Trang không được rộng hơn màn hình, nếu không điện thoại phải kéo ngang. */
