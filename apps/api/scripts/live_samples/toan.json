@@ -1,0 +1,35 @@
+{
+  "title": "Hàm số bậc hai",
+  "subject_pack": "stem_math_physics",
+  "grade_level": "Lớp 10",
+  "duration_minutes": 45,
+  "objectives": [
+    "Nhận biết được các yếu tố của parabol: đỉnh, trục đối xứng, bề lõm",
+    "Vẽ được đồ thị hàm số bậc hai",
+    "Lập được bảng biến thiên của hàm số bậc hai"
+  ],
+  "sections": [
+    {
+      "heading": "1. Định nghĩa hàm số bậc hai",
+      "content": "Hàm số bậc hai là hàm số cho bởi công thức $y = ax^2 + bx + c$, trong đó $x$ là biến số, $a, b, c$ là các hằng số và $a \\neq 0$. Tập xác định của hàm số bậc hai là $\\mathbb{R}$. Hàm số $y = ax^2$ là trường hợp riêng khi $b = c = 0$. Ví dụ, $y = x^2 - 4x + 3$ là hàm số bậc hai với $a = 1$, $b = -4$, $c = 3$; còn $y = 2x + 1$ không phải hàm số bậc hai vì hệ số của $x^2$ bằng 0."
+    },
+    {
+      "heading": "2. Đồ thị của hàm số bậc hai",
+      "content": "Đồ thị của hàm số $y = ax^2 + bx + c$ ($a \\neq 0$) là một parabol có đỉnh $I\\left(-\\frac{b}{2a}; -\\frac{\\Delta}{4a}\\right)$ với $\\Delta = b^2 - 4ac$, có trục đối xứng là đường thẳng $x = -\\frac{b}{2a}$. Parabol quay bề lõm lên trên nếu $a > 0$, xuống dưới nếu $a < 0$. Ví dụ: vẽ đồ thị hàm số $y = x^2 - 4x + 3$. Ta có đỉnh $I(2; -1)$, trục đối xứng $x = 2$. Đồ thị cắt trục tung tại điểm $(0; 3)$, cắt trục hoành tại hai điểm $(1; 0)$ và $(3; 0)$. Vì $a = 1 > 0$ nên bề lõm quay lên trên."
+    },
+    {
+      "heading": "3. Sự biến thiên của hàm số bậc hai",
+      "content": "Nếu $a > 0$ thì hàm số nghịch biến trên khoảng $\\left(-\\infty; -\\frac{b}{2a}\\right)$ và đồng biến trên khoảng $\\left(-\\frac{b}{2a}; +\\infty\\right)$. Nếu $a < 0$ thì ngược lại. Ví dụ: lập bảng biến thiên của hàm số $y = -x^2 + 2x + 3$. Ta có $a = -1 < 0$, đỉnh $I(1; 4)$. Hàm số đồng biến trên $(-\\infty; 1)$, nghịch biến trên $(1; +\\infty)$ và đạt giá trị lớn nhất bằng 4 tại $x = 1$."
+    }
+  ],
+  "expected_figures": [
+    {
+      "kind": "function_graph",
+      "expression": "x^2 - 4*x + 3"
+    },
+    {
+      "kind": "variation_table",
+      "expression": "-x^2 + 2*x + 3"
+    }
+  ]
+}

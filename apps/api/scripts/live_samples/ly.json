@@ -1,0 +1,41 @@
+{
+  "title": "Thấu kính hội tụ và lực trên mặt phẳng nghiêng",
+  "subject_pack": "stem_math_physics",
+  "grade_level": "Lớp 11",
+  "duration_minutes": 45,
+  "objectives": [
+    "Vẽ được ảnh của một vật qua thấu kính hội tụ",
+    "Vận dụng được công thức thấu kính",
+    "Phân tích được các lực tác dụng lên vật trên mặt phẳng nghiêng"
+  ],
+  "sections": [
+    {
+      "heading": "1. Ảnh của vật qua thấu kính hội tụ",
+      "content": "Thấu kính hội tụ có phần rìa mỏng hơn phần giữa. Chùm tia tới song song với trục chính cho chùm tia ló hội tụ tại tiêu điểm ảnh $F'$. Khoảng cách từ quang tâm $O$ đến tiêu điểm gọi là tiêu cự $f$. Để dựng ảnh của một vật sáng $AB$ vuông góc với trục chính, ta dùng hai trong ba tia đặc biệt: tia qua quang tâm truyền thẳng; tia song song với trục chính cho tia ló qua $F'$; tia qua tiêu điểm $F$ cho tia ló song song với trục chính."
+    },
+    {
+      "heading": "2. Công thức thấu kính",
+      "content": "Gọi $d$ là khoảng cách từ vật đến thấu kính, $d'$ là khoảng cách từ ảnh đến thấu kính. Ta có $\\frac{1}{f} = \\frac{1}{d} + \\frac{1}{d'}$ và số phóng đại $k = -\\frac{d'}{d}$. Ví dụ: vật $AB$ cao 2 cm đặt vuông góc với trục chính của thấu kính hội tụ có tiêu cự 10 cm, cách thấu kính 30 cm. Khi đó $d' = \\frac{d f}{d - f} = \\frac{30 \\cdot 10}{30 - 10} = 15$ cm. Ảnh là ảnh thật, ngược chiều, cao 1 cm."
+    },
+    {
+      "heading": "3. Vật trên mặt phẳng nghiêng",
+      "content": "Một vật khối lượng $m$ đặt trên mặt phẳng nghiêng góc $\\alpha$ so với phương ngang chịu trọng lực $\\vec{P}$, phản lực $\\vec{N}$ của mặt phẳng nghiêng và lực ma sát nếu có. Phân tích trọng lực thành hai thành phần: $P_x = mg\\sin\\alpha$ song song với mặt nghiêng và $P_y = mg\\cos\\alpha$ vuông góc với mặt nghiêng. Ví dụ: vật khối lượng 2 kg nằm trên mặt phẳng nghiêng nhẵn (không ma sát) góc $30^\\circ$, lấy $g = 10$ m/s². Khi đó $P_x = 2 \\cdot 10 \\cdot 0{,}5 = 10$ N, $P_y \\approx 17{,}3$ N và vật trượt xuống với gia tốc 5 m/s²."
+    }
+  ],
+  "expected_figures": [
+    {
+      "kind": "lens_ray",
+      "lens": "converging",
+      "focal_length": 10,
+      "object_distance": 30,
+      "object_height": 2
+    },
+    {
+      "kind": "force_diagram",
+      "scene": "inclined_plane",
+      "angle_degrees": 30,
+      "mass_kg": 2,
+      "friction": null
+    }
+  ]
+}

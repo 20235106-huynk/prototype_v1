@@ -29,6 +29,22 @@ Kiến trúc chuẩn tách 3 model AI thành **3 Runpod Serverless Endpoint** đ
     LLM_BASE_URL="https://api.runpod.ai/v2/<LLM_ENDPOINT_ID>/openai/v1"
     LLM_MODEL="Qwen/Qwen4-35B-A3B-FP8"
     ```
+- **Thử model thật** (**CHƯA chạy lần nào**):
+  - Cần PostgreSQL đã migrate (script chạy trong một giao dịch luôn rollback nên không để lại dữ liệu). Đặt `LLM_MOCK_MODE=false`, `OCR_MOCK_MODE=false` và `LLM_BASE_URL` thật trong `.env`.
+  - Lệnh chạy:
+    ```bash
+    cd apps/api && uv run python -m scripts.verify_live_llm --out /tmp/live-llm-report
+    ```
+  - Cách đọc báo cáo trong thư mục `--out`:
+    - `summary.md`: bảng tóm tắt từng bài (số slide, trích nguồn đúng/tổng, mã bịa, hình đúng/cần có, số slide `needs_review`, thời gian, token vào/ra), kết quả OCR (`has_formula`), khoảng rảnh dài nhất (để đối chiếu idle timeout 60 giây) và thời gian lần gọi đầu tiên (gồm cold start).
+    - `ocr.json` và `<tên>.json`: chi tiết từng lần gọi LLM, thông số hình thiếu/thừa và toàn bộ dàn ý, slide sinh ra.
+  - Ghi lại VRAM, RAM và cold start từ trang Runpod vào bảng sau khi chạy thử:
+
+    | GPU | VRAM | RAM | Cold start | Thời gian mỗi bài |
+    |---|---|---|---|---|
+    | | | | | |
+
+  - Sau khi thử xong, nhớ đưa `workers min` về **0** ngay để không bị tính tiền liên tục.
 
 > Nếu bạn muốn dùng **DeepSeek-V4.1-Flash** (763B tổng, cần 614+ GB VRAM), hãy gọi qua API của hãng/OpenRouter bằng cách đổi `LLM_BASE_URL` và `LLM_API_KEY` thay vì tự host trên Serverless.
 

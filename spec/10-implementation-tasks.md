@@ -1649,7 +1649,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 - **Checklist triển khai & Review PR**:
   - [ ] Chạy bản FP8 trên L40S 48 GB với `MAX_MODEL_LEN=32768`, ghi lại VRAM và RAM thực tế; tràn thì chuyển sang H100. Đổi giá trị mặc định của `LLM_MODEL` theo bản đã chạy được
   - [ ] Đo cold start và khoảng cách thật giữa các lần gọi LLM trong một buổi soạn bài, rồi chỉnh idle timeout 60 giây đang ước tính ở `PR-AI-05`
-  - [ ] Viết script kiểm tra tự động `apps/api/scripts/verify_live_llm.py` (chỉ chạy thủ công khi cấu hình `.env` thật, không chạy trong CI): gửi thử 1 ảnh công thức Toán qua `OCRService` và 1 tài liệu ngắn 3 mục `sec_01..sec_03` qua `LectureComposer`
+  - [x] Viết script kiểm tra tự động `apps/api/scripts/verify_live_llm.py` (chỉ chạy thủ công khi cấu hình `.env` thật, không chạy trong CI): gửi thử 1 ảnh công thức Toán qua `OCRService` và 1 tài liệu ngắn 3 mục `sec_01..sec_03` qua `LectureComposer`
   - [ ] Tinh chỉnh lại câu chữ trong system prompt (nếu cần) để điểm `PedagogicalCritic` ổn định và trích dẫn `[sec_XX]` khớp 100%
   - [ ] Review PR: Đính kèm kết quả JSON `SlideDeckSpec` sinh ra từ endpoint thật vào mô tả PR để cả nhóm cùng đánh giá chất lượng câu chữ tiếng Việt
 
