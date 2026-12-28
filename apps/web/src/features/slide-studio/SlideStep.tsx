@@ -97,6 +97,8 @@ export function SlideStep({
       )}
       <SlideStudio
         lectureId={lecture.id}
+        subjectPack={lecture.subject_pack}
+        packs={packs}
         deck={deck}
         onDeckChange={draft.change}
         renderImage={renderImage}
@@ -158,10 +160,31 @@ export function SlideStep({
             setCreatingImages(false);
           }
         }}
+        onCreateLibraryImage={async (slideId, imagePrompt, kind) => {
+          if (isNewSlide(slideId) || runningRef.current) return;
+          setCreatingImages(true);
+          try {
+            await startRun(() =>
+              createImages(token, lecture.id, {
+                slides: [{ slide_id: slideId, image_prompt: imagePrompt, kind }],
+              })
+            );
+          } finally {
+            setCreatingImages(false);
+          }
+        }}
         onAttachImage={(slideId, file) =>
           run(async () => {
             await saveFirst();
             state.setLecture(await attachImage(token, lecture.id, slideId, { file }));
+          })
+        }
+        onAttachLibraryImage={(slideId, elementId) =>
+          run(async () => {
+            await saveFirst();
+            state.setLecture(
+              await attachImage(token, lecture.id, slideId, { element_id: elementId })
+            );
           })
         }
         onRemoveImage={(slideId) =>

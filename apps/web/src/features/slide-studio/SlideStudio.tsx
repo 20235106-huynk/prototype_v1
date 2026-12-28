@@ -25,6 +25,7 @@ import {
   removeSlide,
   type DeckActionResult,
 } from "./deck-actions";
+import { ElementLibraryModal } from "./ElementLibraryModal";
 import { GroundingPanel } from "./GroundingPanel";
 import { withHint } from "./image-requests";
 import { ImageBatchPanel } from "./ImageBatchPanel";
@@ -33,6 +34,8 @@ import { SlideImageBox } from "./SlideImageBox";
 
 export function SlideStudio({
   lectureId,
+  subjectPack,
+  packs,
   deck,
   onDeckChange,
   renderImage,
@@ -58,11 +61,15 @@ export function SlideStudio({
   onDownload,
   onRewrite,
   onCreateImages,
+  onCreateLibraryImage,
   onAttachImage,
+  onAttachLibraryImage,
   onRemoveImage,
   onUpdateFigure,
 }: {
   lectureId: string;
+  subjectPack: string;
+  packs: readonly { id: string; name: string }[];
   deck: SlideDeckSpec;
   onDeckChange: (next: SlideDeckSpec) => void;
   renderImage?: SlideCanvasProps["renderImage"];
@@ -90,11 +97,18 @@ export function SlideStudio({
   onDownload: () => void;
   onRewrite: (slideId: string) => void;
   onCreateImages: (slideIds: string[]) => void;
+  onCreateLibraryImage: (
+    slideId: string,
+    imagePrompt: string | null,
+    kind: "scene" | "sticker"
+  ) => Promise<void>;
   onAttachImage: (slideId: string, file: File) => void;
+  onAttachLibraryImage: (slideId: string, elementId: string) => Promise<void>;
   onRemoveImage: (slideId: string) => void;
   onUpdateFigure: (slideId: string, figure: Figure) => Promise<void>;
 }) {
   const slides = deck.slides;
+  const [libraryOpen, setLibraryOpen] = useState(false);
   // Nhớ cả slide_id và vị trí để không nhảy slide khi nơi khác thêm/xóa phía trước.
   const [selection, setSelection] = useState<{ id: string | null; idx: number }>({
     id: slides[0]?.slide_id ?? null,
@@ -359,6 +373,7 @@ export function SlideStudio({
                 })
               }
               onCreate={() => onCreateImages([slide.slide_id])}
+              onOpenLibrary={() => setLibraryOpen(true)}
               onAttach={(file) => onAttachImage(slide.slide_id, file)}
               onRemove={() => onRemoveImage(slide.slide_id)}
               onUpdateFigure={(figure) => onUpdateFigure(slide.slide_id, figure)}
@@ -418,6 +433,24 @@ export function SlideStudio({
           />
         )}
       </CardContent>
+      <ElementLibraryModal
+        open={libraryOpen}
+        slide={slide}
+        currentSubjectPack={subjectPack}
+        packs={packs}
+        aiImages={aiImages}
+        aiDisabled={busy || currentLocked || aiBusy || isUnsavedNew}
+        costPerImage={estimate?.image_cost_per_slide ?? null}
+        onSelect={async (elementId) => {
+          await onAttachLibraryImage(slide.slide_id, elementId);
+          setLibraryOpen(false);
+        }}
+        onCreateAi={async (imagePrompt, kind) => {
+          await onCreateLibraryImage(slide.slide_id, imagePrompt, kind);
+          setLibraryOpen(false);
+        }}
+        onClose={() => setLibraryOpen(false)}
+      />
     </Card>
   );
 }

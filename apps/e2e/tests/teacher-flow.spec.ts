@@ -119,6 +119,40 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
     await shot(page, "hinh-ai");
   });
 
+  await test.step("chọn hình có sẵn trong kho", async () => {
+    // Hình AI vừa vẽ ở slide 5 đã vào kho, slide 4 dùng lại miễn phí.
+    await slideButton(4).click();
+    const openLibrary = page.getByRole("button", { name: "Chọn từ thư viện (miễn phí)" });
+    const library = page.getByRole("dialog", { name: "Thư viện hình của môn" });
+    await openLibrary.click();
+    const image = library.getByRole("button", { name: /^Dùng hình / }).first();
+    await expect(image).toBeVisible();
+    for (const theme of ["dark", "light"]) {
+      await page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
+      await shot(page, `kho-hinh-${theme}`);
+    }
+
+    await library.getByLabel("Tìm hình").fill("không có hình nào tên thế này");
+    await expect(library.getByText("Chưa có hình phù hợp")).toBeVisible();
+    await library.getByLabel("Tìm hình").fill("");
+    const attached = page.waitForResponse(
+      (r) => r.request().method() === "PUT" && r.url().endsWith("/image")
+    );
+    await image.click();
+    expect((await attached).status()).toBe(200);
+    await expect(library).toBeHidden();
+    await expect(page.getByRole("button", { name: "Gỡ hình" })).toBeVisible();
+    await expect(page.getByText("Hình AI", { exact: true }).first()).toBeVisible();
+    await shot(page, "hinh-tu-kho");
+
+    // Bàn phím: Esc đóng hộp thoại và trả con trỏ về nút đã mở.
+    await openLibrary.click();
+    await expect(library).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(library).toBeHidden();
+    await expect(openLibrary).toBeFocused();
+  });
+
   await test.step("tải PowerPoint", async () => {
     const downloading = page.waitForEvent("download");
     await page.getByRole("button", { name: "Tải PowerPoint" }).click();

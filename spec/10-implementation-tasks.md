@@ -1536,9 +1536,9 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/web/src/features/slide-studio/SlideStudio.tsx`
   - `apps/web/src/lib/api.ts`
 - **Checklist triển khai & Review PR**:
-  - [ ] Tạo `ElementLibraryModal.tsx` có thanh tìm kiếm `q`, bộ lọc theo môn học (mặc định chọn sẵn môn của bài giảng hiện tại + kho dùng chung) và lọc theo loại (`Sticker tách nền`, `Nhân vật`, `Cảnh minh họa`)
-  - [ ] Hiển thị lưới ảnh trên nền caro mờ để giáo viên nhận biết rõ các ảnh PNG đã tách nền trong suốt, kèm huy hiệu `✓ Đã duyệt` cho hình `verified` và nhãn `Miễn phí (0 credit)`
-  - [ ] Thêm tab/khung nhỏ *"Chưa thấy hình cần tìm? Nhập mô tả để tạo bằng AI (2 credits)"* ngay trong modal, gọi `POST /lectures/{id}/images` cho slide đang chọn
+  - [x] Tạo `ElementLibraryModal.tsx` có thanh tìm kiếm `q`, bộ lọc theo môn học (mặc định chọn sẵn môn của bài giảng hiện tại + kho dùng chung) và lọc theo loại (`Sticker tách nền`, `Nhân vật`, `Cảnh minh họa`)
+  - [x] Hiển thị lưới ảnh trên nền caro mờ để giáo viên nhận biết rõ các ảnh PNG đã tách nền trong suốt, kèm huy hiệu `✓ Đã duyệt` cho hình `verified` và nhãn `Miễn phí (0 credit)`
+  - [x] Thêm tab/khung nhỏ *"Chưa thấy hình cần tìm? Nhập mô tả để tạo bằng AI (2 credits)"* ngay trong modal, gọi `POST /lectures/{id}/images` cho slide đang chọn
   - [ ] Review PR: Đính kèm ảnh chụp modal trên cả giao diện Sáng và Tối, kiểm tra chọn hình từ kho cập nhật khung 16:9 ngay lập tức không trừ credit
 
 ---

@@ -38,7 +38,6 @@ export function createImages(token: string, id: string, payload: CreateImagesPay
   return apiFetch<RunAccepted>(`/lectures/${id}/images`, json("POST", payload), token);
 }
 
-// TODO(PR-LIB-06): Thêm hàm tìm hình trong kho (GET /elements).
 export function attachImage(
   token: string,
   id: string,
