@@ -464,7 +464,8 @@ async def test_image_retry_draws_only_missing_images(
     job_id = await _start(sessions, lecture, RunKind.IMAGE, run_input={"prompts": prompts})
     drawn: Counter[str] = Counter()
 
-    async def generate(self: ImageGenService, *, prompt: str, size: str = "") -> bytes:
+    async def generate(self: ImageGenService, *, prompt: str, **_options: Any) -> bytes:
+        prompt = prompt.split(",")[0]  # phần sau là phong cách của gói môn
         drawn[prompt] += 1
         if prompt == "ba" and (drawn[prompt] == 1 or not recovers):
             raise BUSY
@@ -490,7 +491,8 @@ async def test_late_image_error_keeps_the_drawn_images(
     prompts = {"s1": "một", "s2": "hai"}
     job_id = await _start(sessions, lecture, RunKind.IMAGE, run_input={"prompts": prompts})
 
-    async def generate(self: ImageGenService, *, prompt: str, size: str = "") -> bytes:
+    async def generate(self: ImageGenService, *, prompt: str, **_options: Any) -> bytes:
+        prompt = prompt.split(",")[0]  # phần sau là phong cách của gói môn
         if prompt == "hai":
             raise BUSY
         return make_image()

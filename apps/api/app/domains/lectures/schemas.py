@@ -220,6 +220,7 @@ class SaveDeckRequest(BaseModel):
 class ImageRequestItem(BaseModel):
     slide_id: str = Field(max_length=64)
     image_prompt: str | None = Field(default=None, max_length=1000)  # gợi ý giáo viên đã sửa
+    kind: Literal["scene", "sticker"] = "scene"
 
 
 class CreateImagesRequest(BaseModel):

@@ -483,7 +483,8 @@ async def _reload(sessions: Sessions, lecture: Lecture):
 
 
 def _fail_prompts(monkeypatch: pytest.MonkeyPatch, *failing: str, broken: bytes | None = None):
-    async def generate(self, *, prompt: str, size: str = "") -> bytes:
+    async def generate(self, *, prompt: str, **_options: Any) -> bytes:
+        prompt = prompt.split(",")[0]  # phần sau là phong cách của gói môn
         if prompt in failing:
             if broken is not None:
                 return broken
@@ -550,7 +551,8 @@ async def test_run_with_all_images_failed_refunds_once(sessions, committed_user,
 async def test_run_keeps_edits_made_while_drawing(sessions, committed_user, monkeypatch):
     lecture, job = await _start(sessions, committed_user, "s1")
 
-    async def generate(self, *, prompt: str, size: str = "") -> bytes:
+    async def generate(self, *, prompt: str, **_options: Any) -> bytes:
+        prompt = prompt.split(",")[0]  # phần sau là phong cách của gói môn
         async with sessions() as db:
             locked = await lock_for_edit(db, lecture.id, content_version=None)
             deck = _deck(*locked.deck_json["slides"])

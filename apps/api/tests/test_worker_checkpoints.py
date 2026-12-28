@@ -145,7 +145,8 @@ async def test_run_goes_on_when_the_checkpoint_cannot_be_saved(
     assert await slides_worker.run_slides({}, str(slides_id)) == "completed"
     assert tried == [slides_id]
 
-    async def generate(self: ImageGenService, *, prompt: str, size: str = "") -> bytes:
+    async def generate(self: ImageGenService, *, prompt: str, **_options: Any) -> bytes:
+        prompt = prompt.split(",")[0]  # phần sau là phong cách của gói môn
         return make_image()
 
     monkeypatch.setattr(ImageGenService, "generate_image", generate)
@@ -512,7 +513,8 @@ async def test_arq_reruns_an_interrupted_run_and_skips_drawn_images(
     two_saved = asyncio.Event()
     drawn: Counter[str] = Counter()
 
-    async def generate(self: ImageGenService, *, prompt: str, size: str = "") -> bytes:
+    async def generate(self: ImageGenService, *, prompt: str, **_options: Any) -> bytes:
+        prompt = prompt.split(",")[0]  # phần sau là phong cách của gói môn
         drawn[prompt] += 1
         if prompt == "ba" and not two_saved.is_set():
             while len((await _reload(sessions, job_id))[1].run_input.get("image_keys", {})) < 2:
