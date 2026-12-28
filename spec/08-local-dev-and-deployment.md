@@ -79,6 +79,15 @@ Làm theo hướng dẫn từng lệnh trong [infra/runpod/README.md](../infra/r
      ```bash
      curl -i https://tenmien.com/health
      ```
+   - Hoặc chạy kiểm tra toàn bộ 5 bước sau deploy (web, `/health`, danh sách gói môn, đăng nhập, credit). Nên tạo một tài khoản riêng chỉ để kiểm tra, không dùng tài khoản admin; nhập mật khẩu bằng `read -rs` để tránh lưu vào lịch sử shell:
+     ```bash
+     read -rs -p "Mật khẩu smoke test: " SMOKE_PASSWORD; echo
+     SMOKE_WEB_URL=https://tenmien.com \
+     SMOKE_API_URL=https://tenmien.com \
+     SMOKE_EMAIL=smoke@tenmien.com \
+     SMOKE_PASSWORD="$SMOKE_PASSWORD" \
+     make smoke-test
+     ```
 
 ### Bước 4: Việc phải làm khi đưa link chia sẻ video và chức năng xóa bài lên
 - [ ] **Chuyển và xóa file cũ ở bucket công khai**, nếu server đã có dữ liệu từ trước khi có bucket riêng tư. Trước khi chạy code mới, chép `lectures/*/videos/`, `lectures/*/visuals/`, `lectures/*/audio/`, `curricula/` và toàn bộ `materials/` (kể cả `materials/*/*/images/`) sang `lecture-private` với đúng khóa cũ; mở thử vài file rồi mới xóa bản ở `lecture-assets`. Chưa chuyển thì video, hình, lời đọc và tài liệu cũ không mở được; chưa xóa thì ai có URL cũ vẫn xem được.

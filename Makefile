@@ -1,4 +1,4 @@
-.PHONY: env up down prod-up prod-down logs migrate seed-admin dev-api dev-worker dev-renderer dev-web check backup-db
+.PHONY: env up down prod-up prod-down logs migrate seed-admin dev-api dev-worker dev-renderer dev-web check backup-db smoke-test
 
 env:
 	cp -n .env.example .env || true
@@ -43,5 +43,5 @@ check:
 backup-db:
 	bash infra/vps/backup-db.sh
 
-# TODO(PR-OPS-06): Thêm target smoke-test chạy infra/vps/smoke-test.sh (web, /health, packs,
-# đăng nhập, credits) để kiểm tra sau mỗi lần deploy.
+smoke-test:
+	bash infra/vps/smoke-test.sh

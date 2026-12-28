@@ -1756,8 +1756,8 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `infra/vps/smoke-test.sh` *(mới)*
   - `Makefile` (thêm target `smoke-test`)
 - **Checklist triển khai & Review PR**:
-  - [ ] Viết script kiểm tra tuần tự 5 bước bằng `curl`: (1) Trang chủ Web trả `200`, (2) `/health` của API báo DB & Redis khỏe, (3) `GET /api/v1/packs` trả đủ danh sách gói môn học, (4) Đăng nhập bằng tài khoản test lấy được JWT, (5) `GET /api/v1/credits` trả số dư hợp lệ
-  - [ ] In kết quả từng bước rõ ràng (`[PASS]` / `[FAIL]`) và trả mã thoát `!= 0` ngay nếu có bước thất bại
+  - [x] Viết script kiểm tra tuần tự 5 bước bằng `curl`: (1) Trang chủ Web trả `200`, (2) `/health` của API báo DB & Redis khỏe, (3) `GET /api/v1/packs` trả đủ danh sách gói môn học, (4) Đăng nhập bằng tài khoản test lấy được JWT, (5) `GET /api/v1/credits` trả số dư hợp lệ
+  - [x] In kết quả từng bước rõ ràng (`[PASS]` / `[FAIL]`) và trả mã thoát `!= 0` ngay nếu có bước thất bại
   - [ ] Review PR: Chạy thử `make smoke-test` chống vào stack Docker local đang bật (`http://localhost:3000` / `:8000`) thấy cả 5 bước `[PASS]`
 
 ---
