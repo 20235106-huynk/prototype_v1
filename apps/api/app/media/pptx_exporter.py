@@ -19,8 +19,15 @@ from pptx.oxml.ns import qn
 from pptx.parts.slide import SlideLayoutPart
 from pptx.util import Emu, Inches, Pt
 
+from app.media.element_outline import (
+    ElementOutline,
+    OutlineLine,
+    outline_element,
+    plain_inline_math,
+    plain_math,
+)
 from app.media.formula_image import DPI, render_formula
-from app.media.slide_spec import SlideDeckSpec, SlideSpec, ThemeTokens
+from app.media.slide_spec import SlideDeckSpec, SlideSpec, ThemeTokens, visible_elements
 
 # Chỉ dùng font có sẵn trên mọi máy phòng học.
 FONT = "Arial"
@@ -360,7 +367,7 @@ def _add_cards(slide, box: Box, items: list[str], theme: ThemeTokens) -> None:
 
 def _add_formula(slide, box: Box, latex: str, theme: ThemeTokens) -> None:
     _add_rect(slide, box, theme.surface_color, theme.primary_color)
-    inner = box.inset(0.15)
+    inner = box.inset(min(0.15, box.w * 0.05, box.h * 0.12))
     png = render_formula(latex, f"#{_rgb(theme.text_color)}")
     if png:
         _add_picture(slide, png, _fit_picture(png, inner, max_zoom=1.2), latex)
@@ -380,7 +387,7 @@ def _add_formula(slide, box: Box, latex: str, theme: ThemeTokens) -> None:
 def _add_code(slide, box: Box, code: str, theme: ThemeTokens) -> None:
     # Nền code của mọi theme đều tối nên chữ luôn sáng.
     _add_rect(slide, box, theme.code_background, theme.primary_color)
-    inner = box.inset(0.12)
+    inner = box.inset(min(0.12, box.w * 0.05, box.h * 0.12))
     lines = code.expandtabs(4).strip("\n").split("\n")
     # Ưu tiên cỡ chữ để dòng dài nhất không bị bẻ, vì bẻ dòng làm rối thụt đầu dòng.
     longest = max(len(line) for line in lines) or 1
@@ -410,9 +417,205 @@ def _add_callout(slide, box: Box, text: str, theme: ThemeTokens) -> None:
     )
 
 
-# TODO(PR-DS-09): Vẽ cả spec.elements, không thì file PowerPoint thiếu các khối chuyên môn.
-def _add_body(slide, box: Box, spec: SlideSpec, theme: ThemeTokens) -> None:
+def _clean_outline(outline: ElementOutline) -> ElementOutline:
+    """Lọc ký tự điều khiển khỏi toàn bộ chữ của khối để file XML luôn hợp lệ."""
+    return ElementOutline(
+        kind=outline.kind,
+        title=_clean(outline.title),
+        lines=tuple(
+            OutlineLine(
+                text=_clean(line.text),
+                kind=line.kind,
+                label=_clean(line.label),
+                inline_math=line.inline_math,
+            )
+            for line in outline.lines
+        ),
+        answer=tuple(
+            OutlineLine(
+                text=_clean(line.text),
+                kind=line.kind,
+                label=_clean(line.label),
+                inline_math=line.inline_math,
+            )
+            for line in outline.answer
+        ),
+    )
+
+
+def _format_outline_line(line: OutlineLine) -> str:
+    content = (
+        plain_math(line.text)
+        if line.kind == "formula"
+        else plain_inline_math(line.text, enabled=line.inline_math)
+    )
+    return f"{line.label}: {content}" if line.label else content
+
+
+def _outline_weight(outline: ElementOutline) -> int:
+    """Ước lượng độ cao tương đối của một khối dựa theo lượng chữ."""
+    weight = 1 if outline.title else 0
+    for line in outline.lines:
+        if line.kind == "code":
+            weight += max(2, min(10, line.text.count("\n") + 1))
+        elif line.kind == "formula":
+            weight += 2
+        else:
+            weight += max(1, (len(line.label) + len(line.text)) // 55 + 1)
+    return max(2, weight)
+
+
+def _element_notes(outlines: list[ElementOutline]) -> list[str]:
+    """Gom LaTeX gốc của công thức và đáp án trắc nghiệm vào phần Notes."""
+    notes: list[str] = []
+    for outline in outlines:
+        for line in outline.lines:
+            if line.kind == "formula" and line.text.strip():
+                notes.append(f"Công thức: {line.text.strip()}")
+        if outline.answer:
+            answer_lines = [
+                plain_inline_math(line.text, enabled=line.inline_math).strip()
+                for line in outline.answer
+                if line.text.strip()
+            ]
+            if answer_lines:
+                notes.append("\n".join(answer_lines))
+    return notes
+
+
+def _add_element(slide, box: Box, outline: ElementOutline, theme: ThemeTokens) -> None:
+    """Vẽ một khối chuyên môn trong khung surface với tiêu đề màu primary."""
+    _add_rect(slide, box, theme.surface_color, theme.primary_color)
+    inner = box.inset(min(0.12, box.w * 0.05, box.h * 0.08))
+    body_box = inner
+
+    if outline.title:
+        if outline.lines:
+            title_h = min(0.36, inner.h * 0.28)
+            gap = min(0.06, (inner.h - title_h) * 0.15)
+            _add_text(
+                slide,
+                Box(inner.x, inner.y, inner.w, title_h),
+                [_one_line(outline.title)],
+                color=theme.primary_color,
+                max_size=16,
+                min_size=9,
+                bold=True,
+            )
+            body_box = Box(inner.x, inner.y + title_h + gap, inner.w, inner.h - title_h - gap)
+        else:
+            _add_text(
+                slide,
+                inner,
+                [_one_line(outline.title)],
+                color=theme.primary_color,
+                max_size=16,
+                min_size=9,
+                bold=True,
+            )
+            return
+
+    if not outline.lines:
+        return
+
+    # Công thức chính của formula_legend vẽ bằng _add_formula.
+    if outline.kind == "formula_legend":
+        main_formula = next((line for line in outline.lines if line.kind == "formula"), None)
+        rest = [line for line in outline.lines if line is not main_formula]
+        if main_formula and rest:
+            formula_h = min(1.3, body_box.h * 0.48)
+            gap = min(0.08, (body_box.h - formula_h) * 0.2)
+            _add_formula(
+                slide,
+                Box(body_box.x, body_box.y, body_box.w, formula_h),
+                main_formula.text,
+                theme,
+            )
+            rest_box = Box(
+                body_box.x,
+                body_box.y + formula_h + gap,
+                body_box.w,
+                body_box.h - formula_h - gap,
+            )
+            _add_text(
+                slide,
+                rest_box,
+                [_format_outline_line(line) for line in rest],
+                color=theme.text_color,
+                max_size=16,
+                min_size=8,
+            )
+        elif main_formula:
+            _add_formula(slide, body_box, main_formula.text, theme)
+        return
+
+    # Khối có đoạn code dùng _add_code.
+    if any(line.kind == "code" for line in outline.lines):
+        weights = [
+            max(2, min(10, line.text.count("\n") + 1)) if line.kind == "code" else 1
+            for line in outline.lines
+        ]
+        n = len(outline.lines)
+        gap = min(0.08, body_box.h * 0.04) if n > 1 else 0.0
+        usable_h = body_box.h - gap * (n - 1)
+        total_w = sum(weights)
+        cur_y = body_box.y
+        for line, weight in zip(outline.lines, weights, strict=True):
+            h = usable_h * (weight / total_w)
+            part = Box(body_box.x, cur_y, body_box.w, h)
+            if line.kind == "code":
+                if line.label and outline.kind != "code_spotlight":
+                    label_h = min(0.24, h * 0.3)
+                    label_gap = min(0.04, (h - label_h) * 0.15)
+                    _add_text(
+                        slide,
+                        Box(part.x, part.y, part.w, label_h),
+                        [_one_line(line.label)],
+                        color=theme.accent_color,
+                        max_size=13,
+                        min_size=8,
+                        bold=True,
+                    )
+                    _add_code(
+                        slide,
+                        Box(part.x, part.y + label_h + label_gap, part.w, h - label_h - label_gap),
+                        line.text,
+                        theme,
+                    )
+                else:
+                    _add_code(slide, part, line.text, theme)
+            else:
+                _add_text(
+                    slide,
+                    part,
+                    [_format_outline_line(line)],
+                    color=theme.text_color,
+                    max_size=15,
+                    min_size=8,
+                )
+            cur_y += h + gap
+        return
+
+    paragraphs = [_format_outline_line(line) for line in outline.lines]
+    _add_text(
+        slide,
+        body_box,
+        paragraphs,
+        color=theme.text_color,
+        max_size=18,
+        min_size=8,
+    )
+
+
+def _add_body(
+    slide,
+    box: Box,
+    spec: SlideSpec,
+    theme: ThemeTokens,
+    outlines: list[ElementOutline] | None = None,
+) -> None:
     """Xếp mọi nội dung chữ của slide vào vùng `box`; trường nào có thì hiện, không bỏ sót."""
+    outlines = outlines or []
     if spec.callout:
         height = min(0.95, box.h * 0.3)
         callout = Box(box.x, box.y + box.h - height, box.w, height)
@@ -430,7 +633,7 @@ def _add_body(slide, box: Box, spec: SlideSpec, theme: ThemeTokens) -> None:
 
     if spec.formula_latex and spec.formula_latex.strip():
         rest = None
-        if items or any(columns) or spec.code_block:
+        if items or any(columns) or spec.code_block or outlines:
             top = min(1.8, box.h * 0.42)
             rest = Box(box.x, box.y + top + GAP, box.w, box.h - top - GAP)
             box = Box(box.x, box.y, box.w, top)
@@ -442,7 +645,7 @@ def _add_body(slide, box: Box, spec: SlideSpec, theme: ThemeTokens) -> None:
         box = rest
 
     if spec.code_block and spec.code_block.strip():
-        if items or any(columns):
+        if items or any(columns) or outlines:
             # Đặt cạnh nhau chỉ khi code dòng ngắn, không thì chữ code bị thu quá nhỏ.
             if box.w > 9 and max(map(len, spec.code_block.splitlines())) <= 48:
                 width = box.w * 0.34
@@ -454,6 +657,35 @@ def _add_body(slide, box: Box, spec: SlideSpec, theme: ThemeTokens) -> None:
             box = text_box
         else:
             _add_code(slide, box, spec.code_block, theme)
+            return
+
+    if outlines:
+        has_more = bool(items or any(columns))
+        if has_more:
+            elem_weight = sum(_outline_weight(o) for o in outlines)
+            text_weight = sum(
+                max(1, len(item) // 55 + 1)
+                for item in (*items, *spec.left_column, *spec.right_column)
+            )
+            share = min(0.75, max(0.35, elem_weight / max(1, elem_weight + text_weight)))
+            gap = min(GAP, box.h * 0.06)
+            elem_h = (box.h - gap) * share
+            elem_box = Box(box.x, box.y, box.w, elem_h)
+            box = Box(box.x, box.y + elem_h + gap, box.w, box.h - elem_h - gap)
+        else:
+            elem_box = box
+
+        n = len(outlines)
+        gap = min(0.14, elem_box.h * 0.04) if n > 1 else 0.0
+        usable_h = elem_box.h - gap * (n - 1)
+        weights = [_outline_weight(o) for o in outlines]
+        total_w = sum(weights)
+        cur_y = elem_box.y
+        for outline, weight in zip(outlines, weights, strict=True):
+            h = usable_h * (weight / total_w)
+            _add_element(slide, Box(elem_box.x, cur_y, elem_box.w, h), outline, theme)
+            cur_y += h + gap
+        if not has_more:
             return
 
     if any(columns):
@@ -526,6 +758,7 @@ def _add_footer(slide, spec: SlideSpec, theme: ThemeTokens) -> None:
 
 def _add_slide(presentation, spec: SlideSpec, image: bytes | None, theme: ThemeTokens) -> None:
     is_title = spec.layout == "title"
+    outlines = [_clean_outline(outline_element(el)) for el in visible_elements(spec)]
     has_text = bool(
         spec.bullets
         or spec.left_column
@@ -533,6 +766,7 @@ def _add_slide(presentation, spec: SlideSpec, image: bytes | None, theme: ThemeT
         or spec.formula_latex
         or spec.code_block
         or spec.callout
+        or outlines
     )
     # visual_focus chưa có hình thì dàn thẻ chữ, không chừa khung trống.
     wants_frame = spec.layout != "visual_focus" and (
@@ -614,7 +848,7 @@ def _add_slide(presentation, spec: SlideSpec, image: bytes | None, theme: ThemeT
     if centered:
         _add_visual_focus(slide, content, spec, image, theme)
     elif has_text:
-        _add_body(slide, content, spec, theme)
+        _add_body(slide, content, spec, theme, outlines)
 
     if side_image:
         side_top = 1.2 if is_title else top
@@ -634,6 +868,7 @@ def _add_slide(presentation, spec: SlideSpec, image: bytes | None, theme: ThemeT
     notes = [spec.speaker_notes.strip()]
     if spec.formula_latex and spec.formula_latex.strip():
         notes.append(f"Công thức: {spec.formula_latex.strip()}")
+    notes.extend(_element_notes(outlines))
     text = "\n\n".join(part for part in notes if part)
     if text:
         slide.notes_slide.notes_text_frame.text = text
