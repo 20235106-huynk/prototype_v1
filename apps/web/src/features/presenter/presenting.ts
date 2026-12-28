@@ -44,6 +44,11 @@ export function indexAfterKey(key: string, index: number, total: number): number
   }
 }
 
+/** Phím A bật hoặc tắt hiển thị đáp án câu hỏi trắc nghiệm. */
+export function isAnswerKey(key: string): boolean {
+  return key === "a" || key === "A";
+}
+
 /** Danh sách số thứ tự các slide cần kiểm tra nhưng giáo viên chưa xác nhận. */
 export function uncheckedSlides(deck: SlideDeckSpec): number[] {
   return deck.slides

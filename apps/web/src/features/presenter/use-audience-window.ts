@@ -3,14 +3,20 @@
 /** Mở và đồng bộ cửa sổ học sinh qua BroadcastChannel. */
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SlideDeckSpec } from "@lecture/design-system";
-import { indexAfterKey, toAudienceDeck } from "./presenting";
+import { indexAfterKey, isAnswerKey, toAudienceDeck } from "./presenting";
 
 export type PresenterChannelMessage =
   | { type: "ready" }
   | { type: "closed" }
   | { type: "key"; key: string }
-  | { type: "deck"; deck: SlideDeckSpec; showCitations: boolean; slideIndex: number }
-  | { type: "index"; slideIndex: number };
+  | {
+      type: "deck";
+      deck: SlideDeckSpec;
+      showCitations: boolean;
+      slideIndex: number;
+      answerShown: boolean;
+    }
+  | { type: "index"; slideIndex: number; answerShown: boolean };
 
 export function presentChannelName(lectureId: string): string {
   return `present:${lectureId}`;
@@ -20,16 +26,20 @@ export interface UseAudienceWindowOptions {
   lectureId: string;
   deck: SlideDeckSpec | null;
   slideIndex: number;
+  answerShown: boolean;
   showCitations: boolean;
   onSlideIndexChange: (index: number) => void;
+  onToggleAnswer: () => void;
 }
 
 export function useAudienceWindow({
   lectureId,
   deck,
   slideIndex,
+  answerShown,
   showCitations,
   onSlideIndexChange,
+  onToggleAnswer,
 }: UseAudienceWindowOptions) {
   const [isOpen, setIsOpen] = useState(false);
   const [blocked, setBlocked] = useState(false);
@@ -38,8 +48,22 @@ export function useAudienceWindow({
   const lastDeckRef = useRef<SlideDeckSpec | null>(null);
   const lastCitationsRef = useRef<boolean | null>(null);
 
-  const stateRef = useRef({ deck, slideIndex, showCitations, onSlideIndexChange });
-  stateRef.current = { deck, slideIndex, showCitations, onSlideIndexChange };
+  const stateRef = useRef({
+    deck,
+    slideIndex,
+    answerShown,
+    showCitations,
+    onSlideIndexChange,
+    onToggleAnswer,
+  });
+  stateRef.current = {
+    deck,
+    slideIndex,
+    answerShown,
+    showCitations,
+    onSlideIndexChange,
+    onToggleAnswer,
+  };
 
   const sendDeck = useCallback(() => {
     const channel = channelRef.current;
@@ -52,15 +76,17 @@ export function useAudienceWindow({
       deck: toAudienceDeck(currentDeck),
       showCitations: stateRef.current.showCitations,
       slideIndex: stateRef.current.slideIndex,
+      answerShown: stateRef.current.answerShown,
     } satisfies PresenterChannelMessage);
   }, []);
 
-  const sendIndex = useCallback((index: number) => {
+  const sendIndex = useCallback((index: number, reveal: boolean) => {
     const channel = channelRef.current;
     if (!channel) return;
     channel.postMessage({
       type: "index",
       slideIndex: index,
+      answerShown: reveal,
     } satisfies PresenterChannelMessage);
   }, []);
 
@@ -82,6 +108,10 @@ export function useAudienceWindow({
       } else if (msg.type === "key") {
         const currentDeck = stateRef.current.deck;
         if (!currentDeck) return;
+        if (isAnswerKey(msg.key)) {
+          stateRef.current.onToggleAnswer();
+          return;
+        }
         const next = indexAfterKey(msg.key, stateRef.current.slideIndex, currentDeck.slides.length);
         if (next !== null) {
           stateRef.current.onSlideIndexChange(next);
@@ -100,9 +130,9 @@ export function useAudienceWindow({
     if (lastDeckRef.current !== deck || lastCitationsRef.current !== showCitations) {
       sendDeck();
     } else {
-      sendIndex(slideIndex);
+      sendIndex(slideIndex, answerShown);
     }
-  }, [isOpen, deck, showCitations, slideIndex, sendDeck, sendIndex]);
+  }, [isOpen, deck, showCitations, slideIndex, answerShown, sendDeck, sendIndex]);
 
   useEffect(() => {
     if (!isOpen) return;
