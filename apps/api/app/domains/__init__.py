@@ -7,6 +7,7 @@ from app.domains.credits.models import CreditTransaction, CreditTransactionType
 from app.domains.credits.router import credits_router
 from app.domains.curricula.models import Curriculum, CurriculumItem, CurriculumStatus
 from app.domains.curricula.router import curricula_router
+from app.domains.elements.models import ElementKind, ElementStatus, VisualElement
 from app.domains.lectures import (
     routes_lecture,
     routes_outline,
@@ -26,7 +27,6 @@ from app.domains.lectures.routes_packs import packs_router
 from app.domains.materials.models import LearningMaterial, MaterialImage, MaterialSection
 from app.domains.materials.router import materials_router
 
-# TODO(PR-LIB-02): Import và xuất VisualElement (bảng visual_elements).
 api_router = APIRouter()
 api_router.include_router(auth_router)
 api_router.include_router(admin_router)
@@ -45,6 +45,8 @@ __all__ = [
     "CurriculumItem",
     "CurriculumStatus",
     "CustomSubjectPack",
+    "ElementKind",
+    "ElementStatus",
     "LearningMaterial",
     "Lecture",
     "LectureJob",
@@ -55,5 +57,6 @@ __all__ = [
     "RunKind",
     "User",
     "UserRole",
+    "VisualElement",
     "api_router",
 ]

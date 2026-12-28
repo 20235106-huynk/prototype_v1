@@ -3,24 +3,29 @@ from uuid import UUID
 
 from fastapi import HTTPException, Request, status
 from fastapi.responses import RedirectResponse, Response
+from markupsafe import Markup
 from sqladmin import Admin, ModelView, action
 from sqladmin.authentication import AuthenticationBackend
+from sqladmin.filters import AllUniqueStringValuesFilter, StaticValuesFilter
 from sqlalchemy import select
 
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal, engine
 from app.core.rate_limit import rate_limit
 from app.core.security import hash_password, verify_password
+from app.core.storage import get_private_storage
 from app.domains import (
     CreditTransaction,
     Curriculum,
     CustomSubjectPack,
+    ElementStatus,
     LearningMaterial,
     Lecture,
     LectureJob,
     MaterialSection,
     User,
     UserRole,
+    VisualElement,
 )
 from app.domains.lectures.packs import publish_pack
 
@@ -285,6 +290,63 @@ class CurriculumAdmin(ModelView, model=Curriculum):
     column_default_sort = [(Curriculum.created_at, True)]
 
 
+async def _element_thumbnail(model: VisualElement, _attr: str) -> Markup:
+    if not model.storage_key:
+        return Markup("")
+    url = await get_private_storage().get_signed_url(model.storage_key)
+    return Markup(
+        '<img src="{}" alt="{}" style="max-height:48px;max-width:72px;object-fit:contain;" />'
+    ).format(url, model.title)
+
+
+class VisualElementAdmin(ModelView, model=VisualElement):
+    name = "Visual Element"
+    name_plural = "Visual Elements"
+    icon = "fa-solid fa-images"
+    # Hình được sinh tự động từ luồng tạo slide; ẩn bằng status thay vì xóa để khỏi mất file.
+    can_create = False
+    can_delete = False
+    column_list = [
+        VisualElement.storage_key,
+        VisualElement.title,
+        VisualElement.subject_pack,
+        VisualElement.kind,
+        VisualElement.status,
+        VisualElement.usage_count,
+        VisualElement.created_at,
+    ]
+    column_labels = {VisualElement.storage_key: "Preview"}
+    column_formatters = {VisualElement.storage_key: _element_thumbnail}
+    column_formatters_detail = {VisualElement.storage_key: _element_thumbnail}
+    column_searchable_list = [VisualElement.title, VisualElement.concept_key]
+    column_sortable_list = [VisualElement.usage_count, VisualElement.created_at]
+    column_default_sort = [(VisualElement.usage_count, True)]
+    column_filters = [
+        StaticValuesFilter(
+            VisualElement.status,
+            [(s.value, s.value) for s in ElementStatus],
+            title="Status",
+            parameter_name="status",
+        ),
+        AllUniqueStringValuesFilter(
+            VisualElement.subject_pack,
+            title="Subject Pack",
+            parameter_name="subject_pack",
+        ),
+    ]
+    form_columns = [
+        VisualElement.title,
+        VisualElement.tags,
+        VisualElement.status,
+        VisualElement.is_public,
+    ]
+    form_args = {
+        "status": {
+            "coerce": lambda v: v.value if isinstance(v, ElementStatus) else str(v),
+        },
+    }
+
+
 def create_admin_auth() -> AdminAuth:
     return AdminAuth(
         secret_key=settings.ADMIN_SESSION_SECRET_KEY,
@@ -293,7 +355,6 @@ def create_admin_auth() -> AdminAuth:
     )
 
 
-# TODO(PR-LIB-02): Thêm VisualElementAdmin: ảnh nhỏ, usage_count, lọc theo subject_pack và status.
 def setup_admin(app: Any) -> Admin:
     admin = Admin(
         app=app,
@@ -309,4 +370,5 @@ def setup_admin(app: Any) -> Admin:
     admin.add_view(LectureAdmin)
     admin.add_view(LectureJobAdmin)
     admin.add_view(CurriculumAdmin)
+    admin.add_view(VisualElementAdmin)
     return admin

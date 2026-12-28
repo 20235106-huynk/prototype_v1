@@ -1465,9 +1465,9 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/api/app/admin/views.py`
   - `apps/api/alembic/versions/0011_create_visual_elements_table.py` *(mới)*
 - **Checklist triển khai & Review PR**:
-  - [ ] Tạo model `VisualElement` (`visual_elements`) với đầy đủ các cột theo `spec/04`: `subject_pack`, `kind` (`sticker`|`character`|`scene`|`motif`), `concept_key`, `title`, `tags`, `prompt_used`, `storage_key`, `width`, `height`, `has_alpha`, `embedding Vector(1024)`, `usage_count`, `status` (`auto`|`verified`|`hidden`), `is_public`, `created_by_id`
-  - [ ] Gắn chỉ mục `HNSW` (`vector_cosine_ops`) trên cột `embedding` và chỉ mục B-Tree trên `(subject_pack, status)`
-  - [ ] Đăng ký `VisualElementAdmin` vào `app/admin/views.py` hiển thị ảnh thu nhỏ, số lượt tái sử dụng `usage_count`, bộ lọc theo `subject_pack` và trạng thái `status`
+  - [x] Tạo model `VisualElement` (`visual_elements`) với đầy đủ các cột theo `spec/04`: `subject_pack`, `kind` (`sticker`|`character`|`scene`|`motif`), `concept_key`, `title`, `tags`, `prompt_used`, `storage_key`, `width`, `height`, `has_alpha`, `embedding Vector(1024)`, `usage_count`, `status` (`auto`|`verified`|`hidden`), `is_public`, `created_by_id`
+  - [x] Gắn chỉ mục `HNSW` (`vector_cosine_ops`) trên cột `embedding` và chỉ mục B-Tree trên `(subject_pack, status)`
+  - [x] Đăng ký `VisualElementAdmin` vào `app/admin/views.py` hiển thị ảnh thu nhỏ, số lượt tái sử dụng `usage_count`, bộ lọc theo `subject_pack` và trạng thái `status`
   - [ ] Review PR: Chạy `alembic upgrade head` & `downgrade -1` mượt và mở `/admin` thấy mục quản lý `Visual Elements` hoạt động
 
 ---

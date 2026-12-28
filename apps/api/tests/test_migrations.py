@@ -18,6 +18,7 @@ BEFORE_SPLIT = "0003_credit_tx_idempotency_key"
 VECTOR_INDEX = "0007_add_material_sections_hnsw"
 PACK_DESIGN = "0008_subject_pack_design_preset"
 DELETED_RUNS = "0009_deleted_run_counts"
+VISUAL_ELEMENTS = "0012_visual_elements"
 
 
 async def _alembic(run: Callable[..., None], *args: str) -> None:
@@ -238,6 +239,36 @@ async def test_deleted_run_counts_both_ways_with_an_existing_user(empty_database
     await _alembic(command.check)
     # Migration sau này có thể thêm cột khác, nên chỉ so các cột của bước này.
     assert (await user()).items() >= (before | added).items()
+
+
+async def test_visual_elements_table_both_ways(empty_database_url: str):
+    async def state() -> tuple:
+        db = await _connect(empty_database_url)
+        table = await db.fetchval("SELECT to_regclass('visual_elements')")
+        types = await db.fetchval("SELECT count(*) FROM pg_type WHERE typname LIKE 'visual_element_%'")
+        indexes = {
+            row["indexname"]: row["indexdef"]
+            for row in await db.fetch(
+                "SELECT indexname, indexdef FROM pg_indexes WHERE tablename = 'visual_elements'"
+            )
+        }
+        await db.close()
+        return table, types, indexes
+
+    await _alembic(command.upgrade, VISUAL_ELEMENTS)
+    created = await state()
+    assert created[:2] == ("visual_elements", 2)
+    definitions = " ".join(created[2].values())
+    assert "USING hnsw (embedding vector_cosine_ops)" in definitions
+    assert "btree (subject_pack, status)" in definitions
+    assert "(concept_key)" in definitions
+
+    await _alembic(command.downgrade, "-1")
+    assert await state() == (None, 0, {})
+
+    await _alembic(command.upgrade, "head")
+    await _alembic(command.check)
+    assert await state() == created
 
 
 async def test_database_password_may_contain_percent_sign(
