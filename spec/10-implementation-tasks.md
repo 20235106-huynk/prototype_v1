@@ -1044,9 +1044,9 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/web/src/lib/api.ts`
   - `apps/web/src/features/slide-studio/SlideStudio.tsx`
 - **Checklist triển khai & Review PR**:
-  - [ ] Thêm nút **Tải PowerPoint (.pptx)** trên thanh công cụ `SlideStudio` gọi `GET /lectures/{id}/export.pptx` tải file về máy (kèm chú thích rõ chữ sửa được còn công thức Toán và hình khoa học là ảnh PNG nên muốn sửa thì sửa trên web) và tự dọn `URL.revokeObjectURL`
-  - [ ] Thêm khu vực **Hình minh họa Slide** ở cột phải `SlideStudio`: hỗ trợ **Tạo bằng AI (2 credits)** (ghi rõ trước khi tạo là hình không chữ và sẽ được lưu vào kho hình chung của môn học), **Thêm hình của tôi** (riêng tư, 0 credit) và **Gỡ hình** (0 credit); cho sửa gợi ý trước khi tạo và chọn nhiều khung một lần
-  - [ ] Khi lần chạy `image` xong, cập nhật ngay vào slide đang mở trên khung 16:9 và đồng bộ lại số dư Credit trên `TopBar`
+  - [x] Thêm nút **Tải PowerPoint (.pptx)** trên thanh công cụ `SlideStudio` gọi `GET /lectures/{id}/export.pptx` tải file về máy (kèm chú thích rõ chữ sửa được còn công thức Toán và hình khoa học là ảnh PNG nên muốn sửa thì sửa trên web) và tự dọn `URL.revokeObjectURL`
+  - [x] Thêm khu vực **Hình minh họa Slide** ở cột phải `SlideStudio`: hỗ trợ **Tạo bằng AI (2 credits)** (ghi rõ trước khi tạo là hình không chữ và sẽ được lưu vào kho hình chung của môn học), **Thêm hình của tôi** (riêng tư, 0 credit) và **Gỡ hình** (0 credit); cho sửa gợi ý trước khi tạo và chọn nhiều khung một lần
+  - [x] Khi lần chạy `image` xong, cập nhật ngay vào slide đang mở trên khung 16:9 và đồng bộ lại số dư Credit trên `TopBar`
   - [ ] Review PR: Đảm bảo trong lúc đang chờ tạo hình, nút bấm hiện trạng thái loading và không cho bấm đúp trừ tiền 2 lần
 
 ---

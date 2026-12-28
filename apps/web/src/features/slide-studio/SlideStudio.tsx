@@ -26,6 +26,8 @@ import {
   type DeckActionResult,
 } from "./deck-actions";
 import { GroundingPanel } from "./GroundingPanel";
+import { withHint } from "./image-requests";
+import { ImageBatchPanel } from "./ImageBatchPanel";
 import { SlideFields } from "./SlideFields";
 import { SlideImageBox } from "./SlideImageBox";
 
@@ -41,6 +43,7 @@ export function SlideStudio({
   saveError,
   hasConflict,
   busy,
+  creatingImages,
   locked,
   isSlideLocked,
   aiBusy,
@@ -53,7 +56,7 @@ export function SlideStudio({
   onRestoreSlide,
   onDownload,
   onRewrite,
-  onCreateImage,
+  onCreateImages,
   onAttachImage,
   onRemoveImage,
   onUpdateFigure,
@@ -69,6 +72,7 @@ export function SlideStudio({
   saveError: string | null;
   hasConflict: boolean;
   busy: boolean;
+  creatingImages: boolean;
   /** AI đang ghi lại toàn bộ slide nên khóa cả bộ. */
   locked: boolean;
   /** Khóa riêng từng slide đang chạy slide_rewrite hoặc image. */
@@ -83,7 +87,7 @@ export function SlideStudio({
   onRestoreSlide: (slideId: string) => void;
   onDownload: () => void;
   onRewrite: (slideId: string) => void;
-  onCreateImage: (slideId: string) => void;
+  onCreateImages: (slideIds: string[]) => void;
   onAttachImage: (slideId: string, file: File) => void;
   onRemoveImage: (slideId: string) => void;
   onUpdateFigure: (slideId: string, figure: Figure) => void;
@@ -231,12 +235,12 @@ export function SlideStudio({
               Khôi phục bộ slide trước
             </Button>
           )}
-          <Button type="button" variant="secondary" onClick={onDownload}>
+          <Button type="button" variant="secondary" disabled={busy} onClick={onDownload}>
             Tải PowerPoint
           </Button>
-          {/* TODO(PR-FE-07): Khi tải PowerPoint, kèm hướng dẫn ngắn về định dạng ảnh PNG. */}
           <span className="text-xs text-fg-muted">
-            Công thức Toán và hình khoa học trong file .pptx là ảnh PNG.
+            Chữ trong file .pptx sửa được. Công thức Toán và hình khoa học là ảnh PNG, muốn sửa thì
+            sửa trên web. Phần bạn sửa trong PowerPoint không quay về web.
           </span>
         </div>
         {saveError && <Alert variant="danger">Chưa lưu được: {saveError}</Alert>}
@@ -338,9 +342,17 @@ export function SlideStudio({
               slide={slide}
               costPerImage={estimate?.image_cost_per_slide ?? null}
               disabled={busy || currentLocked || isUnsavedNew}
+              hintDisabled={currentLocked}
               aiDisabled={aiBusy || isUnsavedNew}
+              creating={creatingImages}
               unsavedNew={isUnsavedNew}
-              onCreate={() => onCreateImage(slide.slide_id)}
+              onHintChange={(text) =>
+                onDeckChange({
+                  ...deck,
+                  slides: slides.map((s, idx) => (idx === safeIdx ? withHint(s, text) : s)),
+                })
+              }
+              onCreate={() => onCreateImages([slide.slide_id])}
               onAttach={(file) => onAttachImage(slide.slide_id, file)}
               onRemove={() => onRemoveImage(slide.slide_id)}
               onUpdateFigure={(figure) => onUpdateFigure(slide.slide_id, figure)}
@@ -386,6 +398,16 @@ export function SlideStudio({
             <SlideFields slide={slide} onChange={updateSlide} />
           </div>
         </fieldset>
+
+        <ImageBatchPanel
+          slides={slides}
+          isSlideLocked={isSlideLocked}
+          costPerImage={estimate?.image_cost_per_slide ?? null}
+          disabled={locked || busy}
+          aiDisabled={aiBusy}
+          creating={creatingImages}
+          onCreate={onCreateImages}
+        />
       </CardContent>
     </Card>
   );

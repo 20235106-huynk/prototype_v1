@@ -3,15 +3,19 @@
 /** Khung hình của một slide: nhờ AI tạo hoặc tải hình của giáo viên. */
 import React from "react";
 import type { Figure, SlideSpec } from "@lecture/design-system";
-import { Badge, Button, FieldLabel, Input } from "@/ui";
+import { Badge, Button, FieldLabel, Input, Textarea } from "@/ui";
 import { FigureEditor } from "./FigureEditor";
+import { shownHint } from "./image-requests";
 
 export function SlideImageBox({
   slide,
   costPerImage,
   disabled,
+  hintDisabled = false,
   aiDisabled,
+  creating = false,
   unsavedNew = false,
+  onHintChange,
   onCreate,
   onAttach,
   onRemove,
@@ -21,10 +25,15 @@ export function SlideImageBox({
   costPerImage: number | null;
   /** Slide đang được xử lý: khóa mọi thao tác hình. */
   disabled: boolean;
+  /** Khóa ô gợi ý khi slide đang được AI xử lý. */
+  hintDisabled?: boolean;
   /** Bài đang có lần chạy AI khác: chỉ khóa nút tạo bằng AI. */
   aiDisabled: boolean;
+  /** Đang gửi lệnh tạo hình: hiện loading và khóa nút. */
+  creating?: boolean;
   /** Slide mới chưa lưu: khóa tạo và thêm hình tới khi lưu xong. */
   unsavedNew?: boolean;
+  onHintChange: (text: string) => void;
   onCreate: () => void;
   onAttach: (file: File) => void;
   onRemove: () => void;
@@ -32,7 +41,6 @@ export function SlideImageBox({
 }) {
   const hasImage = Boolean(slide.image_url || slide.image_key || slide.figure);
 
-  // TODO(PR-FE-07): Sửa được gợi ý trước khi tạo, chọn nhiều slide tạo một lượt, khóa bấm đúp.
   // TODO(PR-FE-17): Gói môn có figure_kinds thì nút tạo bằng AI kèm lời nhắc hình có thể sai chi
   //   tiết.
   // TODO(PR-LIB-06): Thêm nút mở ElementLibraryModal để chọn hình có sẵn của môn.
@@ -46,7 +54,18 @@ export function SlideImageBox({
           Đang chờ lưu slide mới, lưu xong mới tạo hoặc thêm hình được.
         </p>
       )}
-      {slide.image_hint && <p className="text-xs text-fg-muted">Gợi ý: {slide.image_hint}</p>}
+      <div>
+        <FieldLabel htmlFor="slide-image-hint">Gợi ý hình cho AI</FieldLabel>
+        <Textarea
+          id="slide-image-hint"
+          rows={2}
+          maxLength={1000}
+          placeholder="Để trống thì AI vẽ theo tên slide."
+          disabled={hintDisabled}
+          value={shownHint(slide)}
+          onChange={(e) => onHintChange(e.target.value)}
+        />
+      </div>
       {slide.image_source === "drawn" && slide.figure && (
         <FigureEditor
           key={slide.slide_id}
@@ -60,6 +79,7 @@ export function SlideImageBox({
           type="button"
           variant="secondary"
           size="sm"
+          loading={creating}
           disabled={disabled || aiDisabled}
           onClick={onCreate}
         >
