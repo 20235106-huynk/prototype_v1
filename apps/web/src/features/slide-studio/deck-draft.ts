@@ -2,6 +2,7 @@
  * Bản nháp bộ slide và phát hiện xung đột theo từng ô, không phụ thuộc React để Node test được.
  */
 import type { SlideDeckSpec, SlideSpec } from "@lecture/design-system";
+import { cloneAsNewSlide, isNewSlide } from "./deck-actions.ts";
 
 export interface DeckConflicts {
   slideIds: string[];
@@ -48,14 +49,38 @@ function normalizeField(key: SlideKey, value: unknown): unknown {
   return value;
 }
 
+/** Khi khớp slide mới với slide máy chủ trả về, ô trống undefined/null/""/[] coi như nhau. */
+function normalizeEmpty(value: unknown): unknown {
+  if (value === undefined || value === null || value === "") return null;
+  if (Array.isArray(value) && value.length === 0) return null;
+  return value;
+}
+
 function sameSlideContent(a: SlideSpec, b: SlideSpec): boolean {
   return SLIDE_KEYS.every((key) =>
     same(normalizeField(key, a[key]), normalizeField(key, b[key]))
   );
 }
 
+function sameNewSlideContent(localSlide: SlideSpec, serverSlide: SlideSpec): boolean {
+  return SLIDE_KEYS.every((key) =>
+    same(
+      normalizeEmpty(normalizeField(key, localSlide[key])),
+      normalizeEmpty(normalizeField(key, serverSlide[key]))
+    )
+  );
+}
+
 function sameDeckMeta(a: SlideDeckSpec, b: SlideDeckSpec): boolean {
   return same(a.deck_title, b.deck_title) && same(a.theme?.name, b.theme?.name);
+}
+
+function sameIdList(a: SlideSpec[], b: SlideSpec[]): boolean {
+  return a.length === b.length && a.every((s, idx) => s.slide_id === b[idx].slide_id);
+}
+
+function renumber(slides: SlideSpec[]): SlideSpec[] {
+  return slides.map((s, idx) => ({ ...s, slide_number: idx + 1 }));
 }
 
 export function startDraft(server: SlideDeckSpec): DeckDraft {
@@ -64,12 +89,10 @@ export function startDraft(server: SlideDeckSpec): DeckDraft {
 
 export function isDirty(draft: DeckDraft): boolean {
   if (!sameDeckMeta(draft.local, draft.base)) return true;
-  if (draft.local.slides.length !== draft.base.slides.length) return true;
-  const baseById = new Map(draft.base.slides.map((s) => [s.slide_id, s]));
-  return draft.local.slides.some((localSlide) => {
-    const baseSlide = baseById.get(localSlide.slide_id);
-    return !baseSlide || !sameSlideContent(localSlide, baseSlide);
-  });
+  if (!sameIdList(draft.local.slides, draft.base.slides)) return true;
+  return draft.local.slides.some(
+    (localSlide, idx) => !sameSlideContent(localSlide, draft.base.slides[idx])
+  );
 }
 
 function mergeField<T>(
@@ -115,6 +138,24 @@ function mergeSlide(
   return { slide: merged, conflicted };
 }
 
+/** Chèn `slide` vào sau slide đứng trước nó trong `referenceOrder` đang có mặt ở `target`. */
+function insertAfterPredecessor(
+  target: SlideSpec[],
+  slide: SlideSpec,
+  referenceOrder: SlideSpec[],
+  refIndex: number
+): void {
+  const indexById = new Map(target.map((s, idx) => [s.slide_id, idx]));
+  for (let i = refIndex - 1; i >= 0; i -= 1) {
+    const pos = indexById.get(referenceOrder[i].slide_id);
+    if (pos !== undefined) {
+      target.splice(pos + 1, 0, slide);
+      return;
+    }
+  }
+  target.unshift(slide);
+}
+
 export function receive(draft: DeckDraft, server: SlideDeckSpec): DeckDraft {
   const titleMerge = mergeField(
     draft.base.deck_title,
@@ -143,48 +184,137 @@ export function receive(draft: DeckDraft, server: SlideDeckSpec): DeckDraft {
   }
 
   const baseById = new Map(draft.base.slides.map((s) => [s.slide_id, s]));
-  const localById = new Map(draft.local.slides.map((s) => [s.slide_id, s]));
+  const rawLocalById = new Map(draft.local.slides.map((s) => [s.slide_id, s]));
+  const serverById = new Map(server.slides.map((s) => [s.slide_id, s]));
   const oldConflicts = new Set(draft.conflicts.slideIds);
-  const slideIds: string[] = [];
 
-  const slides = server.slides.map((serverSlide) => {
-    const { slide, conflicted } = mergeSlide(
-      baseById.get(serverSlide.slide_id),
-      localById.get(serverSlide.slide_id),
-      serverSlide,
-      oldConflicts.has(serverSlide.slide_id)
+  // Khớp slide mới khi mất câu trả lời lần lưu trước: nội dung y hệt slide vừa xuất hiện ở máy chủ.
+  const unmatchedServer = server.slides.filter(
+    (s) => !baseById.has(s.slide_id) && !rawLocalById.has(s.slide_id)
+  );
+  const matchedServerIds = new Set<string>();
+  const matchedNewToServer = new Map<string, SlideSpec>();
+
+  const effectiveLocalSlides = draft.local.slides.map((localSlide) => {
+    if (!isNewSlide(localSlide.slide_id)) return localSlide;
+    const match = unmatchedServer.find(
+      (s) => !matchedServerIds.has(s.slide_id) && sameNewSlideContent(localSlide, s)
     );
-    if (conflicted) slideIds.push(slide.slide_id);
-    return slide;
+    if (!match) return localSlide;
+    matchedServerIds.add(match.slide_id);
+    matchedNewToServer.set(localSlide.slide_id, match);
+    return { ...match };
   });
+
+  const localById = new Map(effectiveLocalSlides.map((s) => [s.slide_id, s]));
+  const localChangedList = !sameIdList(effectiveLocalSlides, draft.base.slides);
+  const serverChangedList = !sameIdList(server.slides, draft.base.slides);
+
+  const slideIds: string[] = [];
+  let slides: SlideSpec[];
+
+  if (!localChangedList && serverChangedList) {
+    slides = server.slides.map((serverSlide) => {
+      const { slide, conflicted } = mergeSlide(
+        baseById.get(serverSlide.slide_id),
+        localById.get(serverSlide.slide_id),
+        serverSlide,
+        oldConflicts.has(serverSlide.slide_id)
+      );
+      if (conflicted) slideIds.push(slide.slide_id);
+      return slide;
+    });
+
+    // Slide máy chủ đã xóa mà mình đang sửa thì giữ chữ trong một slide mới.
+    effectiveLocalSlides.forEach((localSlide, idx) => {
+      if (serverById.has(localSlide.slide_id)) return;
+      const baseSlide = baseById.get(localSlide.slide_id);
+      if (baseSlide && !sameSlideContent(localSlide, baseSlide)) {
+        insertAfterPredecessor(
+          slides,
+          cloneAsNewSlide(localSlide),
+          effectiveLocalSlides,
+          idx
+        );
+      }
+    });
+  } else {
+    slides = [];
+    for (const localSlide of effectiveLocalSlides) {
+      if (isNewSlide(localSlide.slide_id)) {
+        slides.push(localSlide);
+        continue;
+      }
+      const serverSlide = serverById.get(localSlide.slide_id);
+      if (serverSlide) {
+        const baseSlide = matchedServerIds.has(localSlide.slide_id)
+          ? serverSlide
+          : baseById.get(localSlide.slide_id);
+        const { slide, conflicted } = mergeSlide(
+          baseSlide,
+          localSlide,
+          serverSlide,
+          oldConflicts.has(localSlide.slide_id)
+        );
+        if (conflicted) slideIds.push(slide.slide_id);
+        slides.push(slide);
+      } else {
+        const baseSlide = baseById.get(localSlide.slide_id);
+        if (baseSlide && !sameSlideContent(localSlide, baseSlide)) {
+          slides.push(cloneAsNewSlide(localSlide));
+        }
+      }
+    }
+
+    // Thêm slide mới của máy chủ hoặc slide mình vừa xóa nhưng nơi kia vừa sửa.
+    server.slides.forEach((serverSlide, idx) => {
+      if (localById.has(serverSlide.slide_id)) return;
+      const baseSlide = baseById.get(serverSlide.slide_id);
+      const serverEdited = baseSlide && !sameSlideContent(serverSlide, baseSlide);
+      if (!baseSlide || serverEdited) {
+        insertAfterPredecessor(slides, serverSlide, server.slides, idx);
+      }
+    });
+  }
 
   return {
     base: server,
     local: {
       ...server,
       ...mergedDeckMeta,
-      slides,
+      slides: renumber(slides),
     },
     conflicts: { slideIds, deck: deckConflict },
   };
 }
 
 /**
- * Cập nhật mốc sau khi lưu thành công: ô nào vẫn bằng `sent` mà máy chủ chỉnh lại thì lấy theo
- * máy chủ; phần còn lại giữ bản đang sửa (kể cả dòng trống và chữ gõ thêm lúc chờ).
+ * Cập nhật mốc sau khi lưu thành công: ghép mã thật cho slide mới theo vị trí trong `sent`,
+ * ô nào vẫn bằng `sent` mà máy chủ chỉnh lại thì lấy theo máy chủ; giữ thao tác làm thêm lúc chờ.
  */
 export function afterSave(
   draft: DeckDraft,
   sent: SlideDeckSpec,
   server: SlideDeckSpec
 ): DeckDraft {
-  const localById = new Map(draft.local.slides.map((s) => [s.slide_id, s]));
+  const tempToRealId = new Map<string, string>();
+  if (sent.slides.length === server.slides.length) {
+    sent.slides.forEach((sentSlide, idx) => {
+      if (isNewSlide(sentSlide.slide_id)) {
+        tempToRealId.set(sentSlide.slide_id, server.slides[idx].slide_id);
+      }
+    });
+  }
+
+  const serverById = new Map(server.slides.map((s) => [s.slide_id, s]));
   const sentById = new Map(sent.slides.map((s) => [s.slide_id, s]));
 
-  const slides = server.slides.map((serverSlide) => {
-    const localSlide = localById.get(serverSlide.slide_id);
-    if (!localSlide) return serverSlide;
-    const sentSlide = sentById.get(serverSlide.slide_id);
+  const slides = draft.local.slides.map((localSlide) => {
+    const resolvedId = tempToRealId.get(localSlide.slide_id) ?? localSlide.slide_id;
+    const serverSlide = serverById.get(resolvedId);
+    if (!serverSlide) return localSlide;
+
+    const sentSlide = sentById.get(localSlide.slide_id) ?? sentById.get(resolvedId);
     const next = { ...serverSlide };
     for (const key of SLIDE_KEYS) {
       const localNorm = normalizeField(key, localSlide[key]);
@@ -219,7 +349,7 @@ export function afterSave(
       ...server,
       deck_title,
       theme,
-      slides,
+      slides: renumber(slides),
     },
     conflicts: NONE,
   };

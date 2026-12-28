@@ -11,6 +11,7 @@ export function SlideImageBox({
   costPerImage,
   disabled,
   aiDisabled,
+  unsavedNew = false,
   onCreate,
   onAttach,
   onRemove,
@@ -22,6 +23,8 @@ export function SlideImageBox({
   disabled: boolean;
   /** Bài đang có lần chạy AI khác: chỉ khóa nút tạo bằng AI. */
   aiDisabled: boolean;
+  /** Slide mới chưa lưu: khóa tạo và thêm hình tới khi lưu xong. */
+  unsavedNew?: boolean;
   onCreate: () => void;
   onAttach: (file: File) => void;
   onRemove: () => void;
@@ -38,6 +41,11 @@ export function SlideImageBox({
       <p className="text-xs font-medium">
         Hình minh họa {slide.image_source === "ai" && <Badge variant="warning">Hình AI</Badge>}
       </p>
+      {unsavedNew && (
+        <p className="text-xs text-fg-muted">
+          Đang chờ lưu slide mới, lưu xong mới tạo hoặc thêm hình được.
+        </p>
+      )}
       {slide.image_hint && <p className="text-xs text-fg-muted">Gợi ý: {slide.image_hint}</p>}
       {slide.image_source === "drawn" && slide.figure && (
         <FigureEditor

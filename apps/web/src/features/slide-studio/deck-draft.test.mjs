@@ -182,3 +182,99 @@ test("không sửa thẳng tham số", () => {
   assert.equal(JSON.stringify(draft), before);
   assert.equal(JSON.stringify(merged), snapshot);
 });
+
+const ids = (draft) => draft.local.slides.map((s) => s.slide_id);
+
+test("thêm, xóa hay đổi thứ tự slide là chưa lưu", () => {
+  const draft = startDraft(two());
+  assert.equal(isDirty(edit(draft, deck([slide("s2"), slide("s1")]))), true);
+  assert.equal(isDirty(edit(draft, deck([slide("s1")]))), true);
+  assert.equal(isDirty(edit(draft, deck([slide("s1"), slide("new-1"), slide("s2")]))), true);
+});
+
+test("lưu xong thì slide mới nhận mã của máy chủ theo vị trí đã gửi", () => {
+  const sent = deck([slide("s1"), slide("new-1", { title: "Slide mới" }), slide("s2")]);
+  const server = deck([slide("s1"), slide("a9", { title: "Slide mới" }), slide("s2")]);
+
+  const saved = afterSave(edit(startDraft(two()), sent), sent, server);
+  assert.deepEqual(ids(saved), ["s1", "a9", "s2"]);
+  assert.equal(isDirty(saved), false);
+
+  const typing = deck([slide("s1"), slide("new-1", { title: "Gõ thêm" }), slide("s2")]);
+  const later = afterSave(edit(startDraft(two()), typing), sent, server);
+  assert.equal(at(later, "a9").title, "Gõ thêm");
+  assert.equal(isDirty(later), true);
+});
+
+test("thao tác làm trong lúc chờ lưu vẫn còn", () => {
+  const sent = deck([slide("s1"), slide("new-1"), slide("s2")]);
+  const server = deck([slide("s1"), slide("a9", { title: "Tên new-1" }), slide("s2")]);
+  const after = (slides) => afterSave(edit(startDraft(two()), deck(slides)), sent, server);
+
+  const moved = after([slide("s2"), slide("new-1"), slide("s1"), slide("new-2")]);
+  assert.deepEqual(ids(moved), ["s2", "a9", "s1", "new-2"]);
+  assert.equal(isDirty(moved), true);
+
+  // Xóa slide mới lúc nó đang được lưu: không được hiện lại.
+  const removed = after([slide("s1"), slide("s2")]);
+  assert.deepEqual(ids(removed), ["s1", "s2"]);
+  assert.equal(isDirty(removed), true);
+});
+
+test("nơi khác sửa chữ thì thứ tự và slide mới của mình vẫn còn", () => {
+  const draft = edit(startDraft(two()), deck([slide("s2"), slide("new-1"), slide("s1")]));
+
+  const merged = receive(draft, two({ callout: "Nơi khác" }));
+
+  assert.deepEqual(ids(merged), ["s2", "new-1", "s1"]);
+  assert.equal(at(merged, "s1").callout, "Nơi khác");
+  assert.deepEqual(merged.conflicts, none);
+  assert.deepEqual(
+    merged.local.slides.map((s) => s.slide_number),
+    [1, 2, 3]
+  );
+});
+
+test("hai nơi cùng đổi danh sách thì giữ thứ tự của mình và thêm slide của nơi kia", () => {
+  const draft = edit(startDraft(two()), deck([slide("s2"), slide("new-1"), slide("s1")]));
+  const merged = receive(draft, deck([slide("s1"), slide("s3"), slide("s2")]));
+  assert.deepEqual(ids(merged), ["s2", "new-1", "s1", "s3"]);
+});
+
+test("mình xóa slide: nơi kia không sửa thì xóa, vừa sửa thì giữ", () => {
+  const draft = edit(startDraft(two()), deck([slide("s1")]));
+  assert.deepEqual(ids(receive(draft, two({ callout: "Khác" }))), ["s1"]);
+
+  const kept = receive(draft, two({}, { title: "Vừa sửa ở nơi khác" }));
+  assert.deepEqual(ids(kept), ["s1", "s2"]);
+  assert.equal(at(kept, "s2").title, "Vừa sửa ở nơi khác");
+});
+
+test("nơi kia xóa slide mình đang sửa thì chữ còn lại trong một slide mới", () => {
+  const draft = edit(startDraft(two()), two({}, { title: "Đang sửa" }));
+
+  const merged = receive(draft, deck([slide("s1")]));
+
+  assert.equal(merged.local.slides.length, 2);
+  assert.match(ids(merged)[1], /^new-/);
+  assert.equal(merged.local.slides[1].title, "Đang sửa");
+  assert.equal(isDirty(merged), true);
+
+  // Không sửa gì ở slide đó thì theo bên xóa, dù mình có đổi danh sách.
+  const reordered = edit(startDraft(two()), deck([slide("s2"), slide("new-1"), slide("s1")]));
+  assert.deepEqual(ids(receive(reordered, deck([slide("s1")]))), ["new-1", "s1"]);
+});
+
+test("mất câu trả lời của lần lưu thì không tạo slide trùng", () => {
+  const blank = (id) => ({ slide_id: id, title: "Slide mới", bullets: [] });
+  // Máy chủ điền đủ các ô trống.
+  const stored = (id) => slide(id, { title: "Slide mới", bullets: [], subtitle: null, elements: [] });
+  const draft = edit(startDraft(two()), deck([slide("s1"), blank("new-1"), blank("new-2"), slide("s2")]));
+
+  const both = receive(draft, deck([slide("s1"), stored("a8"), stored("a9"), slide("s2")]));
+  assert.deepEqual(ids(both), ["s1", "a8", "a9", "s2"]);
+  assert.equal(isDirty(both), false);
+
+  const one = receive(draft, deck([slide("s1"), stored("a8"), slide("s2")]));
+  assert.deepEqual(ids(one), ["s1", "a8", "new-2", "s2"]);
+});

@@ -5,12 +5,13 @@ import type {
   SlideInput,
   SlideSpec,
 } from "@lecture/design-system";
+import { isNewSlide } from "./deck-actions.ts";
 
 const nonEmpty = (lines: string[]) => lines.filter((line) => line.trim());
 
 function toSlideInput(slide: SlideSpec): SlideInput {
   return {
-    slide_id: slide.slide_id,
+    slide_id: isNewSlide(slide.slide_id) ? null : slide.slide_id,
     layout: slide.layout,
     title: slide.title,
     subtitle: slide.subtitle,

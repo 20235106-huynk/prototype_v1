@@ -317,6 +317,7 @@ class LectureEstimate(BaseModel):
     missing_image_slide_ids: list[str] = Field(default_factory=list)
     video_cost: int  # phí nếu bấm dựng hoặc cập nhật video bây giờ
     video_update: VideoUpdatePlan | None = None  # None khi chưa có video nào
+    max_deck_slides: int
 
 
 # --- Chia sẻ ------------------------------------------------------------------------------------
