@@ -69,11 +69,13 @@ class Settings(BaseSettings):
     LLM_STRUCTURED_OUTPUT_MODE: Literal["json_object", "json_schema"] = "json_object"
     LLM_MOCK_MODE: bool = True
 
-    # Slide illustration generator (FLUX.1-schnell)
+    # Tạo hình minh họa cho slide (FLUX.2-klein-4B)
+    # Tắt thì giáo viên không thấy nút tạo hình AI, vẫn tự thêm hình được.
+    IMAGE_GEN_ENABLED: bool = True
     IMAGE_GEN_PROVIDER: Literal["openai", "runpod_queue"] = "runpod_queue"
     IMAGE_GEN_BASE_URL: str = "https://api.runpod.ai/v2/<IMAGE_ENDPOINT_ID>"
     IMAGE_GEN_API_KEY: str = ""
-    IMAGE_GEN_MODEL: str = "black-forest-labs/FLUX.1-schnell"
+    IMAGE_GEN_MODEL: str = "black-forest-labs/FLUX.2-klein-4B"
     IMAGE_GEN_MOCK_MODE: bool = True
 
     # Voice synthesis (TTS)
