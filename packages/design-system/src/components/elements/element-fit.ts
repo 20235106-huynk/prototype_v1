@@ -1,17 +1,16 @@
-import type {
-  FormulaLegendElement,
-  PitfallAlertElement,
-  SlideElement,
-  SlideElementType,
-  StepDerivationElement,
-  TheoremBoxElement,
-} from "../../types/elements";
+import {
+  SLIDE_ELEMENT_META,
+  type FormulaLegendElement,
+  type PitfallAlertElement,
+  type SlideElement,
+  type StepDerivationElement,
+  type TheoremBoxElement,
+} from "../../types/elements.ts";
 import type { SlideLayout, SlideSpec } from "../../types/slide";
 import {
   BOLD_RATIO,
   KATEX_SCALE,
   MONO_RATIO,
-  TEXT_RATIO,
   countLines,
   fitFormulaSize,
   formulaHeight,
@@ -19,35 +18,25 @@ import {
   rowWidth,
   sum,
 } from "../text-metrics.ts";
-import { splitInlineMath } from "./inline-math.ts";
+import { TALL_INLINE_MATH, inlineMathTextHeight } from "./inline-math-fit.ts";
 import { NARROW_COLUMN_WIDTH, csElementFontSizes, csElementHeight } from "./cs-fit.ts";
+import { generalElementFontSizes, generalElementHeight } from "./general-fit.ts";
 import { humanitiesElementFontSizes, humanitiesElementHeight } from "./humanities-fit.ts";
+import { languageElementFontSizes, languageElementHeight } from "./language-fit.ts";
+
+export { inlineMathTextHeight };
 
 /** Bố cục không vẽ khối chuyên môn; phải khớp với `visible_elements` ở `apps/api/app/media/slide_spec.py`. */
 const HIDDEN_ELEMENT_LAYOUTS = new Set<SlideLayout>(["title", "two_column", "visual_focus"]);
 
-/** Các loại khối đã có bản vẽ; phải khớp với `visible_elements` ở `apps/api/app/media/slide_spec.py`. */
-const DRAWN_ELEMENT_TYPES = new Set<SlideElementType>([
-  "theorem_box",
-  "formula_legend",
-  "step_derivation",
-  "pitfall_alert",
-  "code_spotlight",
-  "io_trace",
-  "flow_diagram",
-  "complexity_chips",
-  "stat_cards",
-  "timeline_strip",
-  "cause_effect_matrix",
-  "source_quote",
-]);
-
-/** Trả các khối thật sự được vẽ trên slide; bố cục title, two_column, visual_focus trả mảng rỗng. */
+/** Trả các khối thật sự được vẽ trên slide (mọi loại có trong SLIDE_ELEMENT_META); bố cục title, two_column, visual_focus trả mảng rỗng. */
 export function shownElements(slide: Pick<SlideSpec, "layout" | "elements">): SlideElement[] {
   if (HIDDEN_ELEMENT_LAYOUTS.has(slide.layout) || !slide.elements?.length) {
     return [];
   }
-  return slide.elements.filter((el) => DRAWN_ELEMENT_TYPES.has(el.type));
+  return slide.elements.filter((el) =>
+    Object.prototype.hasOwnProperty.call(SLIDE_ELEMENT_META, el.type)
+  );
 }
 
 /** Số đo cố định (theo khung 1920) dùng chung cho component và hàm ước chiều cao. Chỉ sửa ở đây. */
@@ -125,8 +114,6 @@ export const ELEMENT_SIZES = {
   },
 } as const;
 
-const TALL_INLINE_MATH = /\\([dt]?frac|int|sum|prod|lim)/;
-
 /** Số cột của lưới thẻ giải nghĩa công thức, dùng chung cho vẽ và ước chiều cao. */
 export function formulaLegendColumns(itemCount: number, width: number): number {
   if (itemCount <= 1) return 1;
@@ -139,89 +126,6 @@ export function stepLabelWidth(labelText: string, innerWidth: number): number {
   const s = ELEMENT_SIZES.stepDerivation;
   const estimated = labelText.length * s.labelFontSize * BOLD_RATIO + 24;
   return Math.max(s.labelMinWidth, Math.min(innerWidth * 0.35, estimated));
-}
-
-/**
- * Ước chiều cao đoạn chữ có thể xen công thức `$...$`.
- * Bề ngang công thức tính bằng rowWidth; dòng có phân số/tích phân/tổng được tính cao hơn.
- */
-export function inlineMathTextHeight(
-  text: string,
-  width: number,
-  fontSize: number,
-  lineHeight: number,
-  ratio = TEXT_RATIO
-): number {
-  if (!text) return 0;
-  const segments = splitInlineMath(text);
-  const hasMath = segments.some((seg) => seg.math);
-  if (!hasMath) {
-    return countLines(text, width, fontSize, ratio) * fontSize * lineHeight;
-  }
-
-  const safeWidth = Math.max(fontSize, width);
-  const charW = fontSize * ratio;
-  let totalHeight = 0;
-  let lineW = 0;
-  let lineHasMath = false;
-  let lineHasTall = false;
-
-  const finishLine = () => {
-    const mult = lineHasTall
-      ? Math.max(lineHeight, 2.35)
-      : lineHasMath
-        ? Math.max(lineHeight, 1.55)
-        : lineHeight;
-    totalHeight += fontSize * mult;
-    lineW = 0;
-    lineHasMath = false;
-    lineHasTall = false;
-  };
-
-  const addToken = (tokenW: number, isMath: boolean, isTall: boolean) => {
-    if (lineW > 0 && lineW + tokenW > safeWidth) {
-      finishLine();
-    }
-    if (tokenW > safeWidth) {
-      const extraLines = Math.ceil(tokenW / safeWidth) - 1;
-      lineHasMath = lineHasMath || isMath;
-      lineHasTall = lineHasTall || isTall;
-      for (let k = 0; k < extraLines; k += 1) {
-        finishLine();
-        lineHasMath = isMath;
-        lineHasTall = isTall;
-      }
-      lineW = tokenW % safeWidth || safeWidth;
-    } else {
-      lineW += tokenW;
-    }
-    lineHasMath = lineHasMath || isMath;
-    lineHasTall = lineHasTall || isTall;
-  };
-
-  for (const seg of segments) {
-    if (seg.math) {
-      const mathW = Math.max(1, rowWidth(keepWiderPart(seg.text))) * fontSize * KATEX_SCALE * 1.08;
-      addToken(mathW, true, TALL_INLINE_MATH.test(seg.text));
-      continue;
-    }
-    const paragraphs = seg.text.normalize("NFC").split("\n");
-    for (let p = 0; p < paragraphs.length; p += 1) {
-      if (p > 0) finishLine();
-      const words = paragraphs[p].split(" ");
-      for (let w = 0; w < words.length; w += 1) {
-        if (w > 0 && lineW > 0) {
-          lineW += charW;
-        }
-        const word = words[w];
-        if (!word) continue;
-        addToken(word.length * charW, false, false);
-      }
-    }
-  }
-
-  finishLine();
-  return totalHeight;
 }
 
 function theoremBoxHeight(el: TheoremBoxElement, width: number, scale: number): number {
@@ -407,6 +311,15 @@ export function elementsHeight(elements: SlideElement[], width: number, scale: n
       case "cause_effect_matrix":
       case "source_quote":
         return humanitiesElementHeight(el, width, scale);
+      case "vocab_card":
+      case "grammar_pattern":
+      case "dialogue_bubbles":
+      case "error_correction_pair":
+        return languageElementHeight(el, width, scale);
+      case "objective_list":
+      case "key_takeaways":
+      case "mini_quiz":
+        return generalElementHeight(el, width, scale);
       default:
         return 0;
     }
@@ -481,6 +394,23 @@ export function elementTextSizes(elements: SlideElement[], width: number): Eleme
       case "cause_effect_matrix":
       case "source_quote": {
         const sizes = humanitiesElementFontSizes(el);
+        text.push(...sizes.text);
+        code.push(...sizes.code);
+        break;
+      }
+      case "vocab_card":
+      case "grammar_pattern":
+      case "dialogue_bubbles":
+      case "error_correction_pair": {
+        const sizes = languageElementFontSizes(el);
+        text.push(...sizes.text);
+        code.push(...sizes.code);
+        break;
+      }
+      case "objective_list":
+      case "key_takeaways":
+      case "mini_quiz": {
+        const sizes = generalElementFontSizes(el);
         text.push(...sizes.text);
         code.push(...sizes.code);
         break;
