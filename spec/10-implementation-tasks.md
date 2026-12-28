@@ -1589,9 +1589,9 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `infra/runpod/image_worker/handler.py` & `Dockerfile`
   - `apps/api/app/core/config.py` & `.env.example`
 - **Checklist triển khai & Review PR**:
-  - [ ] Đổi `FluxPipeline` sang `Flux2KleinPipeline` với `black-forest-labs/FLUX.2-klein-4B` (4 bước, `guidance_scale=1.0`), ghim phiên bản `diffusers` có pipeline này; đổi giá trị mặc định của `IMAGE_MODEL_ID` và `IMAGE_GEN_MODEL`
-  - [ ] Giới hạn `width` và `height` nằm trong khoảng `256..1280` và tự làm tròn về bội số của `16` (yêu cầu bắt buộc của kiến trúc DiT trong FLUX)
-  - [ ] Bọc lời gọi `pipe(...)` trong `torch.inference_mode()` và bắt riêng `torch.cuda.OutOfMemoryError` → tự gọi `torch.cuda.empty_cache()` rồi trả JSON lỗi gọn để worker vẫn sống nhận job kế tiếp
+  - [x] Đổi `FluxPipeline` sang `Flux2KleinPipeline` với `black-forest-labs/FLUX.2-klein-4B` (4 bước, `guidance_scale=1.0`), ghim phiên bản `diffusers` có pipeline này; đổi giá trị mặc định của `IMAGE_MODEL_ID` và `IMAGE_GEN_MODEL`
+  - [x] Giới hạn `width` và `height` nằm trong khoảng `256..1280` và tự làm tròn về bội số của `16` (yêu cầu bắt buộc của kiến trúc DiT trong FLUX)
+  - [x] Bọc lời gọi `pipe(...)` trong `torch.inference_mode()` và bắt riêng `torch.cuda.OutOfMemoryError` → tự gọi `torch.cuda.empty_cache()` rồi trả JSON lỗi gọn để worker vẫn sống nhận job kế tiếp
   - [ ] Build, đẩy image lên registry và chạy kiểm thử thực tế trên Runpod Serverless với `IMAGE_GEN_MOCK_MODE=false` cho cả ảnh cảnh nền và ảnh sticker tách nền `RGBA`
   - [ ] Review PR: Đính kèm log thời gian phản hồi thực tế ở trạng thái warm (<5 giây/ảnh) và ảnh mẫu sinh ra vào mô tả PR
 
@@ -1667,7 +1667,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 - **Checklist triển khai & Review PR**:
   - [ ] Chạy bản FP8 trên L40S 48 GB với `MAX_MODEL_LEN=32768`, ghi lại VRAM và RAM thực tế; tràn thì chuyển sang H100. Đổi giá trị mặc định của `LLM_MODEL` theo bản đã chạy được
   - [ ] Đo cold start và khoảng cách thật giữa các lần gọi LLM trong một buổi soạn bài, rồi chỉnh idle timeout 60 giây đang ước tính ở `PR-AI-05`
-  - [ ] Viết script kiểm tra tự động `apps/api/scripts/verify_live_llm.py` (chỉ chạy thủ công khi cấu hình `.env` thật, không chạy trong CI): gửi thử 1 ảnh công thức Toán qua `OCRService` và 1 tài liệu ngắn 3 mục `sec_01..sec_03` qua `LectureComposer`
+  - [x] Viết script kiểm tra tự động `apps/api/scripts/verify_live_llm.py` (chỉ chạy thủ công khi cấu hình `.env` thật, không chạy trong CI): gửi thử 1 ảnh công thức Toán qua `OCRService` và 1 tài liệu ngắn 3 mục `sec_01..sec_03` qua `LectureComposer`
   - [ ] Tinh chỉnh lại câu chữ trong system prompt (nếu cần) để điểm `PedagogicalCritic` ổn định và trích dẫn `[sec_XX]` khớp 100%
   - [ ] Review PR: Đính kèm kết quả JSON `SlideDeckSpec` sinh ra từ endpoint thật vào mô tả PR để cả nhóm cùng đánh giá chất lượng câu chữ tiếng Việt
 
@@ -1774,8 +1774,8 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `infra/vps/smoke-test.sh` *(mới)*
   - `Makefile` (thêm target `smoke-test`)
 - **Checklist triển khai & Review PR**:
-  - [ ] Viết script kiểm tra tuần tự 5 bước bằng `curl`: (1) Trang chủ Web trả `200`, (2) `/health` của API báo DB & Redis khỏe, (3) `GET /api/v1/packs` trả đủ danh sách gói môn học, (4) Đăng nhập bằng tài khoản test lấy được JWT, (5) `GET /api/v1/credits` trả số dư hợp lệ
-  - [ ] In kết quả từng bước rõ ràng (`[PASS]` / `[FAIL]`) và trả mã thoát `!= 0` ngay nếu có bước thất bại
+  - [x] Viết script kiểm tra tuần tự 5 bước bằng `curl`: (1) Trang chủ Web trả `200`, (2) `/health` của API báo DB & Redis khỏe, (3) `GET /api/v1/packs` trả đủ danh sách gói môn học, (4) Đăng nhập bằng tài khoản test lấy được JWT, (5) `GET /api/v1/credits` trả số dư hợp lệ
+  - [x] In kết quả từng bước rõ ràng (`[PASS]` / `[FAIL]`) và trả mã thoát `!= 0` ngay nếu có bước thất bại
   - [ ] Review PR: Chạy thử `make smoke-test` chống vào stack Docker local đang bật (`http://localhost:3000` / `:8000`) thấy cả 5 bước `[PASS]`
 
 ---

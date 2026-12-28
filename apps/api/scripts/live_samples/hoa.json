@@ -1,0 +1,39 @@
+{
+  "title": "Ethanol và bảng tuần hoàn",
+  "subject_pack": "stem_math_physics",
+  "grade_level": "Lớp 11",
+  "duration_minutes": 45,
+  "objectives": [
+    "Viết được công thức cấu tạo của ethanol",
+    "Nêu được tính chất hóa học cơ bản của ethanol",
+    "Xác định được vị trí của carbon, hydrogen, oxygen trong bảng tuần hoàn"
+  ],
+  "sections": [
+    {
+      "heading": "1. Các nguyên tố trong ethanol",
+      "content": "Phân tử ethanol gồm ba nguyên tố: hydrogen (H), carbon (C) và oxygen (O). Trong bảng tuần hoàn, hydrogen ở ô số 1, chu kì 1, nhóm IA. Carbon ở ô số 6, chu kì 2, nhóm IVA. Oxygen ở ô số 8, chu kì 2, nhóm VIA. Oxygen có độ âm điện lớn hơn hydrogen nên liên kết O–H phân cực mạnh."
+    },
+    {
+      "heading": "2. Cấu tạo phân tử ethanol",
+      "content": "Ethanol (tên thường gọi là rượu etylic hay cồn) có công thức phân tử $C_2H_6O$, công thức cấu tạo thu gọn $CH_3-CH_2-OH$. Phân tử có nhóm $-OH$ liên kết với gốc ethyl $C_2H_5-$. Chính nhóm $-OH$ gây ra các tính chất hóa học đặc trưng của ethanol. Giữa các phân tử ethanol có liên kết hydrogen, vì vậy ethanol sôi ở 78,3 °C, cao hơn nhiều so với các hydrocarbon có phân tử khối tương đương, và tan vô hạn trong nước."
+    },
+    {
+      "heading": "3. Tính chất hóa học của ethanol",
+      "content": "Ethanol tác dụng với natri giải phóng khí hydrogen: $2C_2H_5OH + 2Na \\rightarrow 2C_2H_5ONa + H_2$. Ethanol cháy với ngọn lửa xanh, tỏa nhiều nhiệt: $C_2H_5OH + 3O_2 \\rightarrow 2CO_2 + 3H_2O$. Khi có sulfuric acid đặc làm xúc tác và đun nóng, ethanol phản ứng với acetic acid tạo thành ethyl acetate và nước, đây là phản ứng ester hóa, xảy ra theo hai chiều."
+    }
+  ],
+  "expected_figures": [
+    {
+      "kind": "periodic_table",
+      "highlighted": [
+        "H",
+        "C",
+        "O"
+      ]
+    },
+    {
+      "kind": "molecule",
+      "name": "ethanol"
+    }
+  ]
+}

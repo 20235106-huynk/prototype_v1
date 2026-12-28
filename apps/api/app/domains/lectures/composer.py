@@ -252,8 +252,7 @@ def apply_edits(draft: ChapterDraft, edits: list[DeckEdit], first_number: int) -
     return result
 
 
-# TODO(PR-AI-06): Chưa có script apps/api/scripts/verify_live_llm.py để thử model thật; thử xong thì
-# chỉnh lại system prompt ở lớp này nếu trích dẫn [sec_XX] sai hoặc điểm kiểm tra chập chờn.
+# Muốn thử model thật thì chạy apps/api/scripts/verify_live_llm.py (xem infra/runpod/README.md).
 class LectureComposer:
     """Ba việc gọi riêng được: propose_outline, write_slides, write_narration.
 

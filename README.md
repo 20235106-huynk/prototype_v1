@@ -197,6 +197,7 @@ make down        # Dừng stack local
 make logs        # Theo dõi log api, worker, renderer
 make prod-up     # Chạy cấu hình production (docker-compose.prod.yml)
 make prod-down   # Dừng cấu hình production
+make smoke-test  # Kiểm tra 5 bước sau deploy (web, /health, packs, đăng nhập, credit)
 ```
 
 ### Kiểm tra code trước khi tạo PR

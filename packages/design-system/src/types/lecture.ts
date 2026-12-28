@@ -302,6 +302,7 @@ export interface LectureEstimate {
   video_cost: number;
   video_update: VideoUpdatePlan | null;
   max_deck_slides: number;
+  image_generation_enabled: boolean;
 }
 
 export interface ShareLink {

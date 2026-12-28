@@ -318,6 +318,7 @@ class LectureEstimate(BaseModel):
     video_cost: int  # phí nếu bấm dựng hoặc cập nhật video bây giờ
     video_update: VideoUpdatePlan | None = None  # None khi chưa có video nào
     max_deck_slides: int
+    image_generation_enabled: bool = True
 
 
 # --- Chia sẻ ------------------------------------------------------------------------------------

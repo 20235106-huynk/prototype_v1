@@ -18,6 +18,7 @@ from PIL import Image, ImageOps
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.storage import get_private_storage
 from app.domains.lectures.editing import ensure_slides_unlocked, invalid, lock_for_edit
 from app.domains.lectures.models import Lecture, LectureJob, RunKind
@@ -110,6 +111,8 @@ async def request_images(
     db: AsyncSession, lecture: Lecture, items: list[ImageRequestItem]
 ) -> LectureJob:
     """Mở lần chạy tạo hình AI, thu COST_IMAGE_PER_SLIDE cho mỗi slide."""
+    if not settings.IMAGE_GEN_ENABLED:
+        raise conflict("not_ready", "Tính năng tạo hình AI hiện đang tạm tắt.")
     deck = deck_of(lecture)
     if deck is None:
         raise conflict("not_ready", "Bài giảng chưa có slide.")

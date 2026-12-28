@@ -156,4 +156,5 @@ async def estimate_costs(
         video_cost=video_cost(video_update),
         video_update=video_update,
         max_deck_slides=settings.MAX_DECK_SLIDES,
+        image_generation_enabled=settings.IMAGE_GEN_ENABLED,
     )

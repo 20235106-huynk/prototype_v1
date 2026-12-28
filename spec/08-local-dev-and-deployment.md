@@ -63,6 +63,7 @@ Làm theo hướng dẫn từng lệnh trong [infra/runpod/README.md](../infra/r
    - Server đã chạy từ trước: thêm `ADMIN_SESSION_SECRET_KEY` trước khi nâng cấp. Đổi `SECRET_KEY` thì mọi người phải đăng nhập lại. Đổi `FIRST_ADMIN_PASSWORD` **không** đổi mật khẩu của tài khoản admin đã tạo; nếu tài khoản đó còn dùng mật khẩu mặc định thì phải đổi trong trang `/admin`, mục Users.
    - Điền thông tin Cloudflare R2 (`S3_ENDPOINT_URL`, `S3_PUBLIC_URL="https://assets.tenmien.com"`, `S3_PUBLIC_URL_INCLUDE_BUCKET=false`, `S3_PRIVATE_BUCKET_NAME="lecture-private"`; để trống `S3_PUBLIC_ENDPOINT_URL`).
    - Điền `RUNPOD_API_KEY`, đường dẫn 3 endpoint Runpod và đổi cả 4 cờ `*_MOCK_MODE=false`.
+   - Đặt `IMAGE_GEN_ENABLED=false` cho tới khi đã nghiệm thu worker hình trên GPU (khi đó có thể giữ `IMAGE_GEN_MOCK_MODE=true` và bỏ qua `IMAGE_GEN_BASE_URL`).
 3. Chạy lệnh khởi động (Caddy sẽ tự động lấy chứng chỉ HTTPS miễn phí):
    ```bash
    make prod-up
@@ -78,6 +79,15 @@ Làm theo hướng dẫn từng lệnh trong [infra/runpod/README.md](../infra/r
    - Kiểm tra nhanh API cùng kết nối PostgreSQL và Redis (trả `200` khi cả hai thông, `503` khi một phần lỗi):
      ```bash
      curl -i https://tenmien.com/health
+     ```
+   - Hoặc chạy kiểm tra toàn bộ 5 bước sau deploy (web, `/health`, danh sách gói môn, đăng nhập, credit). Nên tạo một tài khoản riêng chỉ để kiểm tra, không dùng tài khoản admin; nhập mật khẩu bằng `read -rs` để tránh lưu vào lịch sử shell:
+     ```bash
+     read -rs -p "Mật khẩu smoke test: " SMOKE_PASSWORD; echo
+     SMOKE_WEB_URL=https://tenmien.com \
+     SMOKE_API_URL=https://tenmien.com \
+     SMOKE_EMAIL=smoke@tenmien.com \
+     SMOKE_PASSWORD="$SMOKE_PASSWORD" \
+     make smoke-test
      ```
 
 ### Bước 4: Việc phải làm khi đưa link chia sẻ video và chức năng xóa bài lên
