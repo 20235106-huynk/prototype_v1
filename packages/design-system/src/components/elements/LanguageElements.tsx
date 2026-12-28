@@ -355,10 +355,14 @@ export function DialogueBubbles({
           const side = sides[idx];
           const isLeft = side === "left";
           const initial = [...turn.speaker.trim()][0]?.toUpperCase() || "?";
+          const turnOpacity = ctx.getStepProgress
+            ? ctx.getStepProgress(idx, element.turns.length)
+            : 1;
 
           return (
             <div
               key={idx}
+              data-turn={idx}
               data-side={side}
               style={{
                 display: "flex",
@@ -366,6 +370,7 @@ export function DialogueBubbles({
                 alignItems: "flex-start",
                 gap: bodyPx(s.avatarGap),
                 minWidth: 0,
+                ...(turnOpacity < 1 ? { opacity: turnOpacity } : {}),
               }}
             >
               <div
