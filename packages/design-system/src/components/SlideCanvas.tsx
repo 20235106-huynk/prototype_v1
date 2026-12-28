@@ -11,13 +11,17 @@ import {
 import { ELEMENT_SIZES, shownElements } from "./elements/element-fit";
 import { ElementRenderer } from "./elements/ElementRenderer";
 import { SlideBackdropMotif } from "./SlideBackdropMotif";
+import { answerRevealed } from "./element-motion";
 
-// TODO(PR-DS-08): Thêm progressRatio và getStepProgress(step, total), mặc định 1 khi xem trên web.
 export interface SlideMotionState {
   headerOpacity?: number;
   headerTranslateY?: number;
   contentOpacity?: number;
   getItemOpacity?: (index: number) => number;
+  /** Tiến độ slide 0..1 trong video; trên web mặc định coi như 1 (hiện đủ). */
+  progressRatio?: number;
+  /** Độ mờ 0..1 của bước thứ step trong tổng total bước; trên web mặc định 1. */
+  getStepProgress?: (step: number, total: number) => number;
 }
 
 export interface SlideCanvasProps {
@@ -447,7 +451,8 @@ export function SlideCanvas({
                         bodyTextPx={bodyTextPx}
                         contentWidth={contentWidth}
                         showCitations={showCitations}
-                        revealAnswer={revealAnswer}
+                        revealAnswer={revealAnswer && answerRevealed(motion)}
+                        getStepProgress={motion?.getStepProgress}
                         renderFormulaHtml={renderFormulaHtml}
                       />
                     ))}

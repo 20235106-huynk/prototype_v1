@@ -1401,9 +1401,9 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `packages/design-system/src/components/elements/*`
   - `apps/renderer/src/LectureComposition.tsx`
 - **Checklist triển khai & Review PR**:
-  - [ ] Mở rộng `SlideMotionState` thêm `progressRatio` (`0..1`) và `getStepProgress(stepIndex, totalSteps)` (mặc định bằng `1` trên trình duyệt Web để lúc gõ sửa luôn thấy đầy đủ mọi phần tử!)
-  - [ ] Bên `LectureComposition.tsx` (chế độ `animation_style === "smooth"`): cho từng bước của `StepDerivation`, từng mốc của `TimelineStrip` và từng lượt thoại của `DialogueBubbles` hiện tuần tự theo thời lượng slide
-  - [ ] Với `MiniQuiz`: giữ ẩn đáp án đúng trong 70% thời lượng đầu của slide và tự bật `revealAnswer = true` ở 30% thời lượng cuối khi thầy/cô chốt đáp án
+  - [x] Mở rộng `SlideMotionState` thêm `progressRatio` (`0..1`) và `getStepProgress(stepIndex, totalSteps)` (mặc định bằng `1` trên trình duyệt Web để lúc gõ sửa luôn thấy đầy đủ mọi phần tử!)
+  - [x] Bên `LectureComposition.tsx` (chế độ `animation_style === "smooth"`): cho từng bước của `StepDerivation`, từng mốc của `TimelineStrip` và từng lượt thoại của `DialogueBubbles` hiện tuần tự theo thời lượng slide
+  - [x] Với `MiniQuiz`: giữ ẩn đáp án đúng trong 70% thời lượng đầu của slide và tự bật `revealAnswer = true` ở 30% thời lượng cuối khi thầy/cô chốt đáp án
   - [ ] Review PR: Đảm bảo khi giáo viên chọn `animation_style === "none"`, mọi phần tử hiển thị tức thì 100% không có hiệu ứng thừa
 
 ---

@@ -124,13 +124,14 @@ export function TimelineStrip({
   element: TimelineStripElement;
   ctx: ElementRenderContext;
 }) {
-  const { theme, bodyPx, bodyTextPx, contentWidth } = ctx;
+  const { theme, bodyPx, bodyTextPx, contentWidth, getStepProgress } = ctx;
   const s = HUMANITIES_SIZES.timeline;
   const border = theme.border_color || "rgba(148,163,184,0.24)";
   const count = element.milestones.length;
   const direction = timelineDirection(count, contentWidth);
   const dotSize = Math.max(10, bodyPx(s.dotSize));
   const lineThickness = Math.max(2, bodyPx(s.lineThickness));
+  const stepOpacity = (step: number) => (getStepProgress ? getStepProgress(step, count) : 1);
 
   return (
     <div
@@ -173,7 +174,7 @@ export function TimelineStrip({
             alignItems: "start",
           }}
         >
-          {/* Đường nối ngang đi qua tâm các chấm mốc */}
+          {/* Đường nối ngang chia theo từng đoạn nối mốc i-1 tới mốc i */}
           {count > 1 && (
             <div
               aria-hidden="true"
@@ -183,111 +184,49 @@ export function TimelineStrip({
                 left: `${50 / count}%`,
                 right: `${50 / count}%`,
                 height: lineThickness,
-                backgroundColor: theme.accent_color,
+                display: "flex",
                 zIndex: 0,
               }}
-            />
+            >
+              {Array.from({ length: count - 1 }, (_, segIdx) => {
+                const connectorStep = segIdx + 1;
+                const connOpacity = stepOpacity(connectorStep);
+                return (
+                  <div
+                    key={connectorStep}
+                    data-connector={connectorStep}
+                    style={{
+                      flex: 1,
+                      height: "100%",
+                      backgroundColor: theme.accent_color,
+                      ...(connOpacity < 1 ? { opacity: connOpacity } : {}),
+                    }}
+                  />
+                );
+              })}
+            </div>
           )}
 
-          {element.milestones.map((m, idx) => (
-            <div
-              key={idx}
-              data-milestone={idx}
-              style={{
-                position: "relative",
-                zIndex: 1,
-                minWidth: 0,
-                display: "flex",
-                flexDirection: "column",
-                alignItems: "center",
-                textAlign: "center",
-                gap: bodyPx(s.textGap),
-              }}
-            >
+          {element.milestones.map((m, idx) => {
+            const milestoneOpacity = stepOpacity(idx);
+            return (
               <div
-                aria-hidden="true"
+                key={idx}
+                data-milestone={idx}
                 style={{
-                  width: dotSize,
-                  height: dotSize,
-                  borderRadius: "50%",
-                  backgroundColor: theme.primary_color,
-                  border: `${Math.max(2, bodyPx(3))}px solid ${theme.surface_color}`,
-                  boxShadow: `0 0 0 ${Math.max(2, bodyPx(2))}px ${theme.accent_color}`,
-                  boxSizing: "border-box",
-                  marginBottom: bodyPx(s.dotGap - s.textGap),
-                  flexShrink: 0,
-                }}
-              />
-              <div
-                style={{
-                  fontSize: bodyTextPx(s.periodFontSize),
-                  fontWeight: 700,
-                  lineHeight: s.periodLineHeight,
-                  color: theme.primary_color,
-                  overflowWrap: "anywhere",
-                }}
-              >
-                {m.period}
-              </div>
-              <div
-                style={{
-                  fontSize: bodyTextPx(s.itemTitleFontSize),
-                  fontWeight: 700,
-                  lineHeight: s.itemTitleLineHeight,
-                  color: theme.text_color,
-                  overflowWrap: "anywhere",
-                }}
-              >
-                {m.title}
-              </div>
-              {m.description?.trim() && (
-                <div
-                  style={{
-                    fontSize: bodyTextPx(s.descFontSize),
-                    lineHeight: s.descLineHeight,
-                    color: theme.muted_text_color,
-                    overflowWrap: "anywhere",
-                  }}
-                >
-                  {m.description}
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: bodyPx(s.rowGap) }}>
-          {element.milestones.map((m, idx) => (
-            <div
-              key={idx}
-              data-milestone={idx}
-              style={{
-                display: "flex",
-                alignItems: "stretch",
-                gap: bodyPx(s.railGap),
-                minWidth: 0,
-              }}
-            >
-              {/* Đường trục dọc và chấm tròn ở bên trái */}
-              <div
-                aria-hidden="true"
-                style={{
-                  width: bodyPx(s.railWidth),
-                  flexShrink: 0,
+                  position: "relative",
+                  zIndex: 1,
+                  minWidth: 0,
                   display: "flex",
                   flexDirection: "column",
                   alignItems: "center",
+                  textAlign: "center",
+                  gap: bodyPx(s.textGap),
+                  ...(milestoneOpacity < 1 ? { opacity: milestoneOpacity } : {}),
                 }}
               >
                 <div
-                  style={{
-                    width: lineThickness,
-                    height: bodyPx(6),
-                    backgroundColor: idx === 0 ? "transparent" : theme.accent_color,
-                    flexShrink: 0,
-                  }}
-                />
-                <div
+                  aria-hidden="true"
                   style={{
                     width: dotSize,
                     height: dotSize,
@@ -296,28 +235,10 @@ export function TimelineStrip({
                     border: `${Math.max(2, bodyPx(3))}px solid ${theme.surface_color}`,
                     boxShadow: `0 0 0 ${Math.max(2, bodyPx(2))}px ${theme.accent_color}`,
                     boxSizing: "border-box",
+                    marginBottom: bodyPx(s.dotGap - s.textGap),
                     flexShrink: 0,
                   }}
                 />
-                <div
-                  style={{
-                    width: lineThickness,
-                    flex: 1,
-                    backgroundColor: idx === count - 1 ? "transparent" : theme.accent_color,
-                    marginBottom: idx === count - 1 ? 0 : -bodyPx(s.rowGap),
-                  }}
-                />
-              </div>
-
-              <div
-                style={{
-                  flex: 1,
-                  minWidth: 0,
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: bodyPx(s.textGap),
-                }}
-              >
                 <div
                   style={{
                     fontSize: bodyTextPx(s.periodFontSize),
@@ -353,8 +274,117 @@ export function TimelineStrip({
                   </div>
                 )}
               </div>
-            </div>
-          ))}
+            );
+          })}
+        </div>
+      ) : (
+        <div style={{ display: "flex", flexDirection: "column", gap: bodyPx(s.rowGap) }}>
+          {element.milestones.map((m, idx) => {
+            const milestoneOpacity = stepOpacity(idx);
+            const hasNext = idx < count - 1;
+            const nextConnOpacity = hasNext ? stepOpacity(idx + 1) : 1;
+            return (
+              <div
+                key={idx}
+                data-milestone={idx}
+                style={{
+                  display: "flex",
+                  alignItems: "stretch",
+                  gap: bodyPx(s.railGap),
+                  minWidth: 0,
+                  ...(milestoneOpacity < 1 ? { opacity: milestoneOpacity } : {}),
+                }}
+              >
+                {/* Đường trục dọc và chấm tròn ở bên trái */}
+                <div
+                  aria-hidden="true"
+                  style={{
+                    width: bodyPx(s.railWidth),
+                    flexShrink: 0,
+                    display: "flex",
+                    flexDirection: "column",
+                    alignItems: "center",
+                  }}
+                >
+                  <div
+                    style={{
+                      width: lineThickness,
+                      height: bodyPx(6),
+                      backgroundColor: idx === 0 ? "transparent" : theme.accent_color,
+                      flexShrink: 0,
+                    }}
+                  />
+                  <div
+                    style={{
+                      width: dotSize,
+                      height: dotSize,
+                      borderRadius: "50%",
+                      backgroundColor: theme.primary_color,
+                      border: `${Math.max(2, bodyPx(3))}px solid ${theme.surface_color}`,
+                      boxShadow: `0 0 0 ${Math.max(2, bodyPx(2))}px ${theme.accent_color}`,
+                      boxSizing: "border-box",
+                      flexShrink: 0,
+                    }}
+                  />
+                  <div
+                    data-connector={hasNext ? idx + 1 : undefined}
+                    style={{
+                      width: lineThickness,
+                      flex: 1,
+                      backgroundColor: hasNext ? theme.accent_color : "transparent",
+                      marginBottom: hasNext ? -bodyPx(s.rowGap) : 0,
+                      ...(hasNext && nextConnOpacity < 1 ? { opacity: nextConnOpacity } : {}),
+                    }}
+                  />
+                </div>
+
+                <div
+                  style={{
+                    flex: 1,
+                    minWidth: 0,
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: bodyPx(s.textGap),
+                  }}
+                >
+                  <div
+                    style={{
+                      fontSize: bodyTextPx(s.periodFontSize),
+                      fontWeight: 700,
+                      lineHeight: s.periodLineHeight,
+                      color: theme.primary_color,
+                      overflowWrap: "anywhere",
+                    }}
+                  >
+                    {m.period}
+                  </div>
+                  <div
+                    style={{
+                      fontSize: bodyTextPx(s.itemTitleFontSize),
+                      fontWeight: 700,
+                      lineHeight: s.itemTitleLineHeight,
+                      color: theme.text_color,
+                      overflowWrap: "anywhere",
+                    }}
+                  >
+                    {m.title}
+                  </div>
+                  {m.description?.trim() && (
+                    <div
+                      style={{
+                        fontSize: bodyTextPx(s.descFontSize),
+                        lineHeight: s.descLineHeight,
+                        color: theme.muted_text_color,
+                        overflowWrap: "anywhere",
+                      }}
+                    >
+                      {m.description}
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })}
         </div>
       )}
     </div>
