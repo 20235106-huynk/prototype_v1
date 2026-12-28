@@ -67,6 +67,18 @@ Làm theo hướng dẫn từng lệnh trong [infra/runpod/README.md](../infra/r
    ```bash
    make prod-up
    ```
+4. **Giới hạn RAM & Kiểm tra trạng thái container**:
+   - `docker-compose.prod.yml` đặt `mem_limit` cho từng container ứng dụng: `renderer` `3000m`, `api` `1536m`, `worker` `1536m`, `web` `512m` (`api` và `worker` chạy tiến trình con đọc file nên cần trần RAM đủ cho file nặng).
+   - Xem trạng thái healthcheck của các container:
+     ```bash
+     docker compose -f docker-compose.prod.yml ps
+     docker stats
+     ```
+     Lưu ý: Docker Compose chỉ đánh dấu `unhealthy` ở cột trạng thái chứ không tự khởi động lại container `unhealthy`.
+   - Kiểm tra nhanh API cùng kết nối PostgreSQL và Redis (trả `200` khi cả hai thông, `503` khi một phần lỗi):
+     ```bash
+     curl -i https://tenmien.com/health
+     ```
 
 ### Bước 4: Việc phải làm khi đưa link chia sẻ video và chức năng xóa bài lên
 - [ ] **Chuyển và xóa file cũ ở bucket công khai**, nếu server đã có dữ liệu từ trước khi có bucket riêng tư. Trước khi chạy code mới, chép `lectures/*/videos/`, `lectures/*/visuals/`, `lectures/*/audio/`, `curricula/` và toàn bộ `materials/` (kể cả `materials/*/*/images/`) sang `lecture-private` với đúng khóa cũ; mở thử vài file rồi mới xóa bản ở `lecture-assets`. Chưa chuyển thì video, hình, lời đọc và tài liệu cũ không mở được; chưa xóa thì ai có URL cũ vẫn xem được.
