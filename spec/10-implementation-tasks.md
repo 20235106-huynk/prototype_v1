@@ -1233,10 +1233,10 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/web/src/features/slide-studio/SlideImageBox.tsx`
   - `apps/web/src/lib/api/`
 - **Checklist triển khai & Review PR**:
-  - [ ] Nút **Sửa hình** chỉ hiện khi `image_source = "drawn"`; mỗi `kind` có ô nhập riêng, tên ô bằng tiếng Việt
-  - [ ] Vẽ lại sau khi ngừng gõ; lỗi hiện ngay tại ô sai và hình cũ còn nguyên
-  - [ ] Vẫn thay được bằng hình của giáo viên hoặc hình AI
-  - [ ] Ở gói môn có `figure_kinds`, nút **Tạo bằng AI** kèm lời nhắc hình có thể sai chi tiết
+  - [x] Nút **Sửa hình** chỉ hiện khi `image_source = "drawn"`; mỗi `kind` có ô nhập riêng, tên ô bằng tiếng Việt
+  - [x] Vẽ lại sau khi ngừng gõ; lỗi hiện ngay tại ô sai và hình cũ còn nguyên
+  - [x] Vẫn thay được bằng hình của giáo viên hoặc hình AI
+  - [x] Ở gói môn có `figure_kinds`, nút **Tạo bằng AI** kèm lời nhắc hình có thể sai chi tiết
   - [ ] Review PR: Một người không biết lập trình tự đổi được góc nghiêng và trị số điện trở
 
 ---

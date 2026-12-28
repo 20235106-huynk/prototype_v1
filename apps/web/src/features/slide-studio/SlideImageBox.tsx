@@ -15,6 +15,7 @@ export function SlideImageBox({
   aiDisabled,
   creating = false,
   unsavedNew = false,
+  warnAiFigure = false,
   onHintChange,
   onCreate,
   onAttach,
@@ -33,16 +34,16 @@ export function SlideImageBox({
   creating?: boolean;
   /** Slide mới chưa lưu: khóa tạo và thêm hình tới khi lưu xong. */
   unsavedNew?: boolean;
+  /** Gói môn có hình khoa học: nhắc giáo viên khi dùng hình AI. */
+  warnAiFigure?: boolean;
   onHintChange: (text: string) => void;
   onCreate: () => void;
   onAttach: (file: File) => void;
   onRemove: () => void;
-  onUpdateFigure: (figure: Figure) => void;
+  onUpdateFigure: (figure: Figure) => Promise<void>;
 }) {
   const hasImage = Boolean(slide.image_url || slide.image_key || slide.figure);
 
-  // TODO(PR-FE-17): Gói môn có figure_kinds thì nút tạo bằng AI kèm lời nhắc hình có thể sai chi
-  //   tiết.
   // TODO(PR-LIB-06): Thêm nút mở ElementLibraryModal để chọn hình có sẵn của môn.
   return (
     <div className="space-y-2 rounded-xl border border-border bg-canvas-subtle p-3">
@@ -67,12 +68,7 @@ export function SlideImageBox({
         />
       </div>
       {slide.image_source === "drawn" && slide.figure && (
-        <FigureEditor
-          key={slide.slide_id}
-          figure={slide.figure}
-          disabled={disabled}
-          onSave={onUpdateFigure}
-        />
+        <FigureEditor key={slide.slide_id} figure={slide.figure} onSave={onUpdateFigure} />
       )}
       <div className="flex flex-wrap items-center gap-2">
         <Button
@@ -89,6 +85,11 @@ export function SlideImageBox({
           <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={onRemove}>
             Gỡ hình
           </Button>
+        )}
+        {warnAiFigure && (
+          <span className="text-xs text-fg-muted">
+            Hình AI có thể sai chi tiết, không nên dùng cho sơ đồ cần số liệu chính xác.
+          </span>
         )}
       </div>
       <p className="text-xs text-fg-muted">

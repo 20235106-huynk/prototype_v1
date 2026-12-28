@@ -6,10 +6,13 @@ import type { Lecture } from "@lecture/design-system";
 import type { LectureState } from "@/features/lecture-workspace/use-lecture";
 import { isSlideLocked, writingWholeLecture } from "@/features/lecture-workspace/writing";
 import { uncheckedSlides } from "@/features/presenter/presenting";
+import { usePacks } from "@/features/subject-packs/use-packs";
 import {
+  ApiError,
   attachImage,
   createImages,
   downloadPptx,
+  getLecture,
   removeImage,
   restoreDeck,
   restoreSlide,
@@ -22,6 +25,7 @@ import { useAction } from "@/lib/use-action";
 import { useFreshImages } from "@/lib/use-fresh-images";
 import { Alert } from "@/ui";
 import { isNewSlide } from "./deck-actions";
+import { sameFigure } from "./figure-form";
 import { SlideStudio } from "./SlideStudio";
 import type { DeckDraftState } from "./use-deck-draft";
 
@@ -40,6 +44,11 @@ export function SlideStep({
   const runningRef = useRef(false);
   const confirmedUncheckedDownloadRef = useRef(false);
   const [creatingImages, setCreatingImages] = useState(false);
+  const lectureRef = useRef(lecture);
+  lectureRef.current = lecture;
+  const { packs } = usePacks();
+  const subjectPack = packs.find((p) => p.id === lecture.subject_pack);
+  const warnAiFigure = (subjectPack?.standards?.figure_kinds?.length ?? 0) > 0;
 
   const deck = draft.deck;
   if (!deck) return <p className="text-sm text-fg-muted">Bài này chưa có slide.</p>;
@@ -103,6 +112,7 @@ export function SlideStep({
         isSlideLocked={(slideId) => isSlideLocked(lecture, slideId)}
         aiBusy={lecture.active_run !== null}
         hasPreviousDeck={lecture.has_previous_deck}
+        warnAiFigure={warnAiFigure}
         onSave={() => void draft.flush()}
         onKeepMine={draft.keepMine}
         onDiscardConflicted={draft.discardConflicted}
@@ -160,14 +170,50 @@ export function SlideStep({
             state.setLecture(await removeImage(token, lecture.id, slideId));
           })
         }
-        onUpdateFigure={(slideId, figure) =>
-          run(async () => {
-            const content_version = await saveFirst();
-            state.setLecture(
-              await updateFigure(token, lecture.id, slideId, { content_version, figure })
+        onUpdateFigure={async (slideId, figure) => {
+          const initialFigure = lectureRef.current.deck?.slides.find(
+            (s) => s.slide_id === slideId
+          )?.figure;
+          let content_version = await saveFirst();
+          for (let attempt = 0; attempt < 3; attempt += 1) {
+            const latestSlide = lectureRef.current.deck?.slides.find(
+              (s) => s.slide_id === slideId
             );
-          })
-        }
+            if (!latestSlide || latestSlide.image_source !== "drawn") return;
+            try {
+              const updated = await updateFigure(token, lecture.id, slideId, {
+                content_version,
+                figure,
+              });
+              lectureRef.current = updated;
+              state.setLecture(updated);
+              return;
+            } catch (err) {
+              if (
+                err instanceof ApiError &&
+                err.conflict?.code === "version_conflict" &&
+                attempt < 2
+              ) {
+                const fresh = await getLecture(token, lecture.id);
+                lectureRef.current = fresh;
+                state.setLecture(fresh);
+                const freshSlide = fresh.deck?.slides.find((s) => s.slide_id === slideId);
+                if (
+                  !freshSlide ||
+                  freshSlide.image_source !== "drawn" ||
+                  !freshSlide.figure ||
+                  !initialFigure ||
+                  !sameFigure(freshSlide.figure, initialFigure)
+                ) {
+                  return;
+                }
+                content_version = fresh.content_version;
+                continue;
+              }
+              throw err;
+            }
+          }
+        }}
       />
     </div>
   );

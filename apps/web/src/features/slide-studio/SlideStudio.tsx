@@ -48,6 +48,7 @@ export function SlideStudio({
   isSlideLocked,
   aiBusy,
   hasPreviousDeck,
+  warnAiFigure = false,
   onSave,
   onKeepMine,
   onDiscardConflicted,
@@ -79,6 +80,7 @@ export function SlideStudio({
   isSlideLocked: (slideId: string) => boolean;
   aiBusy: boolean;
   hasPreviousDeck: boolean;
+  warnAiFigure?: boolean;
   onSave: () => void;
   onKeepMine: () => void;
   onDiscardConflicted: () => void;
@@ -90,7 +92,7 @@ export function SlideStudio({
   onCreateImages: (slideIds: string[]) => void;
   onAttachImage: (slideId: string, file: File) => void;
   onRemoveImage: (slideId: string) => void;
-  onUpdateFigure: (slideId: string, figure: Figure) => void;
+  onUpdateFigure: (slideId: string, figure: Figure) => Promise<void>;
 }) {
   const slides = deck.slides;
   // Nhớ cả slide_id và vị trí để không nhảy slide khi nơi khác thêm/xóa phía trước.
@@ -346,6 +348,7 @@ export function SlideStudio({
               aiDisabled={aiBusy || isUnsavedNew}
               creating={creatingImages}
               unsavedNew={isUnsavedNew}
+              warnAiFigure={warnAiFigure}
               onHintChange={(text) =>
                 onDeckChange({
                   ...deck,
@@ -406,6 +409,7 @@ export function SlideStudio({
           disabled={locked || busy}
           aiDisabled={aiBusy}
           creating={creatingImages}
+          warnAiFigure={warnAiFigure}
           onCreate={onCreateImages}
         />
       </CardContent>

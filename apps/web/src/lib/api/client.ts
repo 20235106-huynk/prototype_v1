@@ -10,12 +10,20 @@ import {
 
 export { API_BASE, errorMessage } from "./base";
 
+export interface ServerFieldError {
+  type: string;
+  loc: (string | number)[];
+  msg: string;
+  ctx?: Record<string, unknown>;
+}
+
 /** Lỗi máy chủ trả về. conflict chỉ có khi mã 409 kèm ConflictDetail. */
 export class ApiError extends Error {
   constructor(
     message: string,
     public status: number,
-    public conflict: ConflictDetail | null = null
+    public conflict: ConflictDetail | null = null,
+    public fieldErrors: ServerFieldError[] | null = null
   ) {
     super(message);
   }
@@ -30,7 +38,10 @@ function toApiError(status: number, detail: unknown): ApiError {
   if (conflict) return new ApiError(conflict.message, status, conflict);
   if (typeof detail === "string" && detail) return new ApiError(detail, status);
   if (status === 501) return new ApiError("Tính năng này đang được xây dựng.", status);
-  if (status === 422) return new ApiError("Thông tin chưa hợp lệ, bạn kiểm tra lại.", status);
+  if (status === 422) {
+    const fieldErrors = Array.isArray(detail) ? (detail as ServerFieldError[]) : null;
+    return new ApiError("Thông tin chưa hợp lệ, bạn kiểm tra lại.", status, null, fieldErrors);
+  }
   return new ApiError(`Máy chủ đang gặp lỗi (mã ${status}). Bạn thử lại sau.`, status);
 }
 
