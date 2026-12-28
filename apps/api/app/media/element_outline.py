@@ -496,7 +496,8 @@ def outline_element(element: SlideElement) -> ElementOutline:
             title = f"{element.filename} ({element.language})"
         else:
             title = element.filename or element.language
-        lines = [OutlineLine(element.code, kind="code", label=element.language)]
+        # Ngôn ngữ đã nằm ở tiêu đề khối, không lặp lại ở nhãn đoạn code.
+        lines = [OutlineLine(element.code, kind="code")]
         if element.caption:
             lines.append(OutlineLine(element.caption))
         return ElementOutline(kind=element.type, title=title, lines=tuple(lines))

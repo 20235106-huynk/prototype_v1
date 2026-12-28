@@ -90,6 +90,22 @@ def _rgb(color: str, fallback: str = "808080") -> RGBColor:
     return RGBColor.from_string(code if re.fullmatch("[0-9A-Fa-f]{6}", code) else fallback)
 
 
+def _text_height(
+    paragraphs: list[str],
+    width: float,
+    size: int,
+    char_ratio: float = 0.5,
+) -> float:
+    """Ước lượng chiều cao (inch) của các đoạn chữ ở cỡ `size` (pt) trong khung rộng `width`."""
+    per_line = max(1, int(width * 72 / (size * char_ratio)))
+    lines = sum(
+        max(1, len(textwrap.wrap(line, per_line, drop_whitespace=False)))
+        for paragraph in paragraphs
+        for line in paragraph.split("\n")
+    )
+    return (lines * size * 1.2 + len(paragraphs) * size * 0.3) / 72
+
+
 def fit_font_size(
     paragraphs: list[str],
     width: float,
@@ -104,13 +120,7 @@ def fit_font_size(
     """
     needed = 0.0
     for size in range(max_size, min_size - 1, -1):
-        per_line = max(1, int(width * 72 / (size * char_ratio)))
-        lines = sum(
-            max(1, len(textwrap.wrap(line, per_line, drop_whitespace=False)))
-            for paragraph in paragraphs
-            for line in paragraph.split("\n")
-        )
-        needed = (lines * size * 1.2 + len(paragraphs) * size * 0.3) / 72
+        needed = _text_height(paragraphs, width, size, char_ratio)
         if needed <= height:
             return size, 1.0
     return min_size, max(0.25, height / needed)
@@ -328,7 +338,15 @@ def _split_rows(box: Box, top_share: float) -> tuple[Box, Box]:
     )
 
 
-def _add_bullets(slide, box: Box, items: list[str], theme: ThemeTokens) -> None:
+def _add_bullets(
+    slide,
+    box: Box,
+    items: list[str],
+    theme: ThemeTokens,
+    *,
+    max_size: int = 24,
+    min_size: int = 12,
+) -> None:
     if items:
         _add_text(
             slide,
@@ -336,7 +354,8 @@ def _add_bullets(slide, box: Box, items: list[str], theme: ThemeTokens) -> None:
             [_one_line(item) for item in items],
             color=theme.text_color,
             bullet_color=theme.primary_color,
-            max_size=24,
+            max_size=max_size,
+            min_size=min_size,
         )
 
 
@@ -384,7 +403,15 @@ def _add_formula(slide, box: Box, latex: str, theme: ThemeTokens) -> None:
         )
 
 
-def _add_code(slide, box: Box, code: str, theme: ThemeTokens) -> None:
+def _add_code(
+    slide,
+    box: Box,
+    code: str,
+    theme: ThemeTokens,
+    *,
+    max_size: int | None = None,
+    min_size: int = 10,
+) -> None:
     # Nền code của mọi theme đều tối nên chữ luôn sáng.
     _add_rect(slide, box, theme.code_background, theme.primary_color)
     inner = box.inset(min(0.12, box.w * 0.05, box.h * 0.12))
@@ -392,14 +419,15 @@ def _add_code(slide, box: Box, code: str, theme: ThemeTokens) -> None:
     # Ưu tiên cỡ chữ để dòng dài nhất không bị bẻ, vì bẻ dòng làm rối thụt đầu dòng.
     longest = max(len(line) for line in lines) or 1
     unwrapped = int((inner.w - 0.2) * 72 / (longest * 0.6))
+    cap = max(14, min(20, unwrapped)) if max_size is None else max(min_size, min(max_size, unwrapped))
     _add_text(
         slide,
         inner,
         lines,
         color="#E2E8F0",
         font=MONO_FONT,
-        max_size=max(14, min(20, unwrapped)),
-        min_size=10,
+        max_size=cap,
+        min_size=min_size,
     )
 
 
@@ -452,17 +480,81 @@ def _format_outline_line(line: OutlineLine) -> str:
     return f"{line.label}: {content}" if line.label else content
 
 
-def _outline_weight(outline: ElementOutline) -> int:
-    """Ước lượng độ cao tương đối của một khối dựa theo lượng chữ."""
-    weight = 1 if outline.title else 0
+_CARD_PAD = 0.14
+_PART_GAP = 0.08
+_BLOCK_GAP = 0.18
+
+
+class _ElementPart(NamedTuple):
+    """Một phần xếp dọc bên trong khung khối: title, label, text, code hoặc formula."""
+
+    kind: str
+    lines: list[str]
+
+
+def _element_parts(outline: ElementOutline) -> list[_ElementPart]:
+    """Gom tiêu đề, chữ, công thức và code của khối thành một danh sách phần thống nhất."""
+    parts: list[_ElementPart] = []
+    if outline.title:
+        parts.append(_ElementPart("title", [_one_line(outline.title)]))
+
+    main_formula = (
+        next((line for line in outline.lines if line.kind == "formula"), None)
+        if outline.kind == "formula_legend"
+        else None
+    )
+    text_buf: list[str] = []
+
+    def flush_text() -> None:
+        if text_buf:
+            parts.append(_ElementPart("text", list(text_buf)))
+            text_buf.clear()
+
     for line in outline.lines:
-        if line.kind == "code":
-            weight += max(2, min(10, line.text.count("\n") + 1))
-        elif line.kind == "formula":
-            weight += 2
+        if line is main_formula:
+            flush_text()
+            parts.append(_ElementPart("formula", [line.text]))
+        elif line.kind == "code":
+            flush_text()
+            if line.label:
+                parts.append(_ElementPart("label", [_one_line(line.label)]))
+            parts.append(_ElementPart("code", [line.text]))
         else:
-            weight += max(1, (len(line.label) + len(line.text)) // 55 + 1)
-    return max(2, weight)
+            text_buf.append(_format_outline_line(line))
+    flush_text()
+    return parts
+
+
+def _part_layout(part: _ElementPart, inner_w: float, body_size: int) -> tuple[int, float]:
+    """Trả về (cỡ chữ, chiều cao inch) của một phần trong khung ở mức `body_size`."""
+    if part.kind == "formula":
+        return body_size, min(1.25, max(0.65, body_size / 24 * 1.15))
+    if part.kind == "code":
+        code_lines = part.lines[0].expandtabs(4).strip("\n").split("\n")
+        code_inner_w = max(0.5, inner_w - 0.24)
+        longest = max(len(line) for line in code_lines) or 1
+        unwrapped = int((code_inner_w - 0.2) * 72 / (longest * 0.6))
+        size = max(8, min(body_size, 20, unwrapped))
+        height = _text_height(code_lines, max(0.3, code_inner_w - 0.16), size, 0.6) + 0.34
+        return size, height
+    if part.kind == "title":
+        size = min(20, max(10, body_size - 2))
+    elif part.kind == "label":
+        size = min(18, max(10, body_size - 2))
+    else:
+        size = body_size
+    height = _text_height(part.lines, max(0.3, inner_w - 0.16), size) + 0.10
+    return size, height
+
+
+def _card_layout(
+    parts: list[_ElementPart], width: float, body_size: int
+) -> tuple[list[tuple[int, float]], float]:
+    """Tính cỡ chữ từng phần và tổng chiều cao vừa nội dung của một khung khối."""
+    inner_w = max(0.5, width - 2 * _CARD_PAD)
+    measured = [_part_layout(part, inner_w, body_size) for part in parts]
+    gaps = _PART_GAP * max(0, len(measured) - 1)
+    return measured, 2 * _CARD_PAD + sum(h for _, h in measured) + gaps
 
 
 def _element_notes(outlines: list[ElementOutline]) -> list[str]:
@@ -483,128 +575,115 @@ def _element_notes(outlines: list[ElementOutline]) -> list[str]:
     return notes
 
 
-def _add_element(slide, box: Box, outline: ElementOutline, theme: ThemeTokens) -> None:
+def _add_element(
+    slide,
+    box: Box,
+    parts: list[_ElementPart],
+    measured: list[tuple[int, float]],
+    theme: ThemeTokens,
+) -> None:
     """Vẽ một khối chuyên môn trong khung surface với tiêu đề màu primary."""
     _add_rect(slide, box, theme.surface_color, theme.primary_color)
-    inner = box.inset(min(0.12, box.w * 0.05, box.h * 0.08))
-    body_box = inner
+    if not parts:
+        return
+    pad = min(_CARD_PAD, box.w * 0.05, box.h * 0.08)
+    inner = box.inset(pad)
+    n = len(parts)
+    gap = min(_PART_GAP, inner.h * 0.04) if n > 1 else 0.0
+    usable_h = inner.h - gap * (n - 1)
+    raw_h = sum(h for _, h in measured)
+    scale = min(1.0, usable_h / raw_h) if raw_h > 0 else 1.0
 
-    if outline.title:
-        if outline.lines:
-            title_h = min(0.36, inner.h * 0.28)
-            gap = min(0.06, (inner.h - title_h) * 0.15)
+    cur_y = inner.y
+    for part, (size, h) in zip(parts, measured, strict=True):
+        part_h = h * scale
+        part_box = Box(inner.x, cur_y, inner.w, part_h)
+        if part.kind == "formula":
+            _add_formula(slide, part_box, part.lines[0], theme)
+        elif part.kind == "code":
+            _add_code(slide, part_box, part.lines[0], theme, max_size=size, min_size=8)
+        elif part.kind == "title":
             _add_text(
                 slide,
-                Box(inner.x, inner.y, inner.w, title_h),
-                [_one_line(outline.title)],
+                part_box,
+                part.lines,
                 color=theme.primary_color,
-                max_size=16,
-                min_size=9,
+                max_size=size,
+                min_size=8,
                 bold=True,
             )
-            body_box = Box(inner.x, inner.y + title_h + gap, inner.w, inner.h - title_h - gap)
+        elif part.kind == "label":
+            _add_text(
+                slide,
+                part_box,
+                part.lines,
+                color=theme.accent_color,
+                max_size=size,
+                min_size=8,
+                bold=True,
+            )
         else:
             _add_text(
                 slide,
-                inner,
-                [_one_line(outline.title)],
-                color=theme.primary_color,
-                max_size=16,
-                min_size=9,
-                bold=True,
-            )
-            return
-
-    if not outline.lines:
-        return
-
-    # Công thức chính của formula_legend vẽ bằng _add_formula.
-    if outline.kind == "formula_legend":
-        main_formula = next((line for line in outline.lines if line.kind == "formula"), None)
-        rest = [line for line in outline.lines if line is not main_formula]
-        if main_formula and rest:
-            formula_h = min(1.3, body_box.h * 0.48)
-            gap = min(0.08, (body_box.h - formula_h) * 0.2)
-            _add_formula(
-                slide,
-                Box(body_box.x, body_box.y, body_box.w, formula_h),
-                main_formula.text,
-                theme,
-            )
-            rest_box = Box(
-                body_box.x,
-                body_box.y + formula_h + gap,
-                body_box.w,
-                body_box.h - formula_h - gap,
-            )
-            _add_text(
-                slide,
-                rest_box,
-                [_format_outline_line(line) for line in rest],
+                part_box,
+                part.lines,
                 color=theme.text_color,
-                max_size=16,
+                max_size=size,
                 min_size=8,
             )
-        elif main_formula:
-            _add_formula(slide, body_box, main_formula.text, theme)
-        return
+        cur_y += part_h + gap
 
-    # Khối có đoạn code dùng _add_code.
-    if any(line.kind == "code" for line in outline.lines):
-        weights = [
-            max(2, min(10, line.text.count("\n") + 1)) if line.kind == "code" else 1
-            for line in outline.lines
-        ]
-        n = len(outline.lines)
-        gap = min(0.08, body_box.h * 0.04) if n > 1 else 0.0
-        usable_h = body_box.h - gap * (n - 1)
-        total_w = sum(weights)
-        cur_y = body_box.y
-        for line, weight in zip(outline.lines, weights, strict=True):
-            h = usable_h * (weight / total_w)
-            part = Box(body_box.x, cur_y, body_box.w, h)
-            if line.kind == "code":
-                if line.label and outline.kind != "code_spotlight":
-                    label_h = min(0.24, h * 0.3)
-                    label_gap = min(0.04, (h - label_h) * 0.15)
-                    _add_text(
-                        slide,
-                        Box(part.x, part.y, part.w, label_h),
-                        [_one_line(line.label)],
-                        color=theme.accent_color,
-                        max_size=13,
-                        min_size=8,
-                        bold=True,
-                    )
-                    _add_code(
-                        slide,
-                        Box(part.x, part.y + label_h + label_gap, part.w, h - label_h - label_gap),
-                        line.text,
-                        theme,
-                    )
-                else:
-                    _add_code(slide, part, line.text, theme)
-            else:
-                _add_text(
-                    slide,
-                    part,
-                    [_format_outline_line(line)],
-                    color=theme.text_color,
-                    max_size=15,
-                    min_size=8,
-                )
-            cur_y += h + gap
-        return
 
-    paragraphs = [_format_outline_line(line) for line in outline.lines]
-    _add_text(
-        slide,
-        body_box,
-        paragraphs,
-        color=theme.text_color,
-        max_size=18,
-        min_size=8,
-    )
+def _add_elements_and_bullets(
+    slide,
+    box: Box,
+    outlines: list[ElementOutline],
+    bullets: list[str],
+    theme: ThemeTokens,
+) -> None:
+    """Chọn cỡ chữ lớn nhất vừa khung, rồi xếp các khối và gạch đầu dòng từ trên xuống."""
+    all_parts = [_element_parts(outline) for outline in outlines]
+    bullet_lines = [_one_line(item) for item in bullets]
+    num_blocks = len(all_parts) + (1 if bullet_lines else 0)
+    block_gap = min(_BLOCK_GAP, box.h * 0.04) if num_blocks > 1 else 0.0
+    total_gaps = block_gap * max(0, num_blocks - 1)
+
+    chosen_size = 8
+    chosen_cards: list[tuple[list[tuple[int, float]], float]] = []
+    chosen_bullets_h = 0.0
+
+    for size in range(24, 7, -1):
+        cards = [_card_layout(parts, box.w, size) for parts in all_parts]
+        bullets_h = (
+            _text_height(bullet_lines, max(0.3, box.w - 0.16 - 0.3), size) + 0.10
+            if bullet_lines
+            else 0.0
+        )
+        total_h = sum(h for _, h in cards) + bullets_h + total_gaps
+        chosen_size, chosen_cards, chosen_bullets_h = size, cards, bullets_h
+        if total_h <= box.h:
+            break
+
+    usable_h = box.h - total_gaps
+    raw_total = sum(h for _, h in chosen_cards) + chosen_bullets_h
+    scale = min(1.0, usable_h / raw_total) if raw_total > 0 else 1.0
+
+    cur_y = box.y
+    for parts, (measured, card_h) in zip(all_parts, chosen_cards, strict=True):
+        h = card_h * scale
+        _add_element(slide, Box(box.x, cur_y, box.w, h), parts, measured, theme)
+        cur_y += h + block_gap
+
+    if bullet_lines:
+        h = chosen_bullets_h * scale
+        _add_bullets(
+            slide,
+            Box(box.x, cur_y, box.w, h),
+            bullets,
+            theme,
+            max_size=chosen_size,
+            min_size=8,
+        )
 
 
 def _add_body(
@@ -660,33 +739,8 @@ def _add_body(
             return
 
     if outlines:
-        has_more = bool(items or any(columns))
-        if has_more:
-            elem_weight = sum(_outline_weight(o) for o in outlines)
-            text_weight = sum(
-                max(1, len(item) // 55 + 1)
-                for item in (*items, *spec.left_column, *spec.right_column)
-            )
-            share = min(0.75, max(0.35, elem_weight / max(1, elem_weight + text_weight)))
-            gap = min(GAP, box.h * 0.06)
-            elem_h = (box.h - gap) * share
-            elem_box = Box(box.x, box.y, box.w, elem_h)
-            box = Box(box.x, box.y + elem_h + gap, box.w, box.h - elem_h - gap)
-        else:
-            elem_box = box
-
-        n = len(outlines)
-        gap = min(0.14, elem_box.h * 0.04) if n > 1 else 0.0
-        usable_h = elem_box.h - gap * (n - 1)
-        weights = [_outline_weight(o) for o in outlines]
-        total_w = sum(weights)
-        cur_y = elem_box.y
-        for outline, weight in zip(outlines, weights, strict=True):
-            h = usable_h * (weight / total_w)
-            _add_element(slide, Box(elem_box.x, cur_y, elem_box.w, h), outline, theme)
-            cur_y += h + gap
-        if not has_more:
-            return
+        _add_elements_and_bullets(slide, box, outlines, items, theme)
+        return
 
     if any(columns):
         if items:
