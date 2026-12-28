@@ -1,8 +1,8 @@
 "use client";
 
-/** Bước Slide: giữ bản đang sửa và gọi máy chủ để lưu, khôi phục, thêm hình, tải PowerPoint. */
-import React, { useEffect, useRef, useState } from "react";
-import type { Lecture, SaveDeckPayload, SlideDeckSpec } from "@lecture/design-system";
+/** Bước Slide: dùng bản nháp tự lưu và gọi máy chủ để khôi phục, thêm hình, tải PowerPoint. */
+import React from "react";
+import type { Lecture } from "@lecture/design-system";
 import type { LectureState } from "@/features/lecture-workspace/use-lecture";
 import { isSlideLocked, writingWholeLecture } from "@/features/lecture-workspace/writing";
 import {
@@ -13,7 +13,6 @@ import {
   restoreDeck,
   restoreSlide,
   rewriteSlide,
-  saveDeck,
   updateFigure,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -21,48 +20,38 @@ import { saveFile } from "@/lib/download";
 import { useAction } from "@/lib/use-action";
 import { useFreshImages } from "@/lib/use-fresh-images";
 import { Alert } from "@/ui";
-import { mergeDeck } from "./merge-deck";
-import { toSaveDeckPayload } from "./save-payload";
 import { SlideStudio } from "./SlideStudio";
+import type { DeckDraftState } from "./use-deck-draft";
 
-export function SlideStep({ state, lecture }: { state: LectureState; lecture: Lecture }) {
+export function SlideStep({
+  state,
+  lecture,
+  draft,
+}: {
+  state: LectureState;
+  lecture: Lecture;
+  draft: DeckDraftState;
+}) {
   const { token, refreshUser } = useAuth();
-  const [deck, setDeck] = useState<SlideDeckSpec | null>(lecture.deck);
   const { busy, error, run } = useAction();
   const renderImage = useFreshImages(state.refreshImages);
 
-  // Bản mà chỗ đang sửa bắt đầu từ đó. So với nó để biết giáo viên đã sửa gì.
-  const baseDeck = useRef(lecture.deck);
-
-  // Slide trên máy chủ đổi (ví dụ AI vừa xong một slide) thì gộp vào, giữ chữ chưa lưu.
-  const serverDeck = JSON.stringify(lecture.deck);
-  useEffect(() => {
-    const base = baseDeck.current;
-    const server: SlideDeckSpec | null = JSON.parse(serverDeck);
-    baseDeck.current = server;
-    setDeck((local) => mergeDeck(base, local, server));
-  }, [serverDeck]);
-
+  const deck = draft.deck;
   if (!deck) return <p className="text-sm text-fg-muted">Bài này chưa có slide.</p>;
-
-  const dirty = JSON.stringify(deck) !== serverDeck;
-  const payload: SaveDeckPayload = toSaveDeckPayload(deck, lecture.content_version);
 
   /** Lưu chỗ đang sửa trước, để lệnh chạy sau đó không làm mất. Trả content_version mới nhất. */
   const saveFirst = async () => {
-    if (!dirty) return lecture.content_version;
-    const saved = await saveDeck(token, lecture.id, payload);
-    // Phần vừa gửi đã lưu xong; chỉ chữ gõ thêm trong lúc chờ mới còn là chưa lưu.
-    baseDeck.current = deck;
-    state.setLecture(saved);
-    return saved.content_version;
+    const result = await draft.flush();
+    if (!result.ok) {
+      throw new Error(result.error ?? "Chưa lưu được slide. Bạn kiểm tra lại trước khi tiếp tục.");
+    }
+    return draft.getContentVersion();
   };
 
   /** Bỏ chỗ chưa lưu rồi tải bản mới (giáo viên đã xác nhận). */
   const discardAndReload = () => {
-    baseDeck.current = lecture.deck;
-    setDeck(lecture.deck);
-    state.reload();
+    draft.resetToServer();
+    void state.reload();
   };
 
   /** Lưu, chạy một lệnh AI rồi tải lại để thấy tiến độ. */
@@ -86,18 +75,24 @@ export function SlideStep({ state, lecture }: { state: LectureState; lecture: Le
         </Alert>
       )}
       <SlideStudio
+        lectureId={lecture.id}
         deck={deck}
-        onDeckChange={setDeck}
+        onDeckChange={draft.change}
         renderImage={renderImage}
         showCitations={lecture.render_options?.slide.show_citations ?? true}
         estimate={state.estimate}
-        dirty={dirty}
+        dirty={draft.dirty}
+        saving={draft.saving}
+        saveError={draft.error}
+        hasConflict={draft.hasConflict}
         busy={busy}
         locked={writingWholeLecture(lecture)}
         isSlideLocked={(slideId) => isSlideLocked(lecture, slideId)}
         aiBusy={lecture.active_run !== null}
         hasPreviousDeck={lecture.has_previous_deck}
-        onSave={() => run(saveFirst)}
+        onSave={() => void draft.flush()}
+        onKeepMine={draft.keepMine}
+        onDiscardConflicted={draft.discardConflicted}
         onReload={discardAndReload}
         onRestore={() =>
           run(async () => {

@@ -22,18 +22,24 @@ import { SlideFields } from "./SlideFields";
 import { SlideImageBox } from "./SlideImageBox";
 
 export function SlideStudio({
+  lectureId,
   deck,
   onDeckChange,
   renderImage,
   showCitations,
   estimate,
   dirty,
+  saving,
+  saveError,
+  hasConflict,
   busy,
   locked,
   isSlideLocked,
   aiBusy,
   hasPreviousDeck,
   onSave,
+  onKeepMine,
+  onDiscardConflicted,
   onReload,
   onRestore,
   onRestoreSlide,
@@ -44,12 +50,16 @@ export function SlideStudio({
   onRemoveImage,
   onUpdateFigure,
 }: {
+  lectureId: string;
   deck: SlideDeckSpec;
   onDeckChange: (next: SlideDeckSpec) => void;
   renderImage?: SlideCanvasProps["renderImage"];
   showCitations: boolean;
   estimate: LectureEstimate | null;
   dirty: boolean;
+  saving: boolean;
+  saveError: string | null;
+  hasConflict: boolean;
   busy: boolean;
   /** AI đang ghi lại toàn bộ slide nên khóa cả bộ. */
   locked: boolean;
@@ -58,6 +68,8 @@ export function SlideStudio({
   aiBusy: boolean;
   hasPreviousDeck: boolean;
   onSave: () => void;
+  onKeepMine: () => void;
+  onDiscardConflicted: () => void;
   onReload: () => void;
   onRestore: () => void;
   onRestoreSlide: (slideId: string) => void;
@@ -91,8 +103,12 @@ export function SlideStudio({
     }
   }
 
-  // TODO(PR-FE-12): Tự lưu sau khi ngừng gõ; gặp 409 thì mời tải bản mới, không làm mất chữ đang
-  //   gõ.
+  function confirmRestore() {
+    if (window.confirm("Khôi phục bộ slide trước sẽ thay bộ slide hiện tại. Tiếp tục?")) {
+      onRestore();
+    }
+  }
+
   function updateSlide(patch: Partial<SlideSpec>) {
     onDeckChange({
       ...deck,
@@ -105,6 +121,22 @@ export function SlideStudio({
       <CardContent className="space-y-5">
         {locked && (
           <p className="text-sm text-fg-muted">Hệ thống đang soạn, bạn chờ xong rồi sửa tiếp.</p>
+        )}
+        {hasConflict && (
+          <Alert variant="warning" title="Slide đã được đổi ở nơi khác">
+            <p>
+              Trong lúc bạn sửa, slide đã thay đổi ở nơi khác. Bạn muốn giữ bản đang sửa hay bỏ
+              để xem bản mới?
+            </p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <Button type="button" size="sm" onClick={onKeepMine}>
+                Giữ bản đang sửa
+              </Button>
+              <Button type="button" size="sm" variant="secondary" onClick={onDiscardConflicted}>
+                Bỏ, xem bản mới
+              </Button>
+            </div>
+          </Alert>
         )}
         <div className="flex flex-wrap items-center gap-2">
           <Select
@@ -125,14 +157,33 @@ export function SlideStudio({
               </option>
             ))}
           </Select>
-          <Button type="button" loading={busy} disabled={!dirty || locked} onClick={onSave}>
-            {dirty ? "Lưu" : "Đã lưu"}
-          </Button>
+          {saving ? (
+            <span className="text-xs text-fg-muted">Đang lưu…</span>
+          ) : saveError ? (
+            <>
+              <span className="text-xs text-danger">Chưa lưu được</span>
+              <Button type="button" size="sm" variant="secondary" disabled={locked} onClick={onSave}>
+                Lưu lại
+              </Button>
+            </>
+          ) : dirty ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              disabled={locked || hasConflict}
+              onClick={onSave}
+            >
+              Lưu
+            </Button>
+          ) : (
+            <span className="text-xs text-fg-muted">Đã lưu</span>
+          )}
           <Button type="button" variant="ghost" onClick={confirmReload}>
             Tải bản mới
           </Button>
           {hasPreviousDeck && (
-            <Button type="button" variant="secondary" disabled={locked} onClick={onRestore}>
+            <Button type="button" variant="secondary" disabled={locked} onClick={confirmRestore}>
               Khôi phục bộ slide trước
             </Button>
           )}
@@ -144,6 +195,7 @@ export function SlideStudio({
             Công thức Toán và hình khoa học trong file .pptx là ảnh PNG.
           </span>
         </div>
+        {saveError && <Alert variant="danger">Chưa lưu được: {saveError}</Alert>}
 
         {/* TODO(PR-FE-06): Thêm nút thêm, nhân bản, chuyển trái/phải, xóa (khóa khi còn 1 slide);
             đánh lại slide_number, giữ slide_id (slide mới để trống), chuyển selectedIdx theo. */}
@@ -201,6 +253,9 @@ export function SlideStudio({
               </p>
             )}
             <GroundingPanel
+              key={`${slide.slide_id}:${slide.source_section_ids.join(",")}`}
+              lectureId={lectureId}
+              slideId={slide.slide_id}
               trust={slide}
               onMarkReviewed={() => updateSlide({ teacher_reviewed: true })}
             />

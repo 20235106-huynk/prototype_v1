@@ -425,6 +425,12 @@ class SourceSection(BaseModel):
     page_end: int | None = None
 
 
+class SlideSource(SourceSection):
+    """Một mục tài liệu mà slide tham chiếu, kèm nội dung gốc."""
+
+    content: str
+
+
 class CancelledRun(LectureRun):
     """Kết quả của nút Dừng."""
 

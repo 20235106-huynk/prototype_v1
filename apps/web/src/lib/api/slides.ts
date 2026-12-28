@@ -5,6 +5,7 @@ import type {
   Lecture,
   RunAccepted,
   SaveDeckPayload,
+  SlideSource,
   UpdateFigurePayload,
 } from "@lecture/design-system";
 import { apiFetch, apiFetchBlob, form, json } from "./client";
@@ -70,6 +71,10 @@ export function updateFigure(
     json("PUT", payload),
     token
   );
+}
+
+export function getSlideSources(token: string, id: string, slideId: string) {
+  return apiFetch<SlideSource[]>(`/lectures/${id}/slides/${slideId}/sources`, {}, token);
 }
 
 export function downloadPptx(token: string, id: string) {
