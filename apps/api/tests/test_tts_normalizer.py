@@ -4,6 +4,7 @@ import pytest
 
 from app.core.config import settings
 from app.media import TTSService
+from app.media.tts import Speech
 from app.media.tts_normalizer import normalize_for_tts
 
 
@@ -55,7 +56,7 @@ async def test_synthesize_sends_normalized_text(monkeypatch, provider, method):
 
     async def fake_send(self, **kwargs):
         sent.update(kwargs)
-        return b"audio", "wav"
+        return Speech(b"audio", "wav")
 
     monkeypatch.setattr(settings, "TTS_MOCK_MODE", False)
     monkeypatch.setattr(settings, "TTS_PROVIDER", provider)

@@ -35,7 +35,7 @@ from app.media import (
     remotion_client,
 )
 from app.media.slide_spec import BackgroundMotif
-from app.media.tts import audio_duration_sec
+from app.media.tts import Speech, audio_duration_sec
 from app.workers import common
 from app.workers.runs import video as video_worker
 from tests.conftest import auth_headers, needs_ffmpeg
@@ -795,8 +795,8 @@ async def test_mp3_narration_is_never_cut(
     mp3 = subprocess.run(encode, input=wav, capture_output=True, check=True).stdout
     durations: list[float] = []
 
-    async def synthesize(self: TTSService, **_options: Any) -> tuple[bytes, str]:
-        return mp3, "mp3"
+    async def synthesize(self: TTSService, **_options: Any) -> Speech:
+        return Speech(mp3, "mp3")
 
     async def render(self: RemotionClient, deck: SlideDeckSpec, render_options: dict) -> bytes:
         durations.extend(slide.estimated_duration_sec for slide in deck.slides)

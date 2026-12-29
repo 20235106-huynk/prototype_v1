@@ -36,6 +36,8 @@ from app.domains.lectures.narration import slides_to_narrate, voice_slide
 from app.domains.lectures.source import narration_source_hash
 from app.main import app
 from app.media import RemotionClient, SlideDeckSpec, TTSService
+from app.media.slide_spec import Caption
+from app.media.tts import Speech
 from app.workers import common
 from app.workers.runs import narration as narration_worker
 from app.workers.runs import video as video_worker
@@ -593,8 +595,8 @@ async def test_unreadable_voice_is_neither_saved_nor_charged(
     lecture = await _lecture(db_session, normal_user, _deck("Một"))
     voices = [b"not audio", TTSService._build_mock_wav(duration_sec=2.0)]
 
-    async def synthesize(self: TTSService, **_options: Any) -> tuple[bytes, str]:
-        return voices.pop(0), "wav"
+    async def synthesize(self: TTSService, **_options: Any) -> Speech:
+        return Speech(voices.pop(0), "wav")
 
     monkeypatch.setattr(TTSService, "synthesize", synthesize)
 
@@ -704,6 +706,39 @@ async def test_video_is_built_from_the_snapshot(
     assert await video_worker.run_video({}, str(second.id)) == "completed"
     assert sorted(spoken) == ["Hai", "Hai mới", "Một"]
     assert await get_private_storage().download_bytes(job.video_key) == b"mp4 1"
+
+
+async def test_video_subtitles_follow_the_voice(
+    sessions: Sessions,
+    committed_user: User,
+    rendered: list[SlideDeckSpec],
+    monkeypatch: pytest.MonkeyPatch,
+):
+    texts: list[str] = []
+
+    async def synthesize(self: TTSService, *, text: str, **_options: Any) -> Speech:
+        texts.append(text)
+        # Slide "Hai" giống âm thanh từ worker bản cũ: không có mốc.
+        captions = [Caption(text=text, start=0.0, end=1.8)] if text == "Một" else None
+        # Hai đoạn dài khác nhau để mã âm thanh cũng khác nhau.
+        wav = TTSService._build_mock_wav(duration_sec=2.0 if captions else 3.0)
+        return Speech(wav, "wav", captions)
+
+    monkeypatch.setattr(TTSService, "synthesize", synthesize)
+    async with sessions() as db:
+        lecture = await _lecture(db, committed_user, _deck("Một", "Hai"))
+
+    # Lần hai lấy lại âm thanh đã lưu mà vẫn có phụ đề khớp giọng.
+    for _ in range(2):
+        job = await _start(sessions, lecture, RunKind.VIDEO, {"video": VIDEO})
+        assert await video_worker.run_video({}, str(job.id)) == "completed"
+        snapshot = (await _get(sessions, job)).deck_snapshot
+        assert all("captions" not in slide for slide in snapshot["slides"])
+
+    assert sorted(texts) == ["Hai", "Một"]
+    assert [[slide.captions for slide in deck.slides] for deck in rendered] == [
+        [[Caption(text="Một", start=0.0, end=1.8)], None]
+    ] * 2
 
 
 async def test_failed_video_is_refunded(

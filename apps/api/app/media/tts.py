@@ -3,13 +3,22 @@ import io
 import math
 import struct
 import wave
+from typing import NamedTuple
 
 import httpx
 
 from app.core.config import settings
 from app.core.runpod import RunpodQueueClient
+from app.media.captions import pair_captions, sentences_for_tts
 from app.media.ffmpeg import run_ffmpeg
+from app.media.slide_spec import Caption
 from app.media.tts_normalizer import normalize_for_tts
+
+
+class Speech(NamedTuple):
+    data: bytes
+    ext: str
+    captions: list[Caption] | None = None
 
 
 async def audio_duration_sec(audio: bytes) -> float:
@@ -52,53 +61,64 @@ class TTSService:
         language: str = "vi",
         speech_rate: float = 1.0,
         fallback_duration_sec: float = 4.0,
-    ) -> tuple[bytes, str]:
-        text = normalize_for_tts(text, language)
+    ) -> Speech:
+        normalized = normalize_for_tts(text, language)
         rate = max(0.75, min(1.35, speech_rate))
         if settings.TTS_MOCK_MODE:
             duration = max(2.0, min(12.0, fallback_duration_sec / rate))
-            return self._build_mock_wav(duration_sec=duration), "wav"
+            return Speech(self._build_mock_wav(duration_sec=duration), "wav")
 
         chosen_voice = voice or settings.TTS_DEFAULT_VOICE
         if settings.TTS_PROVIDER == "runpod_queue":
+            pairs = sentences_for_tts(text, language)
             return await self._via_runpod_queue(
-                text=text, voice=chosen_voice, language=language, speech_rate=rate
+                text=normalized,
+                sentences=pairs,
+                voice=chosen_voice,
+                language=language,
+                speech_rate=rate,
             )
 
         return await self._via_openai_http(
-            text=text, voice=chosen_voice, language=language, speech_rate=rate
+            text=normalized, voice=chosen_voice, language=language, speech_rate=rate
         )
 
     async def _via_runpod_queue(
         self,
         *,
         text: str,
+        sentences: list[tuple[str, str]] | None = None,
         voice: str,
         language: str,
         speech_rate: float,
-    ) -> tuple[bytes, str]:
+    ) -> Speech:
         client = RunpodQueueClient(
             endpoint_base_url=settings.TTS_BASE_URL,
             api_key=settings.effective_tts_api_key,
         )
-        output = await client.run_and_wait(
-            {
-                "text": text,
-                "voice": voice,
-                "language": language,
-                "speed": speech_rate,
-                "format": "wav",
-            }
-        )
-        # TODO(PR-AI-04): Lấy thêm captions (mốc thời gian phụ đề) do worker trả về, nếu có.
+        payload: dict[str, object] = {
+            "text": text,
+            "voice": voice,
+            "language": language,
+            "speed": speech_rate,
+            "format": "wav",
+        }
+        if sentences:
+            payload["sentences"] = [spoken for _, spoken in sentences]
+        output = await client.run_and_wait(payload)
         ext = str(output.get("format", "wav")).lower()
+        captions = (
+            pair_captions([raw for raw, _ in sentences], output["segments"])
+            if sentences and "segments" in output
+            else None
+        )
         if output.get("audio_base64"):
-            return base64.b64decode(output["audio_base64"]), ext
+            return Speech(base64.b64decode(output["audio_base64"]), ext, captions)
         if output.get("audio_url"):
             async with httpx.AsyncClient(timeout=60.0) as http:
                 resp = await http.get(output["audio_url"])
                 resp.raise_for_status()
-                return resp.content, ext
+                return Speech(resp.content, ext, captions)
         raise ValueError(f"Unexpected Runpod TTS payload keys: {list(output.keys())}")
 
     async def _via_openai_http(
@@ -108,7 +128,7 @@ class TTSService:
         voice: str,
         language: str,
         speech_rate: float,
-    ) -> tuple[bytes, str]:
+    ) -> Speech:
         headers = {"Content-Type": "application/json"}
         if settings.effective_tts_api_key:
             headers["Authorization"] = f"Bearer {settings.effective_tts_api_key}"
@@ -127,7 +147,7 @@ class TTSService:
             resp.raise_for_status()
             content_type = resp.headers.get("content-type", "")
             ext = "mp3" if "mpeg" in content_type or "mp3" in content_type else "wav"
-            return resp.content, ext
+            return Speech(resp.content, ext)
 
     @staticmethod
     def _build_mock_wav(duration_sec: float = 4.0, sample_rate: int = 22050) -> bytes:
