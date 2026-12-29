@@ -24,6 +24,8 @@ KEPT_FIELDS = (
     "narration_script",
     "narration_source_hash",
     "narration_edited",
+    "pause_after_sec",
+    "hidden_from_video",
     "estimated_duration_sec",
 )
 

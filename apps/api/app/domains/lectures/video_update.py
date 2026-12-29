@@ -10,12 +10,12 @@ from app.core.config import settings
 from app.domains.lectures.models import Lecture, LectureJob
 from app.domains.lectures.narration import audio_hash, is_stale
 from app.domains.lectures.schemas import VideoCustomization, VideoUpdatePlan
-from app.media.slide_spec import SlideDeckSpec
+from app.media.slide_spec import SlideDeckSpec, video_slides
 
 
 def slides_without_fresh_narration(deck: SlideDeckSpec) -> list[str]:
     """Slide còn thiếu lời đọc hoặc lời đọc đã cũ. Còn slide như vậy thì chưa dựng được video."""
-    return [s.slide_id for s in deck.slides if not s.narration_script or is_stale(s)]
+    return [s.slide_id for s in video_slides(deck) if not s.narration_script or is_stale(s)]
 
 
 async def _voiced_in_latest_video(
@@ -35,7 +35,11 @@ async def _voiced_in_latest_video(
     if row is None:
         return None
     slides = (row.deck_snapshot or {}).get("slides", [])
-    return {slide.get("slide_id"): slide.get("audio_hash") for slide in slides}
+    return {
+        slide.get("slide_id"): slide.get("audio_hash")
+        for slide in slides
+        if not slide.get("hidden_from_video")
+    }
 
 
 async def plan_video_update(
@@ -51,7 +55,7 @@ async def plan_video_update(
     deck = SlideDeckSpec.model_validate(lecture.deck_json)
     revoice = [
         slide.slide_id
-        for slide in deck.slides
+        for slide in video_slides(deck)
         if voiced.get(slide.slide_id)
         != audio_hash(
             slide.narration_script,

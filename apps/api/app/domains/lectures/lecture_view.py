@@ -30,7 +30,7 @@ from app.domains.lectures.source import (
     video_input_hash,
 )
 from app.domains.lectures.standards_check import find_missing_inputs, find_missing_outputs
-from app.media.slide_spec import SlideDeckSpec
+from app.media.slide_spec import SlideDeckSpec, video_slides
 from app.media.slide_urls import fill_media_urls
 
 
@@ -103,6 +103,7 @@ async def to_lecture_detail(
     typical_seconds = None
     if summary.active_run:
         typical_seconds = await typical_run_seconds(db, summary.active_run.kind)
+    shown_in_video = video_slides(deck) if deck else []
     return LectureDetail(
         **summary.model_dump(),
         source_sections=[SourceSection.model_validate(section) for section in sections],
@@ -130,14 +131,14 @@ async def to_lecture_detail(
         and deck is not None
         and video_run.input_hash != video_input_hash(deck, options, lecture.language),
         missing_narration_slide_ids=[
-            slide.slide_id for slide in (deck.slides if deck else []) if not slide.narration_script
+            slide.slide_id for slide in shown_in_video if not slide.narration_script
         ],
         stale_narration_slide_ids=[
-            slide.slide_id for slide in (deck.slides if deck else []) if is_stale(slide)
+            slide.slide_id for slide in shown_in_video if is_stale(slide)
         ],
         symbol_narration_slide_ids=[
             slide.slide_id
-            for slide in (deck.slides if deck else [])
+            for slide in shown_in_video
             if UNREADABLE_MARKS.search(slide.narration_script)
         ],
         narration_previews_left=free_previews_left(owner),

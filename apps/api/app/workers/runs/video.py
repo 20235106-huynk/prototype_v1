@@ -22,6 +22,7 @@ from app.media import (
     SlideRenderer,
     SlideSpec,
 )
+from app.media.slide_spec import DEFAULT_PAUSE_SEC, effective_pause_sec, video_slides
 from app.workers.common import (
     MAX_MEDIA_CONCURRENCY,
     RunStopped,
@@ -35,7 +36,7 @@ from app.workers.common import (
 logger = logging.getLogger(__name__)
 
 # Khoảng lặng sau lời đọc của mỗi slide.
-PAUSE_SEC = 0.6
+PAUSE_SEC = DEFAULT_PAUSE_SEC
 # URL có hạn và mốc phụ đề chỉ dùng lúc dựng, không lưu.
 _TEMPORARY_URLS = {"slides": {"__all__": {"image_url", "audio_url", "captions"}}}
 
@@ -111,7 +112,9 @@ async def voice_all_slides(
             )
         slide.captions = spoken.captions
         # Tối thiểu 2 giây, như renderer, để mốc chapters khớp với video.
-        slide.estimated_duration_sec = max(2.0, round(spoken.duration_sec + PAUSE_SEC, 2))
+        slide.estimated_duration_sec = max(
+            2.0, round(spoken.duration_sec + effective_pause_sec(slide), 2)
+        )
         return spoken.data, spoken.ext
 
     return await run_all(voice_one(slide) for slide in deck.slides)
@@ -154,7 +157,7 @@ async def render_mp4(
 def video_chapters(deck: SlideDeckSpec) -> list[dict[str, Any]]:
     """Mốc giây bắt đầu của từng slide trong video."""
     chapters, start = [], 0.0
-    for slide in deck.slides:
+    for slide in video_slides(deck):
         chapters.append({"title": slide.title, "start_sec": round(start, 2)})
         start += slide.estimated_duration_sec
     return chapters
@@ -168,28 +171,39 @@ async def run_video(ctx: dict[str, Any], job_id: str) -> str:
         lecture = await db.get_one(Lecture, job.lecture_id)
         language = job.run_input.get("language", lecture.language)
         deck = SlideDeckSpec.model_validate(job.deck_snapshot)
+        visible = video_slides(deck)
+        if not visible:
+            raise RuntimeError("Không có slide nào để dựng video.")
+        video_deck = deck.model_copy(
+            update={
+                "slides": [
+                    slide.model_copy(update={"slide_number": number})
+                    for number, slide in enumerate(visible, start=1)
+                ]
+            }
+        )
         options = parse_render_options(job.render_options)
         options.video = VideoCustomization.model_validate(job.run_input["video"])
         await update_progress(
             db, job, LectureJobStatus.SYNTHESIZING_AUDIO, 10, "Đang đọc giọng..."
         )
-    audio = await voice_all_slides(job, deck, options.video, language=language)
+    audio = await voice_all_slides(job, video_deck, options.video, language=language)
 
     async with AsyncSessionLocal() as db:
         await update_progress(
             db, job, LectureJobStatus.ASSEMBLING_VIDEO, 40, "Đang dựng video, có thể mất vài phút..."
         )
-    video = await render_mp4(job, deck, audio, options)
+    video = await render_mp4(job, video_deck, audio, options)
     key = await get_private_storage().upload_bytes(
         video_file_key(job.lecture_id, job.id), video, content_type="video/mp4"
     )
 
     async def save(_: AsyncSession, job: LectureJob, lecture: Lecture) -> None:
         job.video_key = key
-        job.video_chapters = video_chapters(deck)
+        job.video_chapters = video_chapters(video_deck)
         job.voice = options.video.voice
         # Giữ audio_hash từng slide để lần sau biết slide nào phải đọc lại.
-        job.deck_snapshot = deck.model_dump(mode="json", exclude=_TEMPORARY_URLS)
+        job.deck_snapshot = video_deck.model_dump(mode="json", exclude=_TEMPORARY_URLS)
         # Lần sau mở lại, web chọn sẵn giọng và tùy chọn vừa dùng.
         lecture.render_options = parse_render_options(lecture.render_options).model_copy(
             update={"video": options.video}

@@ -112,6 +112,10 @@ export interface SlideSpec extends SlideTrustInfo {
   source_citations: string[];
   /** Bản lưu trước của riêng slide này (cho slide_rewrite), không ghi đè cả bộ. */
   previous_slide?: Record<string, unknown> | null;
+  /** Khoảng nghỉ riêng sau lời đọc (giây, 0..5); null dùng mặc định 0.6s. */
+  pause_after_sec?: number | null;
+  /** Ẩn slide khỏi video (vẫn giữ khi trình chiếu và xuất PowerPoint). */
+  hidden_from_video?: boolean;
   estimated_duration_sec: number;
 }
 

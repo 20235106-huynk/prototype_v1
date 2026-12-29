@@ -48,13 +48,27 @@ def _is_running(lecture: Lecture, *kinds: RunKind) -> bool:
 
 def _merge_slide(old: SlideSpec | None, new: SlideInput, number: int) -> SlideSpec:
     """Nội dung theo giáo viên; hình, âm thanh, đối chiếu, bản trước theo máy chủ."""
-    data = new.model_dump(exclude={"slide_id", "narration_confirmed", "elements"})
+    data = new.model_dump(
+        exclude={
+            "slide_id",
+            "narration_confirmed",
+            "elements",
+            "pause_after_sec",
+            "hidden_from_video",
+        }
+    )
     data["elements"] = new.elements or []  # model_copy không kiểm tra lại nên phải giữ nguyên model
     if old is None:
+        data["pause_after_sec"] = new.pause_after_sec
+        data["hidden_from_video"] = bool(new.hidden_from_video)
         slide = SlideSpec(
             slide_id=str(uuid4()), slide_number=number, grounding_status="manual", **data
         )
     else:
+        if "pause_after_sec" in new.model_fields_set:
+            data["pause_after_sec"] = new.pause_after_sec
+        if "hidden_from_video" in new.model_fields_set and new.hidden_from_video is not None:
+            data["hidden_from_video"] = new.hidden_from_video
         slide = old.model_copy(update=data | {"slide_number": number})
         if _content(old) != _content(new):
             slide.teacher_edited = True
@@ -142,6 +156,8 @@ async def restore_slide(db: AsyncSession, lecture_id: UUID, slide_id: str) -> Le
     ):
         raise conflict("content_locked", "AI đang viết lời đọc, chờ xong rồi hãy khôi phục.")
     restored.slide_id, restored.slide_number = current.slide_id, current.slide_number
+    restored.pause_after_sec = current.pause_after_sec
+    restored.hidden_from_video = current.hidden_from_video
     restored.previous_slide = current.model_dump(mode="json", exclude={"previous_slide"})
     deck.slides = [restored if s.slide_id == slide_id else s for s in deck.slides]
     return await _commit_deck(db, lecture, deck)
