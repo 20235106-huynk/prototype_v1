@@ -1,14 +1,21 @@
 import json
+from typing import get_args
 
 from openai import AsyncOpenAI
 from pydantic import ValidationError
 
 from app.core.config import settings
 from app.core.llm_json import extract_json
+from app.domains.lectures.element_prompt import ELEMENT_DESCRIPTIONS
 from app.domains.lectures.packs import BUILTIN_SUBJECT_PACKS
 from app.domains.lectures.schemas import GeneratePackDraftRequest, SubjectPackDraft
 from app.domains.lectures.standards_check import SubjectStandards
-from app.media.slide_spec import SlideLayout, SlideThemeName
+from app.media.slide_spec import (
+    SLIDE_ELEMENT_MODELS,
+    BackgroundMotif,
+    SlideLayout,
+    SlideThemeName,
+)
 
 VALID_LAYOUTS: tuple[SlideLayout, ...] = (
     "title",
@@ -37,7 +44,9 @@ class PackAssistantService:
             return self._build_mock_draft(req)
 
         schema_str = json.dumps(SubjectPackDraft.model_json_schema(), ensure_ascii=False)
-        # TODO(PR-DS-09): Cho LLM chọn preferred_elements, background_motif, visual_style_prompt.
+        element_list = "\n".join(
+            f"  * {name}: {desc}" for name, desc in ELEMENT_DESCRIPTIONS.items()
+        )
         system_prompt = (
             "Bạn là chuyên gia thiết kế chương trình giảng dạy. Dựa trên tên môn học, đối tượng "
             "người học và mong muốn của giáo viên, hãy thiết kế một Gói cấu hình môn học (SubjectPack) "
@@ -47,6 +56,13 @@ class PackAssistantService:
             "- `default_theme_name` chọn 1 trong 4 giá trị phù hợp nhất với môn học: "
             "'academic_dark' (CNTT/đại cương), 'stem_blueprint' (Toán/Kỹ thuật), "
             "'modern_light' (Y dược/Kinh tế/Luật/Lịch sử), 'minimal_slate' (Ngôn ngữ/Nhân văn).\n"
+            "- `preferred_elements` chọn 3–6 loại khối phù hợp nhất với môn học từ danh sách:\n"
+            f"{element_list}\n"
+            "- `background_motif` chọn 1 trong 5 giá trị: 'none' (trung tính), "
+            "'blueprint_grid' (Toán/Kỹ thuật), 'terminal_dots' (CNTT/Lập trình), "
+            "'editorial_lines' (Văn/Sử/Kinh tế/Luật), 'clean_cards' (Ngoại ngữ).\n"
+            "- `visual_style_prompt` viết bằng tiếng Anh, một câu ngắn mô tả phong cách vẽ hình "
+            "minh họa của môn học và không yêu cầu chữ trong hình (luôn có 'no text').\n"
             "- `critic_rubric` phải có ít nhất 1 tiêu chí bắt buộc kiểm tra bám sát tài liệu gốc, không tự bịa số liệu/kiến thức.\n"
             "- `standards`: `lesson_structure` là khung một tiết dạy (tổng `time_share` bằng 1), "
             "`required_inputs` là thứ tài liệu nên có, `required_outputs` là thứ bộ slide phải "
@@ -74,6 +90,23 @@ class PackAssistantService:
     @staticmethod
     def _parse_draft(raw: str) -> SubjectPackDraft:
         data = json.loads(raw)
+        if isinstance(data.get("preferred_elements"), list):
+            # Bỏ tên khối lạ hoặc trùng để không làm hỏng bản nháp của AI.
+            data["preferred_elements"] = list(
+                dict.fromkeys(
+                    name
+                    for name in data["preferred_elements"]
+                    if isinstance(name, str) and name in SLIDE_ELEMENT_MODELS
+                )
+            )
+        elif "preferred_elements" in data:
+            data["preferred_elements"] = []
+        if "background_motif" in data and data["background_motif"] not in get_args(BackgroundMotif):
+            data["background_motif"] = "none"
+        if isinstance(data.get("visual_style_prompt"), str):
+            data["visual_style_prompt"] = data["visual_style_prompt"].strip()[:1000]
+        elif "visual_style_prompt" in data:
+            data["visual_style_prompt"] = ""
         try:
             SubjectStandards.model_validate(data.get("standards") or {})
         except ValidationError:
@@ -88,19 +121,60 @@ class PackAssistantService:
         theme: SlideThemeName = "modern_light"
         layouts: list[SlideLayout] = ["title", "bullets", "two_column", "image_split", "summary"]
         framework = "Học qua tình huống & Phân tích thực tiễn (Case-Based Learning)"
+        preferred_elements: list[str] = ["objective_list", "key_takeaways", "mini_quiz"]
+        background_motif: BackgroundMotif = "none"
+        visual_style_prompt = (
+            "clean educational vector illustration, balanced academic palette, "
+            "isolated subject on plain background, no text"
+        )
 
         if any(k in lower for k in ("toán", "lý", "hóa", "cơ học", "điện", "thống kê", "công thức")):
+            pack = BUILTIN_SUBJECT_PACKS["stem_math_physics"]
             theme = "stem_blueprint"
             layouts = ["title", "formula_walkthrough", "image_split", "two_column", "summary"]
             framework = "Mô hình 5E + Giải bài mẫu từng bước (Worked-Example)"
+            preferred_elements = list(pack.preferred_elements)
+            background_motif = pack.background_motif
+            visual_style_prompt = pack.visual_style_prompt
         elif any(k in lower for k in ("code", "lập trình", "phần mềm", "dữ liệu", "mạng", "sql", "ai")):
+            pack = BUILTIN_SUBJECT_PACKS["computer_science"]
             theme = "academic_dark"
             layouts = ["title", "image_split", "code_walkthrough", "two_column", "summary"]
             framework = "CDIO + Phân tích mã nguồn thực hành"
+            preferred_elements = list(pack.preferred_elements)
+            background_motif = pack.background_motif
+            visual_style_prompt = pack.visual_style_prompt
         elif any(k in lower for k in ("y ", "dược", "lâm sàng", "bệnh", "điều trị", "sinh học")):
+            pack = BUILTIN_SUBJECT_PACKS["natural_sciences"]
             theme = "modern_light"
             layouts = ["title", "image_split", "two_column", "bullets", "summary"]
             framework = "Lập luận lâm sàng qua ca bệnh (Case-Based Clinical Reasoning)"
+            preferred_elements = list(pack.preferred_elements)
+            background_motif = pack.background_motif
+            visual_style_prompt = pack.visual_style_prompt
+        elif any(
+            k in lower
+            for k in (
+                "ngoại ngữ",
+                "tiếng anh",
+                "english",
+                "tiếng nhật",
+                "tiếng trung",
+                "tiếng hàn",
+                "tiếng pháp",
+                "ielts",
+                "toeic",
+                "ngữ pháp",
+                "từ vựng",
+            )
+        ):
+            pack = BUILTIN_SUBJECT_PACKS["languages"]
+            theme = "minimal_slate"
+            layouts = ["title", "bullets", "two_column", "image_split", "summary"]
+            framework = "PPP (Giới thiệu - Thực hành - Vận dụng) & Khung CEFR"
+            preferred_elements = list(pack.preferred_elements)
+            background_motif = pack.background_motif
+            visual_style_prompt = pack.visual_style_prompt
 
         notes_hint = (
             f" Ưu tiên trọng tâm giáo viên nêu: {req.teaching_notes.strip()}."
@@ -138,5 +212,8 @@ class PackAssistantService:
                 "Lời thuyết minh TTS mạch lạc, tự nhiên, không đọc vẹt nguyên văn gạch đầu dòng.",
             ],
             default_theme_name=theme,
+            preferred_elements=preferred_elements,
+            visual_style_prompt=visual_style_prompt,
+            background_motif=background_motif,
             standards=BUILTIN_SUBJECT_PACKS["general"].standards.model_copy(deep=True),
         )

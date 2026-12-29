@@ -51,7 +51,6 @@ async def load_slide_images(
     return images
 
 
-# TODO(PR-DS-09): Ảnh PNG phải có cả slide.elements.
 def render_slide_pngs(
     deck: SlideDeckSpec, images: dict[int, bytes], *, show_citations: bool
 ) -> list[bytes]:

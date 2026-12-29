@@ -4,16 +4,21 @@ import logging
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from openai import APIError, AsyncOpenAI
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, BeforeValidator, Field, ValidationError
 from pydantic.json_schema import SkipJsonSchema
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.llm_json import extract_json
 from app.domains.lectures.curriculum_fill import lesson_structure_for
+from app.domains.lectures.element_prompt import (
+    ELEMENT_EXAMPLES,
+    element_rule,
+    filter_ai_elements,
+)
 from app.domains.lectures.figure_slides import (
     FIGURE_GUIDE,
     figure_guide,
@@ -45,8 +50,11 @@ from app.media.figures import FigureKind
 from app.media.slide_spec import (
     BloomLevel,
     SlideDeckSpec,
+    SlideElement,
     SlideLayout,
     SlideSpec,
+    SourceQuoteElement,
+    StatCardsElement,
     resolve_theme,
     visible_text,
 )
@@ -142,6 +150,10 @@ class SlideDraft(BaseModel):
     source_section_ids: list[str] = Field(default_factory=list)
     # Nhận thô: thông số sai không được làm hỏng cả chương. Prompt tự mô tả, không qua schema.
     figure: SkipJsonSchema[Any] = None
+    # Khối chuyên môn: lọc từng khối riêng để một khối sai không làm hỏng slide; ẩn khỏi schema.
+    elements: SkipJsonSchema[
+        Annotated[list[SlideElement], BeforeValidator(filter_ai_elements)]
+    ] = Field(default_factory=list)
     # Chỗ đặt slide trong phần đang soạn, tính theo số thứ tự các slide đã có. Trống là thêm vào cuối.
     replaces: int | None = None
     insert_after: int | None = None
@@ -213,11 +225,12 @@ def _response_format(schema: type[BaseModel]) -> dict[str, Any]:
     if settings.LLM_STRUCTURED_OUTPUT_MODE == "json_object":
         return {"type": "json_object"}
     json_schema = schema.model_json_schema()
-    # XGrammar cấm mọi trường không có trong schema, mà `figure` được giấu khỏi schema trong prompt.
+    # XGrammar cấm mọi trường không có trong schema, mà `figure` và `elements` được giấu khỏi schema trong prompt.
     slide = json_schema.get("$defs", {}).get("SlideDraft")
     if slide:
         any_object = {"type": "object", "additionalProperties": True}
         slide["properties"]["figure"] = {"anyOf": [any_object, {"type": "null"}]}
+        slide["properties"]["elements"] = {"type": "array", "items": any_object}
     return {
         "type": "json_schema",
         "json_schema": {"name": schema.__name__, "schema": json_schema, "strict": True},
@@ -893,6 +906,13 @@ class LectureComposer:
                 number += 1
                 lines.append(f"{number}. {slide.model_dump_json(exclude_defaults=True)}")
         deck_text = "\n".join(lines)
+        has_elements = any(slide.elements for draft in drafts for slide in draft.slides)
+        elements_note = (
+            "- Muốn sửa `elements` thì gửi lại đủ mảng `elements` của slide đó, không sửa thì "
+            "đừng gửi.\n"
+            if has_elements
+            else ""
+        )
 
         system_prompt = (
             f"Bạn là tổ trưởng chuyên môn {pack.name}, đọc lại cả bộ slide trước khi đưa cho giáo "
@@ -905,6 +925,7 @@ class LectureComposer:
             "- Phần tổng kết không khớp với mục tiêu và nội dung đã dạy.\n"
             "Cách sửa: chỉ sửa chỗ thật sự cần, bài đã ổn thì trả edits rỗng.\n"
             "- replace: `slide` chỉ ghi các trường muốn đổi, trường khác giữ nguyên.\n"
+            f"{elements_note}"
             "- insert_after: `slide` là slide mới đầy đủ, đặt sau `slide_number` (0 là đầu bài).\n"
             "- delete: bỏ slide trùng. Không bỏ slide mở đầu và tổng kết.\n"
             "- `slide_number` luôn là số đang ghi trong bài dưới đây. Ghi `reason` ngắn gọn.\n"
@@ -1092,6 +1113,32 @@ class LectureComposer:
             return {}
 
     @staticmethod
+    def _clean_element_sources(
+        elements: list[SlideElement], citations: dict[str, str]
+    ) -> list[SlideElement]:
+        """Xóa mã mục nguồn sec_... không có trong nguồn của phần; giữ tên nguồn thật."""
+        cleaned: list[SlideElement] = []
+        for element in elements:
+            if isinstance(element, SourceQuoteElement) and element.source_section_id is not None:
+                code = element.source_section_id.strip(" []")
+                element = element.model_copy(
+                    update={"source_section_id": code if code in citations else None}
+                )
+            elif isinstance(element, StatCardsElement):
+                items = []
+                for item in element.items:
+                    if item.source is not None:
+                        stripped = item.source.strip(" []")
+                        if re.fullmatch(r"sec_\w+", stripped):
+                            item = item.model_copy(
+                                update={"source": stripped if stripped in citations else None}
+                            )
+                    items.append(item)
+                element = element.model_copy(update={"items": items})
+            cleaned.append(element)
+        return cleaned
+
+    @staticmethod
     def _to_slide(
         draft: SlideDraft,
         chapter: ChapterBlueprint,
@@ -1108,10 +1155,24 @@ class LectureComposer:
             or list(source.citations)
             or chapter.source_section_ids
         )
-        data = draft.model_dump(exclude={"figure"})  # gắn sau khi kiểm tra thông số
+        layout = draft.layout
+        elements = LectureComposer._clean_element_sources(draft.elements, source.citations)
+        # Không để khối chuyên môn nằm ở bố cục không vẽ nó.
+        if elements:
+            if layout == "title" or (
+                layout == "two_column" and (draft.left_column or draft.right_column)
+            ):
+                elements = []
+            elif layout == "two_column":
+                layout = "bullets"
+            elif layout == "visual_focus":
+                layout = "image_split"
+        data = draft.model_dump(exclude={"figure", "elements"})  # figure gắn sau khi kiểm tra
         if not include_images:
             data.update(image_prompt=None, image_hint=None)
         data.update(
+            layout=layout,
+            elements=elements,
             source_section_ids=codes,
             source_citations=[source.citations[c] for c in codes if c in source.citations],
             grounding_status="needs_review" if issues else "grounded",
@@ -1248,7 +1309,6 @@ class LectureComposer:
         ]
         return CurriculumBlueprint(deck_title=lecture.title, chapters=chapters)
 
-    # TODO(PR-DS-09): Đưa pack.preferred_elements kèm ví dụ JSON ngắn vào prompt soạn chương.
     async def _draft_chapter_slides(
         self,
         *,
@@ -1317,6 +1377,7 @@ class LectureComposer:
             "đó (0 là đầu phần). Chỉ gửi slide mới hoặc slide phải sửa.\n"
             f"- {image_rule}\n"
             f"{figure_rule(figure_kinds)}"
+            f"{element_rule(pack.preferred_elements)}"
             f"- Ngôn ngữ: {language}. Chỉ xuất JSON theo schema ChapterSlidesDraft:\n{schema_str}"
         )
         objectives = "; ".join(chapter.objectives) or "(không có)"
@@ -1482,7 +1543,6 @@ class LectureComposer:
         await on_event("agent_event", entry)
 
     @staticmethod
-    # TODO(PR-DS-09): Mock sinh ít nhất 1 SlideElement mẫu đúng môn.
     def _mock_chapter_slides(
         *,
         chapter: ChapterBlueprint,
@@ -1498,6 +1558,7 @@ class LectureComposer:
         opening = chapter.chapter_index == 1 or chapter.activity == "opening"
         name = chapter.chapter_title[:150]
         layouts = [x for x in pack.preferred_layouts if x not in ("title", "summary")]
+        valid_elements = [k for k in pack.preferred_elements if k in ELEMENT_EXAMPLES]
 
         count = chapter.slide_count or max(
             1, round(slide_weight(chapter.activity, chapter.minutes))
@@ -1542,5 +1603,8 @@ class LectureComposer:
                 kind = graph if graph in figure_kinds else figure_kinds[0]
                 data["figure"] = FIGURE_GUIDE[kind][1]
                 data["image_hint"] = data.get("image_hint") or f"Sơ đồ minh họa: {name}"
+            if valid_elements and layout not in ("title", "two_column", "visual_focus"):
+                kind = valid_elements[(chapter.chapter_index + i) % len(valid_elements)]
+                data["elements"] = [ELEMENT_EXAMPLES[kind]]
             slides.append(SlideDraft(**data))
         return ChapterSlidesDraft(slides=slides)

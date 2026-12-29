@@ -84,6 +84,34 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
     await shot(page, "sua-chu");
   });
 
+  await test.step("thêm và sửa khối chuyên môn", async () => {
+    await slideButton(4).click();
+    await page.getByLabel("Thêm khối", { exact: true }).selectOption("key_takeaways");
+    const block = page.getByRole("group", { name: /Tóm tắt ghi nhớ/ });
+    const first = block.getByLabel("Ý 1", { exact: true });
+    const text = "Đỉnh parabol nằm trên trục đối xứng";
+    await first.fill(text);
+    const drawn = page.locator('[data-element="key_takeaways"]').filter({ visible: true });
+    await expect(drawn.first()).toContainText(text);
+    await expect(saved).toBeHidden();
+    await expect(saved).toBeVisible();
+
+    await first.fill("");
+    await expect(page.getByText(/Slide 4.*Ý 1.*trống/).first()).toBeVisible();
+    await shot(page, "khoi-con-o-trong");
+    await first.fill(text);
+    await expect(saved).toBeVisible();
+
+    await page.reload();
+    await slideButton(4).click();
+    await expect(first).toHaveValue(text);
+    await shot(page, "sua-khoi-chuyen-mon");
+    await block.getByRole("button", { name: "Xóa khối" }).click();
+    await expect(block).toBeHidden();
+    await expect(saved).toBeHidden();
+    await expect(saved).toBeVisible();
+  });
+
   await test.step("vẽ lại hình khoa học", async () => {
     await slideButton(2).click();
     await page.getByRole("button", { name: "Sửa hình" }).click();
