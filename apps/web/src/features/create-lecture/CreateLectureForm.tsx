@@ -1,7 +1,7 @@
 "use client";
 
 /** Form bước Chuẩn bị: chọn tài liệu, khoảng trang và thông tin tiết dạy. */
-import React, { FormEvent } from "react";
+import React, { FormEvent, useState } from "react";
 import type { CurriculumItem, Material, SubjectPackInfo } from "@lecture/design-system";
 import { Button } from "@/ui";
 import { CurriculumPicker } from "./CurriculumPicker";
@@ -10,6 +10,7 @@ import type { LessonValues } from "./lesson-values";
 import { MaterialSource } from "./MaterialSource";
 import { pageRangeProblem, type PageSelection } from "./page-range";
 import { PageRangePicker } from "./PageRangePicker";
+import { ReviewOutlineChoice } from "./ReviewOutlineChoice";
 
 export function CreateLectureForm({
   packs,
@@ -27,7 +28,6 @@ export function CreateLectureForm({
   uploading,
   submitting,
   onSubmit,
-  onQuickCreate,
 }: {
   packs: SubjectPackInfo[];
   values: LessonValues;
@@ -45,9 +45,10 @@ export function CreateLectureForm({
   uploading: boolean;
   /** Đang gửi: khóa cả form để nội dung không đổi giữa chừng. */
   submitting: boolean;
-  onSubmit: () => void;
-  onQuickCreate: () => void;
+  /** `reviewOutline` là false khi giáo viên muốn soạn slide luôn, không duyệt dàn ý. */
+  onSubmit: (reviewOutline: boolean) => void;
 }) {
+  const [reviewOutline, setReviewOutline] = useState(true);
   const busy = uploading || submitting;
   const paged = material !== null && material.page_count > 1;
   const canContinue =
@@ -55,7 +56,7 @@ export function CreateLectureForm({
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    onSubmit();
+    onSubmit(reviewOutline);
   }
 
   return (
@@ -85,17 +86,10 @@ export function CreateLectureForm({
 
         <LessonFields values={values} packs={packs} onChange={onChange} />
 
-        <div className="flex flex-wrap justify-end gap-3">
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={!canContinue || busy}
-            onClick={onQuickCreate}
-          >
-            Tạo nhanh
-          </Button>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <ReviewOutlineChoice checked={reviewOutline} onChange={setReviewOutline} />
           <Button type="submit" size="lg" loading={busy} disabled={!canContinue}>
-            Tiếp tục đến dàn ý
+            Tạo slide
           </Button>
         </div>
       </fieldset>

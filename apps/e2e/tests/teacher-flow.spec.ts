@@ -45,7 +45,7 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
     await page.locator("#subject").selectOption("stem_math_physics");
     await page.locator("#objectives").fill("Vẽ được parabol\nTìm được đỉnh và trục đối xứng");
     await shot(page, "chuan-bi");
-    const next = page.getByRole("button", { name: "Tiếp tục đến dàn ý" });
+    const next = page.getByRole("button", { name: "Tạo slide" });
     await next.click();
     // Tài liệu mẫu cố ý không có bài giải mẫu: hệ thống báo trước, bấm lần nữa mới đi tiếp.
     await expect(page.getByText("Tài liệu còn thiếu: Ví dụ có lời giải")).toBeVisible();
@@ -95,7 +95,7 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
     await titleInput.fill(draftTitle);
     await step("1. Tài liệu").click();
     await expect(page).toHaveURL(new RegExp(`/lectures/${lectureId}/materials$`));
-    await expect(page.getByRole("button", { name: "Lập dàn ý" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Tạo lại slide" })).toBeVisible();
 
     await page.goBack();
     await expect(page).toHaveURL(new RegExp(`/lectures/${lectureId}/slides$`));

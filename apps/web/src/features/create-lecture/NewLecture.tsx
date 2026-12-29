@@ -95,7 +95,7 @@ export function NewLecture() {
       const lecture = await prepare("quick", resumed);
       if (!lecture) return;
       const agreed = await runPaid({
-        title: "Tạo nhanh: tự lên dàn ý và soạn slide",
+        title: "Soạn slide luôn, không duyệt dàn ý",
         quote: async () => (await getEstimate(token, lecture.id)).slides_cost,
         start: () => quickCreate(token, lecture.id),
       });
@@ -189,8 +189,7 @@ export function NewLecture() {
             onMaterialUpdate={updateMaterial}
             uploading={lesson.uploading}
             submitting={submitting}
-            onSubmit={() => submit()}
-            onQuickCreate={() => submitQuick()}
+            onSubmit={(reviewOutline) => (reviewOutline ? submit() : submitQuick())}
           />
         ) : lesson.restoreError ? (
           <Alert variant="danger" title="Chưa mở được bản nháp">
@@ -226,13 +225,13 @@ export function NewLecture() {
           <Alert variant="danger" title="Chưa đọc được tài liệu">
             <p>
               {material.indexing_error ? `${material.indexing_error} ` : ""}Bạn bấm Đọc lại ở phần
-              tài liệu phía trên, đọc xong thì bấm lại nút vừa chọn.
+              tài liệu phía trên, đọc xong thì bấm lại Tạo slide.
             </p>
           </Alert>
         )}
         {newlyMissing.length > 0 && (
           <Alert variant="warning" title="Đã đọc xong các trang bạn chọn">
-            Tài liệu còn thiếu: {newlyMissing.join(", ")}. Bạn bấm lại nút bên trên nếu vẫn muốn đi
+            Tài liệu còn thiếu: {newlyMissing.join(", ")}. Bạn bấm lại Tạo slide nếu vẫn muốn đi
             tiếp.
           </Alert>
         )}

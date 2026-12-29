@@ -43,7 +43,7 @@ flowchart TD
         F --> G["Tải MP4, gửi link cho học sinh"]
     end
     A --> B
-    A -. "Tạo nhanh: thu 10 credit, bỏ qua bước duyệt" .-> C
+    A -. "Bỏ chọn duyệt dàn ý: thu 10 credit, soạn slide luôn" .-> C
     C --> E
     D --> H["Thư viện bài giảng\nSửa tiếp hoặc nhân bản cho lớp khác"]
     G --> H
@@ -74,7 +74,7 @@ Chương trình ở chế độ riêng tư. Quản trị viên có thể mở m�
 
 ### Màn hình 1: Tài liệu
 
-Một trang, hai cột: tài liệu và khoảng trang bên trái, thông tin tiết dạy bên phải. Thanh dưới cùng ghi chi phí và có hai nút **Lập dàn ý**, **Tạo nhanh**.
+Một trang, hai cột: tài liệu và khoảng trang bên trái, thông tin tiết dạy bên phải. Thanh dưới cùng có ô chọn **Duyệt dàn ý trước khi soạn slide** (mặc định chọn), dòng ghi việc sẽ làm và chi phí, cùng một nút **Tạo slide** (bài đã có slide thì là **Tạo lại slide**).
 
 Giáo viên tải tài liệu mới hoặc chọn học liệu cũ, chọn khoảng trang cần dạy, rồi chọn bài từ chương trình đã nạp hoặc tự nhập lớp, tên bài và thời lượng. Với **ảnh chụp trang sách bằng điện thoại**, giáo viên có thể chọn nhiều ảnh một lượt (tối đa 30 ảnh, tổng dung lượng không quá 25 MB); hệ thống tự gom theo thứ tự thành một học liệu nhiều trang để không phải ghép PDF bên ngoài.
 
@@ -88,7 +88,7 @@ Bài nháp (`draft`) được tạo và tự lưu sớm ngay cả khi chưa ch�
 
 **Số slide.** Không định trước. AI xây bài như giáo viên soạn tay: viết vài slide, nhìn lại, viết tiếp tới khi từng phần đã đủ giải thích, ví dụ và câu hỏi, cuối cùng đọc lại cả bài để tinh chỉnh. Vì vậy số slide theo độ dài và độ khó của bài. Số phút chỉ dùng để nhắc AI vừa sức và cảnh báo khi phần giảng có nhiều hơn khoảng một slide mỗi phút. Giáo viên muốn đúng một số slide thì tự nhập, lúc đó AI soạn theo số này. `MAX_DECK_SLIDES` (ban đầu 60) chỉ là trần an toàn để chặn chi phí bất thường.
 
-Khi bấm **Lập dàn ý**, hệ thống lưu thông tin, chuyển sang màn hình Slide và **bắt đầu đề xuất dàn ý ngay** khi tài liệu đã sẵn sàng (không bắt bấm thêm lần nữa). Dàn ý luôn do AI viết từ tài liệu; giáo viên sửa, thêm, xóa, đổi thứ tự các phần rồi duyệt.
+Khi bấm **Tạo slide** và ô duyệt dàn ý đang chọn, hệ thống lưu thông tin, chuyển sang màn hình Slide và **bắt đầu đề xuất dàn ý ngay** khi tài liệu đã sẵn sàng (không bắt bấm thêm lần nữa). Dàn ý luôn do AI viết từ tài liệu; giáo viên sửa, thêm, xóa, đổi thứ tự các phần rồi duyệt.
 
 ### Màn hình 2: Slide
 
@@ -96,11 +96,11 @@ Khi bài chưa có slide, màn hình này hiện dàn ý để duyệt. Soạn x
 
 #### Duyệt dàn ý
 
-AI đề xuất dàn ý theo khung tiết dạy của môn, thường là mở đầu, kiến thức mới, luyện tập rồi vận dụng, còn nội dung thì lấy từ tài liệu. Mỗi phần có tên, loại hoạt động, số phút, mục tiêu và trang nguồn. Giáo viên sửa, thêm, bớt, đổi thứ tự tùy ý (hoặc tự lập dàn ý từ trống). Hệ thống cộng tổng số phút và nhắc khi lệch với thời lượng tiết. Ưng ý thì bấm **Duyệt và soạn slide**; số credit sẽ trừ ghi ngay trên nút.
+AI đề xuất dàn ý theo khung tiết dạy của môn, thường là mở đầu, kiến thức mới, luyện tập rồi vận dụng, còn nội dung thì lấy từ tài liệu. Mỗi phần có tên, loại hoạt động, số phút, mục tiêu và trang nguồn. Giáo viên sửa, thêm, bớt, đổi thứ tự tùy ý. Hệ thống cộng tổng số phút và nhắc khi lệch với thời lượng tiết. Ưng ý thì bấm **Duyệt và soạn slide**; số credit sẽ trừ ghi ngay trên nút.
 
 Khi có dàn ý, bài chuyển sang `outline_ready`. Chưa ưng thì có thể nhờ AI đề xuất lại: miễn phí trong hạn mức mỗi ngày của tài khoản, hết lượt miễn phí trong ngày vẫn chạy tiếp được với 1 credit mỗi lần (có hỏi xác nhận trước). Dàn ý cũ chỉ bị thay khi AI đã chạy xong.
 
-Ai vội có thể bấm **Tạo nhanh** ngay từ màn hình Tài liệu. Hệ thống hiện hộp xác nhận chi phí **trước** khi chạy (bấm hủy thì giữ nguyên màn hình, không tạo lần chạy). Khi đồng ý, hệ thống **thu luôn 10 credit ngay từ đầu** và chạy liền một mạch lên dàn ý rồi soạn slide trong cùng một lần chạy; nếu gặp lỗi ở bất kỳ chặng nào thì hoàn đủ 10 credit. Tạo nhanh dừng ở slide, không tự làm video.
+Ai vội có thể **bỏ chọn ô duyệt dàn ý** rồi bấm **Tạo slide** (trong tài liệu và code gọi là *Tạo nhanh*). Hệ thống hiện hộp xác nhận chi phí **trước** khi chạy (bấm hủy thì giữ nguyên màn hình, không tạo lần chạy). Khi đồng ý, hệ thống **thu luôn 10 credit ngay từ đầu** và chạy liền một mạch lên dàn ý rồi soạn slide trong cùng một lần chạy; nếu gặp lỗi ở bất kỳ chặng nào thì hoàn đủ 10 credit. Tạo nhanh dừng ở slide, không tự làm video.
 
 Giáo viên cũng có thể quay lại sửa màn hình Tài liệu hoặc sửa dàn ý khi đã có slide:
 - Nếu sửa thông tin tiết dạy hoặc khoảng trang ở màn hình Tài liệu rồi lưu lại, màn hình Slide hiện nhắc **"Thông tin tiết dạy đã đổi, dàn ý có thể cần cập nhật"** (`outline_outdated`).
