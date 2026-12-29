@@ -85,6 +85,8 @@ BackgroundMotif = Literal[
 
 # Hạ các giới hạn dưới đây thì khối đã lưu mà vượt mức sẽ mất khi mở lại bài (keep_valid_elements).
 MAX_SLIDE_ELEMENTS = 6
+DEFAULT_PAUSE_SEC: float = 0.6
+MAX_PAUSE_SEC: float = 5.0
 
 Label = Annotated[str, StringConstraints(strip_whitespace=True, max_length=160)]
 Sentence = Annotated[str, StringConstraints(strip_whitespace=True, max_length=600)]
@@ -452,6 +454,12 @@ class SlideSpec(BaseModel):
     source_citations: list[str] = Field(default_factory=list)
     # Bản lưu trước của riêng slide này (cho slide_rewrite), ẩn khỏi JSON schema của LLM.
     previous_slide: SkipJsonSchema[dict[str, Any] | None] = None
+    # Khoảng nghỉ riêng sau lời đọc (giây, 0..5); None dùng DEFAULT_PAUSE_SEC.
+    pause_after_sec: SkipJsonSchema[float | None] = Field(
+        default=None, ge=0.0, le=MAX_PAUSE_SEC, allow_inf_nan=False
+    )
+    # Ẩn slide khỏi video (vẫn giữ khi trình chiếu và xuất PowerPoint).
+    hidden_from_video: SkipJsonSchema[bool] = False
     # Khối chuyên môn trong vùng nội dung; trống thì vẽ theo bullets, cột, công thức.
     elements: Annotated[list[SlideElement], BeforeValidator(keep_valid_elements)] = Field(
         default_factory=list
@@ -471,6 +479,16 @@ class SlideDeckSpec(BaseModel):
     slides: list[SlideSpec] = Field(min_length=1)
     # Hash dàn ý đã dùng để soạn, để khôi phục bộ trước thì slides_source_hash cũng về đúng.
     outline_hash: SkipJsonSchema[str | None] = None
+
+
+def effective_pause_sec(slide: SlideSpec) -> float:
+    """Khoảng nghỉ sau lời đọc của slide; None dùng mặc định DEFAULT_PAUSE_SEC."""
+    return DEFAULT_PAUSE_SEC if slide.pause_after_sec is None else slide.pause_after_sec
+
+
+def video_slides(deck: SlideDeckSpec) -> list[SlideSpec]:
+    """Các slide được đưa vào video (bỏ qua slide có hidden_from_video=True)."""
+    return [slide for slide in deck.slides if not slide.hidden_from_video]
 
 
 # Bố cục không vẽ khối chuyên môn; phải khớp với `shownElements` ở `element-fit.ts`.

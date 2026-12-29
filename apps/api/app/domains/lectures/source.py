@@ -10,7 +10,15 @@ from app.domains.lectures.models import Lecture
 from app.domains.lectures.schemas import OutlineSection, RenderOptions
 from app.domains.materials.indexer import MaterialIndexer
 from app.domains.materials.models import LearningMaterial, MaterialSection
-from app.media.slide_spec import SlideDeckSpec, SlideSpec, visible_elements, visible_text
+from app.media.slide_spec import (
+    DEFAULT_PAUSE_SEC,
+    SlideDeckSpec,
+    SlideSpec,
+    effective_pause_sec,
+    video_slides,
+    visible_elements,
+    visible_text,
+)
 
 
 async def lesson_sections(db: AsyncSession, lecture: Lecture) -> list[MaterialSection]:
@@ -72,7 +80,7 @@ def video_input_hash(deck: SlideDeckSpec, options: RenderOptions, language: str)
     thêm cả ở đây.
     """
     slides: list[dict[str, Any]] = []
-    for slide in deck.slides:
+    for slide in video_slides(deck):
         entry: dict[str, Any] = {
             "text": [slide.title, slide.subtitle or "", slide.formula_latex or ""]
             + [slide.code_block or "", slide.code_language or "", slide.callout or ""],
@@ -85,6 +93,8 @@ def video_input_hash(deck: SlideDeckSpec, options: RenderOptions, language: str)
         }
         if drawn := visible_elements(slide):
             entry["elements"] = [el.model_dump(mode="json") for el in drawn]
+        if (pause := effective_pause_sec(slide)) != DEFAULT_PAUSE_SEC:
+            entry["pause_after_sec"] = pause
         slides.append(entry)
     payload: dict[str, Any] = {
         "title": deck.deck_title,

@@ -15,6 +15,7 @@ from app.domains.lectures.models import LectureJobStatus, LectureStatus, RunKind
 from app.domains.lectures.standards_check import SubjectStandards
 from app.media.figures import Figure
 from app.media.slide_spec import (
+    MAX_PAUSE_SEC,
     MAX_SLIDE_ELEMENTS,
     SLIDE_ELEMENT_MODELS,
     BackgroundMotif,
@@ -204,6 +205,10 @@ class SlideInput(BaseModel):
     elements: list[SlideElement] | None = Field(default=None, max_length=MAX_SLIDE_ELEMENTS)
     speaker_notes: str = ""
     narration_script: str = ""
+    pause_after_sec: float | None = Field(
+        default=None, ge=0.0, le=MAX_PAUSE_SEC, allow_inf_nan=False
+    )
+    hidden_from_video: bool | None = None
     teacher_reviewed: bool = False  # nút "Tôi đã kiểm tra"
     narration_confirmed: bool = False  # nút xác nhận lời đọc cũ vẫn đúng
 

@@ -36,7 +36,7 @@ from app.domains.lectures.video_update import plan_video_update, slides_without_
 from app.domains.materials.models import IndexingStatus, LearningMaterial
 from app.domains.materials.parser import pages_in, to_ranges
 from app.media.remotion_client import RemotionClient
-from app.media.slide_spec import SlideDeckSpec
+from app.media.slide_spec import SlideDeckSpec, video_slides
 
 logger = logging.getLogger(__name__)
 
@@ -159,6 +159,11 @@ async def _run_cost(db: AsyncSession, lecture: Lecture, job: LectureJob) -> int:
 def _snapshot_video_input(job: LectureJob, lecture: Lecture) -> None:
     """Chụp slide và tùy chọn vào lần chạy, để sửa bài trong lúc dựng không ảnh hưởng video."""
     deck = SlideDeckSpec.model_validate(lecture.deck_json)
+    if not video_slides(deck):
+        raise conflict(
+            "not_ready",
+            "Tất cả slide đang bị ẩn khỏi video. Hãy hiện ít nhất một slide trước khi dựng video.",
+        )
     if unready := slides_without_fresh_narration(deck):
         raise conflict(
             "narration_not_ready",
