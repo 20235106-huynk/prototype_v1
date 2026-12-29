@@ -3,6 +3,7 @@
 /** Cột hình thu nhỏ bên trái (dải ngang trên màn hình hẹp). Đổi thứ tự bằng kéo thả hoặc Alt + mũi tên. */
 import React, { useLayoutEffect, useRef, useState } from "react";
 import type { SlideCanvasProps, SlideSpec } from "@lecture/design-system";
+import type { ActionMenuItem } from "@/ui";
 import { SlideThumbnailPreview, type SlideThumbnailDeck } from "./SlideThumbnailPreview";
 
 export interface SlideThumbnailsProps {
@@ -16,6 +17,12 @@ export interface SlideThumbnailsProps {
   renderFormulaHtml?: SlideCanvasProps["renderFormulaHtml"];
   onSelect: (slideId: string, index: number) => void;
   onMoveTo: (fromIndex: number, toIndex: number) => void;
+  /** Các việc của slide đang chọn, nằm trong nút ba chấm trên hình thu nhỏ. */
+  actions?: readonly ActionMenuItem[];
+  /** Thêm slide sau slide đang chọn. */
+  onAdd?: () => void;
+  /** Lý do chưa thêm được slide, có thì nút bị khóa. */
+  addBlockedReason?: string | null;
 }
 
 export function SlideThumbnails({

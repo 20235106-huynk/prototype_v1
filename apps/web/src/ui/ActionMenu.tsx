@@ -14,17 +14,22 @@ export interface ActionMenuItem {
   /** Dòng nhỏ dưới tên: hệ quả của việc này, hoặc lý do chưa bấm được. */
   hint?: string;
   danger?: boolean;
+  /** Có giá trị thì mục này là một lựa chọn trong nhóm, true là đang được chọn. */
+  checked?: boolean;
 }
 
 export function ActionMenu({
   label,
   items,
   align = "left",
+  compact = false,
 }: {
   /** Nói rõ các việc bên trong tác động lên cái gì. */
   label: string;
   items: readonly ActionMenuItem[];
   align?: "left" | "right";
+  /** Nút chỉ hiện dấu ba chấm, label thành tên đọc và chú thích. */
+  compact?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
