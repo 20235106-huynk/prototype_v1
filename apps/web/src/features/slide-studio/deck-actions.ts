@@ -119,25 +119,38 @@ export function duplicateSlide(deck: SlideDeckSpec, index: number): DeckActionRe
   };
 }
 
+export function moveSlideTo(
+  deck: SlideDeckSpec,
+  fromIndex: number,
+  toIndex: number
+): DeckActionResult {
+  const len = deck.slides.length;
+  if (
+    fromIndex === toIndex ||
+    !Number.isInteger(fromIndex) ||
+    !Number.isInteger(toIndex) ||
+    fromIndex < 0 ||
+    fromIndex >= len ||
+    toIndex < 0 ||
+    toIndex >= len
+  ) {
+    return { deck, index: fromIndex };
+  }
+  const next = [...deck.slides];
+  const [moved] = next.splice(fromIndex, 1);
+  next.splice(toIndex, 0, moved);
+  return {
+    deck: { ...deck, slides: renumberSlides(next) },
+    index: toIndex,
+  };
+}
+
 export function moveSlide(
   deck: SlideDeckSpec,
   index: number,
   delta: number
 ): DeckActionResult {
-  const target = index + delta;
-  if (delta === 0 || index < 0 || index >= deck.slides.length) {
-    return { deck, index };
-  }
-  if (target < 0 || target >= deck.slides.length) {
-    return { deck, index };
-  }
-  const next = [...deck.slides];
-  const [moved] = next.splice(index, 1);
-  next.splice(target, 0, moved);
-  return {
-    deck: { ...deck, slides: renumberSlides(next) },
-    index: target,
-  };
+  return moveSlideTo(deck, index, index + delta);
 }
 
 export function removeSlide(deck: SlideDeckSpec, index: number): DeckActionResult {

@@ -1,14 +1,11 @@
 import React from "react";
-import { LectureWorkspace } from "@/features/lecture-workspace/LectureWorkspace";
+import { LectureRedirect } from "@/features/lecture-workspace/LectureRedirect";
 
 export default async function LecturePage({
-  params,
   searchParams,
 }: {
-  params: Promise<{ lectureId: string }>;
   searchParams: Promise<{ step?: string | string[] }>;
 }) {
-  const { lectureId } = await params;
   const { step } = await searchParams;
-  return <LectureWorkspace lectureId={lectureId} startAtOutline={step === "outline"} />;
+  return <LectureRedirect legacyStep={step} />;
 }

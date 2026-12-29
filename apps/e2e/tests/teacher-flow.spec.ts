@@ -18,8 +18,11 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
   page.on("dialog", (dialog) => void dialog.accept());
 
   const step = (name: string) => page.getByRole("button", { name });
+  const slideList = page.getByRole("list", { name: "Danh sách slide" });
   const slideButton = (number: number) =>
-    page.getByRole("button", { name: new RegExp(`^Slide ${number}( |$)`) });
+    slideList.getByRole("button", { name: new RegExp(`^Slide ${number}( |$)`) });
+  const inspectorTab = (name: string) => page.getByRole("tab", { name });
+  const titleInput = page.locator('div:has(> div > label:text-is("Tiêu đề")) > input');
   const saved = page.getByText("Đã lưu", { exact: true });
 
   await test.step("đăng nhập", async () => {
@@ -54,22 +57,59 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
 
   await test.step("sửa và duyệt dàn ý", async () => {
     await waitForRun(page, page.locator("#outline-title-0"), 2 * MINUTE);
+    await expect(step("3. Video")).toBeDisabled();
+    await expect(page.getByText("Cần soạn slide trước")).toBeVisible();
     // Phần đầu 9 phút thì có 3 slide; AI giả lập đặt hình khoa học ở slide thứ hai.
     await page.locator("#outline-minutes-0").fill("9");
     await shot(page, "dan-y");
     await page.getByRole("button", { name: "Lưu dàn ý" }).click();
     await page.getByRole("button", { name: /^Duyệt và soạn slide/ }).click();
     await waitForRun(page, slideButton(1), 3 * MINUTE);
+    await expect(page).toHaveURL(new RegExp(`/lectures/${lectureId}/slides$`));
+    await expect(step("3. Video")).toBeEnabled();
     await shot(page, "slide-vua-soan");
+    for (const theme of ["dark", "light"]) {
+      await page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
+      await page.waitForTimeout(500); // chờ hiệu ứng chuyển màu xong
+      await shot(page, `slide-${theme}`);
+    }
+  });
+
+  await test.step("điều hướng giữa các màn hình và dàn ý", async () => {
+    await page.getByRole("button", { name: "Xem dàn ý" }).click();
+    await expect(page.locator("#outline-title-0")).toBeVisible();
+    await page.getByRole("button", { name: "Quay lại slide" }).click();
+    await expect(slideButton(1)).toBeVisible();
+
+    await page.goto(`/lectures/${lectureId}`);
+    await expect(page).toHaveURL(new RegExp(`/lectures/${lectureId}/slides$`));
+    await expect(slideButton(1)).toBeVisible();
+    await page.reload();
+    await expect(page).toHaveURL(new RegExp(`/lectures/${lectureId}/slides$`));
+    await expect(slideButton(1)).toBeVisible();
+
+    const draftTitle = `${NEW_TITLE} (lưu nhanh)`;
+    await slideButton(1).click();
+    await inspectorTab("Nội dung").click();
+    await titleInput.fill(draftTitle);
+    await step("1. Tài liệu").click();
+    await expect(page).toHaveURL(new RegExp(`/lectures/${lectureId}/materials$`));
+    await expect(page.getByRole("button", { name: "Lưu thông tin" })).toBeVisible();
+
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`/lectures/${lectureId}/slides$`));
+    await expect(slideButton(1)).toBeVisible();
+    await expect(page.getByText(draftTitle).filter({ visible: true }).first()).toBeVisible();
   });
 
   await test.step("sửa chữ, thêm và xóa slide", async () => {
     await slideButton(1).click();
-    await page.locator('div:has(> div > label:text-is("Tiêu đề")) > input').fill(NEW_TITLE);
+    await inspectorTab("Nội dung").click();
+    await titleInput.fill(NEW_TITLE);
     await expect(saved).toBeHidden();
     await expect(saved).toBeVisible();
 
-    const slides = page.getByRole("button", { name: /^Slide \d+/ });
+    const slides = slideList.getByRole("button", { name: /^Slide \d+/ });
     const count = await slides.count();
     await page.getByRole("button", { name: "Thêm slide sau" }).click();
     await expect(slides).toHaveCount(count + 1);
@@ -84,8 +124,44 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
     await shot(page, "sua-chu");
   });
 
+  await test.step("đổi thứ tự slide bằng bàn phím", async () => {
+    await slideButton(1).click();
+    await expect(slideButton(1)).toContainText(NEW_TITLE);
+    await expect(slideButton(1)).toBeFocused();
+
+    await page.keyboard.press("Alt+ArrowDown");
+    await expect(slideButton(2)).toContainText(NEW_TITLE);
+    await expect(slideButton(2)).toBeFocused();
+
+    await page.keyboard.press("Alt+ArrowUp");
+    await expect(slideButton(1)).toContainText(NEW_TITLE);
+    await expect(slideButton(1)).toBeFocused();
+    await expect(saved).toBeVisible();
+  });
+
+  await test.step("ngăn kéo chỉnh sửa trên màn hình hẹp", async () => {
+    const desktop = page.viewportSize() ?? { width: 1440, height: 900 };
+    try {
+      await page.setViewportSize({ width: 390, height: 844 });
+      const openDrawer = page.getByRole("button", { name: "Chỉnh sửa slide" });
+      const drawer = page.getByRole("dialog", { name: "Chỉnh sửa slide" });
+      await expect(openDrawer).toBeVisible();
+      await expectNoSidewaysScroll(page);
+
+      await openDrawer.click();
+      await expect(drawer).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(drawer).toBeHidden();
+      await expect(openDrawer).toBeFocused();
+    } finally {
+      await page.setViewportSize(desktop);
+    }
+    await expect(page.getByRole("button", { name: "Chỉnh sửa slide" })).toBeHidden();
+  });
+
   await test.step("thêm và sửa khối chuyên môn", async () => {
     await slideButton(4).click();
+    await inspectorTab("Khối chuyên môn").click();
     await page.getByLabel("Thêm khối", { exact: true }).selectOption("key_takeaways");
     const block = page.getByRole("group", { name: /Tóm tắt ghi nhớ/ });
     const first = block.getByLabel("Ý 1", { exact: true });
@@ -104,6 +180,7 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
 
     await page.reload();
     await slideButton(4).click();
+    await inspectorTab("Khối chuyên môn").click();
     await expect(first).toHaveValue(text);
     await shot(page, "sua-khoi-chuyen-mon");
     await block.getByRole("button", { name: "Xóa khối" }).click();
@@ -114,6 +191,7 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
 
   await test.step("vẽ lại hình khoa học", async () => {
     await slideButton(2).click();
+    await inspectorTab("Hình ảnh").click();
     await page.getByRole("button", { name: "Sửa hình" }).click();
     await page.getByLabel("Hàm số", { exact: true }).fill("x^2 - 2*x - 3");
     await expect(page.getByText("Đã vẽ lại", { exact: true })).toBeVisible({ timeout: MINUTE });
@@ -128,6 +206,7 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
     // Slide 1 "Mở đầu" và slide 3 "Hai cột" không có chỗ đặt hình.
     for (const number of [1, 3]) {
       await slideButton(number).click();
+      await inspectorTab("Hình ảnh").click();
       await expect(page.getByText(/^Bố cục này không có chỗ đặt hình/)).toBeVisible();
       await expect(createByAi).toBeDisabled();
       await expect(page.locator("#slide-image")).toBeDisabled();
@@ -135,12 +214,14 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
     await shot(page, "bo-cuc-khong-co-hinh");
 
     await slideButton(4).click();
+    await inspectorTab("Hình ảnh").click();
     await expect(remove).toBeHidden();
     await page.locator("#slide-image").setInputFiles("fixtures/hinh-tron.png");
     await expect(remove).toBeVisible();
     await shot(page, "hinh-cua-giao-vien");
 
     await slideButton(5).click();
+    await inspectorTab("Hình ảnh").click();
     await expect(remove).toBeHidden();
     await createByAi.click();
     await waitForRun(page, remove, 2 * MINUTE);
@@ -150,6 +231,7 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
   await test.step("chọn hình có sẵn trong kho", async () => {
     // Hình AI vừa vẽ ở slide 5 đã vào kho, slide 4 dùng lại miễn phí.
     await slideButton(4).click();
+    await inspectorTab("Hình ảnh").click();
     const openLibrary = page.getByRole("button", { name: "Chọn từ thư viện (miễn phí)" });
     const library = page.getByRole("dialog", { name: "Thư viện hình của môn" });
     await openLibrary.click();
@@ -247,7 +329,8 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
   });
 
   await test.step("viết lời đọc và nghe thử", async () => {
-    await step("4. Gửi học sinh").click();
+    await step("3. Video").click();
+    await expect(page).toHaveURL(new RegExp(`/lectures/${lectureId}/video$`));
     await page.getByRole("button", { name: /^Viết lời đọc cho slide/ }).click();
     const written = page.getByText("Không có slide nào cần AI viết lời đọc.");
     await waitForRun(page, written, 3 * MINUTE);
