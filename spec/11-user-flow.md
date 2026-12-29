@@ -117,9 +117,9 @@ Trình sửa có ba cột. Trên máy tính, hai cột bên của màn hình Sli
 
 - **Trái**: hình thu nhỏ của các slide; bấm để chọn, kéo để đổi thứ tự.
 - **Giữa**: slide đang chọn, phía trên là các nút thêm slide, đổi bố cục, thêm khối, thêm hình và AI soạn lại.
-- **Phải**: ô chỉnh của phần đang chọn trên slide, kèm trang nguồn và ghi chú đứng lớp. Chưa chọn phần nào thì hiện các ô chung của slide.
+- **Phải**: những gì không nằm trên mặt slide, gồm bố cục, mức nhận thức, nút thêm thành phần, ghi chú đứng lớp, hình ảnh, tùy chọn của khối chuyên môn và trang nguồn. Phần chữ mà bố cục đang chọn không hiện ra thì vẫn sửa được ở đây.
 
-Bản đầu sửa chữ bằng ô ở cột phải; gõ thẳng lên slide để làm sau.
+Chữ được sửa **ngay trên slide**: bấm vào chữ là gõ. Trong danh sách ý, Enter thêm ý mới, Backspace ở đầu dòng nối lên dòng trên, dán nhiều dòng thì thành nhiều ý; ý đang chọn có thanh nhỏ để thêm, đưa lên hoặc xóa. Bấm vào công thức thì mở ô LaTeX ngay bên dưới, slide vẽ lại theo từng phím gõ. Bấm vào hình thì mở mục **Hình ảnh**. Chữ trong khối chuyên môn cũng sửa như vậy. Trên máy tính lẫn điện thoại đều dùng được.
 
 AI viết nội dung slide và ghi chú đứng lớp (`speaker_notes`), gắn những hình đã có sẵn, rồi đối chiếu với tài liệu. Soạn xong, bài ở trạng thái `slides_ready`, nghĩa là mang đi dạy được.
 

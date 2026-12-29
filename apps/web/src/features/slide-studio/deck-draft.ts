@@ -102,10 +102,10 @@ function mergeField<T>(
   rawLocal: T,
   rawServer: T
 ): { value: T; conflicted: boolean } {
+  // Hai bên như nhau thì giữ bản đang sửa, để dòng trống chờ gõ không biến mất sau khi tự lưu.
+  if (same(localVal, serverVal)) return { value: rawLocal, conflicted: false };
   if (same(localVal, baseVal)) return { value: rawServer, conflicted: false };
-  if (same(serverVal, baseVal) || same(localVal, serverVal)) {
-    return { value: rawLocal, conflicted: false };
-  }
+  if (same(serverVal, baseVal)) return { value: rawLocal, conflicted: false };
   return { value: rawLocal, conflicted: true };
 }
 

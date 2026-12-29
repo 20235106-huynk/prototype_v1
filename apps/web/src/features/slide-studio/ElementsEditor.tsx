@@ -370,7 +370,8 @@ function ElementCard({
   onChange: (next: SlideElement) => void;
   onRemove: () => void;
 }) {
-  const [open, setOpen] = useState(true);
+  // Chữ trong khối sửa ngay trên slide; mở rộng khi cần thêm mục hoặc đổi tùy chọn.
+  const [open, setOpen] = useState(false);
   const meta = SLIDE_ELEMENT_META[element.type];
   const form = ELEMENT_FORMS[element.type];
   const record = element as unknown as Record<string, unknown>;

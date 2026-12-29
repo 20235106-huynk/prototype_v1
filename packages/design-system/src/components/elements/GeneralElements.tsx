@@ -5,6 +5,7 @@ import type {
   ObjectiveListElement,
 } from "../../types/elements";
 import { BLOOM_LEVEL_META } from "../../tokens/slide-themes";
+import { SlideText } from "../slide-text";
 import { InlineMathText, type ElementRenderContext } from "./StemElements";
 import { GENERAL_SIZES, miniQuizColumns, quizOptionLetter } from "./general-fit.ts";
 
@@ -45,7 +46,9 @@ export function ObjectiveList({
           color: theme.primary_color,
         }}
       >
-        {title}
+        <SlideText path="title" value={element.title}>
+          {title}
+        </SlideText>
       </div>
 
       <div style={{ display: "flex", flexDirection: "column", gap: bodyPx(s.rowGap) }}>
@@ -99,6 +102,7 @@ export function ObjectiveList({
                 }}
               >
                 <InlineMathText
+                  path={`items.${idx}.text`}
                   text={item.text}
                   theme={theme}
                   renderFormulaHtml={renderFormulaHtml}
@@ -149,7 +153,9 @@ export function KeyTakeaways({
           color: theme.primary_color,
         }}
       >
-        {title}
+        <SlideText path="title" value={element.title}>
+          {title}
+        </SlideText>
       </div>
 
       <div style={{ display: "flex", flexDirection: "column", gap: bodyPx(s.rowGap) }}>
@@ -188,6 +194,7 @@ export function KeyTakeaways({
               }}
             >
               <InlineMathText
+                path={`items.${idx}`}
                 text={item}
                 theme={theme}
                 renderFormulaHtml={renderFormulaHtml}
@@ -242,6 +249,7 @@ export function MiniQuiz({
         }}
       >
         <InlineMathText
+          path="question"
           text={element.question}
           theme={theme}
           renderFormulaHtml={renderFormulaHtml}
@@ -308,6 +316,7 @@ export function MiniQuiz({
                 }}
               >
                 <InlineMathText
+                  path={`options.${idx}`}
                   text={option}
                   theme={theme}
                   renderFormulaHtml={renderFormulaHtml}
@@ -355,6 +364,7 @@ export function MiniQuiz({
           <>
             {": "}
             <InlineMathText
+              path="explanation"
               text={element.explanation.trim()}
               theme={theme}
               renderFormulaHtml={renderFormulaHtml}

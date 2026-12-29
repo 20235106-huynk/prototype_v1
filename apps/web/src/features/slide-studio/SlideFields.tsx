@@ -1,6 +1,9 @@
 "use client";
 
-/** Các ô sửa chữ của một slide. */
+/**
+ * Phần của slide không nằm trên mặt slide: bố cục, mức nhận thức, thêm thành phần, ghi chú.
+ * Chữ trên slide được sửa ngay tại chỗ (SlideTextEditing).
+ */
 import React from "react";
 import {
   BLOOM_LEVEL_META,
@@ -9,182 +12,123 @@ import {
   type SlideLayout,
   type SlideSpec,
 } from "@lecture/design-system";
-import { getLatexBraceWarning } from "@/lib/formula";
-import { FieldLabel, Input, Select, Textarea } from "@/ui";
-import { ElementsEditor } from "./ElementsEditor";
-import { getContentFieldGroups, type ContentFieldGroup } from "./inspector";
-
-/** Ô nhiều dòng, mỗi dòng là một ý. Dòng trống được bỏ lúc lưu. */
-function LinesField({
-  label,
-  lines,
-  onChange,
-}: {
-  label: string;
-  lines: string[];
-  onChange: (lines: string[]) => void;
-}) {
-  return (
-    <div>
-      <FieldLabel>{label}</FieldLabel>
-      <Textarea
-        rows={4}
-        value={lines.join("\n")}
-        onChange={(e) => onChange(e.target.value.split("\n"))}
-      />
-    </div>
-  );
-}
+import { Button, FieldLabel, Input, Select, Textarea } from "@/ui";
+import {
+  ADDABLE_PART_LABELS,
+  getAddableParts,
+  getHiddenTextGroups,
+  type AddablePart,
+} from "./inspector";
 
 export function SlideFields({
   slide,
   onChange,
-  visibleGroups,
-  showElements = true,
+  onAdd,
 }: {
   slide: SlideSpec;
   onChange: (patch: Partial<SlideSpec>) => void;
-  visibleGroups?: readonly ContentFieldGroup[];
-  showElements?: boolean;
+  onAdd: (part: AddablePart) => void;
 }): React.JSX.Element {
-  const formulaBraceWarning = getLatexBraceWarning(slide.formula_latex);
-  const groups = new Set(visibleGroups ?? getContentFieldGroups(slide));
+  const hidden = getHiddenTextGroups(slide);
+  const addable = getAddableParts(slide);
 
   return (
     <>
-      {groups.has("basics") && (
-        <>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <FieldLabel>Kiểu bố cục</FieldLabel>
-              <Select
-                value={slide.layout}
-                onChange={(e) => onChange({ layout: e.target.value as SlideLayout })}
-              >
-                {Object.entries(SLIDE_LAYOUT_META).map(([key, meta]) => (
-                  <option key={key} value={key}>
-                    {meta.label}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div>
-              <FieldLabel>Mức nhận thức</FieldLabel>
-              <Select
-                value={slide.bloom_level || "understand"}
-                onChange={(e) => onChange({ bloom_level: e.target.value as BloomLevel })}
-              >
-                {Object.entries(BLOOM_LEVEL_META).map(([key, meta]) => (
-                  <option key={key} value={key}>
-                    {meta.label}
-                  </option>
-                ))}
-              </Select>
-            </div>
-          </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <FieldLabel htmlFor="slide-layout">Kiểu bố cục</FieldLabel>
+          <Select
+            id="slide-layout"
+            value={slide.layout}
+            onChange={(e) => onChange({ layout: e.target.value as SlideLayout })}
+          >
+            {Object.entries(SLIDE_LAYOUT_META).map(([key, meta]) => (
+              <option key={key} value={key}>
+                {meta.label}
+              </option>
+            ))}
+          </Select>
+        </div>
+        <div>
+          <FieldLabel htmlFor="slide-bloom">Mức nhận thức</FieldLabel>
+          <Select
+            id="slide-bloom"
+            value={slide.bloom_level || "understand"}
+            onChange={(e) => onChange({ bloom_level: e.target.value as BloomLevel })}
+          >
+            {Object.entries(BLOOM_LEVEL_META).map(([key, meta]) => (
+              <option key={key} value={key}>
+                {meta.label}
+              </option>
+            ))}
+          </Select>
+        </div>
+      </div>
 
-          <div>
-            <FieldLabel>Tiêu đề</FieldLabel>
-            <Input value={slide.title} onChange={(e) => onChange({ title: e.target.value })} />
+      {addable.length > 0 && (
+        <div role="group" aria-labelledby="slide-add-label">
+          <p id="slide-add-label" className="mb-1.5 text-xs font-medium text-fg-secondary">
+            Thêm vào slide
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {addable.map((part) => (
+              <Button key={part} type="button" size="sm" variant="secondary" onClick={() => onAdd(part)}>
+                {ADDABLE_PART_LABELS[part]}
+              </Button>
+            ))}
           </div>
-          <div>
-            <FieldLabel>Dòng mô tả phụ</FieldLabel>
-            <Input
-              value={slide.subtitle || ""}
-              onChange={(e) => onChange({ subtitle: e.target.value || null })}
-            />
-          </div>
-        </>
-      )}
-
-      {groups.has("columns") && (
-        <div className="grid grid-cols-2 gap-3">
-          <LinesField
-            label="Cột trái (mỗi dòng 1 ý)"
-            lines={slide.left_column ?? []}
-            onChange={(left_column) => onChange({ left_column })}
-          />
-          <LinesField
-            label="Cột phải (mỗi dòng 1 ý)"
-            lines={slide.right_column ?? []}
-            onChange={(right_column) => onChange({ right_column })}
-          />
         </div>
       )}
 
-      {groups.has("bullets") && (
-        <LinesField
-          label="Các ý trên slide (mỗi dòng 1 ý)"
-          lines={slide.bullets ?? []}
-          onChange={(bullets) => onChange({ bullets })}
-        />
-      )}
-
-      {groups.has("formula") && (
-        <div>
-          <FieldLabel htmlFor="slide-formula-latex">Công thức toán (LaTeX)</FieldLabel>
-          <Input
-            id="slide-formula-latex"
-            className={`font-mono text-xs ${
-              formulaBraceWarning ? "border-warning focus:border-warning" : ""
-            }`}
-            aria-invalid={Boolean(formulaBraceWarning)}
-            aria-describedby={formulaBraceWarning ? "slide-formula-warning" : undefined}
-            value={slide.formula_latex || ""}
-            onChange={(e) => onChange({ formula_latex: e.target.value || null })}
-          />
-          {formulaBraceWarning && (
-            <p
-              id="slide-formula-warning"
-              role="status"
-              className="mt-1.5 text-xs text-warning"
-            >
-              {formulaBraceWarning}
-            </p>
+      {hidden.length > 0 && (
+        <div className="space-y-3 rounded-xl border border-border bg-canvas-subtle p-3">
+          <p className="text-xs text-warning">Bố cục này không hiện hết phần chữ dưới đây.</p>
+          {hidden.includes("bullets") && (
+            <div>
+              <FieldLabel htmlFor="slide-hidden-bullets">Các ý (mỗi dòng 1 ý)</FieldLabel>
+              <Textarea
+                id="slide-hidden-bullets"
+                rows={4}
+                value={slide.bullets.join("\n")}
+                onChange={(e) => onChange({ bullets: e.target.value.split("\n") })}
+              />
+            </div>
+          )}
+          {hidden.includes("formula") && (
+            <div>
+              <FieldLabel htmlFor="slide-hidden-formula">Công thức (LaTeX)</FieldLabel>
+              <Input
+                id="slide-hidden-formula"
+                className="font-mono text-xs"
+                value={slide.formula_latex || ""}
+                onChange={(e) => onChange({ formula_latex: e.target.value || null })}
+              />
+            </div>
+          )}
+          {hidden.includes("code") && (
+            <div>
+              <FieldLabel htmlFor="slide-hidden-code">Đoạn mã</FieldLabel>
+              <Textarea
+                id="slide-hidden-code"
+                rows={3}
+                className="font-mono text-xs"
+                value={slide.code_block || ""}
+                onChange={(e) => onChange({ code_block: e.target.value || null })}
+              />
+            </div>
           )}
         </div>
       )}
 
-      {groups.has("code") && (
-        <div>
-          <FieldLabel hint={slide.code_language || undefined}>Đoạn mã minh họa</FieldLabel>
-          <Textarea
-            rows={3}
-            className="font-mono text-xs"
-            value={slide.code_block || ""}
-            onChange={(e) => onChange({ code_block: e.target.value || null })}
-          />
-        </div>
-      )}
-
-      {showElements && (
-        <ElementsEditor
-          layout={slide.layout}
-          elements={slide.elements ?? []}
-          onChange={(elements) => onChange({ elements })}
+      <div>
+        <FieldLabel htmlFor="slide-speaker-notes">Ghi chú cho người dạy</FieldLabel>
+        <Textarea
+          id="slide-speaker-notes"
+          rows={6}
+          value={slide.speaker_notes ?? ""}
+          onChange={(e) => onChange({ speaker_notes: e.target.value })}
         />
-      )}
-
-      {groups.has("callout") && (
-        <div>
-          <FieldLabel>Dòng ghi nhớ đóng khung</FieldLabel>
-          <Input
-            value={slide.callout || ""}
-            onChange={(e) => onChange({ callout: e.target.value || null })}
-          />
-        </div>
-      )}
-
-      {groups.has("notes") && (
-        <div>
-          <FieldLabel>Ghi chú cho người dạy</FieldLabel>
-          <Textarea
-            rows={3}
-            value={slide.speaker_notes ?? ""}
-            onChange={(e) => onChange({ speaker_notes: e.target.value })}
-          />
-        </div>
-      )}
+      </div>
     </>
   );
 }

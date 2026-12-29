@@ -12,6 +12,7 @@ import { ELEMENT_SIZES, shownElements } from "./elements/element-fit";
 import { ElementRenderer } from "./elements/ElementRenderer";
 import { SlideBackdropMotif } from "./SlideBackdropMotif";
 import { answerRevealed } from "./element-motion";
+import { SlideText, SlideTextScope } from "./slide-text";
 
 export interface SlideMotionState {
   headerOpacity?: number;
@@ -234,7 +235,7 @@ export function SlideCanvas({
             margin: 0,
           }}
         >
-          {slide.title}
+          <SlideText path="title" value={slide.title} />
         </h1>
 
         {slide.subtitle && (
@@ -247,7 +248,7 @@ export function SlideCanvas({
               lineHeight: subtitle.lineHeight,
             }}
           >
-            {slide.subtitle}
+            <SlideText path="subtitle" value={slide.subtitle} />
           </p>
         )}
       </div>
@@ -297,7 +298,12 @@ export function SlideCanvas({
                       }}
                     >
                       <span style={{ color: theme.primary_color, fontWeight: 700 }}>▸</span>
-                      <span>{item}</span>
+                      <span>
+                        <SlideText
+                          path={`${colIdx === 0 ? "left_column" : "right_column"}.${i}`}
+                          value={item}
+                        />
+                      </span>
                     </div>
                   ))}
                 </div>
@@ -307,6 +313,7 @@ export function SlideCanvas({
             <>
               {hasImageSlot && (
                 <div
+                  data-slide-image=""
                   style={{
                     flex: 1,
                     width: "100%",
@@ -351,7 +358,13 @@ export function SlideCanvas({
                       }}
                     >
                       <span style={{ color: theme.primary_color, fontWeight: 700 }}>▸ </span>
-                      {hasImageSlot ? b : <span>{b}</span>}
+                      {hasImageSlot ? (
+                        <SlideText path={`bullets.${i}`} value={b} />
+                      ) : (
+                        <span>
+                          <SlideText path={`bullets.${i}`} value={b} />
+                        </span>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -373,18 +386,25 @@ export function SlideCanvas({
                       overflowX: "hidden",
                     }}
                   >
-                    {formulaHtml ? (
-                      <div dangerouslySetInnerHTML={{ __html: formulaHtml }} />
-                    ) : (
-                      <code
-                        style={{
-                          fontFamily: theme.mono_font_family || "monospace",
-                          color: theme.accent_color,
-                        }}
-                      >
-                        {slide.formula_latex}
-                      </code>
-                    )}
+                    <SlideText
+                      path="formula_latex"
+                      value={slide.formula_latex}
+                      kind="formula"
+                      block
+                    >
+                      {formulaHtml ? (
+                        <div dangerouslySetInnerHTML={{ __html: formulaHtml }} />
+                      ) : (
+                        <code
+                          style={{
+                            fontFamily: theme.mono_font_family || "monospace",
+                            color: theme.accent_color,
+                          }}
+                        >
+                          {slide.formula_latex}
+                        </code>
+                      )}
+                    </SlideText>
                   </div>
                 )}
 
@@ -427,7 +447,9 @@ export function SlideCanvas({
                       }}
                     >
                       {/* Trình duyệt đặt phông riêng cho thẻ code; phải theo phông của <pre> như lúc ước cỡ chữ. */}
-                      <code style={{ fontFamily: "inherit" }}>{slide.code_block}</code>
+                      <code style={{ fontFamily: "inherit" }}>
+                        <SlideText path="code_block" value={slide.code_block} kind="multiline" />
+                      </code>
                     </pre>
                   </div>
                 )}
@@ -443,18 +465,19 @@ export function SlideCanvas({
                     }}
                   >
                     {elements.map((element, idx) => (
-                      <ElementRenderer
-                        key={idx}
-                        element={element}
-                        theme={theme}
-                        bodyPx={bodyPx}
-                        bodyTextPx={bodyTextPx}
-                        contentWidth={contentWidth}
-                        showCitations={showCitations}
-                        revealAnswer={revealAnswer && answerRevealed(motion)}
-                        getStepProgress={motion?.getStepProgress}
-                        renderFormulaHtml={renderFormulaHtml}
-                      />
+                      <SlideTextScope key={idx} path={`elements.${slide.elements!.indexOf(element)}`}>
+                        <ElementRenderer
+                          element={element}
+                          theme={theme}
+                          bodyPx={bodyPx}
+                          bodyTextPx={bodyTextPx}
+                          contentWidth={contentWidth}
+                          showCitations={showCitations}
+                          revealAnswer={revealAnswer && answerRevealed(motion)}
+                          getStepProgress={motion?.getStepProgress}
+                          renderFormulaHtml={renderFormulaHtml}
+                        />
+                      </SlideTextScope>
                     ))}
                   </div>
                 )}
@@ -488,7 +511,9 @@ export function SlideCanvas({
                         <span style={{ color: theme.primary_color, fontWeight: 700 }}>
                           {slide.layout === "summary" ? "✓" : "▸"}
                         </span>
-                        <span>{b}</span>
+                        <span>
+                          <SlideText path={`bullets.${i}`} value={b} />
+                        </span>
                       </div>
                     ))}
                   </div>
@@ -497,6 +522,7 @@ export function SlideCanvas({
 
               {hasImageSlot && (
                 <div
+                  data-slide-image=""
                   style={{
                     flex: SLIDE_SIZES.image.flex,
                     alignSelf: "stretch",
@@ -559,7 +585,7 @@ export function SlideCanvas({
               textAlign: isTitleSlide ? "center" : "left",
             }}
           >
-            {slide.callout}
+            <SlideText path="callout" value={slide.callout} />
           </div>
         )}
 

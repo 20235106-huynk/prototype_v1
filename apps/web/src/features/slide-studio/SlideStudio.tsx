@@ -1,7 +1,7 @@
 "use client";
 
 /** Xem trước và sửa từng slide. Lưu không tốn credit và không tạo lại video. */
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   fitSlide,
   ResponsiveSlideViewport,
@@ -34,12 +34,15 @@ import { ImageBatchPanel } from "./ImageBatchPanel";
 import {
   getInspectorSections,
   resolveInspectorSection,
+  type AddablePart,
   type InspectorSection,
 } from "./inspector";
 import { InspectorDrawer } from "./InspectorDrawer";
 import { SlideFields } from "./SlideFields";
 import { SlideImageBox } from "./SlideImageBox";
+import { SlideTextEditing, type TextFocus } from "./SlideTextEditing";
 import { SlideThumbnails } from "./SlideThumbnails";
+import { addPart } from "./slide-text";
 
 export function SlideStudio({
   lectureId,
@@ -129,6 +132,8 @@ export function SlideStudio({
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [requestedSection, setRequestedSection] = useState<InspectorSection>("content");
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [textFocus, setTextFocus] = useState<TextFocus | null>(null);
+  const clearTextFocus = useCallback(() => setTextFocus(null), []);
   const drawerTriggerRef = useRef<HTMLButtonElement | null>(null);
   const onInitialSlideHandledRef = useRef(onInitialSlideHandled);
   onInitialSlideHandledRef.current = onInitialSlideHandled;
@@ -217,6 +222,20 @@ export function SlideStudio({
     });
   }
 
+  /** Thêm một phần chữ rồi đặt con trỏ ngay trên slide để gõ. */
+  function handleAddPart(part: AddablePart) {
+    const added = addPart(slide, part);
+    if (!added) return;
+    updateSlide(added.slide);
+    setDrawerOpen(false);
+    setTextFocus({ path: added.path, caret: "all" });
+  }
+
+  function openImageSection() {
+    setRequestedSection("image");
+    if (window.matchMedia("(max-width: 1023px)").matches) setDrawerOpen(true);
+  }
+
   function applyDeckAction(result: DeckActionResult) {
     onDeckChange(result.deck);
     setSelection({
@@ -288,6 +307,27 @@ export function SlideStudio({
       : []),
   ];
 
+  const preview = (
+    // Bấm vào hình thì mở mục Hình ảnh ở cột phải; bàn phím dùng thẳng mục đó.
+    <div
+      className="[&_[data-slide-image]]:cursor-pointer"
+      onClick={(event) => {
+        if ((event.target as HTMLElement).closest("[data-slide-image]")) openImageSection();
+      }}
+    >
+      <ResponsiveSlideViewport
+        slide={slide}
+        deck={deck}
+        totalSlides={slides.length}
+        showCitations={showCitations}
+        showImagePlaceholder
+        renderImage={renderImage}
+        renderFormulaHtml={renderFormulaHtml}
+        className="border border-border shadow-elevated"
+      />
+    </div>
+  );
+
   return (
     <>
       <EditorColumns
@@ -357,7 +397,7 @@ export function SlideStudio({
 
               <fieldset disabled={currentLocked} className="min-w-0 space-y-3.5">
                 {activeSection === "content" && (
-                  <SlideFields slide={slide} onChange={updateSlide} showElements={false} />
+                  <SlideFields slide={slide} onChange={updateSlide} onAdd={handleAddPart} />
                 )}
 
                 {activeSection === "image" && (
@@ -561,16 +601,18 @@ export function SlideStudio({
           data-slide-preview
           className="mx-auto w-full lg:max-w-[max(24rem,calc((100dvh-22rem)*16/9))]"
         >
-          <ResponsiveSlideViewport
-            slide={slide}
-            deck={deck}
-            totalSlides={slides.length}
-            showCitations={showCitations}
-            showImagePlaceholder
-            renderImage={renderImage}
-            renderFormulaHtml={renderFormulaHtml}
-            className="border border-border shadow-elevated"
-          />
+          {currentLocked ? (
+            preview
+          ) : (
+            <SlideTextEditing
+              slide={slide}
+              onChange={updateSlide}
+              focus={textFocus}
+              onFocusHandled={clearTextFocus}
+            >
+              {preview}
+            </SlideTextEditing>
+          )}
         </div>
         {tooDense && (
           <Alert variant="warning" title="Slide nhiều chữ quá">

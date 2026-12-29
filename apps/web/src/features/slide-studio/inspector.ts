@@ -5,15 +5,6 @@ import { layoutShowsImage } from "./image-requests.ts";
 
 export type InspectorSection = "content" | "image" | "elements" | "sources";
 
-export type ContentFieldGroup =
-  | "basics"
-  | "bullets"
-  | "columns"
-  | "formula"
-  | "code"
-  | "callout"
-  | "notes";
-
 export interface InspectorSectionInfo {
   id: InspectorSection;
   label: string;
@@ -21,7 +12,7 @@ export interface InspectorSectionInfo {
 }
 
 export const INSPECTOR_SECTION_LABELS: Readonly<Record<InspectorSection, string>> = {
-  content: "Nội dung",
+  content: "Bố cục",
   image: "Hình ảnh",
   elements: "Khối chuyên môn",
   sources: "Nguồn",
@@ -78,23 +69,50 @@ export function resolveInspectorSection(
   return "content";
 }
 
-export function getContentFieldGroups(slide: SlideSpec): ContentFieldGroup[] {
-  const groups: ContentFieldGroup[] = ["basics"];
+/** Thành phần chữ thêm được từ cột phải; đã có trên slide thì sửa ngay tại chỗ. */
+export type AddablePart =
+  | "bullets"
+  | "left_column"
+  | "right_column"
+  | "subtitle"
+  | "callout"
+  | "formula_latex"
+  | "code_block";
 
-  if (slide.layout === "two_column") {
-    groups.push("columns");
-  } else {
+export const ADDABLE_PART_LABELS: Readonly<Record<AddablePart, string>> = {
+  bullets: "Ý mới",
+  left_column: "Ý cột trái",
+  right_column: "Ý cột phải",
+  subtitle: "Dòng mô tả phụ",
+  callout: "Dòng ghi nhớ",
+  formula_latex: "Công thức",
+  code_block: "Đoạn mã",
+};
+
+export function getAddableParts(slide: SlideSpec): AddablePart[] {
+  const parts: AddablePart[] = [];
+  if (slide.layout === "two_column") parts.push("left_column", "right_column");
+  else if (slide.layout !== "title") parts.push("bullets");
+  if (!slide.subtitle?.trim()) parts.push("subtitle");
+  if (!slide.callout?.trim()) parts.push("callout");
+  if (!HIDDEN_ELEMENT_LAYOUTS.has(slide.layout)) {
+    if (!slide.formula_latex?.trim()) parts.push("formula_latex");
+    if (slide.layout === "code_walkthrough" && !slide.code_block?.trim()) parts.push("code_block");
+  }
+  return parts;
+}
+
+/** Chữ đã có nhưng bố cục đang chọn không vẽ ra, nên phải sửa ở cột phải. */
+export function getHiddenTextGroups(slide: SlideSpec): ("bullets" | "formula" | "code")[] {
+  const groups: ("bullets" | "formula" | "code")[] = [];
+  const bullets = slide.bullets?.length ?? 0;
+  // Bố cục ưu tiên hình chỉ đủ chỗ cho ba ý.
+  if ((slide.layout === "title" && bullets > 0) || (slide.layout === "visual_focus" && bullets > 3)) {
     groups.push("bullets");
   }
-
-  if (slide.layout === "formula_walkthrough" || Boolean(slide.formula_latex?.trim())) {
-    groups.push("formula");
+  if (HIDDEN_ELEMENT_LAYOUTS.has(slide.layout)) {
+    if (slide.formula_latex?.trim()) groups.push("formula");
+    if (slide.code_block?.trim()) groups.push("code");
   }
-
-  if (slide.layout === "code_walkthrough" || Boolean(slide.code_block?.trim())) {
-    groups.push("code");
-  }
-
-  groups.push("callout", "notes");
   return groups;
 }

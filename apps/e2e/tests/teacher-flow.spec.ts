@@ -22,7 +22,10 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
   const slideButton = (number: number) =>
     slideList.getByRole("button", { name: new RegExp(`^Slide ${number}( |$)`) });
   const inspectorTab = (name: string) => page.getByRole("tab", { name });
-  const titleInput = page.locator('div:has(> div > label:text-is("Tiêu đề")) > input');
+  // Chữ được sửa ngay trên slide ở khung giữa.
+  const slideText = (path: string) =>
+    page.locator(`[data-slide-preview] [data-slide-text="${path}"]`);
+  const titleInput = slideText("title");
   const saved = page.getByText("Đã lưu", { exact: true });
 
   await test.step("đăng nhập", async () => {
@@ -93,7 +96,6 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
 
     const draftTitle = `${NEW_TITLE} (lưu nhanh)`;
     await slideButton(1).click();
-    await inspectorTab("Nội dung").click();
     await titleInput.fill(draftTitle);
     await step("1. Tài liệu").click();
     await expect(page).toHaveURL(new RegExp(`/lectures/${lectureId}/materials$`));
@@ -131,11 +133,28 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
     await expect(slideButton(2)).toHaveAttribute("aria-current", "true");
 
     await slideButton(1).click();
-    await inspectorTab("Nội dung").click();
     await titleInput.fill(NEW_TITLE);
     await expect(firstThumb).toContainText(NEW_TITLE);
     await expect(saved).toBeHidden();
     await expect(saved).toBeVisible();
+
+    // Enter thêm ý mới, Backspace ở dòng trống thì bỏ dòng đó.
+    await slideButton(2).click();
+    await inspectorTab("Bố cục").click();
+    await page.getByRole("button", { name: "Ý mới", exact: true }).click();
+    const lines = page.locator('[data-slide-preview] [data-slide-text^="bullets."]');
+    const lineCount = await lines.count();
+    await expect(lines.last()).toBeFocused();
+    await page.keyboard.type("Ý gõ trên slide");
+    await page.keyboard.press("Enter");
+    await expect(lines).toHaveCount(lineCount + 1);
+    await page.keyboard.press("Backspace");
+    await expect(lines).toHaveCount(lineCount);
+    await expect(lines.last()).toHaveText("Ý gõ trên slide");
+    await page.getByRole("toolbar").getByRole("button", { name: "Xóa" }).click();
+    await expect(lines).toHaveCount(lineCount - 1);
+    await expect(saved).toBeVisible();
+    await slideButton(1).click();
 
     const slides = slideList.getByRole("button", { name: /^Slide \d+/ });
     const count = await slides.count();
@@ -195,6 +214,7 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
     await inspectorTab("Khối chuyên môn").click();
     await page.getByLabel("Thêm khối", { exact: true }).selectOption("key_takeaways");
     const block = page.getByRole("group", { name: /Tóm tắt ghi nhớ/ });
+    await block.getByRole("button", { name: "Mở rộng" }).click();
     const first = block.getByLabel("Ý 1", { exact: true });
     const text = "Đỉnh parabol nằm trên trục đối xứng";
     await first.fill(text);
@@ -212,7 +232,11 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
     await page.reload();
     await slideButton(4).click();
     await inspectorTab("Khối chuyên môn").click();
+    await block.getByRole("button", { name: "Mở rộng" }).click();
     await expect(first).toHaveValue(text);
+    // Chữ trong khối cũng sửa được ngay trên slide.
+    await slideText("elements.0.items.0").fill(`${text}.`);
+    await expect(first).toHaveValue(`${text}.`);
     await shot(page, "sua-khoi-chuyen-mon");
     await block.getByRole("button", { name: "Xóa khối" }).click();
     await expect(block).toBeHidden();

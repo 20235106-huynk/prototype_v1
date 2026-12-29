@@ -754,7 +754,7 @@ export function newElement(type: SlideElementType): SlideElement {
   }
 }
 
-function findFieldSpec(
+export function findFieldSpec(
   form: ElementFormSpec,
   parts: readonly string[]
 ): ElementField | undefined {

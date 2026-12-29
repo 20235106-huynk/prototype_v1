@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  getContentFieldGroups,
+  getAddableParts,
+  getHiddenTextGroups,
   getInspectorSections,
   INSPECTOR_SECTION_LABELS,
   resolveInspectorSection,
@@ -146,69 +147,37 @@ test("resolveInspectorSection giữ phần đang chọn nếu còn hợp, không
   assert.equal(resolveInspectorSection(imageSplit, undefined), "content");
 });
 
-test("getContentFieldGroups chọn đúng nhóm ô theo từng bố cục", () => {
-  assert.deepEqual(
-    getContentFieldGroups(makeSlide({ layout: "title", bullets: [] })),
-    ["basics", "bullets", "callout", "notes"]
-  );
-  assert.deepEqual(
-    getContentFieldGroups(makeSlide({ layout: "bullets" })),
-    ["basics", "bullets", "callout", "notes"]
-  );
-  assert.deepEqual(
-    getContentFieldGroups(makeSlide({ layout: "two_column" })),
-    ["basics", "columns", "callout", "notes"]
-  );
-  assert.deepEqual(
-    getContentFieldGroups(makeSlide({ layout: "image_split" })),
-    ["basics", "bullets", "callout", "notes"]
-  );
-  assert.deepEqual(
-    getContentFieldGroups(makeSlide({ layout: "visual_focus" })),
-    ["basics", "bullets", "callout", "notes"]
-  );
-  assert.deepEqual(
-    getContentFieldGroups(makeSlide({ layout: "formula_walkthrough" })),
-    ["basics", "bullets", "formula", "callout", "notes"]
-  );
-  assert.deepEqual(
-    getContentFieldGroups(makeSlide({ layout: "code_walkthrough" })),
-    ["basics", "bullets", "code", "callout", "notes"]
-  );
-  assert.deepEqual(
-    getContentFieldGroups(makeSlide({ layout: "summary" })),
-    ["basics", "bullets", "callout", "notes"]
-  );
+test("chỉ mời thêm phần chưa có và vẽ được ở bố cục đang chọn", () => {
+  assert.deepEqual(getAddableParts(makeSlide({ layout: "title" })), ["subtitle", "callout"]);
+  assert.deepEqual(getAddableParts(makeSlide({ layout: "bullets", subtitle: "Phụ" })), [
+    "bullets",
+    "callout",
+    "formula_latex",
+  ]);
+  assert.deepEqual(getAddableParts(makeSlide({ layout: "two_column", callout: "Nhớ" })), [
+    "left_column",
+    "right_column",
+    "subtitle",
+  ]);
+  assert.ok(getAddableParts(makeSlide({ layout: "code_walkthrough" })).includes("code_block"));
+  assert.ok(!getAddableParts(makeSlide({ formula_latex: "x^2" })).includes("formula_latex"));
 });
 
-test("getContentFieldGroups giữ nhóm ô cho dữ liệu cũ khi đổi bố cục", () => {
-  // Slide title nhưng còn ý cũ từ trước khi đổi bố cục.
+test("chữ mà bố cục không vẽ ra thì vẫn có ô để sửa", () => {
+  const old = { formula_latex: "a^2", code_block: "print(1)" };
+  assert.deepEqual(getHiddenTextGroups(makeSlide({ layout: "bullets", ...old })), []);
+  assert.deepEqual(getHiddenTextGroups(makeSlide({ layout: "title", ...old })), [
+    "bullets",
+    "formula",
+    "code",
+  ]);
+  const four = ["1", "2", "3", "4"];
+  assert.deepEqual(getHiddenTextGroups(makeSlide({ layout: "visual_focus", bullets: four })), [
+    "bullets",
+  ]);
   assert.deepEqual(
-    getContentFieldGroups(makeSlide({ layout: "title", bullets: ["Ý cũ"] })),
-    ["basics", "bullets", "callout", "notes"]
-  );
-  // Slide bullets nhưng đã có công thức và đoạn mã.
-  assert.deepEqual(
-    getContentFieldGroups(
-      makeSlide({
-        layout: "bullets",
-        formula_latex: "a^2 + b^2 = c^2",
-        code_block: "print(1)",
-      })
-    ),
-    ["basics", "bullets", "formula", "code", "callout", "notes"]
-  );
-  // Xóa hết ý thì ô vẫn còn để gõ tiếp; công thức, mã chỉ có khoảng trắng thì không hiện ô.
-  assert.deepEqual(
-    getContentFieldGroups(
-      makeSlide({
-        layout: "title",
-        bullets: ["   ", ""],
-        formula_latex: "   ",
-        code_block: "  ",
-      })
-    ),
-    ["basics", "bullets", "callout", "notes"]
+    getHiddenTextGroups(makeSlide({ layout: "visual_focus", bullets: four.slice(1) })),
+    []
   );
 });
 
@@ -229,10 +198,5 @@ test("xử lý an toàn dữ liệu cũ thiếu các trường tùy chọn", () 
 
   assert.deepEqual(sectionIds(legacySlide), ["content", "image", "elements"]);
   assert.equal(resolveInspectorSection(legacySlide, "sources"), "content");
-  assert.deepEqual(getContentFieldGroups(legacySlide), [
-    "basics",
-    "bullets",
-    "callout",
-    "notes",
-  ]);
+  assert.deepEqual(getHiddenTextGroups(legacySlide), []);
 });

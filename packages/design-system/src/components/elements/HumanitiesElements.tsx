@@ -5,6 +5,7 @@ import type {
   StatCardsElement,
   TimelineStripElement,
 } from "../../types/elements";
+import { SlideText } from "../slide-text";
 import type { ElementRenderContext } from "./StemElements";
 import { HorizontalArrow } from "./arrows";
 import { NARROW_COLUMN_WIDTH } from "./cs-fit.ts";
@@ -70,7 +71,7 @@ export function StatCards({
                 overflowWrap: "anywhere",
               }}
             >
-              {item.value}
+              <SlideText path={`items.${idx}.value`} value={item.value} />
             </div>
             <div
               style={{
@@ -81,7 +82,7 @@ export function StatCards({
                 overflowWrap: "anywhere",
               }}
             >
-              {item.label}
+              <SlideText path={`items.${idx}.label`} value={item.label} />
             </div>
             {item.detail?.trim() && (
               <div
@@ -92,7 +93,7 @@ export function StatCards({
                   overflowWrap: "anywhere",
                 }}
               >
-                {item.detail}
+                <SlideText path={`items.${idx}.detail`} value={item.detail} />
               </div>
             )}
             {showCitations && item.source?.trim() && (
@@ -107,7 +108,7 @@ export function StatCards({
                   overflowWrap: "anywhere",
                 }}
               >
-                Nguồn: {item.source.trim()}
+                Nguồn: <SlideText path={`items.${idx}.source`} value={item.source} />
               </div>
             )}
           </div>
@@ -160,7 +161,7 @@ export function TimelineStrip({
             color: theme.primary_color,
           }}
         >
-          {element.title}
+          <SlideText path="title" value={element.title} />
         </div>
       )}
 
@@ -248,7 +249,7 @@ export function TimelineStrip({
                     overflowWrap: "anywhere",
                   }}
                 >
-                  {m.period}
+                  <SlideText path={`milestones.${idx}.period`} value={m.period} />
                 </div>
                 <div
                   style={{
@@ -259,7 +260,7 @@ export function TimelineStrip({
                     overflowWrap: "anywhere",
                   }}
                 >
-                  {m.title}
+                  <SlideText path={`milestones.${idx}.title`} value={m.title} />
                 </div>
                 {m.description?.trim() && (
                   <div
@@ -270,7 +271,7 @@ export function TimelineStrip({
                       overflowWrap: "anywhere",
                     }}
                   >
-                    {m.description}
+                    <SlideText path={`milestones.${idx}.description`} value={m.description} />
                   </div>
                 )}
               </div>
@@ -356,7 +357,7 @@ export function TimelineStrip({
                       overflowWrap: "anywhere",
                     }}
                   >
-                    {m.period}
+                    <SlideText path={`milestones.${idx}.period`} value={m.period} />
                   </div>
                   <div
                     style={{
@@ -367,7 +368,7 @@ export function TimelineStrip({
                       overflowWrap: "anywhere",
                     }}
                   >
-                    {m.title}
+                    <SlideText path={`milestones.${idx}.title`} value={m.title} />
                   </div>
                   {m.description?.trim() && (
                     <div
@@ -378,7 +379,7 @@ export function TimelineStrip({
                         overflowWrap: "anywhere",
                       }}
                     >
-                      {m.description}
+                      <SlideText path={`milestones.${idx}.description`} value={m.description} />
                     </div>
                   )}
                 </div>
@@ -461,9 +462,13 @@ export function CauseEffectMatrix({
           alignItems: "stretch",
         }}
       >
-        <div style={headerCellStyle(theme.primary_color)}>{element.left_title}</div>
+        <div style={headerCellStyle(theme.primary_color)}>
+          <SlideText path="left_title" value={element.left_title} />
+        </div>
         <div aria-hidden="true" />
-        <div style={headerCellStyle(theme.accent_color)}>{element.right_title}</div>
+        <div style={headerCellStyle(theme.accent_color)}>
+          <SlideText path="right_title" value={element.right_title} />
+        </div>
       </div>
 
       {/* Các hàng đối xứng: hai ô trong cùng hàng luôn cao bằng nhau */}
@@ -477,7 +482,9 @@ export function CauseEffectMatrix({
             alignItems: "stretch",
           }}
         >
-          <div style={bodyCellStyle}>{row.left}</div>
+          <div style={bodyCellStyle}>
+            <SlideText path={`rows.${idx}.left`} value={row.left} />
+          </div>
           {isCauseEffect ? (
             <div style={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
               <HorizontalArrow
@@ -492,7 +499,9 @@ export function CauseEffectMatrix({
               style={{ width: "100%", height: "100%", backgroundColor: border }}
             />
           )}
-          <div style={bodyCellStyle}>{row.right}</div>
+          <div style={bodyCellStyle}>
+            <SlideText path={`rows.${idx}.right`} value={row.right} />
+          </div>
         </div>
       ))}
     </div>
@@ -560,7 +569,7 @@ export function SourceQuote({
             overflowWrap: "anywhere",
           }}
         >
-          {element.quote}
+          <SlideText path="quote" value={element.quote} kind="multiline" />
         </div>
       </div>
 
@@ -587,7 +596,7 @@ export function SourceQuote({
                 overflowWrap: "anywhere",
               }}
             >
-              — {element.attribution!.trim()}
+              — <SlideText path="attribution" value={element.attribution} />
             </span>
           )}
           {hasSource && (

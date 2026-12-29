@@ -7,6 +7,7 @@ import type {
   TheoremKind,
 } from "../../types/elements";
 import type { SlideThemePreset } from "../../types/slide";
+import { SlideText } from "../slide-text";
 import { fitFormulaSize } from "../text-metrics.ts";
 import { ELEMENT_SIZES, formulaLegendColumns, stepLabelWidth } from "./element-fit.ts";
 import { splitInlineMath } from "./inline-math.ts";
@@ -48,41 +49,51 @@ function FormulaFallback({ latex, theme }: { latex: string; theme: SlideThemePre
 
 /** Vẽ một công thức LaTeX (display hoặc inline); không có bộ vẽ KaTeX thì hiện LaTeX thô. */
 function FormulaOutput({
+  path,
   latex,
   inline = false,
   theme,
   renderFormulaHtml,
 }: {
+  /** Vị trí trong khối, để sửa được ngay trên slide. */
+  path?: string;
   latex: string;
   inline?: boolean;
   theme: SlideThemePreset;
   renderFormulaHtml?: (latex: string, inline?: boolean) => string | null;
 }) {
   const html = renderFormulaHtml ? renderFormulaHtml(latex, inline) : null;
-  if (html) {
-    return inline ? (
-      <span dangerouslySetInnerHTML={{ __html: html }} />
-    ) : (
-      <div dangerouslySetInnerHTML={{ __html: html }} />
-    );
-  }
-  return <FormulaFallback latex={latex} theme={theme} />;
+  const drawn = !html ? (
+    <FormulaFallback latex={latex} theme={theme} />
+  ) : inline ? (
+    <span dangerouslySetInnerHTML={{ __html: html }} />
+  ) : (
+    <div dangerouslySetInnerHTML={{ __html: html }} />
+  );
+  if (!path) return drawn;
+  return (
+    <SlideText path={path} value={latex} kind="formula" block={!inline}>
+      {drawn}
+    </SlideText>
+  );
 }
 
 /** Vẽ câu chữ có thể xen công thức `$...$`, dùng chung cho các khối chuyên môn (DS-04..07). */
 export function InlineMathText({
+  path,
   text,
   theme,
   renderFormulaHtml,
 }: {
+  /** Vị trí trong khối, để sửa được ngay trên slide. */
+  path?: string;
   text: string;
   theme: SlideThemePreset;
   renderFormulaHtml?: (latex: string, inline?: boolean) => string | null;
 }) {
   const segments = splitInlineMath(text);
-  return (
-    <>
-      {segments.map((seg, idx) =>
+  const drawn = segments.some((seg) => seg.math)
+    ? segments.map((seg, idx) =>
         seg.math ? (
           <FormulaOutput
             key={idx}
@@ -94,8 +105,13 @@ export function InlineMathText({
         ) : (
           <React.Fragment key={idx}>{seg.text}</React.Fragment>
         )
-      )}
-    </>
+      )
+    : segments.map((seg) => seg.text).join("");
+  if (!path) return <>{drawn}</>;
+  return (
+    <SlideText path={path} value={text}>
+      {drawn}
+    </SlideText>
   );
 }
 
@@ -148,7 +164,9 @@ export function TheoremBox({
             padding: `${bodyPx(s.badgePadY)}px ${bodyPx(s.badgePadX)}px`,
           }}
         >
-          {badgeText}
+          <SlideText path="label" value={element.label}>
+            {badgeText}
+          </SlideText>
         </span>
       </div>
 
@@ -160,7 +178,7 @@ export function TheoremBox({
           color: theme.text_color,
         }}
       >
-        {element.title}
+        <SlideText path="title" value={element.title} />
       </div>
 
       {hasHypothesis ? (
@@ -183,6 +201,7 @@ export function TheoremBox({
               Giả thiết:
             </span>
             <InlineMathText
+              path="hypothesis"
               text={element.hypothesis}
               theme={theme}
               renderFormulaHtml={renderFormulaHtml}
@@ -206,6 +225,7 @@ export function TheoremBox({
               Kết luận:
             </span>
             <InlineMathText
+              path="conclusion"
               text={element.conclusion}
               theme={theme}
               renderFormulaHtml={renderFormulaHtml}
@@ -221,6 +241,7 @@ export function TheoremBox({
           }}
         >
           <InlineMathText
+            path="conclusion"
             text={element.conclusion}
             theme={theme}
             renderFormulaHtml={renderFormulaHtml}
@@ -242,6 +263,7 @@ export function TheoremBox({
           }}
         >
           <FormulaOutput
+            path="formula_latex"
             latex={element.formula_latex}
             theme={theme}
             renderFormulaHtml={renderFormulaHtml}
@@ -296,7 +318,8 @@ export function FormulaLegend({
         }}
       >
         <FormulaOutput
-          latex={element.formula_latex}
+          path="formula_latex"
+            latex={element.formula_latex}
           theme={theme}
           renderFormulaHtml={renderFormulaHtml}
         />
@@ -310,7 +333,7 @@ export function FormulaLegend({
             color: theme.muted_text_color,
           }}
         >
-          {element.caption}
+          <SlideText path="caption" value={element.caption} />
         </div>
       )}
 
@@ -353,6 +376,7 @@ export function FormulaLegend({
                   }}
                 >
                   <FormulaOutput
+                    path={`items.${idx}.symbol`}
                     latex={item.symbol}
                     inline
                     theme={theme}
@@ -367,7 +391,7 @@ export function FormulaLegend({
                       color: theme.muted_text_color,
                     }}
                   >
-                    [{item.unit.trim()}]
+                    [<SlideText path={`items.${idx}.unit`} value={item.unit} />]
                   </span>
                 )}
               </div>
@@ -379,6 +403,7 @@ export function FormulaLegend({
                 }}
               >
                 <InlineMathText
+                  path={`items.${idx}.meaning`}
                   text={item.meaning}
                   theme={theme}
                   renderFormulaHtml={renderFormulaHtml}
@@ -427,7 +452,7 @@ export function StepDerivation({
             marginBottom: bodyPx(s.titleMarginBottom),
           }}
         >
-          {element.title}
+          <SlideText path="title" value={element.title} />
         </div>
       )}
 
@@ -480,6 +505,7 @@ export function StepDerivation({
                   {step.note?.trim() && (
                     <span>
                       <InlineMathText
+                        path={`steps.${idx}.note`}
                         text={step.note}
                         theme={theme}
                         renderFormulaHtml={renderFormulaHtml}
@@ -511,7 +537,9 @@ export function StepDerivation({
                     color: theme.primary_color,
                   }}
                 >
-                  {labelText}
+                  <SlideText path={`steps.${idx}.label`} value={step.label}>
+                    {labelText}
+                  </SlideText>
                 </span>
 
                 <div
@@ -525,13 +553,20 @@ export function StepDerivation({
                   }}
                 >
                   {step.is_latex ? (
-                    stepFormulaHtml ? (
-                      <span dangerouslySetInnerHTML={{ __html: stepFormulaHtml }} />
-                    ) : (
-                      <FormulaFallback latex={step.expression} theme={theme} />
-                    )
+                    <SlideText
+                      path={`steps.${idx}.expression`}
+                      value={step.expression}
+                      kind="formula"
+                    >
+                      {stepFormulaHtml ? (
+                        <span dangerouslySetInnerHTML={{ __html: stepFormulaHtml }} />
+                      ) : (
+                        <FormulaFallback latex={step.expression} theme={theme} />
+                      )}
+                    </SlideText>
                   ) : (
                     <InlineMathText
+                      path={`steps.${idx}.expression`}
                       text={step.expression}
                       theme={theme}
                       renderFormulaHtml={renderFormulaHtml}
@@ -584,7 +619,7 @@ export function PitfallAlert({
           color: alertColor,
         }}
       >
-        {element.title}
+        <SlideText path="title" value={element.title} />
       </div>
 
       <div style={{ display: "flex", flexDirection: "column", gap: bodyPx(s.rowGap) }}>
@@ -615,6 +650,7 @@ export function PitfallAlert({
             }}
           >
             <InlineMathText
+              path="mistake"
               text={element.mistake}
               theme={theme}
               renderFormulaHtml={renderFormulaHtml}
@@ -649,6 +685,7 @@ export function PitfallAlert({
             }}
           >
             <InlineMathText
+              path="fix"
               text={element.fix}
               theme={theme}
               renderFormulaHtml={renderFormulaHtml}
