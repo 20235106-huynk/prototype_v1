@@ -387,6 +387,104 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
       .toBeGreaterThan(1);
     await shot(page, "loi-doc");
 
+    // Chọn một từ có thật trong lời đọc cảnh 1, mở Cách đọc, nghe thử và lưu.
+    const narrationBox = page.locator('textarea[id^="scene-narration-"]');
+    const originalNarration = await narrationBox.inputValue();
+    const wordMatch = originalNarration.match(/\p{L}{2,}/u);
+    expect(wordMatch).not.toBeNull();
+    const pickedTerm = wordMatch![0];
+    const pickedStart = wordMatch!.index!;
+    const pickedEnd = pickedStart + pickedTerm.length;
+    await narrationBox.evaluate(
+      (el: HTMLTextAreaElement, range: { start: number; end: number }) => {
+        el.focus();
+        el.setSelectionRange(range.start, range.end);
+      },
+      { start: pickedStart, end: pickedEnd }
+    );
+
+    await page.getByRole("button", { name: "Cách đọc", exact: true }).click();
+    const termInput = page.locator("#pronunciation-inline-term");
+    const readingInput = page.locator("#pronunciation-inline-reading");
+    await expect(termInput).toHaveValue(pickedTerm);
+
+    const trialReading = "phát âm thử độc nhất";
+    const updatedReading = "phát âm sửa độc nhất";
+    await readingInput.fill(trialReading);
+
+    const trialPreviewRes = page.waitForResponse((r) => {
+      if (r.request().method() !== "POST" || !r.url().endsWith("/narration/preview")) return false;
+      const body = r.request().postDataJSON() as {
+        trial?: { term?: string; reading?: string };
+      } | null;
+      return body?.trial?.term === pickedTerm && body?.trial?.reading === trialReading;
+    });
+    await page.getByRole("button", { name: /^Nghe thử/ }).click();
+    expect((await trialPreviewRes).status()).toBe(200);
+    await expect(audio).toBeVisible();
+    await expect(page.getByText(new RegExp(`Đang nghe thử.*${pickedTerm}`))).toBeVisible();
+
+    const savePronunciationRes = page.waitForResponse(
+      (r) =>
+        (r.request().method() === "POST" || r.request().method() === "PATCH") &&
+        r.url().includes("/pronunciations")
+    );
+    await page.getByRole("button", { name: "Lưu", exact: true }).click();
+    expect([200, 201]).toContain((await savePronunciationRes).status());
+    await expect(page.getByText("Đã lưu. Dùng cho mọi bài của bạn.")).toBeVisible();
+
+    // Lời đọc và khung xem trước (kèm phụ đề) luôn giữ chữ chuẩn, không chứa cách đọc.
+    await expect(narrationBox).toHaveValue(originalNarration);
+    await expect(page.locator("[data-scene-preview]")).not.toContainText(trialReading);
+    await page.getByRole("button", { name: "Đóng", exact: true }).click();
+
+    // Vào trang Cách đọc của tôi, thấy mục vừa lưu, sửa rồi tải lại vẫn còn.
+    await page.getByRole("link", { name: "Cách đọc của tôi" }).first().click();
+    await expect(page).toHaveURL(/\/pronunciations$/);
+    await expect(page.getByRole("heading", { name: "Cách đọc của tôi" })).toBeVisible();
+
+    const entryRow = page
+      .locator("tr, [data-pronunciation-row]")
+      .filter({ hasText: pickedTerm })
+      .first();
+    await expect(entryRow).toContainText(trialReading);
+    await entryRow.getByRole("button", { name: "Sửa", exact: true }).click();
+    // Đang sửa thì từ nằm trong ô nhập, không còn là chữ trên dòng, nên tìm thẳng ô.
+    await page.getByLabel("Sửa cách đọc").fill(updatedReading);
+    const patchPronunciationRes = page.waitForResponse(
+      (r) => r.request().method() === "PATCH" && r.url().includes("/pronunciations/")
+    );
+    await page.getByRole("button", { name: "Lưu", exact: true }).click();
+    expect((await patchPronunciationRes).status()).toBe(200);
+    await expect(entryRow).toContainText(updatedReading);
+
+    await page.reload();
+    await expect(page).toHaveURL(/\/pronunciations$/);
+    const reloadedRow = page
+      .locator("tr, [data-pronunciation-row]")
+      .filter({ hasText: pickedTerm })
+      .first();
+    await expect(reloadedRow).toContainText(updatedReading);
+
+    // Chụp ảnh trang Cách đọc của tôi ở nền tối và nền sáng, kiểm tra 390px không kéo ngang.
+    for (const theme of ["dark", "light"]) {
+      await page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
+      await page.waitForTimeout(500); // chờ hiệu ứng chuyển màu xong
+      await shot(page, `cach-doc-${theme}`);
+    }
+    const desktopViewport = page.viewportSize() ?? { width: 1440, height: 900 };
+    try {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expectNoSidewaysScroll(page);
+    } finally {
+      await page.setViewportSize(desktopViewport);
+    }
+
+    // Quay lại màn hình Video và chạy tiếp các bước phía sau như cũ.
+    await page.goto(`/lectures/${lectureId}/video`);
+    await expect(page).toHaveURL(new RegExp(`/lectures/${lectureId}/video$`));
+    await expect(sceneButton(1)).toBeVisible();
+
     // Đổi khoảng nghỉ ở cảnh 2 rồi tải lại trang vẫn còn.
     await sceneButton(2).click();
     const pauseInput = page.getByLabel("Nghỉ sau khi đọc (giây)");

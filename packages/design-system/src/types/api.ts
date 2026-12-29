@@ -182,3 +182,24 @@ export interface UpdateCurriculumPayload {
   /** Chỉ Admin được đổi. */
   is_public: boolean;
 }
+
+/** Một mục trong danh sách cách đọc riêng của giáo viên. */
+export interface Pronunciation {
+  id: string;
+  term: string;
+  reading: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** POST /pronunciations */
+export interface CreatePronunciationPayload {
+  term: string;
+  reading?: string | null;
+}
+
+/** PATCH /pronunciations/{id} */
+export interface UpdatePronunciationPayload {
+  term?: string;
+  reading?: string | null;
+}

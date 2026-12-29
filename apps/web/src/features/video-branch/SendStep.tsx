@@ -6,6 +6,8 @@ import {
   DEFAULT_RENDER_OPTIONS,
   type Lecture,
   type NarrationPayload,
+  type NarrationPreviewTrial,
+  type Pronunciation,
   type RenderOptions,
   type SlideSpec,
 } from "@lecture/design-system";
@@ -17,14 +19,17 @@ import { uncheckedSlides } from "@/features/presenter/presenting";
 import { InspectorDrawer } from "@/features/slide-studio/InspectorDrawer";
 import { toSaveDeckPayload } from "@/features/slide-studio/save-payload";
 import {
+  createPronunciation,
   createVideo,
   disableShare,
   downloadVideo,
   enableShare,
   getEstimate,
   getLecture,
+  listPronunciations,
   previewNarration,
   saveDeck,
+  updatePronunciation,
   writeNarration,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -71,7 +76,10 @@ export function SendStep({
     slideId: string;
     slideNumber: number;
     url: string;
+    trialTerm?: string;
   } | null>(null);
+  const [pronunciations, setPronunciations] = useState<Pronunciation[]>([]);
+  const [pronunciationVersion, setPronunciationVersion] = useState(0);
   const [audioExpired, setAudioExpired] = useState(false);
   const [videoCost, setVideoCost] = useState<number | null>(null);
   const [selectedSlideId, setSelectedSlideId] = useState<string | null>(
@@ -97,8 +105,23 @@ export function SendStep({
     enabled: Boolean(deck),
   });
 
-  // Đổi giọng, tốc độ hay lưu slide đều làm đổi phí cập nhật video. Chờ một nhịp vì thanh kéo
-  // tốc độ đổi liên tục.
+  // Tải danh sách cách đọc dùng chung của tài khoản để ô Cách đọc tra trước.
+  useEffect(() => {
+    let ignore = false;
+    listPronunciations(token)
+      .then((items) => {
+        if (!ignore) setPronunciations(items);
+      })
+      .catch(() => {
+        // Không chặn màn hình Video nếu chưa tải được danh sách cách đọc.
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [token]);
+
+  // Đổi giọng, tốc độ, lưu slide hay lưu cách đọc đều làm đổi phí cập nhật video. Chờ một nhịp
+  // vì thanh kéo tốc độ đổi liên tục.
   useEffect(() => {
     let ignore = false;
     const timer = setTimeout(() => {
@@ -110,7 +133,15 @@ export function SendStep({
       ignore = true;
       clearTimeout(timer);
     };
-  }, [token, lecture.id, lecture.content_version, latestVideoId, voice, speech_rate]);
+  }, [
+    token,
+    lecture.id,
+    lecture.content_version,
+    latestVideoId,
+    voice,
+    speech_rate,
+    pronunciationVersion,
+  ]);
 
   const slides = useMemo(
     () => (deck ? applyEdits(deck.slides, draft.edits) : []),
@@ -321,35 +352,91 @@ export function SendStep({
       refreshUser();
     });
 
-  const preview = (slideId: string) =>
-    run(async () => {
-      await saveFirst();
-      try {
-        await runPaid({
-          title: "Nghe thử lời đọc",
-          shownCost: state.estimate?.preview_cost,
-          quote: async () => (await getEstimate(token, lecture.id)).preview_cost,
-          start: async (expected_cost) => {
-            const result = await previewNarration(token, lecture.id, {
-              slide_id: slideId,
-              voice: options.voice,
-              speech_rate: options.speech_rate,
-              expected_cost,
-            });
-            const slideNumber =
-              slides.find((item) => item.slide_id === slideId)?.slide_number ?? 1;
-            previewHandleRef.current?.pause();
-            setTrialAudio({ slideId, slideNumber, url: result.audio_url });
-            setAudioExpired(false);
+  const runPreview = async (slideId: string, trial?: NarrationPreviewTrial) => {
+    await saveFirst();
+    try {
+      await runPaid({
+        title: trial ? `Nghe thử từ "${trial.term}"` : "Nghe thử lời đọc",
+        shownCost: state.estimate?.preview_cost,
+        quote: async () => (await getEstimate(token, lecture.id)).preview_cost,
+        start: async (expected_cost) => {
+          const result = await previewNarration(token, lecture.id, {
+            slide_id: slideId,
+            voice: options.voice,
+            speech_rate: options.speech_rate,
+            expected_cost,
+            ...(trial ? { trial } : {}),
+          });
+          const slideNumber =
+            slides.find((item) => item.slide_id === slideId)?.slide_number ?? 1;
+          previewHandleRef.current?.pause();
+          setTrialAudio({
+            slideId,
+            slideNumber,
+            url: result.audio_url,
+            trialTerm: trial?.term,
+          });
+          setAudioExpired(false);
+          if (!trial) {
             sceneAudio.refresh();
-          },
-        });
-      } finally {
-        // Mỗi lượt nghe làm đổi số lượt miễn phí và số dư; lỗi (402...) thì số đang hiện cũng cũ.
-        state.refreshEstimate();
-        refreshUser();
+          }
+        },
+      });
+    } finally {
+      // Mỗi lượt nghe làm đổi số lượt miễn phí và số dư; lỗi (402...) thì số đang hiện cũng cũ.
+      state.refreshEstimate();
+      refreshUser();
+    }
+  };
+
+  const preview = (slideId: string) => run(() => runPreview(slideId));
+
+  const previewTrial = async (slideId: string, trial: NarrationPreviewTrial) => {
+    let failed = false;
+    let trialError: unknown;
+    await run(async () => {
+      try {
+        await runPreview(slideId, trial);
+      } catch (err) {
+        // Giữ lỗi để hiện ngay trong ô Cách đọc, tránh hiện trùng ở đầu trang.
+        failed = true;
+        trialError = err;
       }
     });
+    if (failed) {
+      throw trialError;
+    }
+  };
+
+  const savePronunciation = async (input: {
+    existingId: string | null;
+    term: string;
+    reading: string;
+  }) => {
+    const savedEntry = input.existingId
+      ? await updatePronunciation(token, input.existingId, {
+          term: input.term,
+          reading: input.reading,
+        })
+      : await createPronunciation(token, {
+          term: input.term,
+          reading: input.reading,
+        });
+    setPronunciations((prev) => {
+      const exists = prev.some((item) => item.id === savedEntry.id);
+      return exists
+        ? prev.map((item) => (item.id === savedEntry.id ? savedEntry : item))
+        : [savedEntry, ...prev];
+    });
+    setPronunciationVersion((version) => version + 1);
+    sceneAudio.refresh();
+    // Cách đọc đã lưu thành công; lỗi tải lại bài giảng không làm báo lỗi giả trong ô Cách đọc.
+    try {
+      await state.reload();
+    } catch {
+      // Bỏ qua lỗi tải lại nền.
+    }
+  };
 
   const changeShare = (enabled: boolean) =>
     run(async () => {
@@ -504,6 +591,9 @@ export function SendStep({
                     onRewrite={(slideId) => writeScripts({ overwrite_slide_ids: [slideId] })}
                     onConfirm={confirmNarration}
                     onSave={() => void run(saveFirst)}
+                    pronunciations={pronunciations}
+                    onPreviewTrial={previewTrial}
+                    onSavePronunciation={savePronunciation}
                   />
                 </fieldset>
               )}
@@ -511,7 +601,9 @@ export function SendStep({
               {trialAudio && (
                 <div className="space-y-1.5 rounded-xl border border-border bg-surface-elevated p-3">
                   <p className="text-xs font-medium text-fg-secondary">
-                    Đang nghe thử cảnh {trialAudio.slideNumber}
+                    {trialAudio.trialTerm
+                      ? `Đang nghe thử từ "${trialAudio.trialTerm}" (cảnh ${trialAudio.slideNumber})`
+                      : `Đang nghe thử cảnh ${trialAudio.slideNumber}`}
                   </p>
                   <audio
                     ref={trialAudioRef}

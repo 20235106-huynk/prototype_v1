@@ -290,7 +290,10 @@ export function ScenePreview({
 
   if (segments.length === 0) {
     return (
-      <div className="flex aspect-video w-full items-center justify-center rounded-xl border border-border bg-surface-muted p-6 text-sm text-fg-secondary">
+      <div
+        data-scene-preview="true"
+        className="flex aspect-video w-full items-center justify-center rounded-xl border border-border bg-surface-muted p-6 text-sm text-fg-secondary"
+      >
         Không có cảnh nào để xem trước.
       </div>
     );
@@ -301,6 +304,7 @@ export function ScenePreview({
 
   return (
     <div
+      data-scene-preview="true"
       tabIndex={0}
       onKeyDown={handleKeyDown}
       className="space-y-3 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
