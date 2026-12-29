@@ -289,9 +289,13 @@ export function SlideStudio({
           <div className="min-w-0 lg:col-span-2">
             <SlideThumbnails
               slides={slides}
+              deck={deck}
               selectedIndex={safeIdx}
               locked={locked}
               isSlideLocked={isSlideLocked}
+              showCitations={showCitations}
+              renderImage={renderImage}
+              renderFormulaHtml={renderFormulaHtml}
               onSelect={(id, idx) => setSelection({ id, idx })}
               onMoveTo={(from, to) => applyDeckAction(moveSlideTo(deck, from, to))}
             />
@@ -397,16 +401,18 @@ export function SlideStudio({
               </Button>
             </div>
 
-            <ResponsiveSlideViewport
-              slide={slide}
-              deck={deck}
-              totalSlides={slides.length}
-              showCitations={showCitations}
-              showImagePlaceholder
-              renderImage={renderImage}
-              renderFormulaHtml={renderFormulaHtml}
-              className="border border-border shadow-elevated"
-            />
+            <div data-slide-preview>
+              <ResponsiveSlideViewport
+                slide={slide}
+                deck={deck}
+                totalSlides={slides.length}
+                showCitations={showCitations}
+                showImagePlaceholder
+                renderImage={renderImage}
+                renderFormulaHtml={renderFormulaHtml}
+                className="border border-border shadow-elevated"
+              />
+            </div>
             {tooDense && (
               <Alert variant="warning" title="Slide nhiều chữ quá">
                 Chữ đã phải thu nhỏ nên học sinh cuối lớp khó đọc. Bạn nên rút gọn hoặc tách bớt ý

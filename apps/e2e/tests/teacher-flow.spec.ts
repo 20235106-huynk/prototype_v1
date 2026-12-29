@@ -103,9 +103,34 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
   });
 
   await test.step("sửa chữ, thêm và xóa slide", async () => {
+    // Khung giữa ở cửa sổ 1440px phải rộng hơn 600px và mỗi mục trong danh sách đều có hình thu nhỏ.
+    const previewBox = await page.locator("[data-slide-preview]").boundingBox();
+    expect(previewBox?.width ?? 0).toBeGreaterThan(600);
+
+    const slideItems = slideList.getByRole("listitem");
+    const initialCount = await slideItems.count();
+    expect(initialCount).toBeGreaterThan(1);
+    const thumbnails = slideList.locator("[data-slide-thumbnail]");
+    await expect(thumbnails).toHaveCount(initialCount);
+    const firstThumb = slideItems.first().locator("[data-slide-thumbnail]");
+    await expect(firstThumb).toHaveAttribute("aria-hidden", "true");
+    const firstThumbBox = await firstThumb.boundingBox();
+    expect(firstThumbBox?.width ?? 0).toBeGreaterThan(0);
+    expect(firstThumbBox?.height ?? 0).toBeGreaterThan(0);
+
+    // Bấm vào hình thu nhỏ của slide 2 cũng chọn được slide 2.
+    const secondThumbBox = await slideItems.nth(1).locator("[data-slide-thumbnail]").boundingBox();
+    expect(secondThumbBox).not.toBeNull();
+    await page.mouse.click(
+      secondThumbBox!.x + secondThumbBox!.width / 2,
+      secondThumbBox!.y + secondThumbBox!.height / 2,
+    );
+    await expect(slideButton(2)).toHaveAttribute("aria-current", "true");
+
     await slideButton(1).click();
     await inspectorTab("Nội dung").click();
     await titleInput.fill(NEW_TITLE);
+    await expect(firstThumb).toContainText(NEW_TITLE);
     await expect(saved).toBeHidden();
     await expect(saved).toBeVisible();
 
@@ -113,9 +138,11 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
     const count = await slides.count();
     await page.getByRole("button", { name: "Thêm slide sau" }).click();
     await expect(slides).toHaveCount(count + 1);
+    await expect(thumbnails).toHaveCount(count + 1);
     await expect(saved).toBeVisible();
     await page.getByRole("button", { name: "Xóa slide" }).click();
     await expect(slides).toHaveCount(count);
+    await expect(thumbnails).toHaveCount(count);
     await expect(saved).toBeVisible();
 
     await page.reload();

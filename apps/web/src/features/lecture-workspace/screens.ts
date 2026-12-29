@@ -15,6 +15,9 @@ export interface ScreenAccess {
 
 export type SlideView = "outline" | "slides";
 
+export const WIDE_CONTAINER_CLASS = "max-w-[1440px]";
+export const DEFAULT_CONTAINER_CLASS = "max-w-6xl";
+
 export const SCREENS: readonly ScreenTab[] = [
   { id: "materials", label: "1. Tài liệu" },
   { id: "slides", label: "2. Slide" },
@@ -31,6 +34,15 @@ export function screenFromPathname(pathname: string): Screen | null {
   const clean = pathname.split(/[?#]/, 1)[0].replace(/\/+$/, "");
   const match = SCREEN_PATH_RE.exec(clean);
   return match ? (match[1] as Screen) : null;
+}
+
+/** Chọn lớp độ rộng khung trang: mở rộng 1440px cho màn soạn slide và video. */
+export function containerWidthClass(pathname: string | null | undefined): string {
+  if (!pathname) return DEFAULT_CONTAINER_CLASS;
+  const screen = screenFromPathname(pathname);
+  return screen === "slides" || screen === "video"
+    ? WIDE_CONTAINER_CLASS
+    : DEFAULT_CONTAINER_CLASS;
 }
 
 export function screenAccess(
