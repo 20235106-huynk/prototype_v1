@@ -34,6 +34,8 @@ import {
   allSlidesHidden,
   buildPreviewDeck,
   canSeekPreviewToSlide,
+  formatSceneDuration,
+  resolveSceneDuration,
   resolveSelectedSlideId,
   shouldSyncSelectionFromPlayback,
 } from "./scene-plan";
@@ -510,6 +512,9 @@ export function NarrationStep({
               outdatedSlideIds={lecture.stale_narration_slide_ids}
               waitingSlideIds={waiting}
               symbolSlideIds={lecture.symbol_narration_slide_ids}
+              durationText={formatSceneDuration(
+                resolveSceneDuration(selectedSlide, selectedAudio, speech_rate, selectedHasUnsaved)
+              )}
               previewsLeft={previewsLeft}
               previewCost={previewCost}
               dirty={dirty}

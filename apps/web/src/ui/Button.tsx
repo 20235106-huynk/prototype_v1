@@ -1,6 +1,6 @@
 import React from "react";
 
-type ButtonVariant = "primary" | "secondary" | "outline" | "ghost" | "success" | "danger";
+type ButtonVariant = "primary" | "strong" | "secondary" | "outline" | "ghost" | "success" | "danger";
 type ButtonSize = "sm" | "md" | "lg";
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
@@ -12,6 +12,9 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
     "bg-brand text-fg-on-brand hover:bg-brand-hover shadow-sm font-semibold",
+  // Nút nổi bật trong một khung nhỏ, khi nút vàng đã dành cho việc chính của cả màn hình.
+  strong:
+    "bg-fg text-surface font-semibold hover:opacity-90",
   secondary:
     "bg-surface text-fg border border-border font-medium hover:bg-surface-muted",
   outline:

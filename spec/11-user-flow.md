@@ -173,7 +173,7 @@ Trong file PowerPoint tải về, tiêu đề, chữ, danh sách ý, hộp code 
 Giáo viên có thể làm video ngay sau khi có slide, hoặc vài tuần sau khi đã dạy. Mỗi slide là một **cảnh**. Người chưa từng dựng phim cũng dùng được, vì chỉ cần sửa chữ và bấm nghe.
 
 - **Trái**: danh sách cảnh, mỗi cảnh có hình thu nhỏ, thời lượng và nhãn nhắc nếu còn việc phải xem.
-- **Giữa**: khung xem trước có phụ đề; bên dưới là lời đọc của cảnh đang chọn, kèm nút **Nghe cảnh này** và **AI viết lại**.
+- **Giữa**: khung xem trước có phụ đề; bên dưới là ô lời đọc của cảnh đang chọn. Ô này gộp chữ và công cụ trong một khung: **Cách đọc** và **Cho AI viết lại** ở góc trái dưới; số ký tự, thời lượng và nút **Nghe cảnh này** ở góc phải dưới. Số lượt nghe thử miễn phí chỉ hiện khi còn từ 5 lượt trở xuống.
 - **Phải**: phần chỉnh riêng cảnh này (nghỉ sau khi đọc, hiện trong video) và giọng, tốc độ đọc của cả bài.
 - **Việc chính**: nút **Viết lời đọc** khi còn slide thiếu lời; đủ rồi thì là **Tiếp tục đến Video** (tự lưu chữ đang sửa).
 
