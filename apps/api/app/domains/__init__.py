@@ -8,6 +8,7 @@ from app.domains.credits.router import credits_router
 from app.domains.curricula.models import Curriculum, CurriculumItem, CurriculumStatus
 from app.domains.curricula.router import curricula_router
 from app.domains.elements.models import ElementKind, ElementStatus, VisualElement
+from app.domains.elements.router import admin_elements_router, elements_router
 from app.domains.lectures import (
     routes_lecture,
     routes_outline,
@@ -33,6 +34,8 @@ api_router.include_router(admin_router)
 api_router.include_router(credits_router)
 api_router.include_router(packs_router)
 api_router.include_router(materials_router)
+api_router.include_router(elements_router)
+api_router.include_router(admin_elements_router)
 api_router.include_router(curricula_router)
 for routes in (routes_lecture, routes_outline, routes_slides, routes_video, routes_share):
     api_router.include_router(routes.router)

@@ -236,16 +236,21 @@ class CreateImagesRequest(BaseModel):
 
 
 class AttachImageForm(BaseModel):
-    """Gắn hình cho một slide: tải hình của giáo viên, hoặc chọn hình có sẵn trong tài liệu."""
+    """Gắn hình cho một slide: tải hình lên, chọn hình trong tài liệu, hoặc chọn từ kho."""
 
-    # TODO(PR-LIB-05): Thêm element_id để chọn hình từ kho.
     file: UploadFile | None = None
     material_image_id: UUID | None = None
+    element_id: UUID | None = None
 
     @model_validator(mode="after")
     def _exactly_one_source(self) -> "AttachImageForm":
-        if (self.file is None) == (self.material_image_id is None):
-            raise ValueError("Hãy chọn đúng một: tải hình lên hoặc chọn hình có sẵn.")
+        chosen = sum(
+            source is not None for source in (self.file, self.material_image_id, self.element_id)
+        )
+        if chosen != 1:
+            raise ValueError(
+                "Hãy chọn đúng một: tải hình lên, hình trong tài liệu hoặc hình từ kho."
+            )
         return self
 
 

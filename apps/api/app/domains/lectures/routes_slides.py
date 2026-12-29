@@ -118,8 +118,7 @@ async def attach_image(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> LectureDetail:
-    """Gắn hình của giáo viên hoặc hình có sẵn vào slide (0 credit)."""
-    # TODO(PR-LIB-05): Cho gắn visual_element_id có sẵn trong kho.
+    """Gắn hình của giáo viên, hình trong tài liệu hoặc hình từ kho vào slide (0 credit)."""
     saved = await slide_images.attach_image(db, lecture, slide_id, form)
     return await to_lecture_detail(db, saved, owner=current_user)
 
