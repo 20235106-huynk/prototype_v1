@@ -72,6 +72,10 @@ class StorageProvider(ABC):
         ...
 
     @abstractmethod
+    async def exists(self, key: str) -> bool:
+        """Kiểm tra khóa đã tồn tại trong kho chưa. Kho lỗi thì ném ngoại lệ."""
+
+    @abstractmethod
     async def copy_key(self, source_key: str, target_key: str) -> str:
         """Chép file sang khóa mới, để bên dùng không mất file khi bản gốc bị xóa.
 
@@ -165,6 +169,17 @@ class S3StorageProvider(StorageProvider):
         async with self._session.client(**self._client_kwargs()) as client:
             response = await client.get_object(Bucket=self.bucket, Key=clean_key)
             return await response["Body"].read()
+
+    async def exists(self, key: str) -> bool:
+        clean_key = key.lstrip("/")
+        async with self._session.client(**self._client_kwargs()) as client:
+            try:
+                await client.head_object(Bucket=self.bucket, Key=clean_key)
+            except ClientError as error:
+                if is_missing_key(error):
+                    return False
+                raise
+        return True
 
     async def copy_key(self, source_key: str, target_key: str) -> str:
         clean_key = target_key.lstrip("/")
@@ -282,6 +297,9 @@ class LocalStorageProvider(StorageProvider):
 
     async def download_bytes(self, key: str) -> bytes:
         return (self.root / key.lstrip("/")).read_bytes()
+
+    async def exists(self, key: str) -> bool:
+        return self._inside_root(key.lstrip("/")).is_file()
 
     async def copy_key(self, source_key: str, target_key: str) -> str:
         return await self.upload_bytes(target_key, await self.download_bytes(source_key))

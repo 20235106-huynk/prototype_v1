@@ -5,7 +5,9 @@ import type {
   NarrationPreview,
   NarrationPreviewPayload,
   RunAccepted,
+  SceneAudioResponse,
   ShareLink,
+  VideoCustomization,
 } from "@lecture/design-system";
 import { apiFetch, apiFetchBlob, json } from "./client";
 
@@ -17,6 +19,25 @@ export function previewNarration(token: string, id: string, payload: NarrationPr
   return apiFetch<NarrationPreview>(
     `/lectures/${id}/narration/preview`,
     json("POST", payload),
+    token
+  );
+}
+
+export function getSceneAudio(
+  token: string,
+  id: string,
+  video?: Pick<VideoCustomization, "voice" | "speech_rate">,
+  signal?: AbortSignal
+) {
+  const query = video
+    ? `?${new URLSearchParams({
+        voice: video.voice,
+        speech_rate: String(video.speech_rate),
+      }).toString()}`
+    : "";
+  return apiFetch<SceneAudioResponse>(
+    `/lectures/${id}/narration/audio${query}`,
+    { signal },
     token
   );
 }
