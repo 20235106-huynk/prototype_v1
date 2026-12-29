@@ -1,12 +1,10 @@
 "use client";
 
 /** Nút mở danh sách các việc ít dùng của cùng một đối tượng (một slide, cả bộ slide...). */
-import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import React from "react";
 import { createPortal } from "react-dom";
 import { Button } from "./Button";
-import { placeMenu } from "./menu-position";
-
-const ITEM_SELECTOR = '[role="menuitem"], [role="menuitemradio"]';
+import { useFloatingMenu } from "./use-floating-menu";
 
 export interface ActionMenuItem {
   label: string;
@@ -32,79 +30,21 @@ export function ActionMenu({
   /** Nút chỉ hiện dấu ba chấm, label thành tên đọc và chú thích. */
   compact?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement | null>(null);
-  const triggerRef = useRef<HTMLButtonElement | null>(null);
-  const menuRef = useRef<HTMLDivElement | null>(null);
-  const menuId = useId();
-
-  const menuItems = () =>
-    Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>(ITEM_SELECTOR) ?? []);
-
-  const close = () => {
-    setOpen(false);
-    triggerRef.current?.focus();
-  };
-
-  // Đặt vị trí fixed theo trigger và viewport để không bị cột có overflow cắt mất.
-  useLayoutEffect(() => {
-    const trigger = triggerRef.current;
-    const menu = menuRef.current;
-    if (!open || !trigger || !menu) return;
-    menu.style.maxHeight = "";
-    const pos = placeMenu({
-      trigger: trigger.getBoundingClientRect(),
-      menu: menu.getBoundingClientRect(),
-      viewport: {
-        width: document.documentElement.clientWidth,
-        height: document.documentElement.clientHeight,
-      },
-      align,
-    });
-    menu.style.left = `${pos.left}px`;
-    menu.style.top = `${pos.top}px`;
-    menu.style.maxHeight = `${pos.maxHeight}px`;
-  }, [open, align, items.length]);
-
-  useEffect(() => {
-    if (!open) return;
-    const menu = menuRef.current;
-    const chosen = menu?.querySelector<HTMLButtonElement>('[aria-checked="true"]');
-    (chosen ?? menu?.querySelector<HTMLButtonElement>(ITEM_SELECTOR))?.focus();
-    const onPointerDown = (event: PointerEvent) => {
-      const target = event.target as Node;
-      if (!rootRef.current?.contains(target) && !menuRef.current?.contains(target)) setOpen(false);
-    };
-    const onScroll = (event: Event) => {
-      const target = event.target;
-      if (menuRef.current && target instanceof Node && menuRef.current.contains(target)) {
-        return;
-      }
-      setOpen(false);
-    };
-    const onResize = () => setOpen(false);
-    document.addEventListener("pointerdown", onPointerDown);
-    window.addEventListener("scroll", onScroll, true);
-    window.addEventListener("resize", onResize);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown);
-      window.removeEventListener("scroll", onScroll, true);
-      window.removeEventListener("resize", onResize);
-    };
-  }, [open]);
+  const {
+    open,
+    setOpen,
+    close,
+    rootRef,
+    triggerRef,
+    menuRef,
+    menuId,
+    getItems,
+    handleDismissKey,
+  } = useFloatingMenu({ align, layoutKey: items.length });
 
   const handleKeyDown = (event: React.KeyboardEvent) => {
-    if (event.key === "Escape") {
-      event.stopPropagation();
-      close();
-      return;
-    }
-    if (event.key === "Tab") {
-      // Danh sách nằm cuối trang, về lại nút để Tab đi tiếp đúng chỗ.
-      close();
-      return;
-    }
-    const all = menuItems();
+    if (handleDismissKey(event)) return;
+    const all = getItems();
     if (all.length === 0) return;
     const current = all.indexOf(document.activeElement as HTMLButtonElement);
     const next = {
