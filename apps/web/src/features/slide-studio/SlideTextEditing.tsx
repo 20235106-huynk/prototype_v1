@@ -20,6 +20,7 @@ import {
 } from "@lecture/design-system";
 import { getLatexBraceWarning } from "@/lib/formula";
 import { FieldLabel, Textarea } from "@/ui";
+import { FORMULA_SYMBOLS, insertSymbol, type FormulaSymbol } from "./formula-symbols";
 import {
   addToList,
   emptyRule,
@@ -76,14 +77,36 @@ function caretRange(host: HTMLElement): { start: number; end: number } | null {
   return { start, end: start + range.toString().length };
 }
 
+/** Phím đang thuộc về bộ gõ (ví dụ đang ghép dấu tiếng Việt). */
+function isComposingEvent(event: React.SyntheticEvent): boolean {
+  const native = event.nativeEvent as KeyboardEvent | InputEvent;
+  return Boolean(native.isComposing || ("keyCode" in native && native.keyCode === 229));
+}
+
 function placeCaret(host: HTMLElement, caret: number | "all") {
   host.focus();
   const range = document.createRange();
-  range.selectNodeContents(host);
-  if (caret !== "all") {
-    const text = host.firstChild;
-    if (text) range.setStart(text, Math.min(caret, text.textContent?.length ?? 0));
-    range.collapse(true);
+  if (caret === "all") {
+    range.selectNodeContents(host);
+  } else {
+    let remaining = Math.max(0, caret);
+    const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
+    let placed = false;
+    let node: Node | null;
+    while ((node = walker.nextNode())) {
+      const len = node.textContent?.length ?? 0;
+      if (remaining <= len) {
+        range.setStart(node, remaining);
+        range.collapse(true);
+        placed = true;
+        break;
+      }
+      remaining -= len;
+    }
+    if (!placed) {
+      range.selectNodeContents(host);
+      range.collapse(false);
+    }
   }
   const selection = window.getSelection();
   selection?.removeAllRanges();
@@ -122,19 +145,23 @@ function FormulaText({ path, block, children }: SlideTextEditorProps) {
 function PlainText({ path, value, kind, children }: SlideTextEditorProps) {
   const api = useContext(EditingContext)!;
   const hostRef = useRef<HTMLSpanElement | null>(null);
+  const composingRef = useRef(false);
   const [editing, setEditing] = useState(false);
   // Chữ có công thức hay nhãn mặc định được vẽ khác chữ gốc: bấm vào mới đổi sang chữ gốc.
   const drawn = children !== undefined && children !== value;
   const showHost = editing || !drawn;
   const label = textLabel(api.slide, path);
 
+  const startRef = useRef(false);
   // React không quản chữ bên trong ô, nhờ vậy bộ gõ tiếng Việt không bị ngắt giữa chừng.
   useLayoutEffect(() => {
     const host = hostRef.current;
-    if (host && hostText(host) !== value) host.textContent = value;
+    if (!host || composingRef.current || hostText(host) === value) return;
+    const focused = document.activeElement === host;
+    host.textContent = value;
+    if (focused && !startRef.current) placeCaret(host, value.length);
   }, [value, showHost]);
 
-  const startRef = useRef(false);
   useLayoutEffect(() => {
     if (!startRef.current || !hostRef.current) return;
     startRef.current = false;
@@ -175,7 +202,7 @@ function PlainText({ path, value, kind, children }: SlideTextEditorProps) {
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLSpanElement>) => {
     // Đang ghép dấu thì phím Enter hay Backspace là của bộ gõ.
-    if (event.nativeEvent.isComposing) return;
+    if (isComposingEvent(event)) return;
     const host = event.currentTarget;
     if (event.key === "Escape") {
       event.preventDefault();
@@ -209,7 +236,12 @@ function PlainText({ path, value, kind, children }: SlideTextEditorProps) {
       (line, index) => (index === 0 ? before : "") + line + (index === last ? after : "")
     );
     if (!api.onLines(path, next, next[last].length - after.length)) {
-      document.execCommand("insertText", false, lines.join(" "));
+      const host = event.currentTarget;
+      const joined = lines.join(" ");
+      const text = before + joined + after;
+      host.textContent = text;
+      api.onInput(path, text);
+      placeCaret(host, before.length + joined.length);
     }
   };
 
@@ -232,10 +264,17 @@ function PlainText({ path, value, kind, children }: SlideTextEditorProps) {
         setEditing(false);
         api.onBlur(path, event.currentTarget);
       }}
+      onCompositionStart={() => {
+        composingRef.current = true;
+      }}
+      onCompositionEnd={() => {
+        composingRef.current = false;
+      }}
       onInput={(event) => {
         const host = event.currentTarget;
+        const composing = composingRef.current || isComposingEvent(event);
         // Xóa hết chữ thì trình duyệt hay để lại một thẻ xuống dòng, làm mất chữ gợi ý.
-        if (!hostText(host) && host.firstChild) host.textContent = "";
+        if (!composing && !hostText(host) && host.firstChild) host.textContent = "";
         api.onInput(path, hostText(host));
       }}
       onKeyDown={handleKeyDown}
@@ -308,11 +347,23 @@ export function SlideTextEditing({
     onChange(next);
   };
 
-  const removeEmptyLine = (path: string, slideId: string) => {
+  const removeEmptyLine = (path: string, before: SlideSpec) => {
     const current = slideRef.current;
-    if (current.slide_id !== slideId || readText(current, path).trim()) return;
+    // Dòng này đã bị nút Xóa hay thao tác khác bỏ rồi thì chỗ này đang là dòng khác.
+    if (
+      current.slide_id !== before.slide_id ||
+      listOf(current, path)?.count !== listOf(before, path)?.count ||
+      readText(current, path) !== readText(before, path)
+    ) {
+      return;
+    }
+    const blurred = findText(path);
+    if (blurred && document.activeElement === blurred) return;
+    if (blurred?.isContentEditable && hostText(blurred).trim()) return;
     const removed = listOf(current, path);
-    if (!removed || removed.index >= removed.count) return;
+    if (!removed || !removed.canRemove || removed.index >= removed.count) return;
+    // Trả chữ cũ vào ô, vì dòng dồn lên có chữ y hệt thì ô không tự vẽ lại.
+    if (blurred?.isContentEditable) blurred.textContent = readText(current, path);
     // Các dòng dưới dồn lên một số, nên con trỏ vừa bấm vào dòng dưới phải dời theo.
     const host = document.activeElement as HTMLElement | null;
     const nextPath = host?.dataset?.slideText;
@@ -342,10 +393,8 @@ export function SlideTextEditing({
       if (rule === "keep") host.textContent = readText(current, path);
       else if (rule === "clear") change(writeText(current, path, ""));
       else {
-        // Ý trong khối chưa ghi chữ trống vào slide, nên ghi lại chữ trống trước khi bỏ dòng.
-        change(writeText(current, path, ""));
-        // Chờ con trỏ sang chỗ mới rồi mới bỏ dòng.
-        setTimeout(() => removeEmptyLine(path, current.slide_id), 0);
+        // Chờ con trỏ sang chỗ mới rồi mới bỏ dòng, chỉ gọi onChange một lần.
+        setTimeout(() => removeEmptyLine(path, current), 0);
       }
     },
     onInput: (path, text) => {
@@ -372,6 +421,9 @@ export function SlideTextEditing({
     },
   };
 
+  // Hoàn tác có thể bỏ mất dòng đang gõ, khi đó thanh nút cũng ẩn theo.
+  const activeLine = activePath ? listOf(slide, activePath) : null;
+
   const closeFormula = (path: string, text: string) => {
     setFormulaPath(null);
     if (!text.trim() && emptyRule(slideRef.current, path) === "clear") {
@@ -384,7 +436,7 @@ export function SlideTextEditing({
       <SlideTextEditorContext.Provider value={SlideTextField}>
         <EditingContext.Provider value={api}>{children}</EditingContext.Provider>
       </SlideTextEditorContext.Provider>
-      {activePath && listOf(slide, activePath) && (
+      {activeLine && activeLine.index < activeLine.count && activePath && (
         <LineToolbar
           key={activePath}
           slide={slide}
@@ -397,8 +449,9 @@ export function SlideTextEditing({
           onMoveUp={() => {
             const list = listOf(slideRef.current, activePath);
             if (!list) return;
+            const field = activePath.slice(`${list.path}.${list.index}`.length);
             change(moveLineUp(slideRef.current, activePath), {
-              path: `${list.path}.${list.index - 1}`,
+              path: `${list.path}.${list.index - 1}${field}`,
               caret: readText(slideRef.current, activePath).length,
             });
           }}
@@ -430,6 +483,8 @@ interface AnchorBox {
   left: number;
   top: number;
   bottom: number;
+  /** Vị trí dọc cho khung công thức, tự lật lên trên khi phía dưới thiếu chỗ. */
+  formulaTop: number;
   /** Chỗ đặt ngay bên phải đoạn chữ, null khi không đủ rộng. */
   beside: number | null;
 }
@@ -450,12 +505,18 @@ function useAnchorBox(getAnchor: () => HTMLElement | null, dependency: unknown) 
       const frame = parent.getBoundingClientRect();
       const rect = anchor.getBoundingClientRect();
       const width = boxRef.current?.offsetWidth ?? 0;
+      const height = boxRef.current?.offsetHeight ?? 0;
       const left = Math.max(0, Math.min(rect.left - frame.left, frame.width - width));
       const right = rect.right - frame.left + 12;
+      const top = rect.top - frame.top;
+      const bottom = rect.bottom - frame.top;
+      const fitsBelow = bottom + 8 + height <= frame.height;
+      const fitsAbove = top - 8 - height >= 0;
       const next: AnchorBox = {
         left,
-        top: rect.top - frame.top,
-        bottom: rect.bottom - frame.top,
+        top,
+        bottom,
+        formulaTop: !fitsBelow && fitsAbove ? top - 8 - height : bottom + 8,
         beside: right + width <= frame.width ? right : null,
       };
       setBox((prev) =>
@@ -560,6 +621,7 @@ function FormulaPanel({
   const [text, setText] = useState(initial);
   const { boxRef, box } = useAnchorBox(() => anchor, text);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const pendingCaretRef = useRef<number | null>(null);
   const warning = getLatexBraceWarning(text);
 
   // Ô còn ẩn thì trình duyệt không cho đặt con trỏ, nên chờ đo xong chỗ.
@@ -570,6 +632,24 @@ function FormulaPanel({
     inputRef.current?.select();
   }, [shown]);
 
+  useLayoutEffect(() => {
+    if (pendingCaretRef.current === null || !inputRef.current) return;
+    const caret = pendingCaretRef.current;
+    pendingCaretRef.current = null;
+    inputRef.current.focus();
+    inputRef.current.setSelectionRange(caret, caret);
+  }, [text]);
+
+  const applySymbol = (symbol: FormulaSymbol) => {
+    const input = inputRef.current;
+    const start = input?.selectionStart ?? text.length;
+    const end = input?.selectionEnd ?? text.length;
+    const next = insertSymbol(text, start, end, symbol);
+    pendingCaretRef.current = next.caret;
+    setText(next.text);
+    onChange(next.text);
+  };
+
   return (
     <div
       ref={boxRef}
@@ -578,20 +658,37 @@ function FormulaPanel({
       className="absolute z-20 w-80 max-w-full rounded-xl border border-border bg-surface p-3 shadow-elevated"
       style={{
         left: box?.left ?? 0,
-        top: (box?.bottom ?? 0) + 8,
+        top: box?.formulaTop ?? 0,
         visibility: box ? "visible" : "hidden",
       }}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) onClose(text);
       }}
       onKeyDown={(event) => {
-        if (event.key !== "Escape" && event.key !== "Enter") return;
-        event.preventDefault();
-        onClose(text);
-        anchor?.focus();
+        if (isComposingEvent(event)) return;
+        if (event.key === "Escape" || (event.key === "Enter" && event.target === inputRef.current)) {
+          event.preventDefault();
+          onClose(text);
+          anchor?.focus();
+        }
       }}
     >
       <FieldLabel htmlFor="slide-formula">{label} (LaTeX)</FieldLabel>
+      <div className="mb-2 flex flex-wrap gap-1">
+        {FORMULA_SYMBOLS.map((symbol) => (
+          <button
+            key={symbol.name}
+            type="button"
+            aria-label={symbol.name}
+            title={symbol.name}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => applySymbol(symbol)}
+            className="flex h-7 min-w-7 cursor-pointer items-center justify-center rounded-md border border-border bg-surface-muted px-1.5 font-mono text-xs text-fg hover:bg-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-text"
+          >
+            {symbol.label}
+          </button>
+        ))}
+      </div>
       <Textarea
         id="slide-formula"
         ref={inputRef}

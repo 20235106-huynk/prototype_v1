@@ -39,6 +39,7 @@ export interface TextList {
   /** Mỗi mục là một dòng chữ nên Enter tách được thành mục mới. */
   canSplit: boolean;
   canMoveUp: boolean;
+  canMoveDown: boolean;
 }
 
 /** Xóa hết chữ thì: bỏ trống ô, bỏ cả mục, hay giữ chữ cũ vì ô này bắt buộc. */
@@ -95,29 +96,33 @@ export function listOf(slide: SlideSpec, path: string): TextList | null {
   if (element) {
     const spec = ELEMENT_FORMS[element.type].lists.find((list) => list.path === parts[2]);
     if (!spec) return null;
+    const index = Number(parts[3]);
     const count = itemsOf(element, spec.path).length;
     return {
       path: parts.slice(0, 3).join("."),
-      index: Number(parts[3]),
+      index,
       count,
       canAdd: count < spec.max,
       canRemove: count > spec.min,
       // Đáp án trắc nghiệm gắn với đáp án đúng nên chỉ thêm hoặc xóa, không tách.
       canSplit: spec.fields[0].path === "" && element.type !== "mini_quiz",
-      canMoveUp: false,
+      canMoveUp: index > 0,
+      canMoveDown: index < count - 1,
     };
   }
-  const [key, index] = parts;
+  const [key, indexStr] = parts;
   if (!isSlideList(key)) return null;
+  const index = Number(indexStr);
   const count = slide[key].length;
   return {
     path: key,
-    index: Number(index),
+    index,
     count,
     canAdd: count < SLIDE_LISTS[key],
     canRemove: true,
     canSplit: true,
-    canMoveUp: Number(index) > 0,
+    canMoveUp: index > 0,
+    canMoveDown: index < count - 1,
   };
 }
 
@@ -224,13 +229,44 @@ export function addPart(
   return { slide: { ...slide, [part]: [...slide[part], ""] }, path: `${part}.${count}` };
 }
 
+function swapped<T>(items: readonly T[], a: number, b: number): T[] {
+  const next = [...items];
+  [next[a], next[b]] = [next[b], next[a]];
+  return next;
+}
+
+function moveLine(slide: SlideSpec, path: string, delta: -1 | 1): SlideSpec {
+  const list = listOf(slide, path);
+  if (!list || (delta === -1 ? !list.canMoveUp : !list.canMoveDown)) return slide;
+  const from = list.index;
+  const to = from + delta;
+  const parts = path.split(".");
+  const element = elementAt(slide, parts);
+  if (!element) {
+    const key = list.path as SlideListKey;
+    return { ...slide, [key]: swapped(slide[key], from, to) };
+  }
+  const listKey = parts[2];
+  const nextElement: Record<string, unknown> = {
+    ...element,
+    [listKey]: swapped(itemsOf(element, listKey), from, to),
+  };
+  // Đổi chỗ đáp án thì chỉ số đáp án đúng đi theo đáp án đó.
+  if (element.type === "mini_quiz" && listKey === "options") {
+    if (element.correct_index === from) nextElement.correct_index = to;
+    else if (element.correct_index === to) nextElement.correct_index = from;
+  }
+  return withElement(slide, Number(parts[1]), nextElement as unknown as SlideElement);
+}
+
 /** Đổi chỗ một ý với ý đứng trên nó. */
 export function moveLineUp(slide: SlideSpec, path: string): SlideSpec {
-  const list = listOf(slide, path);
-  if (!list?.canMoveUp) return slide;
-  const key = list.path as SlideListKey;
-  const lines = spliced(slide[key], list.index, 1);
-  return { ...slide, [key]: spliced(lines, list.index - 1, 0, slide[key][list.index]) };
+  return moveLine(slide, path, -1);
+}
+
+/** Đổi chỗ một ý với ý đứng dưới nó. */
+export function moveLineDown(slide: SlideSpec, path: string): SlideSpec {
+  return moveLine(slide, path, 1);
 }
 
 /** Tên đọc cho trình đọc màn hình. */
