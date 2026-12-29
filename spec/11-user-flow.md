@@ -119,11 +119,11 @@ Trình sửa có ba cột. Trên máy tính, hai cột bên của màn hình Sli
 - **Giữa**: slide đang chọn, phía trên là các nút thêm slide, đổi bố cục, thêm khối, thêm hình và AI soạn lại.
 - **Phải**: những gì không nằm trên mặt slide, gồm bố cục, mức nhận thức, nút thêm thành phần, ghi chú đứng lớp, hình ảnh, tùy chọn của khối chuyên môn và trang nguồn. Phần chữ mà bố cục đang chọn không hiện ra thì vẫn sửa được ở đây.
 
-Chữ được sửa **ngay trên slide**: bấm vào chữ là gõ. Trong danh sách ý, Enter thêm ý mới, Backspace ở đầu dòng nối lên dòng trên, dán nhiều dòng thì thành nhiều ý; ý đang chọn có thanh nhỏ để thêm, đưa lên hoặc xóa. Bấm vào công thức thì mở ô LaTeX ngay bên dưới, slide vẽ lại theo từng phím gõ. Bấm vào hình thì mở mục **Hình ảnh**. Chữ trong khối chuyên môn cũng sửa như vậy. Trên máy tính lẫn điện thoại đều dùng được.
+Chữ được sửa **ngay trên slide**: bấm vào chữ là gõ. Trong danh sách ý, Enter thêm ý mới, Backspace ở đầu dòng nối lên dòng trên, dán nhiều dòng thì thành nhiều ý; ý đang chọn có thanh nhỏ để thêm, đưa lên hoặc xóa. Bấm vào công thức thì mở ô LaTeX ngay cạnh, có nút chèn ký hiệu hay dùng (phân số, căn, số mũ...), slide vẽ lại theo từng phím gõ. Bấm vào hình thì mở mục **Hình ảnh**. Chữ trong khối chuyên môn cũng sửa như vậy. Trên máy tính lẫn điện thoại đều dùng được.
 
 AI viết nội dung slide và ghi chú đứng lớp (`speaker_notes`), gắn những hình đã có sẵn, rồi đối chiếu với tài liệu. Soạn xong, bài ở trạng thái `slides_ready`, nghĩa là mang đi dạy được.
 
-Giáo viên sửa chữ, thêm, xóa hoặc đổi thứ tự slide (tối đa `MAX_DECK_SLIDES` slide mỗi bài), thêm hoặc gỡ hình, mở đoạn gốc ra so, hoặc nhờ AI soạn lại riêng một slide. Mọi thay đổi được tự lưu. Lưu không tốn credit và không kéo theo việc xuất file. Khi đang tạo hình AI hoặc nhờ AI soạn lại một slide lẻ, hệ thống **chỉ khóa đúng những slide đang xử lý**, các slide còn lại vẫn gõ sửa bình thường.
+Giáo viên sửa chữ, thêm, xóa hoặc đổi thứ tự slide (tối đa `MAX_DECK_SLIDES` slide mỗi bài), thêm hoặc gỡ hình, mở đoạn gốc ra so, hoặc nhờ AI soạn lại riêng một slide. Mọi thay đổi được tự lưu và lùi lại được bằng nút **Hoàn tác** hoặc Ctrl/Cmd+Z, tối đa 40 bước, tính từ lúc mở bài. Hoàn tác không đụng tới hình, tiếng, kết quả AI vừa viết hay slide AI đang xử lý; slide đã xóa và đã lưu thì lấy lại được chữ, không lấy lại được hình. Lưu không tốn credit và không kéo theo việc xuất file. Khi đang tạo hình AI hoặc nhờ AI soạn lại một slide lẻ, hệ thống **chỉ khóa đúng những slide đang xử lý**, các slide còn lại vẫn gõ sửa bình thường.
 
 **Slide có đáng tin không?** Mỗi slide mang ba thông tin riêng để cái này không che cái kia:
 
