@@ -2,7 +2,7 @@
 
 /**
  * Bọc cột chỉnh sửa bên phải: hiện thành cột bình thường từ lg trở lên,
- * và thành ngăn kéo phủ bên phải trên màn hình hẹp. Chỉ vẽ children một lần.
+ * và thành tấm trượt từ dưới lên trên màn hình hẹp, để vẫn thấy slide phía trên. Chỉ vẽ children một lần.
  */
 import React, { useEffect, useRef, useState } from "react";
 import { Button } from "@/ui";
@@ -85,7 +85,7 @@ export function InspectorDrawer({
     <div
       className={
         isDrawerOpen
-          ? "fixed inset-0 z-40 flex justify-end bg-black/50 backdrop-blur-xs lg:static lg:inset-auto lg:z-auto lg:block lg:bg-transparent lg:backdrop-blur-none"
+          ? "fixed inset-0 z-40 flex flex-col justify-end bg-black/30 lg:static lg:inset-auto lg:z-auto lg:block lg:bg-transparent lg:backdrop-blur-none"
           : "hidden lg:block"
       }
       onClick={(e) => {
@@ -102,7 +102,7 @@ export function InspectorDrawer({
         aria-label={isDrawerOpen ? title : undefined}
         className={
           isDrawerOpen
-            ? "flex h-full w-full max-w-md flex-col bg-surface shadow-floating outline-none lg:block lg:h-auto lg:max-w-none lg:bg-transparent lg:shadow-none"
+            ? "mx-auto flex max-h-[70dvh] w-full max-w-2xl flex-col rounded-t-2xl bg-surface shadow-floating outline-none lg:block lg:max-h-none lg:max-w-none lg:rounded-none lg:bg-transparent lg:shadow-none"
             : "min-w-0"
         }
       >
@@ -120,7 +120,7 @@ export function InspectorDrawer({
             </Button>
           </div>
         )}
-        <div className={isDrawerOpen ? "min-w-0 flex-1 overflow-y-auto p-4 lg:overflow-visible lg:p-0" : "min-w-0"}>
+        <div className={isDrawerOpen ? "min-w-0 flex-1 overflow-y-auto p-4 pb-[max(1rem,env(safe-area-inset-bottom))] lg:overflow-visible lg:p-0" : "min-w-0"}>
           {children}
         </div>
       </div>

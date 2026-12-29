@@ -222,6 +222,7 @@ export function SlideStudio({
   // Sang slide khác thì quay về phần chung.
   useEffect(() => {
     setRequestedTarget({ kind: "slide" });
+    setSourcesOpenRequest(0);
   }, [slideId]);
 
   useEffect(() => {

@@ -18,6 +18,52 @@ import { getHiddenParts, getHiddenTextGroups } from "./inspector";
 import type { SlideTarget } from "./slide-target";
 import { SlideSources } from "./SlideSources";
 
+/** Mục thu gọn ở cột phải; nội dung chỉ được dựng khi mở. */
+function Collapsible({
+  label,
+  attention = false,
+  open,
+  onToggle,
+  children,
+}: {
+  label: string;
+  attention?: boolean;
+  open: boolean;
+  onToggle: (open: boolean) => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <details
+      open={open}
+      onToggle={(event) => onToggle(event.currentTarget.open)}
+      className="group border-t border-border pt-3"
+    >
+      <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded text-[13px] font-medium text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-text [&::-webkit-details-marker]:hidden">
+        {label}
+        {attention && (
+          <>
+            <span className="inline-block h-2 w-2 rounded-full bg-warning" aria-hidden="true" />
+            <span className="sr-only">(cần chú ý)</span>
+          </>
+        )}
+        <svg
+          className="ml-auto h-3.5 w-3.5 text-fg-muted group-open:rotate-180"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      </summary>
+      {open && <div className="mt-3">{children}</div>}
+    </details>
+  );
+}
+
 export function SlideFields({
   lectureId,
   slide,
@@ -48,6 +94,7 @@ export function SlideFields({
     slide.grounding_status === "needs_review" && !slide.teacher_reviewed;
 
   const [sourcesOpen, setSourcesOpen] = useState(needsReviewUnchecked);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
 
   useEffect(() => {
     setSourcesOpen(needsReviewUnchecked);
@@ -170,51 +217,34 @@ export function SlideFields({
       )}
 
       {hasSources && (
-        <details
+        <Collapsible
+          label="Nguồn"
+          attention={needsReviewUnchecked}
           open={sourcesOpen}
-          onToggle={(event) => setSourcesOpen(event.currentTarget.open)}
-          className="rounded-xl border border-border bg-surface p-3"
+          onToggle={setSourcesOpen}
         >
-          <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-semibold text-fg">
-            <span className="inline-flex items-center gap-1.5">
-              Nguồn
-              {needsReviewUnchecked && (
-                <span
-                  className="inline-block h-2 w-2 rounded-full bg-warning"
-                  aria-hidden="true"
-                />
-              )}
-            </span>
-          </summary>
-          <div className="mt-3">
-            <SlideSources
-              lectureId={lectureId}
-              slide={slide}
-              onMarkReviewed={() => onChange({ teacher_reviewed: true })}
-            />
-          </div>
-        </details>
+          <SlideSources
+            lectureId={lectureId}
+            slide={slide}
+            onMarkReviewed={() => onChange({ teacher_reviewed: true })}
+          />
+        </Collapsible>
       )}
 
-      <details className="rounded-xl border border-border bg-surface p-3">
-        <summary className="cursor-pointer list-none text-xs font-semibold text-fg">
-          Nâng cao
-        </summary>
-        <div className="mt-3">
-          <FieldLabel htmlFor="slide-bloom">Mức nhận thức</FieldLabel>
-          <Select
-            id="slide-bloom"
-            value={slide.bloom_level || "understand"}
-            onChange={(e) => onChange({ bloom_level: e.target.value as BloomLevel })}
-          >
-            {Object.entries(BLOOM_LEVEL_META).map(([key, meta]) => (
-              <option key={key} value={key}>
-                {meta.label}
-              </option>
-            ))}
-          </Select>
-        </div>
-      </details>
+      <Collapsible label="Nâng cao" open={advancedOpen} onToggle={setAdvancedOpen}>
+        <FieldLabel htmlFor="slide-bloom">Mức nhận thức</FieldLabel>
+        <Select
+          id="slide-bloom"
+          value={slide.bloom_level || "understand"}
+          onChange={(e) => onChange({ bloom_level: e.target.value as BloomLevel })}
+        >
+          {Object.entries(BLOOM_LEVEL_META).map(([key, meta]) => (
+            <option key={key} value={key}>
+              {meta.label}
+            </option>
+          ))}
+        </Select>
+      </Collapsible>
     </>
   );
 }

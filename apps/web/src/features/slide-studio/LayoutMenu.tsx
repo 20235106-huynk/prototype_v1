@@ -14,6 +14,8 @@ export interface LayoutMenuProps {
 }
 
 const LAYOUTS = Object.keys(SLIDE_LAYOUT_META) as SlideLayout[];
+/** Khớp với grid-cols-4 bên dưới. */
+const COLUMNS = 4;
 
 function LayoutThumbnail({ layout }: { layout: SlideLayout }) {
   return (
@@ -136,12 +138,11 @@ export function LayoutMenu({
     const all = getItems();
     if (all.length === 0) return;
     const current = Math.max(0, all.indexOf(document.activeElement as HTMLButtonElement));
-    const cols = window.innerWidth >= 640 ? 4 : 2;
     const next = {
       ArrowRight: (current + 1) % all.length,
       ArrowLeft: (current - 1 + all.length) % all.length,
-      ArrowDown: (current + cols) % all.length,
-      ArrowUp: (current - cols + all.length) % all.length,
+      ArrowDown: (current + COLUMNS) % all.length,
+      ArrowUp: (current - COLUMNS + all.length) % all.length,
       Home: 0,
       End: all.length - 1,
     }[event.key];
@@ -186,7 +187,7 @@ export function LayoutMenu({
             role="menu"
             aria-label="Bố cục"
             onKeyDown={handleKeyDown}
-            className="fixed z-40 grid w-[min(26rem,calc(100vw-2rem))] grid-cols-2 gap-2 overflow-y-auto rounded-xl border border-border bg-surface p-2.5 shadow-floating sm:grid-cols-4"
+            className="fixed z-40 grid w-[min(26rem,calc(100vw-2rem))] grid-cols-4 gap-1.5 overflow-y-auto sm:gap-2 rounded-xl border border-border bg-surface p-2 shadow-floating sm:p-2.5"
           >
             {LAYOUTS.map((layout) => {
               const selected = layout === value;
@@ -201,14 +202,14 @@ export function LayoutMenu({
                     close();
                     onSelect(layout);
                   }}
-                  className={`flex cursor-pointer flex-col items-center rounded-lg border p-2 text-center outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand-text/60 ${
+                  className={`flex cursor-pointer flex-col items-center rounded-lg border p-1 text-center sm:p-2 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand-text/60 ${
                     selected
                       ? "border-brand-text bg-brand-subtle text-brand-text"
                       : "border-border bg-surface text-fg-secondary hover:bg-surface-muted"
                   }`}
                 >
                   <LayoutThumbnail layout={layout} />
-                  <span className="mt-1.5 block text-xs font-medium text-fg">
+                  <span className="mt-1 block text-[11px] font-medium text-fg sm:text-xs">
                     {SLIDE_LAYOUT_META[layout].label}
                   </span>
                 </button>

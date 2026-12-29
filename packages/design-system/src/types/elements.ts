@@ -362,7 +362,7 @@ export const SLIDE_ELEMENT_META: Record<SlideElementType, SlideElementMeta> = {
   },
   source_quote: {
     label: "Trích dẫn nguyên văn",
-    description: "Hộp trích dẫn văn bản, tác phẩm hoặc điều khoản kèm nguồn mục sec_XX",
+    description: "Hộp trích dẫn văn bản, tác phẩm hoặc điều khoản kèm nguồn trong tài liệu",
     group: "humanities_business",
     suggested_packs: ["humanities_business", "literature_history"],
   },

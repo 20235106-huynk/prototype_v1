@@ -359,7 +359,7 @@ export function ElementPanel({
           type="button"
           variant="ghost"
           size="sm"
-          className="text-danger"
+          className="text-danger!"
           onClick={onRemove}
         >
           Xóa khối
