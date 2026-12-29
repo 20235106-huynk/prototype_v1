@@ -260,7 +260,7 @@ Logic tính phí nằm tại [domains/credits/service.py](../apps/api/app/domain
 
 1. **Khi chuẩn bị và soạn bài**:
    - Tải học liệu (kể cả gộp nhiều ảnh chụp trang sách): **0 credit**.
-   - AI tách bảng chương trình dạy và AI đề xuất dàn ý (`outline`): **0 credit** trong hạn mức miễn phí mỗi ngày của tài khoản (`user_id`, cách đếm lượt ở cuối mục này); vượt hạn mức ngày vẫn chạy tiếp được với **1 credit/lần** (`COST_OVER_QUOTA_RUN`). Tự viết dàn ý tay luôn miễn phí không giới hạn.
+   - AI tách bảng chương trình dạy và AI đề xuất dàn ý (`outline`): **0 credit** trong hạn mức miễn phí mỗi ngày của tài khoản (`user_id`, cách đếm lượt ở cuối mục này); vượt hạn mức ngày vẫn chạy tiếp được với **1 credit/lần** (`COST_OVER_QUOTA_RUN`). Sửa dàn ý luôn miễn phí không giới hạn.
    - Soạn slide (`slides` hoặc **Tạo nhanh**): **10 credits** (`COST_SLIDE_GENERATION`), thu ngay khi giáo viên duyệt dàn ý hoặc xác nhận "Tạo nhanh" (Tạo nhanh chạy liền dàn ý + slide trong cùng một lần chạy `slides` nên không bị đứt gãy số dư giữa chừng).
    - Lần chạy này **không tạo hình AI**. Chỗ thiếu hình để khung chờ, không thu tiền.
 2. **Khi sửa và dùng**:

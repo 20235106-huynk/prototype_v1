@@ -8,7 +8,7 @@ import type { Lecture, Material } from "@lecture/design-system";
 import { useCostConfirm } from "@/features/cost-confirm/use-cost-confirm";
 import { screenPath } from "@/features/lecture-workspace/screens";
 import { usePacks } from "@/features/subject-packs/use-packs";
-import { ApiError, getEstimate, proposeOutline, quickCreate } from "@/lib/api";
+import { getEstimate, proposeOutline, quickCreate } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { Alert, Button, Card, CardContent, CardHeader, CardTitle } from "@/ui";
 import { CreateLectureForm } from "./CreateLectureForm";
@@ -18,7 +18,7 @@ import { hasUnreadPages } from "./page-range";
 import { readChosenPages } from "./read-chosen-pages";
 import { useNewLesson } from "./use-new-lesson";
 
-type NextStep = "outline" | "manual" | "quick";
+type NextStep = "outline" | "quick";
 
 export function NewLecture() {
   const { token, refreshUser } = useAuth();
@@ -85,23 +85,9 @@ export function NewLecture() {
       const agreed = await runPaid({
         title: "Hết lượt đề xuất dàn ý miễn phí hôm nay",
         quote: async () => (await getEstimate(token, lecture.id)).outline_cost,
-        start: async (expected_cost) => {
-          try {
-            await proposeOutline(token, lecture.id, { expected_cost });
-          } catch (err) {
-            // Máy chủ chưa làm phần này (501) thì vẫn mở bài để tự viết dàn ý.
-            if (!(err instanceof ApiError && err.status === 501)) throw err;
-          }
-        },
+        start: (expected_cost) => proposeOutline(token, lecture.id, { expected_cost }),
       });
       if (agreed) openAfterRun(lecture);
-    });
-
-  const submitManual = (resumed = false) =>
-    run(async () => {
-      const lecture = await prepare("manual", resumed);
-      // Mở thẳng màn hình Slide (hiện dàn ý khi chưa có slide) để giáo viên tự viết ngay.
-      if (lecture) router.push(screenPath(lecture.id, "slides"));
     });
 
   const submitQuick = (resumed = false) =>
@@ -129,7 +115,7 @@ export function NewLecture() {
     }
     // Đổi tài liệu khác thì đợi giáo viên bấm lại.
     if (!sameMaterial || readingStatus !== "ready") return;
-    const steps = { outline: submit, manual: submitManual, quick: submitQuick };
+    const steps = { outline: submit, quick: submitQuick };
     steps[waiting.step](true);
     // Chỉ chạy khi trạng thái đọc đổi; các hàm submit được tạo lại ở mỗi lần vẽ.
   }, [waiting, materialId, readingStatus]);
@@ -204,7 +190,6 @@ export function NewLecture() {
             uploading={lesson.uploading}
             submitting={submitting}
             onSubmit={() => submit()}
-            onManualOutline={() => submitManual()}
             onQuickCreate={() => submitQuick()}
           />
         ) : lesson.restoreError ? (

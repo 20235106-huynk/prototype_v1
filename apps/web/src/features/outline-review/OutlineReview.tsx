@@ -15,7 +15,7 @@ export interface OutlineReviewProps {
   onApprove: () => void;
 }
 
-export function newSection(minutes: number): OutlineSection {
+function newSection(minutes: number): OutlineSection {
   return {
     title: "",
     activity: "knowledge",

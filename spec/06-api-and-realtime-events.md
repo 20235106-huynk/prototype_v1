@@ -74,7 +74,7 @@ Phí của `outline`, `narration`, `narration/preview` và `videos` có thể đ
 | `PATCH` | `/lectures/{lecture_id}` | 0 | Sửa thông tin tiết dạy, đổi học liệu hoặc khoảng trang; nếu đã có dàn ý thì đánh dấu `outline_outdated` |
 | `GET` | `/lectures/{lecture_id}/estimate` | 0 | Chi phí thực tế lúc này (gồm cả `0` hoặc `1` theo hạn mức miễn phí ngày còn lại), phí slide/hình/video, danh sách slide bị ảnh hưởng nếu cập nhật video, `max_deck_slides` và `image_generation_enabled`. Phí cập nhật tùy vào giọng: gửi `?voice=&speech_rate=` đang chọn, không gửi thì tính theo lựa chọn đang lưu |
 | `POST` | `/lectures/{lecture_id}/outline` | 0 (hoặc 1*) | AI đề xuất dàn ý (*1 credit nếu vượt hạn mức miễn phí ngày) |
-| `PUT` | `/lectures/{lecture_id}/outline` | 0 | Lưu dàn ý giáo viên tự viết hoặc đã sửa; chuyển `draft` sang `outline_ready`; nếu đã có slide thì bật `slides_outdated` |
+| `PUT` | `/lectures/{lecture_id}/outline` | 0 | Lưu dàn ý giáo viên đã sửa; chuyển `draft` sang `outline_ready`; nếu đã có slide thì bật `slides_outdated` |
 | `POST` | `/lectures/{lecture_id}/slides` | 10 | Duyệt dàn ý và soạn slide. Không tạo hình AI; cất bộ cũ vào `deck_previous_json` |
 | `POST` | `/lectures/{lecture_id}/quick-create` | 10 | Tạo nhanh: thu luôn 10 credit ngay từ đầu trên một lần chạy `slides` (tự đề xuất dàn ý rồi soạn slide liền mạch; lỗi chặng nào cũng hoàn đủ 10 credit) |
 | `PATCH` | `/lectures/{lecture_id}/deck` | 0 | Lưu slide đã sửa (`200`, tối đa `MAX_DECK_SLIDES` slide). Chỉ khóa đúng các `slide_id` đang chạy `slide_rewrite`/`image`. Lần chạy `narration` thì khóa riêng `narration_script` |

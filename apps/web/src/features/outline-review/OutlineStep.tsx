@@ -11,7 +11,7 @@ import { useAuth } from "@/lib/auth";
 import { useAction } from "@/lib/use-action";
 import { Alert, Button, Card, CardContent } from "@/ui";
 import { dropMissingSources } from "./describe-sources";
-import { newSection, OutlineReview } from "./OutlineReview";
+import { OutlineReview } from "./OutlineReview";
 import type { OutlineDraft } from "./use-outline-draft";
 
 /** Cho giáo viên biết trước lần đề xuất này có mất credit không. */
@@ -70,15 +70,6 @@ export function OutlineStep({
       await state.reload();
     });
 
-  const startManualOutline = () =>
-    draft.change([
-      {
-        ...newSection(Math.min(lecture.duration_minutes, 10)),
-        title: "Phần 1: Mở đầu",
-        activity: "opening",
-      },
-    ]);
-
   const approve = () => {
     const warning = "Cả bộ slide hiện tại sẽ được thay và tính phí lại. Bạn đồng ý?";
     if (lecture.deck && !window.confirm(warning)) return;
@@ -130,14 +121,11 @@ export function OutlineStep({
         <Card>
           <CardContent className="space-y-3">
             <p className="text-sm">
-              Chưa có dàn ý. Đề xuất dàn ý miễn phí trong hạn mức ngày; tự viết dàn ý luôn miễn phí.
+              Bài chưa có dàn ý. AI đề xuất dàn ý từ tài liệu, sau đó bạn sửa lại theo ý mình.
             </p>
             <div className="flex flex-wrap gap-2">
               <Button type="button" loading={busy} disabled={aiBusy} onClick={propose}>
                 Đề xuất dàn ý{quotaNote(state.estimate)}
-              </Button>
-              <Button type="button" variant="secondary" disabled={busy} onClick={startManualOutline}>
-                Tự viết dàn ý
               </Button>
             </div>
           </CardContent>

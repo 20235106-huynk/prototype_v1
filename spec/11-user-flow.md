@@ -88,7 +88,7 @@ Bài nháp (`draft`) được tạo và tự lưu sớm ngay cả khi chưa ch�
 
 **Số slide.** Không định trước. AI xây bài như giáo viên soạn tay: viết vài slide, nhìn lại, viết tiếp tới khi từng phần đã đủ giải thích, ví dụ và câu hỏi, cuối cùng đọc lại cả bài để tinh chỉnh. Vì vậy số slide theo độ dài và độ khó của bài. Số phút chỉ dùng để nhắc AI vừa sức và cảnh báo khi phần giảng có nhiều hơn khoảng một slide mỗi phút. Giáo viên muốn đúng một số slide thì tự nhập, lúc đó AI soạn theo số này. `MAX_DECK_SLIDES` (ban đầu 60) chỉ là trần an toàn để chặn chi phí bất thường.
 
-Khi bấm **Lập dàn ý**, hệ thống lưu thông tin, chuyển sang màn hình Slide và **bắt đầu đề xuất dàn ý ngay** khi tài liệu đã sẵn sàng (không bắt bấm thêm lần nữa). Ai muốn tự chia mục từ đầu không dùng AI có thể chọn **Tự viết dàn ý**.
+Khi bấm **Lập dàn ý**, hệ thống lưu thông tin, chuyển sang màn hình Slide và **bắt đầu đề xuất dàn ý ngay** khi tài liệu đã sẵn sàng (không bắt bấm thêm lần nữa). Dàn ý luôn do AI viết từ tài liệu; giáo viên sửa, thêm, xóa, đổi thứ tự các phần rồi duyệt.
 
 ### Màn hình 2: Slide
 
@@ -236,7 +236,7 @@ Phần này dành cho người viết code.
 ```mermaid
 stateDiagram-v2
     [*] --> draft: Tạo bài nháp (kể cả khi chưa chọn xong học liệu)
-    draft --> outline_ready: Có dàn ý (AI đề xuất hoặc tự viết)
+    draft --> outline_ready: Có dàn ý AI đề xuất
     outline_ready --> slides_ready: Soạn slide xong
     slides_ready --> slides_ready: Sửa tài liệu, dàn ý, slide hoặc làm video
 ```
@@ -284,7 +284,7 @@ Nghe thử không tạo dòng trong `lecture_jobs` để không khóa bài giả
 | Nạp chương trình dạy (AI tách bảng) | 0 | Miễn phí trong hạn mức ngày của tài khoản; vượt hạn mức ngày: **1 credit/lần** |
 | Tải học liệu (gồm cả gộp nhiều ảnh chụp) | 0 | |
 | Đề xuất dàn ý (`outline`) | 0 | Miễn phí trong hạn mức ngày của tài khoản; vượt hạn mức ngày: **1 credit/lần** |
-| Tự viết dàn ý, sửa dàn ý | 0 | Không giới hạn |
+| Sửa dàn ý | 0 | Không giới hạn |
 | Soạn slide (`slides` hoặc Tạo nhanh) | 10 | Thu khi duyệt dàn ý hoặc xác nhận Tạo nhanh, chưa gồm hình AI |
 | Hình từ tài liệu, TikZ vẽ từ thông số, từ kho hoặc giáo viên tự thêm / gỡ hình | 0 | Gồm cả mỗi lần sửa thông số hình khoa học |
 | Hình AI (`image`) | 2 mỗi hình | Chỉ trừ khi giáo viên bấm tạo; hình nào lỗi hoàn hình đó; hình tạo ra lưu vào kho chung của môn |
@@ -328,7 +328,7 @@ Bản đầu chỉ báo kết quả trong danh sách bài giảng, chưa gửi e
 
 ## 7. Phạm vi bản đầu
 
-Bản đầu có đủ ba màn hình ở mục 3: nạp chương trình dạy (gồm cả `.xlsx`), tải tài liệu hoặc gộp nhiều ảnh chụp trang sách, chọn khoảng trang, 7 gói môn học mặc định bao phủ chương trình phổ thông, duyệt hoặc tự viết dàn ý, sửa slide với hình gốc, hình khoa học vẽ từ thông số, khung chờ hình và gỡ hình, đối chiếu nguồn, khôi phục hai cấp (cả bộ hoặc một slide), cảnh báo khi dàn ý/slide/lời đọc/video đã cũ, trình chiếu kèm ghi chú, tải PowerPoint (công thức và hình khoa học xuất PNG sắc nét), sửa video theo cảnh (lời đọc, cách đọc, khoảng nghỉ, ẩn slide, xem trước), làm video kèm mục lục phần và tốc độ phát trên trang học sinh, chia sẻ link và nhân bản bài.
+Bản đầu có đủ ba màn hình ở mục 3: nạp chương trình dạy (gồm cả `.xlsx`), tải tài liệu hoặc gộp nhiều ảnh chụp trang sách, chọn khoảng trang, 7 gói môn học mặc định bao phủ chương trình phổ thông, sửa và duyệt dàn ý, sửa slide với hình gốc, hình khoa học vẽ từ thông số, khung chờ hình và gỡ hình, đối chiếu nguồn, khôi phục hai cấp (cả bộ hoặc một slide), cảnh báo khi dàn ý/slide/lời đọc/video đã cũ, trình chiếu kèm ghi chú, tải PowerPoint (công thức và hình khoa học xuất PNG sắc nét), sửa video theo cảnh (lời đọc, cách đọc, khoảng nghỉ, ẩn slide, xem trước), làm video kèm mục lục phần và tốc độ phát trên trang học sinh, chia sẻ link và nhân bản bài.
 
 Những thứ sau để lại cho sau, vì thiếu chúng giáo viên vẫn đi hết được luồng chính:
 

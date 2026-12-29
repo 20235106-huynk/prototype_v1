@@ -27,7 +27,6 @@ export function CreateLectureForm({
   uploading,
   submitting,
   onSubmit,
-  onManualOutline,
   onQuickCreate,
 }: {
   packs: SubjectPackInfo[];
@@ -47,7 +46,6 @@ export function CreateLectureForm({
   /** Đang gửi: khóa cả form để nội dung không đổi giữa chừng. */
   submitting: boolean;
   onSubmit: () => void;
-  onManualOutline: () => void;
   onQuickCreate: () => void;
 }) {
   const busy = uploading || submitting;
@@ -88,14 +86,6 @@ export function CreateLectureForm({
         <LessonFields values={values} packs={packs} onChange={onChange} />
 
         <div className="flex flex-wrap justify-end gap-3">
-          <Button
-            type="button"
-            variant="ghost"
-            disabled={!canContinue || busy}
-            onClick={onManualOutline}
-          >
-            Tự viết dàn ý
-          </Button>
           <Button
             type="button"
             variant="secondary"

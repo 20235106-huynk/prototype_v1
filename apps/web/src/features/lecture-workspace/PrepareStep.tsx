@@ -24,7 +24,6 @@ import { useMaterialUpload } from "@/features/create-lecture/use-material-upload
 import { useRememberedPages } from "@/features/create-lecture/use-remembered-pages";
 import { usePacks } from "@/features/subject-packs/use-packs";
 import {
-  ApiError,
   errorMessage,
   getEstimate,
   proposeOutline,
@@ -239,27 +238,13 @@ export function PrepareStep({
 
   const save = () => run(() => persistLessonAndSource({ alwaysSaveLesson: true }));
 
-  const startManualOutline = () =>
-    run(async () => {
-      if (draft.edited || sourceChosen.current) {
-        await persistLessonAndSource();
-      }
-      onOpenSlides?.("outline");
-    });
-
   const startOutline = () =>
     run(async () => {
       await persistLessonAndSource({ requireReady: true });
       const agreed = await runPaid({
         title: "Hết lượt đề xuất dàn ý miễn phí hôm nay",
         quote: async () => (await getEstimate(token, lecture.id)).outline_cost,
-        start: async (expected_cost) => {
-          try {
-            await proposeOutline(token, lecture.id, { expected_cost });
-          } catch (err) {
-            if (!(err instanceof ApiError && err.status === 501)) throw err;
-          }
-        },
+        start: (expected_cost) => proposeOutline(token, lecture.id, { expected_cost }),
       });
       if (!agreed) return;
       refreshUser();
@@ -398,14 +383,6 @@ export function PrepareStep({
                   Bỏ thay đổi chưa lưu
                 </Button>
               )}
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={draft.conflicted || rangeProblem !== null || busy || uploading}
-                onClick={startManualOutline}
-              >
-                Tự viết dàn ý
-              </Button>
               <Button
                 type="button"
                 variant="secondary"
