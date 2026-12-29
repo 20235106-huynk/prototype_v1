@@ -120,6 +120,11 @@ export interface LectureVideo {
   created_at: string;
 }
 
+export interface SlideUncheckedTerms {
+  slide_id: string;
+  terms: string[];
+}
+
 /** Toàn bộ một bài giảng (LectureDetail ở Python). */
 export interface Lecture extends LectureSummary {
   include_images: boolean;
@@ -147,6 +152,7 @@ export interface Lecture extends LectureSummary {
   stale_narration_slide_ids: string[];
   /** Lời đọc còn LaTeX, mũi tên hoặc Markdown nên máy đọc có thể sai. */
   symbol_narration_slide_ids: string[];
+  unchecked_terms: SlideUncheckedTerms[];
   /** Số lượt nghe thử miễn phí còn lại hôm nay (UTC) của tài khoản. */
   narration_previews_left: number;
   share_token: string | null;

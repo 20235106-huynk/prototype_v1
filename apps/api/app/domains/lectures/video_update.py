@@ -3,6 +3,8 @@
 /estimate và start_run dùng chung các hàm này, nên số báo trước luôn bằng số bị trừ.
 """
 
+from collections.abc import Sequence
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -10,6 +12,8 @@ from app.core.config import settings
 from app.domains.lectures.models import Lecture, LectureJob
 from app.domains.lectures.narration import audio_hash, is_stale
 from app.domains.lectures.schemas import VideoCustomization, VideoUpdatePlan
+from app.domains.pronunciations.service import load_user_pronunciations
+from app.domains.pronunciations.text import PronunciationEntry
 from app.media.slide_spec import SlideDeckSpec, video_slides
 
 
@@ -43,7 +47,10 @@ async def _voiced_in_latest_video(
 
 
 async def plan_video_update(
-    db: AsyncSession, lecture: Lecture, video: VideoCustomization
+    db: AsyncSession,
+    lecture: Lecture,
+    video: VideoCustomization,
+    pronunciations: Sequence[PronunciationEntry] | None = None,
 ) -> VideoUpdatePlan | None:
     """Phần phải làm lại nếu dựng ngay với giọng trong `video`. Chưa có video nào thì None.
 
@@ -52,6 +59,8 @@ async def plan_video_update(
     voiced = await _voiced_in_latest_video(db, lecture)
     if voiced is None or lecture.deck_json is None:
         return None
+    if pronunciations is None:
+        pronunciations = await load_user_pronunciations(db, lecture.user_id)
     deck = SlideDeckSpec.model_validate(lecture.deck_json)
     revoice = [
         slide.slide_id
@@ -62,6 +71,7 @@ async def plan_video_update(
             voice=video.voice,
             language=lecture.language,
             speech_rate=video.speech_rate,
+            pronunciations=pronunciations,
         )
     ]
     cost = settings.COST_VIDEO_UPDATE_BASE + settings.COST_VIDEO_UPDATE_PER_SLIDE * len(revoice)

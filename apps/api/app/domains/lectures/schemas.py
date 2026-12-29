@@ -448,6 +448,13 @@ class CancelledRun(LectureRun):
     refunded_credits: int  # tổng số credit đã hoàn cho lần chạy này
 
 
+class SlideUncheckedTerms(BaseModel):
+    """Từ viết tắt hoặc từ nước ngoài chưa có trong danh sách cách đọc của giáo viên."""
+
+    slide_id: str
+    terms: list[str] = Field(default_factory=list)
+
+
 class LectureDetail(LectureSummary):
     """Toàn bộ một bài giảng: GET /lectures/{id} và sự kiện SSE "snapshot"."""
 
@@ -475,6 +482,7 @@ class LectureDetail(LectureSummary):
     missing_narration_slide_ids: list[str] = Field(default_factory=list)
     stale_narration_slide_ids: list[str] = Field(default_factory=list)
     symbol_narration_slide_ids: list[str] = Field(default_factory=list)  # lời đọc còn ký hiệu
+    unchecked_terms: list[SlideUncheckedTerms] = Field(default_factory=list)
     narration_previews_left: int  # số lượt nghe thử miễn phí còn lại hôm nay của tài khoản
     share_token: str | None = None
     missing_inputs: list[str] = Field(default_factory=list)  # tài liệu nên có mà thiếu

@@ -3,6 +3,7 @@ import io
 import math
 import struct
 import wave
+from collections.abc import Callable
 from typing import NamedTuple
 
 import httpx
@@ -12,7 +13,6 @@ from app.core.runpod import RunpodQueueClient
 from app.media.captions import pair_captions, sentences_for_tts
 from app.media.ffmpeg import run_ffmpeg
 from app.media.slide_spec import Caption
-from app.media.tts_normalizer import normalize_for_tts
 
 
 class Speech(NamedTuple):
@@ -61,18 +61,19 @@ class TTSService:
         language: str = "vi",
         speech_rate: float = 1.0,
         fallback_duration_sec: float = 4.0,
+        rewrite: Callable[[str], str] | None = None,
     ) -> Speech:
-        normalized = normalize_for_tts(text, language)
         rate = max(0.75, min(1.35, speech_rate))
         if settings.TTS_MOCK_MODE:
             duration = max(2.0, min(12.0, fallback_duration_sec / rate))
             return Speech(self._build_mock_wav(duration_sec=duration), "wav")
 
         chosen_voice = voice or settings.TTS_DEFAULT_VOICE
+        pairs = sentences_for_tts(text, language, rewrite=rewrite)
+        spoken_text = " ".join(spoken for _, spoken in pairs)
         if settings.TTS_PROVIDER == "runpod_queue":
-            pairs = sentences_for_tts(text, language)
             return await self._via_runpod_queue(
-                text=normalized,
+                text=spoken_text,
                 sentences=pairs,
                 voice=chosen_voice,
                 language=language,
@@ -80,7 +81,7 @@ class TTSService:
             )
 
         return await self._via_openai_http(
-            text=normalized, voice=chosen_voice, language=language, speech_rate=rate
+            text=spoken_text, voice=chosen_voice, language=language, speech_rate=rate
         )
 
     async def _via_runpod_queue(

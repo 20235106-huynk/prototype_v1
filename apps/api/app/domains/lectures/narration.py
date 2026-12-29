@@ -4,8 +4,9 @@ import asyncio
 import hashlib
 import json
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
+from typing import Any
 from uuid import UUID
 
 from botocore.exceptions import ClientError
@@ -26,7 +27,9 @@ from app.domains.lectures.pricing import (
     cost_within_quota,
     free_previews_left,
 )
-from app.domains.lectures.source import narration_source_hash
+from app.domains.lectures.source import narration_source_hash, rewritten_spoken_sentences
+from app.domains.pronunciations.service import load_user_pronunciations
+from app.domains.pronunciations.text import PronunciationEntry, make_pronunciation_rewriter
 from app.media.slide_spec import Caption, SlideDeckSpec, SlideSpec
 from app.media.tts import TTSService, audio_duration_sec
 from app.media.tts_normalizer import normalize_for_tts
@@ -60,16 +63,25 @@ def slides_to_narrate(deck: SlideDeckSpec, overwrite_ids: set[str]) -> list[Slid
     ]
 
 
-def audio_hash(text: str, *, voice: str, language: str, speech_rate: float) -> str:
+def audio_hash(
+    text: str,
+    *,
+    voice: str,
+    language: str,
+    speech_rate: float,
+    pronunciations: Sequence[PronunciationEntry] = (),
+) -> str:
     """Hai lần đọc cùng mã thì nghe giống nhau, nên dùng lại được file cũ."""
     # Có chế độ giả lập để bật model thật thì không dùng lại tiếng "bíp" cũ.
-    value = [
+    value: list[Any] = [
         normalize_for_tts(text, language),
         voice,
         language,
         round(speech_rate, 2),
         settings.TTS_MOCK_MODE,
     ]
+    if rewritten := rewritten_spoken_sentences(text, language, pronunciations):
+        value.append(rewritten)
     return hashlib.sha256(json.dumps(value, ensure_ascii=False).encode()).hexdigest()[:32]
 
 
@@ -143,16 +155,33 @@ async def _stored_voice(storage: StorageProvider, base: str) -> Voice | None:
 
 
 def _audio_base(
-    lecture_id: UUID, slide: SlideSpec, *, voice: str, language: str, speech_rate: float
+    lecture_id: UUID,
+    slide: SlideSpec,
+    *,
+    voice: str,
+    language: str,
+    speech_rate: float,
+    pronunciations: Sequence[PronunciationEntry] = (),
 ) -> str:
     """Ghi audio_hash vào `slide`, trả đường dẫn lưu âm thanh (chưa có đuôi file)."""
     slide.audio_hash = audio_hash(
-        slide.narration_script, voice=voice, language=language, speech_rate=speech_rate
+        slide.narration_script,
+        voice=voice,
+        language=language,
+        speech_rate=speech_rate,
+        pronunciations=pronunciations,
     )
     return f"lectures/{lecture_id}/audio/{slide.audio_hash}"
 
 
-async def _read_aloud(slide: SlideSpec, *, voice: str, language: str, speech_rate: float) -> Voice:
+async def _read_aloud(
+    slide: SlideSpec,
+    *,
+    voice: str,
+    language: str,
+    speech_rate: float,
+    pronunciations: Sequence[PronunciationEntry] = (),
+) -> Voice:
     """Gọi TTS. Âm thanh hỏng thì ném lỗi ở đây, trước khi ai kịp lưu nó."""
     speech = await TTSService().synthesize(
         text=slide.narration_script,
@@ -160,6 +189,7 @@ async def _read_aloud(slide: SlideSpec, *, voice: str, language: str, speech_rat
         language=language,
         speech_rate=speech_rate,
         fallback_duration_sec=slide.estimated_duration_sec,
+        rewrite=make_pronunciation_rewriter(pronunciations),
     )
     return Voice(speech.data, speech.ext, await audio_duration_sec(speech.data), speech.captions)
 
@@ -194,6 +224,7 @@ async def voice_slide(
     language: str,
     speech_rate: float,
     before_tts: Callable[[], Awaitable[None]] | None = None,
+    pronunciations: Sequence[PronunciationEntry] = (),
 ) -> Voice:
     """Đọc lời của một slide. Đoạn đã đọc thì lấy lại, không gọi TTS.
 
@@ -202,7 +233,14 @@ async def voice_slide(
     Ghi audio_key và audio_hash vào `slide`. TTS trả âm thanh hỏng thì ném lỗi và không lưu.
     """
     storage = get_private_storage()
-    base = _audio_base(lecture_id, slide, voice=voice, language=language, speech_rate=speech_rate)
+    base = _audio_base(
+        lecture_id,
+        slide,
+        voice=voice,
+        language=language,
+        speech_rate=speech_rate,
+        pronunciations=pronunciations,
+    )
     try:
         stored = await _stored_voice(storage, base)
     except ClientError:
@@ -214,7 +252,13 @@ async def voice_slide(
         return stored
     if before_tts:
         await before_tts()
-    spoken = await _read_aloud(slide, voice=voice, language=language, speech_rate=speech_rate)
+    spoken = await _read_aloud(
+        slide,
+        voice=voice,
+        language=language,
+        speech_rate=speech_rate,
+        pronunciations=pronunciations,
+    )
     slide.audio_key = await _save_voice(storage, base, spoken)
     return spoken
 
@@ -234,7 +278,13 @@ async def preview(
     `before_tts` chỉ được gọi khi phải đọc mới, để bên gọi chặn được trước khi gọi TTS.
     """
     storage, user_id = get_private_storage(), lecture.user_id
-    options = {"voice": voice, "language": lecture.language, "speech_rate": speech_rate}
+    pronunciations = await load_user_pronunciations(db, user_id)
+    options: dict[str, Any] = {
+        "voice": voice,
+        "language": lecture.language,
+        "speech_rate": speech_rate,
+        "pronunciations": pronunciations,
+    }
     base = _audio_base(lecture.id, slide, **options)
     user = await db.get_one(User, user_id)
     # Trả kết nối về pool trước khi chờ kho file và TTS (có thể mất vài phút khi GPU khởi động nguội).
