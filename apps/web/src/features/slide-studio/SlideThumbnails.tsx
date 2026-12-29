@@ -118,7 +118,7 @@ export function SlideThumbnails({
   }
 
   return (
-    <div className="flex min-w-0 max-w-full flex-row items-stretch gap-2 overflow-x-auto pb-1 lg:flex-col lg:overflow-x-visible lg:pb-0">
+    <div className="flex min-w-0 max-w-full flex-row items-stretch gap-2 overflow-x-auto pb-1 max-lg:overflow-y-hidden lg:flex-col lg:overflow-x-visible lg:pb-0">
       <div role="status" aria-live="polite" className="sr-only">
         {announcement}
       </div>

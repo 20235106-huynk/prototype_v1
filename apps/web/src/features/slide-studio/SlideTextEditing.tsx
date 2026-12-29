@@ -859,7 +859,8 @@ export function SlideTextEditing({
             setTraySession({
               path: target,
               kind: validTraySession.kind,
-              caret: filled ? "all" : targetText.length,
+              // Bấm Enter thì con trỏ ở đầu dòng mới, dán nhiều dòng thì ở cuối.
+              caret: filled ? "all" : lines.length === 2 ? 0 : targetText.length,
               focusKey: ++focusKeyRef.current,
             });
             change(next);

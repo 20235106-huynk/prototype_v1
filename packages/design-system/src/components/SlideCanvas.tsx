@@ -653,7 +653,10 @@ export function ResponsiveSlideViewport({
         position: "relative",
         width: "100%",
         aspectRatio: "16 / 9",
-        overflow: "hidden",
+        // "clip" để trình duyệt không tự cuộn slide khi con trỏ vào một dòng chữ;
+        // minHeight giữ đúng tỉ lệ vì khung bên trong cao 1080px.
+        overflow: "clip",
+        minHeight: 0,
         borderRadius: 14,
       }}
     >
