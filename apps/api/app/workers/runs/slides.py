@@ -8,12 +8,14 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import AsyncSessionLocal
+from app.domains.elements.service import find_matching_element
 from app.domains.lectures.composer import LectureComposer
 from app.domains.lectures.models import Lecture, LectureJob, LectureJobStatus, LectureStatus
 from app.domains.lectures.schemas import OutlineSection
-from app.domains.lectures.slide_images import draw_figure, set_drawn_figure
+from app.domains.lectures.slide_images import copy_element_image, draw_figure, set_drawn_figure
 from app.domains.lectures.slides_draft import SlidesDraft, slides_input_hash, usable_draft
 from app.domains.lectures.source import outline_source_hash, slides_source_hash
+from app.domains.lectures.source_images import LAYOUTS_WITHOUT_IMAGE
 from app.media.figures import figure_file_name
 from app.media.slide_spec import SlideSpec
 from app.workers.common import (
@@ -55,6 +57,51 @@ async def draw_figures(lecture_id: UUID, slides: list[SlideSpec]) -> list[dict[s
 
     await asyncio.gather(*(draw(group) for group in same.values()))
     return failed
+
+
+async def reuse_library_images(
+    lecture_id: UUID, subject_pack: str, slides: list[SlideSpec]
+) -> tuple[int, int]:
+    """Tìm hình có sẵn trong kho cho các khung chờ. Trả (số hình đã dùng, số chỗ còn chờ)."""
+    reused = 0
+    for slide in slides:
+        if (
+            not (slide.image_prompt or slide.image_hint)
+            or slide.image_key
+            or slide.figure
+            or slide.layout in LAYOUTS_WITHOUT_IMAGE
+        ):
+            continue
+        try:
+            # Mỗi slide một giao dịch ngắn riêng để tránh deadlock khi nhiều lần chạy song song.
+            async with AsyncSessionLocal() as db:
+                element = await find_matching_element(
+                    db,
+                    concept_text=slide.image_hint or slide.title,
+                    subject_pack=subject_pack,
+                )
+                if element is None:
+                    continue
+                element_id = str(element.id)
+                key = await copy_element_image(lecture_id, slide.slide_id, element.storage_key)
+                await db.commit()
+        except Exception:
+            # Lỗi tìm kho hoặc chép file không dừng lần soạn; CancelledError vẫn bay ra.
+            logger.warning(
+                "Element library lookup failed for lecture %s slide %s",
+                lecture_id,
+                slide.slide_id,
+                exc_info=True,
+            )
+            continue
+        slide.image_key = key
+        slide.image_source = "ai"
+        slide.visual_element_id = element_id
+        reused += 1
+    waiting = sum(
+        1 for slide in slides if (slide.image_prompt or slide.image_hint) and not slide.image_key
+    )
+    return reused, waiting
 
 
 async def write_draft(
@@ -102,8 +149,6 @@ async def run_slides(ctx: dict[str, Any], job_id: str) -> str:
     ghi cùng một giao dịch khi cả lần chạy thành công, nên lỗi chặng nào dàn ý, slide cũ vẫn còn.
     Soạn xong chữ thì lưu bản nháp vào lần chạy, để ARQ chạy lại thì đi tiếp từ đó.
     """
-    # TODO(PR-LIB-04): Slide chưa có hình tài liệu thì tìm find_matching_element trong kho, lưu
-    # visual_element_id; báo số hình lấy từ kho và số khung chờ vào agent_trace, SSE.
     async with AsyncSessionLocal() as db:
         job = await db.get_one(LectureJob, UUID(job_id))
         lecture = await db.get_one(Lecture, job.lecture_id)
@@ -125,6 +170,11 @@ async def run_slides(ctx: dict[str, Any], job_id: str) -> str:
                 db, job, LectureJobStatus.GENERATING_DECK, 92, "Đang vẽ hình khoa học..."
             )
             trace += await draw_figures(lecture.id, deck.slides)
+        reused, waiting = await reuse_library_images(lecture.id, lecture.subject_pack, deck.slides)
+        if reused or waiting:
+            detail = f"Đã dùng {reused} hình có sẵn, {waiting} chỗ chờ thêm hình"
+            await update_progress(db, job, LectureJobStatus.GENERATING_DECK, 95, detail)
+            trace.append({"agent": "ElementLibrary", "action": "images_reused", "detail": detail})
     outline_json = [section.model_dump() for section in draft.outline]
     deck.outline_hash = slides_source_hash(outline_json)
 

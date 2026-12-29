@@ -86,6 +86,13 @@ async def save_slide_image(lecture_id: UUID, slide_id: str, data: bytes, extensi
     return await get_private_storage().upload_bytes(key, data, content_type=content_type)
 
 
+async def copy_element_image(lecture_id: UUID, slide_id: str, storage_key: str) -> str:
+    """Chép hình từ kho sang thư mục của bài để dọn kho không làm bài mất hình."""
+    extension = PurePosixPath(storage_key).suffix.lstrip(".").lower() or "png"
+    target = _image_key(lecture_id, slide_id, storage_key.encode(), extension)
+    return await get_private_storage().copy_key(storage_key, target)
+
+
 async def draw_figure(lecture_id: UUID, figure: Figure) -> str:
     """Vẽ và lưu hình khoa học. Không vẽ được thì FigureError. Tên file là hash thông số."""
     png = await render_figure(figure)
@@ -95,6 +102,7 @@ async def draw_figure(lecture_id: UUID, figure: Figure) -> str:
 
 def set_drawn_figure(slide: SlideSpec, figure: Figure, key: str) -> None:
     slide.figure, slide.image_key, slide.image_source = figure, key, "drawn"
+    slide.visual_element_id = None
 
 
 def find_slide(deck: SlideDeckSpec | None, slide_id: str) -> SlideSpec:
@@ -118,18 +126,24 @@ async def request_images(
     if deck is None:
         raise conflict("not_ready", "Bài giảng chưa có slide.")
     prompts: dict[str, str] = {}
+    kinds: dict[str, str] = {}
     for item in items:
         slide = find_slide(deck, item.slide_id)
         if slide.layout in LAYOUTS_WITHOUT_IMAGE:
             raise invalid(NO_IMAGE_SPACE)
         edited = (item.image_prompt or "").strip()
         prompts[slide.slide_id] = edited or slide.image_prompt or slide.image_hint or slide.title
+        if item.kind != "scene":
+            kinds[slide.slide_id] = item.kind
+    run_input: dict[str, object] = {"prompts": prompts}
+    if kinds:
+        run_input["kinds"] = kinds
     return await start_run(
         db,
         lecture_id=lecture.id,
         kind=RunKind.IMAGE,
         target_slide_ids=list(prompts),
-        run_input={"prompts": prompts},
+        run_input=run_input,
     )
 
 
@@ -185,6 +199,7 @@ async def attach_image(
 
     def apply(slide: SlideSpec) -> None:
         slide.image_key, slide.image_source, slide.figure = key, source, None
+        slide.visual_element_id = None
 
     return await _edit_slide(db, lecture.id, slide_id, apply)
 
@@ -228,7 +243,7 @@ async def update_figure(
 
 
 def _clear_image(slide: SlideSpec) -> None:
-    slide.image_key = slide.image_source = slide.figure = None
+    slide.image_key = slide.image_source = slide.figure = slide.visual_element_id = None
     if not (slide.image_prompt or slide.image_hint):
         slide.image_hint = slide.title
 
