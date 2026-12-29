@@ -13,6 +13,7 @@ import katex from "katex";
 import {
   DEFAULT_RENDER_OPTIONS,
   SlideCanvas,
+  elementMotion,
   type RenderOptions,
   type SlideDeckSpec,
   type SlideMotionState,
@@ -66,8 +67,6 @@ function SlideScene({
   const { fps, width, height } = useVideoConfig();
 
   const animStyle = options.video.animation_style;
-  // TODO(PR-DS-08): Chế độ "smooth": hiện lần lượt từng bước, mốc, lượt thoại; mini_quiz lộ đáp án
-  //   ở 30% cuối. Chế độ "none": hiện đủ ngay.
   let motion: SlideMotionState;
 
   if (animStyle === "none") {
@@ -98,6 +97,7 @@ function SlideScene({
           extrapolateLeft: "clamp",
           extrapolateRight: "clamp",
         }),
+      ...elementMotion(frame, durationFrames, fps),
     };
   }
 

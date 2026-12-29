@@ -11,6 +11,7 @@ import {
 } from "@lecture/design-system";
 import { getLatexBraceWarning } from "@/lib/formula";
 import { FieldLabel, Input, Select, Textarea } from "@/ui";
+import { ElementsEditor } from "./ElementsEditor";
 
 /** Ô nhiều dòng, mỗi dòng là một ý. Dòng trống được bỏ lúc lưu. */
 function LinesField({
@@ -146,7 +147,11 @@ export function SlideFields({
         </div>
       )}
 
-      {/* TODO(PR-DS-09): Thêm khung sửa chữ cho slide.elements, có nút thêm/xóa khối mẫu. */}
+      <ElementsEditor
+        layout={slide.layout}
+        elements={slide.elements ?? []}
+        onChange={(elements) => onChange({ elements })}
+      />
       <div>
         <FieldLabel hint="Hiện cuối slide">Dòng ghi nhớ đóng khung</FieldLabel>
         <Input

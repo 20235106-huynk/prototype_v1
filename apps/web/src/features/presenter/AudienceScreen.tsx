@@ -4,13 +4,14 @@
 import React, { useEffect, useState } from "react";
 import type { SlideDeckSpec } from "@lecture/design-system";
 import { renderFormulaHtml } from "@/lib/formula";
-import { indexAfterKey } from "./presenting";
+import { indexAfterKey, isAnswerKey } from "./presenting";
 import { SlideStage } from "./SlideStage";
 import { presentChannelName, type PresenterChannelMessage } from "./use-audience-window";
 
 interface AudienceState {
   deck: SlideDeckSpec;
   slideIndex: number;
+  answerShown: boolean;
   showCitations: boolean;
 }
 
@@ -28,10 +29,13 @@ export function AudienceScreen({ lectureId }: { lectureId: string }) {
         setState({
           deck: msg.deck,
           slideIndex: msg.slideIndex,
+          answerShown: msg.answerShown,
           showCitations: msg.showCitations,
         });
       } else if (msg.type === "index") {
-        setState((prev) => (prev ? { ...prev, slideIndex: msg.slideIndex } : prev));
+        setState((prev) =>
+          prev ? { ...prev, slideIndex: msg.slideIndex, answerShown: msg.answerShown } : prev
+        );
       }
     };
 
@@ -39,7 +43,7 @@ export function AudienceScreen({ lectureId }: { lectureId: string }) {
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.altKey || e.metaKey) return;
-      if (indexAfterKey(e.key, 1, 3) === null) return;
+      if (indexAfterKey(e.key, 1, 3) === null && !isAnswerKey(e.key)) return;
       e.preventDefault();
       channel.postMessage({ type: "key", key: e.key } satisfies PresenterChannelMessage);
     };
@@ -92,6 +96,7 @@ export function AudienceScreen({ lectureId }: { lectureId: string }) {
         deck={state.deck}
         slideIndex={state.slideIndex}
         showCitations={state.showCitations}
+        revealAnswer={state.answerShown}
         renderFormulaHtml={renderFormulaHtml}
       />
     </main>

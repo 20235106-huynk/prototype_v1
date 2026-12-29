@@ -1,7 +1,7 @@
 // Chạy: node --test (Node 22.18 trở lên đọc thẳng được file .ts).
 import assert from "node:assert/strict";
 import test from "node:test";
-import { formatClock, indexAfterKey, toAudienceDeck, uncheckedSlides } from "./presenting.ts";
+import { formatClock, indexAfterKey, isAnswerKey, toAudienceDeck, uncheckedSlides } from "./presenting.ts";
 
 const slide = (number, fields = {}) => ({
   slide_id: "s" + number,
@@ -66,4 +66,12 @@ test("đồng hồ", () => {
   assert.equal(formatClock(0), "00:00");
   assert.equal(formatClock(309.8), "05:09");
   assert.equal(formatClock(3723), "1:02:03");
+});
+
+test("phím A hiện đáp án, không trùng phím chuyển slide", () => {
+  for (const key of ["a", "A"]) {
+    assert.equal(isAnswerKey(key), true);
+    assert.equal(indexAfterKey(key, 1, 3), null);
+  }
+  for (const key of [" ", "ArrowRight", "Enter", "b", ""]) assert.equal(isAnswerKey(key), false, key);
 });
