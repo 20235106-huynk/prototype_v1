@@ -31,10 +31,13 @@ export function LessonFields({
           />
         </div>
         <div>
-          <FieldLabel htmlFor="title" hint="Bỏ trống để lấy theo tên file">
-            Tên bài
-          </FieldLabel>
-          <Input id="title" value={values.title} onChange={(e) => set({ title: e.target.value })} />
+          <FieldLabel htmlFor="title">Tên bài</FieldLabel>
+          <Input
+            id="title"
+            value={values.title}
+            onChange={(e) => set({ title: e.target.value })}
+            placeholder="Lấy theo tên file"
+          />
         </div>
         <div>
           <FieldLabel htmlFor="minutes">Số phút</FieldLabel>
@@ -65,14 +68,13 @@ export function LessonFields({
         </div>
       </div>
       <div>
-        <FieldLabel htmlFor="objectives" hint="Không bắt buộc, mỗi dòng một ý">
-          Yêu cầu cần đạt
-        </FieldLabel>
+        <FieldLabel htmlFor="objectives">Yêu cầu cần đạt</FieldLabel>
         <Textarea
           id="objectives"
           rows={3}
           value={values.objectives}
           onChange={(e) => set({ objectives: e.target.value })}
+          placeholder="Mỗi dòng một ý"
         />
       </div>
       <CheckboxField

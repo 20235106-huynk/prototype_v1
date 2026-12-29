@@ -75,9 +75,7 @@ export function CurriculumImportForm({
       </fieldset>
       {mode === "file" && (
         <div>
-          <FieldLabel htmlFor="curriculum-file" hint=".xlsx, .docx, .pdf, .txt, .md">
-            File phân phối chương trình
-          </FieldLabel>
+          <FieldLabel htmlFor="curriculum-file">File phân phối chương trình (Excel, Word, PDF, văn bản)</FieldLabel>
           <Input
             id="curriculum-file"
             type="file"
@@ -96,6 +94,7 @@ export function CurriculumImportForm({
                 id="curriculum-page-start"
                 type="number"
                 min={1}
+                placeholder="Cả file"
                 value={pageStart}
                 onChange={(e) => setPageStart(e.target.value)}
               />
@@ -106,14 +105,12 @@ export function CurriculumImportForm({
                 id="curriculum-page-end"
                 type="number"
                 min={1}
+                placeholder="Cả file"
                 value={pageEnd}
                 onChange={(e) => setPageEnd(e.target.value)}
               />
             </div>
           </div>
-          <p className="mt-1 text-xs text-fg-muted">
-            Bỏ trống cả hai để đọc cả file. File dài quá thì hệ thống sẽ báo để bạn chọn trang.
-          </p>
         </div>
       )}
       {mode === "text" && (

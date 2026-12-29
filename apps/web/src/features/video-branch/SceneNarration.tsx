@@ -131,10 +131,7 @@ export function SceneNarration({
 
       {/* Cả khung là một ô nhập: các câu ở trên, công cụ và nút nghe cả cảnh nằm ngay dưới. */}
       <div className="rounded-2xl border border-border bg-surface shadow-sm transition-colors focus-within:border-brand-text">
-        <div className="flex flex-wrap items-center gap-2 px-4 pt-3">
-          <p className="text-xs font-medium text-fg-muted">
-            Cảnh {slide.slide_number}: {slide.title || "Chưa có tiêu đề"}
-          </p>
+        <div className="flex flex-wrap items-center gap-2 px-4 pt-2 empty:hidden">
           {isOutdated && <Badge variant="warning">Lời đọc cần xem lại</Badge>}
           {hasSymbol && <Badge variant="warning">Lời đọc còn ký hiệu</Badge>}
         </div>

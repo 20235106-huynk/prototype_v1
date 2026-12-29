@@ -224,7 +224,7 @@ export function PackBuilderModal({
             </div>
 
             <div>
-              <FieldLabel htmlFor="pack-notes" hint="Không bắt buộc">
+              <FieldLabel htmlFor="pack-notes">
                 Bạn muốn bài giảng môn này dẫn dắt theo kiểu nào?
               </FieldLabel>
               <Textarea

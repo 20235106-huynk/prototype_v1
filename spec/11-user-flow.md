@@ -79,7 +79,7 @@ Chương trình ở chế độ riêng tư. Quản trị viên có thể mở m�
 
 ### Màn hình 1: Tài liệu
 
-Một trang, hai cột: tài liệu và khoảng trang bên trái, thông tin tiết dạy bên phải. Thanh dưới cùng có ô chọn **Duyệt dàn ý trước khi soạn slide** (mặc định chọn), dòng ghi việc sẽ làm và chi phí, cùng một nút **Tạo slide** (bài đã có slide thì là **Tạo lại slide**).
+Một trang, hai cột: tài liệu và khoảng trang bên trái, thông tin tiết dạy bên phải. Thanh dưới cùng có ô chọn **Duyệt dàn ý trước khi soạn slide** (mặc định chọn) và một nút **Tạo slide**, có phí thì ghi ngay trên nút (bài đã có slide thì là **Tạo lại slide**).
 
 Giáo viên tải tài liệu mới hoặc chọn học liệu cũ, chọn khoảng trang cần dạy, rồi chọn bài từ chương trình đã nạp hoặc tự nhập lớp, tên bài và thời lượng. Với **ảnh chụp trang sách bằng điện thoại**, giáo viên có thể chọn nhiều ảnh một lượt (tối đa 30 ảnh, tổng dung lượng không quá 25 MB); hệ thống tự gom theo thứ tự thành một học liệu nhiều trang để không phải ghép PDF bên ngoài.
 
@@ -113,7 +113,7 @@ Giáo viên cũng có thể quay lại sửa màn hình Tài liệu hoặc sửa
 
 #### Sửa slide
 
-Trình sửa có ba cột:
+Trình sửa có ba cột. Trên máy tính, hai cột bên của màn hình Slide, Lời đọc và cột phải của màn hình Video đóng mở được bằng tay nắm ở mép; trình duyệt nhớ lựa chọn riêng cho từng màn hình.
 
 - **Trái**: hình thu nhỏ của các slide; bấm để chọn, kéo để đổi thứ tự.
 - **Giữa**: slide đang chọn, phía trên là các nút thêm slide, đổi bố cục, thêm khối, thêm hình và AI soạn lại.
@@ -166,7 +166,7 @@ Nút **Đứng lớp** và **Tải PowerPoint** nằm ở đầu màn hình Slid
 
 Khi trình chiếu trên web, học sinh thấy slide toàn màn hình, còn cửa sổ của giáo viên thấy thêm ghi chú, đồng hồ và slide kế tiếp (chế độ một màn hình phản chiếu thì không bao giờ hiện ghi chú). Slide có câu hỏi trắc nghiệm thì đáp án được giấu cho tới khi giáo viên bấm **Hiện đáp án** (hoặc phím `A`); chuyển sang slide khác thì đáp án tự giấu lại. Phòng học không có mạng thì tải file PowerPoint về. Cả hai cách đều miễn phí và luôn dùng nội dung mới nhất.
 
-Trong file PowerPoint tải về, tiêu đề, chữ, danh sách ý, hộp code và ghi chú ở phần Notes đều là văn bản sửa trực tiếp được; riêng **công thức Toán và hình khoa học vẽ từ thông số** được nhúng thành **ảnh PNG sắc nét** (kèm mã gốc công thức trong phần Notes) để hiển thị chuẩn trên mọi máy tính phòng học mà không lỗi font (công thức dùng cú pháp chưa vẽ được, như `\begin{cases}`, thì hiện nguyên mã LaTeX dạng chữ). Lúc tải cần nói rõ: muốn sửa công thức, sửa thông số hình khoa học, hoặc định làm video sau đó thì nên sửa trên web, vì những gì sửa trong PowerPoint sẽ không quay về web.
+Trong file PowerPoint tải về, tiêu đề, chữ, danh sách ý, hộp code và ghi chú ở phần Notes đều là văn bản sửa trực tiếp được; riêng **công thức Toán và hình khoa học vẽ từ thông số** được nhúng thành **ảnh PNG sắc nét** (kèm mã gốc công thức trong phần Notes) để hiển thị chuẩn trên mọi máy tính phòng học mà không lỗi font (công thức dùng cú pháp chưa vẽ được, như `\begin{cases}`, thì hiện nguyên mã LaTeX dạng chữ). Chú thích hiện khi trỏ vào nút tải cần nói rõ: muốn sửa công thức, sửa thông số hình khoa học, hoặc định làm video sau đó thì nên sửa trên web, vì những gì sửa trong PowerPoint sẽ không quay về web.
 
 ### Màn hình 3: Lời đọc
 
@@ -204,7 +204,7 @@ Lời đọc luôn viết theo **chính tả chuẩn**: `20%`, `CO₂`, `a² + b
 
 #### Xem trước và chỉnh cảnh
 
-- **Xem trước** nằm ở màn hình Video, chạy ngay trên trang, không xuất file và không tốn credit. Cảnh đã có giọng thì phát giọng thật. Cảnh chưa có thì chạy không tiếng theo thời lượng ước tính và ghi rõ "Chưa có giọng đọc"; hệ thống không tự đọc cả bài, để khỏi dùng hết lượt nghe thử của giáo viên.
+- **Xem trước** nằm ở màn hình Video, chạy ngay trên trang, không xuất file và không tốn credit. Cảnh đã có giọng thì phát giọng thật. Cảnh chưa có thì chạy không tiếng theo thời lượng ước tính và có dòng nhắc; hệ thống không tự đọc cả bài, để khỏi dùng hết lượt nghe thử của giáo viên.
 - **Nghỉ sau khi đọc** đặt khoảng lặng cuối mỗi cảnh (mặc định 0,6 giây), để học sinh kịp nhìn hình hoặc suy nghĩ câu hỏi.
 - **Hiện trong video**: tắt đi thì cảnh không có trong video và mục lục. Slide vẫn còn khi trình chiếu và trong PowerPoint.
 - Muốn đổi chữ, hình hoặc thứ tự thì bấm **Sửa slide này** để sang đúng slide đó ở màn hình Slide.
@@ -213,7 +213,7 @@ Lời đọc luôn viết theo **chính tả chuẩn**: `20%`, `CO₂`, `a² + b
 
 Tách riêng khỏi Lời đọc vì soạn lời và xuất video là hai việc làm ở hai lúc khác nhau; gộp chung thì màn hình quá chật.
 
-- **Bên trái**: chưa có video thì là khung xem trước theo tùy chọn đang chọn; có rồi thì phát video đã làm, kèm dòng nói video còn mới hay đã cũ.
+- **Bên trái**: chưa có video thì là khung xem trước theo tùy chọn đang chọn; có rồi thì phát video đã làm; video đã cũ thì có dòng nhắc.
 - **Bên phải**: link cho học sinh và nút tải (khi đã có video), độ nét, hiệu ứng, phụ đề, giọng đang chọn, rồi nút **Làm video** hoặc **Cập nhật video** ghi sẵn số credit. Video đang mới nhất thì ẩn nút này.
 - Còn slide thiếu lời đọc hoặc lời đọc đã cũ thì chưa làm video được; màn hình nói rõ còn mấy slide và có nút **Sang Lời đọc** mở đúng cảnh cần sửa.
 
@@ -320,7 +320,7 @@ Nghe thử không tạo dòng trong `lecture_jobs` để không khóa bài giả
 
 Lấy một tiết 45 phút với 13 slide làm ví dụ. Bỏ ra 10 credit là có bài để dạy. Tạo thêm 3 hình AI thì thành 16. Làm cả video thì thành 31. Sau này sửa chữ ở 2 slide rồi cập nhật video sẽ tốn 2 + 2 = 4 credit.
 
-Giáo viên thấy tổng dự kiến ngay từ màn hình Tài liệu, và thấy số tiền chính xác trên nút trước khi bị trừ (kể cả khi chạm ngưỡng chuyển sang 1 credit cho lượt vượt hạn mức ngày). Lần chạy lỗi do hệ thống thì được hoàn đúng số tiền đã thu, tối đa một lần; lỗi tạm thời thì tự chạy lại một lần trước, vẫn lỗi mới hoàn (mục 4.2, quy tắc 10). Nếu giáo viên tự bấm **Dừng**: lần chạy còn nằm trong hàng đợi hoặc đang chờ tự chạy lại (`queued`, kể cả khi lượt đầu đã làm được một phần), hoặc lần chạy `video` chưa phát sinh đọc giọng mới và vẫn đang xếp hàng chờ tới lượt ở dịch vụ `renderer`, sẽ được hoàn đủ; đã bắt đầu xử lý thì không hoàn. Số tiền hoàn chỉ chốt khi máy chủ xử lý lệnh dừng, nên hộp xác nhận nút **Dừng** chỉ ghi điều kiện hoàn; dừng xong màn hình báo số credit thực nhận lại. Xóa chương trình đang tách cũng theo cách này: còn trong hàng đợi thì được hoàn credit và trả lại lượt miễn phí, worker đã bắt đầu tách thì không.
+Giáo viên thấy số tiền chính xác trên nút trước khi bị trừ; miễn phí thì nút không ghi gì (kể cả khi chạm ngưỡng chuyển sang 1 credit cho lượt vượt hạn mức ngày). Lần chạy lỗi do hệ thống thì được hoàn đúng số tiền đã thu, tối đa một lần; lỗi tạm thời thì tự chạy lại một lần trước, vẫn lỗi mới hoàn (mục 4.2, quy tắc 10). Nếu giáo viên tự bấm **Dừng**: lần chạy còn nằm trong hàng đợi hoặc đang chờ tự chạy lại (`queued`, kể cả khi lượt đầu đã làm được một phần), hoặc lần chạy `video` chưa phát sinh đọc giọng mới và vẫn đang xếp hàng chờ tới lượt ở dịch vụ `renderer`, sẽ được hoàn đủ; đã bắt đầu xử lý thì không hoàn. Số tiền hoàn chỉ chốt khi máy chủ xử lý lệnh dừng, nên hộp xác nhận nút **Dừng** chỉ ghi điều kiện hoàn; dừng xong màn hình báo số credit thực nhận lại. Xóa chương trình đang tách cũng theo cách này: còn trong hàng đợi thì được hoàn credit và trả lại lượt miễn phí, worker đã bắt đầu tách thì không.
 
 ---
 

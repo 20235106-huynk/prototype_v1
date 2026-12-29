@@ -8,7 +8,6 @@ import { PagePreview } from "./PagePreview";
 import {
   canPreview,
   isPageInFile,
-  MAX_PAGES,
   pageRangeProblem,
   type PageSelection,
 } from "./page-range";
@@ -28,10 +27,6 @@ export function PageRangePicker({
 
   return (
     <div className="space-y-3">
-      <p className="text-sm">
-        Chọn phần cần dạy, tối đa {MAX_PAGES} trang. Số in trên sách có thể lệch với số trang của
-        file, bạn xem ảnh bên dưới cho chắc.
-      </p>
       <div className="grid grid-cols-2 gap-3">
         <div>
           <FieldLabel htmlFor="page-start">Trang đầu</FieldLabel>
@@ -57,7 +52,7 @@ export function PageRangePicker({
         </div>
       </div>
       {problem && <Alert variant="warning">{problem}</Alert>}
-      {canPreview(material.filename) ? (
+      {canPreview(material.filename) && (
         <div className="grid grid-cols-2 gap-3">
           {inFile(pageStart) && (
             <PagePreview materialId={material.id} page={pageStart} label="Trang đầu" />
@@ -66,8 +61,6 @@ export function PageRangePicker({
             <PagePreview materialId={material.id} page={pageEnd} label="Trang cuối" />
           )}
         </div>
-      ) : (
-        <p className="text-sm text-fg-muted">Loại file này chưa xem trước được.</p>
       )}
     </div>
   );

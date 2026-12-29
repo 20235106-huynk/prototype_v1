@@ -119,13 +119,13 @@ export function SlideImageBox({
         )}
         {aiImages && warnAiFigure && (
           <span className="text-xs text-fg-muted">
-            Hình AI có thể sai chi tiết, không nên dùng cho sơ đồ cần số liệu chính xác.
+            Không dùng hình AI cho sơ đồ cần số liệu chính xác.
           </span>
         )}
       </div>
       {aiImages && (
         <p className="text-xs text-fg-muted">
-          Hình minh họa AI không có chữ và sẽ được lưu vào kho hình chung của môn học.
+          Hình AI không có chữ và được lưu vào kho chung của môn.
         </p>
       )}
       <FieldLabel htmlFor="slide-image">Thêm hình của tôi (miễn phí)</FieldLabel>

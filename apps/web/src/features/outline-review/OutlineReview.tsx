@@ -86,14 +86,11 @@ export function OutlineReview({
           Thêm phần
         </Button>
 
-        <p className="text-sm">
-          Tổng thời gian: <strong>{totalMinutes} phút</strong> / tiết {lecture.duration_minutes} phút.
+        <p
+          className={`text-sm ${totalMinutes === lecture.duration_minutes ? "" : "font-medium text-warning"}`}
+        >
+          {totalMinutes !== lecture.duration_minutes && "Lệch thời lượng. "}Tổng thời gian: <strong>{totalMinutes} phút</strong> / tiết {lecture.duration_minutes} phút.
         </p>
-        {totalMinutes !== lecture.duration_minutes && (
-          <Alert variant="warning">
-            Tổng {totalMinutes} phút, lệch với tiết {lecture.duration_minutes} phút.
-          </Alert>
-        )}
         {uncovered.length > 0 && (
           <Alert variant="warning" title="Yêu cầu cần đạt chưa có phần nào phụ trách">
             <ul className="list-disc pl-4">

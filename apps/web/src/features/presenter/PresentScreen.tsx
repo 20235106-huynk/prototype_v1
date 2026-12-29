@@ -222,13 +222,7 @@ export function PresentScreen({ lectureId }: { lectureId: string }) {
           )}
           <Card>
             <CardContent className="space-y-4 p-6">
-              <div className="space-y-1">
-                <h1 className="text-lg font-semibold">{deck.deck_title}</h1>
-                <p className="text-sm text-fg-secondary">
-                  Chọn cách trình chiếu phù hợp với lớp học. Dùng phím mũi tên, phím cách hoặc bút
-                  trình chiếu để chuyển slide.
-                </p>
-              </div>
+              <h1 className="text-lg font-semibold">{deck.deck_title}</h1>
               <div className="grid gap-3 sm:grid-cols-2">
                 <Button type="button" size="lg" onClick={startDualScreen}>
                   Hai màn hình

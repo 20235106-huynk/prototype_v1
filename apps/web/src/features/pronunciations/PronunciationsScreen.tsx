@@ -212,8 +212,7 @@ export function PronunciationsScreen(): React.JSX.Element {
             <p className="text-sm text-fg-muted">Đang tải danh sách cách đọc...</p>
           ) : entries.length === 0 && !loadError ? (
             <p className="text-sm text-fg-muted">
-              Chưa có mục cách đọc nào. Thêm những từ máy đọc chưa đúng để áp dụng cho mọi bài
-              giảng của bạn.
+              Chưa có cách đọc nào.
             </p>
           ) : (
             <div className="min-w-0 divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">

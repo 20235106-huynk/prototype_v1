@@ -102,11 +102,11 @@ export function ImageBatchPanel({
           {costPerImage !== null && ` (${selectedCount * costPerImage} credit)`}
         </Button>
         <span className="text-xs text-fg-muted">
-          Hình không có chữ và sẽ được lưu vào kho hình chung của môn học.
+          Hình AI không có chữ và được lưu vào kho chung của môn.
         </span>
         {warnAiFigure && (
           <span className="text-xs text-fg-muted">
-            Hình AI có thể sai chi tiết, không nên dùng cho sơ đồ cần số liệu chính xác.
+            Không dùng hình AI cho sơ đồ cần số liệu chính xác.
           </span>
         )}
       </div>

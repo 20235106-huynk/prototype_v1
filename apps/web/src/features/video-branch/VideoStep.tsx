@@ -25,7 +25,7 @@ import { saveFile } from "@/lib/download";
 import { renderFormulaHtml } from "@/lib/formula";
 import { useAction } from "@/lib/use-action";
 import { useFreshImages } from "@/lib/use-fresh-images";
-import { Alert, Button } from "@/ui";
+import { Alert, Button, EditorColumns } from "@/ui";
 import { applyEdits } from "./narration-draft";
 import { saveNarration } from "./save-narration";
 import { allSlidesHidden, buildPreviewDeck } from "./scene-plan";
@@ -200,18 +200,75 @@ export function VideoStep({
     (await getLecture(token, lecture.id)).latest_video?.video_url ?? null;
 
   return (
-    <div className="grid lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_24rem]">
-      <div className="flex min-w-0 flex-col gap-3 p-3 sm:p-4 lg:min-h-0 lg:overflow-y-auto">
+    <>
+      <EditorColumns
+        fit
+        screen="video"
+        settings={
+          <div className="space-y-5 border-t border-border p-4 lg:border-t-0 lg:p-0">
+            {videoUrl && (
+              <ShareVideo
+                shareToken={lecture.share_token}
+                primary={isCurrent}
+                onShareChange={changeShare}
+                onDownload={download}
+              />
+            )}
+            <section className="space-y-3">
+              <h2 className="text-sm font-semibold text-fg">Tùy chọn video</h2>
+              <VideoOptions options={options} onChange={onOptionsChange} />
+              <div className="text-sm">
+                <p className="font-medium text-fg-secondary">Giọng đọc</p>
+                <p className="text-fg">
+                  {voiceSummary(options)}.{" "}
+                  <button
+                    type="button"
+                    className="cursor-pointer font-medium text-brand-text underline"
+                    onClick={() => onOpenNarration()}
+                  >
+                    Đổi giọng
+                  </button>
+                </p>
+              </div>
+            </section>
+            {blocker && (
+              <Alert variant="warning">
+                <p>{blocker.text}</p>
+                <Button
+                  type="button"
+                  size="sm"
+                  className="mt-2"
+                  onClick={() => onOpenNarration(blocker.slideId)}
+                >
+                  Sang Lời đọc
+                </Button>
+              </Alert>
+            )}
+            {!isCurrent && (
+              <Button
+                type="button"
+                className="w-full"
+                variant={blocker ? "secondary" : "primary"}
+                disabled={!canBuild}
+                onClick={build}
+              >
+                {videoUrl ? "Cập nhật video" : "Làm video"}
+                {videoCost !== null && ` (${videoCost} credit)`}
+              </Button>
+            )}
+          </div>
+        }
+      >
         {error && <Alert variant="danger">{error}</Alert>}
         {videoUrl ? (
           <>
-            <p className="text-sm text-fg-secondary">
-              {isCurrent
-                ? "Video đang là bản mới nhất."
-                : lecture.video_outdated || draft.edited
+            {!isCurrent && (
+              <p className="text-sm text-fg-secondary">
+                {lecture.video_outdated || draft.edited
                   ? "Video này là bản cũ: slide hoặc lời đọc đã đổi sau khi làm."
                   : "Bạn đã đổi tùy chọn. Bấm Cập nhật video để áp dụng."}
-            </p>
+              </p>
+            )}
             {/* Từ cỡ lg, video 16:9 lấy trọn chỗ còn trống mà không vượt quá cửa sổ. */}
             <div className="flex justify-center lg:min-h-48 lg:flex-1 lg:[container-type:size]">
               <div className="w-full lg:w-[min(100cqw,calc(100cqh*16/9))]">
@@ -227,9 +284,11 @@ export function VideoStep({
           <Alert variant="warning">Không có cảnh nào để xem trước.</Alert>
         ) : (
           <>
-            <p className="text-sm text-fg-secondary">
-              Bản xem trước, chưa phải video. Cảnh chưa có giọng đọc thì chạy không tiếng.
-            </p>
+            {!sceneAudio.loading && previewDeck.slides.some((slide) => !slide.audio_url) && (
+              <p className="text-sm text-fg-secondary">
+                Bản xem trước. Cảnh chưa có giọng đọc thì chạy không tiếng.
+              </p>
+            )}
             <ScenePreview
               deck={previewDeck}
               options={previewOptions}
@@ -250,61 +309,8 @@ export function VideoStep({
             />
           </>
         )}
-      </div>
-
-      <aside className="min-w-0 space-y-5 border-t border-border bg-surface p-4 lg:min-h-0 lg:overflow-y-auto lg:border-l lg:border-t-0">
-        {videoUrl && (
-          <ShareVideo
-            shareToken={lecture.share_token}
-            primary={isCurrent}
-            onShareChange={changeShare}
-            onDownload={download}
-          />
-        )}
-        <section className="space-y-3">
-          <h2 className="text-sm font-semibold text-fg">Tùy chọn video</h2>
-          <VideoOptions options={options} onChange={onOptionsChange} />
-          <div className="text-sm">
-            <p className="font-medium text-fg-secondary">Giọng đọc</p>
-            <p className="text-fg">
-              {voiceSummary(options)}.{" "}
-              <button
-                type="button"
-                className="cursor-pointer font-medium text-brand-text underline"
-                onClick={() => onOpenNarration()}
-              >
-                Đổi giọng
-              </button>
-            </p>
-          </div>
-        </section>
-        {blocker && (
-          <Alert variant="warning">
-            <p>{blocker.text}</p>
-            <Button
-              type="button"
-              size="sm"
-              className="mt-2"
-              onClick={() => onOpenNarration(blocker.slideId)}
-            >
-              Sang Lời đọc
-            </Button>
-          </Alert>
-        )}
-        {!isCurrent && (
-          <Button
-            type="button"
-            className="w-full"
-            variant={blocker ? "secondary" : "primary"}
-            disabled={!canBuild}
-            onClick={build}
-          >
-            {videoUrl ? "Cập nhật video" : "Làm video"}
-            {videoCost !== null && ` (${videoCost} credit)`}
-          </Button>
-        )}
-      </aside>
+      </EditorColumns>
       {costDialog}
-    </div>
+    </>
   );
 }

@@ -373,7 +373,6 @@ export function NarrationStep({
 
   const previewsLeft =
     state.estimate?.daily_free_remaining.narration_previews ?? lecture.narration_previews_left;
-  const narrationRunsLeft = state.estimate?.daily_free_remaining.narration_runs;
   const narrationCost = state.estimate?.narration_cost ?? 0;
   const previewCost = state.estimate?.preview_cost ?? 0;
   const showCitations = slideRenderOptions.show_citations;
@@ -381,6 +380,7 @@ export function NarrationStep({
     <>
       <EditorColumns
         fit
+        screen="narration"
         list={
           <SceneList
             slides={slides}
@@ -481,24 +481,11 @@ export function NarrationStep({
           </div>
         </div>
         <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-fg-muted empty:hidden">
-          {aiWillWrite.length === 0 && unready.length === 0 && !allHidden && (
-            <p>Mọi slide đã có lời đọc.</p>
-          )}
-          {aiWillWrite.length > 0 && narrationRunsLeft !== undefined && (
-            <p className={narrationCost > 0 ? undefined : "hidden sm:block"}>
-              Còn {narrationRunsLeft} lượt viết lời đọc miễn phí hôm nay
-              {narrationCost > 0 && `; lượt viết tiếp theo thu ${narrationCost} credit`}.
-            </p>
-          )}
           {allHidden && <p>Tất cả slide đang bị ẩn khỏi video nên chưa làm video được.</p>}
-          {unready.length > 0 && (
+          {/* Nút "Viết lời đọc cho n slide" đã nói rồi thì không nhắc lại. */}
+          {aiWillWrite.length === 0 && unready.length > 0 && (
             <p>
               Còn {unready.length} slide thiếu lời đọc hoặc lời đọc đã cũ nên chưa làm video được.
-            </p>
-          )}
-          {!allHidden && selectedSlide?.hidden_from_video && (
-            <p>
-              Cảnh {selectedSlide.slide_number} đang bị ẩn khỏi video.
             </p>
           )}
         </div>

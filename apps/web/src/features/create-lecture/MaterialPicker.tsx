@@ -82,8 +82,7 @@ export function MaterialPicker({
           <legend className="sr-only">Tài liệu đã tải lên</legend>
           {materials.length >= LIST_LIMIT && (
             <p className="text-sm text-fg-secondary">
-              Danh sách chỉ hiện {LIST_LIMIT} tài liệu mới nhất. Không thấy tài liệu cần dùng thì
-              bạn tải lại file.
+              Chỉ hiện {LIST_LIMIT} tài liệu mới nhất.
             </p>
           )}
           <div className="max-h-80 space-y-2 overflow-y-auto p-1">

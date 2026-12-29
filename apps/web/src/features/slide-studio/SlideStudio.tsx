@@ -291,6 +291,7 @@ export function SlideStudio({
   return (
     <>
       <EditorColumns
+        screen="slide"
         list={
           <SlideThumbnails
             slides={slides}
@@ -351,7 +352,7 @@ export function SlideStudio({
 
               {currentLocked && !locked && (
                 <p className="text-xs text-fg-muted">
-                  Slide này đang được AI xử lý. Bạn vẫn có thể chuyển sang slide khác để sửa.
+                  AI đang xử lý slide này.
                 </p>
               )}
 
@@ -523,6 +524,7 @@ export function SlideStudio({
                 type="button"
                 variant="secondary"
                 size="sm"
+                title="Công thức và hình khoa học trong file là ảnh. Phần sửa trong PowerPoint không quay về web."
                 disabled={busy}
                 onClick={onDownload}
               >
@@ -573,16 +575,10 @@ export function SlideStudio({
         </div>
         {tooDense && (
           <Alert variant="warning" title="Slide nhiều chữ quá">
-            Chữ đã phải thu nhỏ nên học sinh cuối lớp khó đọc. Bạn nên rút gọn hoặc tách bớt ý
-            sang slide khác.
+            Học sinh cuối lớp khó đọc. Bạn nên rút gọn hoặc tách sang slide khác.
           </Alert>
         )}
         <div className="order-2 space-y-3 lg:order-none">
-          <p className="text-xs text-fg-muted">
-            Chữ trong file .pptx sửa được. Công thức Toán và hình khoa học là ảnh PNG, muốn sửa thì
-            sửa trên web. Phần bạn sửa trong PowerPoint không quay về web.
-          </p>
-
           {aiImages && (
             <ImageBatchPanel
               slides={slides}

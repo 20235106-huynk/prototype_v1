@@ -72,16 +72,11 @@ export function SceneSettings({
 
   return (
     <div className="space-y-3 border-b border-border pb-4">
-      <div className="space-y-0.5">
-        <h3 className="text-sm font-semibold text-fg">Cảnh {slide.slide_number}</h3>
-        <p className="truncate text-xs text-fg-muted">{slide.title || "Chưa có tiêu đề"}</p>
-      </div>
+      <h3 className="text-sm font-semibold text-fg">Cảnh {slide.slide_number}</h3>
 
       <fieldset disabled={disabled} className="space-y-3">
         <div>
-          <FieldLabel htmlFor="scene-pause-after" hint="0–5 giây">
-            Nghỉ sau khi đọc (giây)
-          </FieldLabel>
+          <FieldLabel htmlFor="scene-pause-after">Nghỉ sau khi đọc (giây)</FieldLabel>
           <Input
             id="scene-pause-after"
             type="text"
@@ -100,11 +95,7 @@ export function SceneSettings({
               }
             }}
           />
-          {pauseError ? (
-            <p className="mt-1 text-xs text-danger">{pauseError}</p>
-          ) : (
-            <p className="mt-1 text-xs text-fg-muted">Để trống dùng mặc định 0,6 giây.</p>
-          )}
+          {pauseError && <p className="mt-1 text-xs text-danger">{pauseError}</p>}
         </div>
 
         <CheckboxField
@@ -125,7 +116,6 @@ export function SceneSettings({
               });
           }}
           label="Hiện trong video"
-          description="Tắt để bỏ slide này khỏi video (vẫn giữ khi trình chiếu và tải PowerPoint)."
         />
       </fieldset>
 

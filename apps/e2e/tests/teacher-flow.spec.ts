@@ -363,7 +363,8 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
     await step("3. Lời đọc").click();
     await expect(page).toHaveURL(new RegExp(`/lectures/${lectureId}/narration$`));
     await page.getByRole("button", { name: /^Viết lời đọc cho \d+ slide/ }).click();
-    const written = page.getByText("Mọi slide đã có lời đọc.");
+    // Có lời đọc rồi thì câu 1 mới có nút tạo giọng.
+    const written = page.getByRole("button", { name: /^(Tạo giọng|Nghe) câu 1/ });
     await waitForRun(page, written, 3 * MINUTE);
 
     const sceneList = page.getByRole("list", { name: "Danh sách cảnh" });

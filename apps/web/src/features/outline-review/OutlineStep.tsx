@@ -14,12 +14,9 @@ import { dropMissingSources } from "./describe-sources";
 import { OutlineReview } from "./OutlineReview";
 import type { OutlineDraft } from "./use-outline-draft";
 
-/** Cho giáo viên biết trước lần đề xuất này có mất credit không. */
-function quotaNote(estimate: LectureEstimate | null): string {
-  if (!estimate) return "";
-  const left = estimate.daily_free_remaining.outline_runs;
-  if (left > 0) return ` (còn ${left} lượt miễn phí hôm nay)`;
-  return ` (${estimate.outline_cost} credit)`;
+/** Phí của lần đề xuất này; còn lượt miễn phí thì để trống. */
+function costNote(estimate: LectureEstimate | null): string {
+  return estimate && estimate.outline_cost > 0 ? ` (${estimate.outline_cost} credit)` : "";
 }
 
 export function OutlineStep({
@@ -121,11 +118,11 @@ export function OutlineStep({
         <Card>
           <CardContent className="space-y-3">
             <p className="text-sm">
-              Bài chưa có dàn ý. AI đề xuất dàn ý từ tài liệu, sau đó bạn sửa lại theo ý mình.
+              Bài chưa có dàn ý.
             </p>
             <div className="flex flex-wrap gap-2">
               <Button type="button" loading={busy} disabled={aiBusy} onClick={propose}>
-                Đề xuất dàn ý{quotaNote(state.estimate)}
+                Đề xuất dàn ý{costNote(state.estimate)}
               </Button>
             </div>
           </CardContent>
@@ -152,7 +149,7 @@ export function OutlineStep({
               </Button>
             )}
             <Button type="button" variant="ghost" disabled={aiBusy} onClick={propose}>
-              Đề xuất lại{quotaNote(state.estimate)}
+              Đề xuất lại{costNote(state.estimate)}
             </Button>
             {draft.edited && (
               <Button type="button" variant="ghost" onClick={draft.discard}>

@@ -58,9 +58,6 @@ export function MaterialReading({
           : "Đã quét xong, đang lập mục lục."}
       </p>
       <Progress value={(done / total) * 100} label="Tiến độ quét tài liệu" />
-      <p className="text-sm text-fg-secondary">
-        Bạn cứ điền tiếp thông tin, hoặc đóng trang rồi quay lại sau. Hệ thống vẫn đọc tiếp.
-      </p>
       {problem && <p className="text-sm text-warning">{problem}</p>}
     </div>
   );

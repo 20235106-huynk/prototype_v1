@@ -39,10 +39,11 @@ import type { LectureState } from "./use-lecture";
 import type { LessonDraftState } from "./use-lesson-draft";
 import { writingWholeLecture } from "./writing";
 
-function outlineCostText(estimate: LectureEstimate): string {
-  const left = estimate.daily_free_remaining.outline_runs;
-  if (left > 0) return `còn ${left} lượt miễn phí hôm nay`;
-  return `${estimate.outline_cost} credit`;
+/** Phí của lần bấm Tạo slide, ghi ngay trên nút. Miễn phí hoặc chưa biết thì để trống. */
+function createCostText(estimate: LectureEstimate | null, reviewOutline: boolean): string {
+  if (!estimate) return "";
+  const cost = reviewOutline ? estimate.outline_cost : estimate.slides_cost;
+  return cost > 0 ? ` (${cost} credit)` : "";
 }
 
 export function PrepareStep({
@@ -357,12 +358,7 @@ export function PrepareStep({
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-4">
-            <ReviewOutlineChoice
-              checked={reviewOutline}
-              onChange={setReviewOutline}
-              outlineCost={state.estimate && outlineCostText(state.estimate)}
-              slidesCost={state.estimate?.slides_cost ?? null}
-            />
+            <ReviewOutlineChoice checked={reviewOutline} onChange={setReviewOutline} />
 
             <div className="flex flex-wrap items-center gap-2">
               {/* Chưa sửa gì thì không có gì để lưu; Tạo slide cũng tự lưu trước khi chạy. */}
@@ -389,6 +385,7 @@ export function PrepareStep({
                 onClick={reviewOutline ? startOutline : startQuickCreate}
               >
                 {lecture.deck ? "Tạo lại slide" : "Tạo slide"}
+                {createCostText(state.estimate, reviewOutline)}
               </Button>
             </div>
           </div>

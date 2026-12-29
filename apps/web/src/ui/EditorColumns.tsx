@@ -1,48 +1,147 @@
-import React from "react";
+"use client";
 
-const LIST = "min-w-0 border-b border-border bg-surface p-3 lg:border-b-0 lg:border-r";
+import React, { useId, useState } from "react";
 
-// Màn hình hẹp: phần chỉnh là ngăn kéo tự phủ màn hình, nên cột này không có lề riêng.
-const SETTINGS = "min-w-0 bg-surface lg:border-l lg:border-border lg:p-4";
+const LIST = "min-w-0 border-b border-border bg-surface p-3 lg:w-52 lg:shrink-0 lg:border-b-0 lg:border-r";
+
+// Màn hình hẹp: phần chỉnh thường là ngăn kéo tự phủ màn hình, nên cột này không có lề riêng.
+const SETTINGS =
+  "min-w-0 bg-surface lg:w-72 lg:shrink-0 lg:border-l lg:border-border lg:p-4 xl:w-[22rem]";
 
 // Thanh trên cùng cao 61px từ cỡ lg.
 const STICKY_SIDE = "lg:sticky lg:top-[61px] lg:h-[calc(100dvh-61px)] lg:overflow-y-auto";
 const FITTED_SIDE = "lg:min-h-0 lg:overflow-y-auto";
 
+type Side = "left" | "right";
+
+/** Nhớ cột đang đóng hay mở trên trình duyệt này, riêng cho từng màn hình. */
+function useSideOpen(screen: string, side: Side) {
+  const key = `lecture-column-${screen}-${side}`;
+  const [open, setOpen] = useState(() => {
+    try {
+      return typeof window === "undefined" || localStorage.getItem(key) !== "closed";
+    } catch {
+      return true;
+    }
+  });
+  const toggle = () => {
+    setOpen(!open);
+    try {
+      localStorage.setItem(key, open ? "closed" : "open");
+    } catch {
+      // Trình duyệt chặn lưu thì cột vẫn đóng mở được, chỉ không nhớ cho lần sau.
+    }
+  };
+  return { open, toggle };
+}
+
+/** Tay nắm ở mép cột giữa, luôn nằm giữa chiều cao cửa sổ kể cả khi trang cuộn. */
+function ColumnToggle({
+  side,
+  open,
+  controls,
+  onToggle,
+}: {
+  side: Side;
+  open: boolean;
+  controls: string;
+  onToggle: () => void;
+}) {
+  const label = `${open ? "Ẩn" : "Hiện"} cột bên ${side === "left" ? "trái" : "phải"}`;
+  const pointsLeft = (side === "left") === open;
+
+  return (
+    <div
+      className={`pointer-events-none absolute inset-y-0 z-20 hidden lg:block ${
+        side === "left" ? "left-0" : "right-0"
+      }`}
+    >
+      <button
+        type="button"
+        aria-label={label}
+        title={label}
+        aria-expanded={open}
+        aria-controls={controls}
+        onClick={onToggle}
+        className={`pointer-events-auto sticky top-[calc(50dvh-1.5rem)] flex h-12 w-4 cursor-pointer items-center justify-center border border-border bg-surface text-fg-muted transition-colors hover:bg-surface-muted hover:text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-text ${
+          side === "left" ? "rounded-r-lg border-l-0" : "rounded-l-lg border-r-0"
+        }`}
+      >
+        <svg className="h-3 w-3" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+          <path
+            d={pointsLeft ? "M7.5 2.5 4 6l3.5 3.5" : "M4.5 2.5 8 6 4.5 9.5"}
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </button>
+    </div>
+  );
+}
+
 /**
- * Khung ba cột chung của màn hình Slide và Lời đọc: danh sách, nội dung, phần chỉnh.
+ * Khung cột chung của màn hình Slide, Lời đọc và Video: danh sách (có thể không có), nội dung,
+ * phần chỉnh. Từ cỡ lg, hai cột bên đóng mở được; màn hình hẹp thì xếp dọc và luôn hiện.
  * Mặc định trang cuộn theo cột giữa, hai cột bên đứng yên. `fit` thì từ cỡ lg khung lấp vừa phần
  * còn lại của cửa sổ và trang không cuộn (thẻ cha phải là cột flex có chiều cao cố định).
- * Màn hình hẹp thì xếp dọc.
  */
 export function EditorColumns({
+  screen,
   list,
   settings,
   fit = false,
   children,
 }: {
-  list: React.ReactNode;
+  /** Tên màn hình, dùng để nhớ cột nào đang đóng. */
+  screen: string;
+  list?: React.ReactNode;
   settings: React.ReactNode;
   fit?: boolean;
   children: React.ReactNode;
 }) {
+  const id = useId();
+  const left = useSideOpen(screen, "left");
+  const right = useSideOpen(screen, "right");
   const side = fit ? FITTED_SIDE : STICKY_SIDE;
 
   return (
-    <div
-      className={`grid lg:grid-cols-[13rem_minmax(0,1fr)_18rem] xl:grid-cols-[13rem_minmax(0,1fr)_22rem] ${
-        fit ? "lg:min-h-0 lg:flex-1 lg:grid-rows-[minmax(0,1fr)]" : ""
-      }`}
-    >
-      <aside className={`${LIST} ${side}`}>{list}</aside>
-      <div
-        className={`flex min-w-0 flex-col gap-3 p-3 sm:p-4 ${
-          fit ? "lg:min-h-0 lg:overflow-y-auto" : ""
-        }`}
-      >
-        {children}
+    <div className={`grid lg:flex ${fit ? "lg:min-h-0 lg:flex-1" : ""}`}>
+      {list && (
+        <aside id={`${id}-left`} className={`${LIST} ${side} ${left.open ? "" : "lg:hidden"}`}>
+          {list}
+        </aside>
+      )}
+      <div className={`relative flex min-w-0 flex-col lg:flex-1 ${fit ? "lg:min-h-0" : ""}`}>
+        {list && (
+          <ColumnToggle
+            side="left"
+            open={left.open}
+            controls={`${id}-left`}
+            onToggle={left.toggle}
+          />
+        )}
+        <div
+          className={`flex min-w-0 flex-col gap-3 p-3 sm:p-4 lg:px-6 ${
+            fit ? "lg:min-h-0 lg:flex-1 lg:overflow-y-auto" : ""
+          }`}
+        >
+          {children}
+        </div>
+        <ColumnToggle
+          side="right"
+          open={right.open}
+          controls={`${id}-right`}
+          onToggle={right.toggle}
+        />
       </div>
-      <aside className={`${SETTINGS} ${side}`}>{settings}</aside>
+      <aside
+        id={`${id}-right`}
+        className={`${SETTINGS} ${side} ${right.open ? "" : "lg:hidden"}`}
+      >
+        {settings}
+      </aside>
     </div>
   );
 }

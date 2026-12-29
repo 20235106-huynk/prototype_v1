@@ -88,7 +88,7 @@ export function SlideFields({
             <Input value={slide.title} onChange={(e) => onChange({ title: e.target.value })} />
           </div>
           <div>
-            <FieldLabel hint="Không bắt buộc">Dòng mô tả phụ</FieldLabel>
+            <FieldLabel>Dòng mô tả phụ</FieldLabel>
             <Input
               value={slide.subtitle || ""}
               onChange={(e) => onChange({ subtitle: e.target.value || null })}
@@ -122,9 +122,7 @@ export function SlideFields({
 
       {groups.has("formula") && (
         <div>
-          <FieldLabel htmlFor="slide-formula-latex" hint="Viết theo kiểu LaTeX">
-            Công thức toán
-          </FieldLabel>
+          <FieldLabel htmlFor="slide-formula-latex">Công thức toán (LaTeX)</FieldLabel>
           <Input
             id="slide-formula-latex"
             className={`font-mono text-xs ${
@@ -169,7 +167,7 @@ export function SlideFields({
 
       {groups.has("callout") && (
         <div>
-          <FieldLabel hint="Hiện cuối slide">Dòng ghi nhớ đóng khung</FieldLabel>
+          <FieldLabel>Dòng ghi nhớ đóng khung</FieldLabel>
           <Input
             value={slide.callout || ""}
             onChange={(e) => onChange({ callout: e.target.value || null })}
@@ -179,7 +177,7 @@ export function SlideFields({
 
       {groups.has("notes") && (
         <div>
-          <FieldLabel hint="Chỉ bạn thấy lúc đứng lớp">Ghi chú cho người dạy</FieldLabel>
+          <FieldLabel>Ghi chú cho người dạy</FieldLabel>
           <Textarea
             rows={3}
             value={slide.speaker_notes ?? ""}

@@ -28,9 +28,7 @@ export function MaterialInput({
 
   return (
     <div>
-      <FieldLabel htmlFor="material-file" hint="PDF, Word, PowerPoint, nhiều ảnh trang sách, văn bản">
-        Chọn file từ máy
-      </FieldLabel>
+      <FieldLabel htmlFor="material-file">File PDF, Word, PowerPoint, văn bản hoặc ảnh trang sách</FieldLabel>
       <Input
         id="material-file"
         type="file"

@@ -351,7 +351,6 @@ function ElementLibraryDialog({
 
           {aiImages && (
             <div className="space-y-3 rounded-xl border border-border bg-canvas-subtle p-3.5">
-              <p className="text-sm font-medium text-fg">Chưa thấy hình cần tìm?</p>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
                 <div className="min-w-0 sm:col-span-8">
                   <FieldLabel htmlFor="element-library-prompt">Mô tả hình</FieldLabel>
@@ -380,8 +379,7 @@ function ElementLibraryDialog({
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs text-fg-muted">
-                  Hình tạo bằng AI sẽ vào kho chung của môn, bạn đừng ghi thông tin riêng tư vào mô
-                  tả.
+                  Hình AI được lưu vào kho chung của môn, đừng ghi thông tin riêng tư.
                 </p>
                 <Button
                   type="button"
