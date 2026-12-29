@@ -1552,9 +1552,9 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 - **File chạm tới**:
   - `apps/api/tests/test_element_library.py` *(mới)*
 - **Checklist triển khai & Review PR**:
-  - [ ] Kịch bản 1 (Miss → Hit): Giáo viên bấm tạo hình cho khái niệm `"cấu tạo ti thể"` thì `ImageGenService` chạy và lưu DB (`usage_count = 1`); bài thứ hai soạn slide cùng khái niệm thì tự gắn bản ghi cũ, mock `ImageGenService` không bị gọi thêm, `usage_count` tăng lên `2`
-  - [ ] Kịch bản 2 (Kiểm duyệt Admin): Admin gọi `PATCH /api/v1/admin/elements/{id}` đổi `status = "hidden"` → `GET /api/v1/elements` không còn trả ra hình đó và bài soạn sau để khung chờ, không gọi `ImageGenService`
-  - [ ] Kịch bản 3 (Tính phí): Chọn gắn `visual_element_id` có sẵn không phát sinh giao dịch trừ credit; tạo hình mới qua lần chạy `image` trừ đúng `2 credits`
+  - [x] Kịch bản 1 (Miss → Hit): Giáo viên bấm tạo hình cho khái niệm `"cấu tạo ti thể"` thì `ImageGenService` chạy và lưu DB (`usage_count = 1`); bài thứ hai soạn slide cùng khái niệm thì tự gắn bản ghi cũ, mock `ImageGenService` không bị gọi thêm, `usage_count` tăng lên `2`
+  - [x] Kịch bản 2 (Kiểm duyệt Admin): Admin gọi `PATCH /api/v1/admin/elements/{id}` đổi `status = "hidden"` → `GET /api/v1/elements` không còn trả ra hình đó và bài soạn sau để khung chờ, không gọi `ImageGenService`
+  - [x] Kịch bản 3 (Tính phí): Chọn gắn `visual_element_id` có sẵn không phát sinh giao dịch trừ credit; tạo hình mới qua lần chạy `image` trừ đúng `2 credits`
   - [ ] Review PR: Toàn bộ bộ test chạy xanh với `uv run pytest` mà không cần mạng hay GPU thật
 
 ---
