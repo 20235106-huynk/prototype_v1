@@ -1,6 +1,6 @@
 # 11. Luồng Sử Dụng Của Giáo Viên
 
-> **Trạng thái** (2026-12-29): Bố cục ba màn hình, danh sách cách đọc và trình sửa video ở mục 3 là **thiết kế đã chốt nhưng chưa có trong code**; web hiện vẫn chia bốn bước. Các thẻ làm phần này: `PR-FE-18`, `PR-PIPE-16`, `PR-PIPE-17`, `PR-FE-19`. Phần còn lại: backend đã chạy từ tạo bài, dàn ý, soạn và sửa slide, vẽ hình khoa học, tạo hình AI tới tải PowerPoint, viết lời đọc, dựng và cập nhật video. Link chia sẻ đã có API và trang xem cho học sinh (chưa thử trên điện thoại thật). Web mới có bản cơ bản của từng bước, hoàn thiện ở `PR-FE-10` → `PR-FE-17`. Mới kiểm thử với LLM giả; nghiệm thu với model thật ở `PR-AI-06`. Các thẻ nằm trong [10-implementation-tasks.md](10-implementation-tasks.md). Lý do chọn hướng này ghi ở [ADR 005](decisions/005-stepwise-lecture-flow.md).
+> **Trạng thái** (2026-12-29): Đã có đủ ba màn hình ở mục 3, gồm trình sửa video theo cảnh và phần chỉnh cách đọc (`PR-FE-18`, `PR-FE-19`). Chưa ai nghe thử giọng thật với lời đọc viết theo chính tả chuẩn. Phần còn lại: backend đã chạy từ tạo bài, dàn ý, soạn và sửa slide, vẽ hình khoa học, tạo hình AI tới tải PowerPoint, viết lời đọc, dựng và cập nhật video. Link chia sẻ đã có API và trang xem cho học sinh (chưa thử trên điện thoại thật). Web mới có bản cơ bản của từng bước, hoàn thiện ở `PR-FE-10` → `PR-FE-17`. Mới kiểm thử với LLM giả; nghiệm thu với model thật ở `PR-AI-06`. Các thẻ nằm trong [10-implementation-tasks.md](10-implementation-tasks.md). Lý do chọn hướng này ghi ở [ADR 005](decisions/005-stepwise-lecture-flow.md).
 >
 > Nếu tài liệu khác nói khác file này về luồng sử dụng thì theo file này.
 
@@ -182,11 +182,11 @@ Các việc đi theo thứ tự:
 
 Lời đọc luôn viết theo **chính tả chuẩn**: `20%`, `CO₂`, `a² + b² = c²`, "Python". AI không viết phiên âm vào lời đọc, và phụ đề hiện đúng phần chữ chuẩn này. Từ nào máy đọc sai hoặc khó đọc thì giáo viên chỉnh ở **Cách đọc**, phần này chỉ đưa cho máy đọc.
 
-- Hệ thống tô các từ dễ đọc sai, như chữ viết tắt và từ nước ngoài. Từ không được tô vẫn chọn được để chỉnh.
-- Bấm vào từ thì hiện ô **Cách đọc**. Giáo viên gõ cách đọc (ví dụ "thylakoid" đọc là "thai-la-cô-ít"), bấm **Nghe thử** để nghe câu chứa từ đó, rồi **Lưu**. Máy vốn đã đọc đúng thì bấm **Đọc đúng rồi** để bỏ tô.
+- Giáo viên nghe thử, thấy từ nào đọc sai thì chọn từ đó trong lời đọc rồi bấm **Cách đọc**. Hệ thống không tô sẵn từ và không gợi ý cách đọc.
+- Ở ô **Cách đọc**, giáo viên gõ cách đọc (ví dụ "thylakoid" đọc là "thai-la-cô-ít"), bấm **Nghe thử** để nghe câu chứa từ đó, rồi **Lưu**. Nghe thử được cả khi chưa lưu.
 - Cách đọc lưu theo **tài khoản** và dùng cho mọi bài của giáo viên đó. Giáo viên xem, sửa và xóa cả danh sách ở mục **Cách đọc của tôi**. Lưu và sửa danh sách không tốn credit; nghe thử tính vào hạn mức nghe thử trong ngày.
 - Mục viết hoa toàn bộ (như "ATP") chỉ khớp đúng chữ hoa. Các mục khác không phân biệt hoa thường. Mục nào cũng chỉ khớp trọn từ hoặc trọn cụm từ.
-- Còn từ chưa xem thì cạnh nút **Tạo video** hiện nhắc, ví dụ "Còn 3 từ chưa kiểm tra cách đọc". Đây chỉ là lời nhắc, không khóa nút.
+- Để sau: tô sẵn các từ dễ đọc sai, gợi ý cách đọc và nhắc số từ chưa kiểm tra cạnh nút **Tạo video**.
 
 #### Xem trước và chỉnh cảnh
 
@@ -365,5 +365,5 @@ Ngoài ra còn vài điều ta đang đoán về giáo viên. Trước khi làm 
 - Họ có thật sự đọc dàn ý trước khi duyệt không?
 - Vào lớp, họ mang file PowerPoint hay mở web?
 - Họ gửi video cho học sinh qua kênh nào?
-- Họ có tự chỉnh cách đọc không, và có hiểu các từ được tô để làm gì không?
+- Họ có tìm ra và tự chỉnh cách đọc không, hay cần hệ thống tô sẵn từ dễ đọc sai?
 - Chương trình dạy của họ đang ở dạng file nào (Excel, Word hay PDF), và họ có sẵn lòng nạp vào không?

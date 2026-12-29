@@ -956,15 +956,15 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/api/app/media/tts.py`, `apps/api/app/domains/lectures/narration.py`, `video_update.py` & `apps/api/app/workers/runs/video.py`
   - `apps/api/app/domains/lectures/composer.py` (prompt `write_narration`)
 - **Checklist triển khai & Review PR**:
-  - [ ] Bảng cách đọc theo tài khoản, mỗi từ một dòng; dòng không có cách đọc nghĩa là giáo viên đã bấm **Đọc đúng rồi**. API xem, thêm, sửa, xóa, chỉ thấy danh sách của mình
-  - [ ] Thay trọn từ hoặc trọn cụm từ, ưu tiên cụm dài hơn; mục viết hoa toàn bộ chỉ khớp đúng chữ hoa
-  - [ ] Thay sau khi tách câu và ngay trước khi gọi TTS; `narration_script` và phụ đề giữ chữ chuẩn
-  - [ ] Dấu vết file giọng và `input_hash` tính từ chữ sau khi thay: đổi một từ chỉ đọc lại và tính phí các slide có từ đó
-  - [ ] Lần chạy `video` dùng danh sách chụp lúc bấm nút
-  - [ ] API trả các từ dễ đọc sai chưa kiểm tra của từng slide (chữ viết tắt, từ nước ngoài)
-  - [ ] Thử trên Colab xem máy đọc `20%`, `CO₂`, `a² + b² = c²` ra sao trước khi sửa prompt
-  - [ ] Đổi prompt `write_narration` sang chính tả chuẩn, không phiên âm, không LaTeX. Phần này tách PR riêng, chỉ gộp cùng lúc với `PR-FE-19` để giáo viên có chỗ chỉnh cách đọc
-  - [ ] Viết test: phụ đề không đổi khi có cách đọc; bài không có từ đó không bị báo video cũ; không đọc được danh sách của người khác
+  - [x] Bảng cách đọc theo tài khoản, mỗi từ một dòng; dòng không có cách đọc nghĩa là giáo viên đã bấm **Đọc đúng rồi** (web chưa dùng, để sau). API xem, thêm, sửa, xóa, chỉ thấy danh sách của mình
+  - [x] Thay trọn từ hoặc trọn cụm từ, ưu tiên cụm dài hơn; mục viết hoa toàn bộ chỉ khớp đúng chữ hoa
+  - [x] Thay sau khi tách câu và ngay trước khi gọi TTS; `narration_script` và phụ đề giữ chữ chuẩn
+  - [x] Dấu vết file giọng và `input_hash` tính từ chữ sau khi thay: đổi một từ chỉ đọc lại và tính phí các slide có từ đó
+  - [x] Lần chạy `video` dùng danh sách chụp lúc bấm nút
+  - [x] API trả các từ dễ đọc sai chưa kiểm tra của từng slide (chữ viết tắt, từ nước ngoài)
+  - Bỏ bước thử giọng trên Colab (quyết định 2026-12-29): giáo viên tự nghe thử và chỉnh cách đọc
+  - [x] Đổi prompt `write_narration` sang chính tả chuẩn, không phiên âm, không LaTeX. Làm chung với PR cách đọc của `PR-FE-19` để giáo viên có chỗ chỉnh cách đọc
+  - [x] Viết test: phụ đề không đổi khi có cách đọc; bài không có từ đó không bị báo video cũ; không đọc được danh sách của người khác
 
 ---
 
@@ -979,11 +979,11 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/api/app/workers/runs/video.py`
   - `apps/api/app/domains/lectures/video_update.py`, `pricing.py` & `lecture_view.py`
 - **Checklist triển khai & Review PR**:
-  - [ ] Thêm hai trường tùy chọn cho slide ở cả TypeScript và Python: khoảng nghỉ (mặc định 0,6 giây, có giới hạn trên) và ẩn khỏi video. AI không điền hai trường này
-  - [ ] Slide ẩn không vào MP4, không vào mục lục, không bị đọc giọng; vẫn có khi trình chiếu và trong PowerPoint
-  - [ ] Slide ẩn thiếu lời đọc hoặc có lời đọc cũ không chặn dựng video; ẩn hết slide thì từ chối và nói rõ lý do
-  - [ ] Chỉ đổi khoảng nghỉ hoặc ẩn slide: video bị báo cũ, phí cập nhật 2 credit, không đọc lại giọng, lời đọc không bị báo cũ
-  - [ ] Viết test: bài cũ không có hai trường này cho video như trước và không bị báo cũ sau khi nâng cấp
+  - [x] Thêm hai trường tùy chọn cho slide ở cả TypeScript và Python: khoảng nghỉ (mặc định 0,6 giây, có giới hạn trên) và ẩn khỏi video. AI không điền hai trường này
+  - [x] Slide ẩn không vào MP4, không vào mục lục, không bị đọc giọng; vẫn có khi trình chiếu và trong PowerPoint
+  - [x] Slide ẩn thiếu lời đọc hoặc có lời đọc cũ không chặn dựng video; ẩn hết slide thì từ chối và nói rõ lý do
+  - [x] Chỉ đổi khoảng nghỉ hoặc ẩn slide: video bị báo cũ, phí cập nhật 2 credit, không đọc lại giọng, lời đọc không bị báo cũ
+  - [x] Viết test: bài cũ không có hai trường này cho video như trước và không bị báo cũ sau khi nâng cấp
 
 ---
 
@@ -1315,13 +1315,13 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/web/src/features/slide-studio/`
   - `apps/e2e/`
 - **Checklist triển khai & Review PR**:
-  - [ ] Ba thẻ ở đầu trang, mỗi màn hình một địa chỉ; tải lại trang và nút Quay lại đúng chỗ; màn hình chưa mở được thì khóa và nói rõ còn thiếu gì
-  - [ ] Màn hình Tài liệu: hai cột, thanh dưới ghi chi phí, nút **Lập dàn ý** và **Tạo nhanh**
-  - [ ] Màn hình Slide: chưa có slide thì hiện dàn ý để duyệt; có slide rồi thì mở lại bằng nút **Xem dàn ý**
-  - [ ] Trình sửa slide ba cột: hình thu nhỏ bên trái (kéo đổi thứ tự, có cách làm bằng bàn phím), slide ở giữa, ô chỉnh theo phần đang chọn bên phải
-  - [ ] Màn hình Video tạm dùng lại `SendStep` hiện có
-  - [ ] Chuyển màn hình không làm mất chữ chưa lưu; màn hình hẹp thì cột phải thu thành ngăn kéo
-  - [ ] Sửa test trình duyệt theo luồng mới, chạy cả nền sáng và tối
+  - [x] Ba thẻ ở đầu trang, mỗi màn hình một địa chỉ; tải lại trang và nút Quay lại đúng chỗ; màn hình chưa mở được thì khóa và nói rõ còn thiếu gì
+  - [x] Màn hình Tài liệu: hai cột, thanh dưới ghi chi phí, nút **Lập dàn ý** và **Tạo nhanh**
+  - [x] Màn hình Slide: chưa có slide thì hiện dàn ý để duyệt; có slide rồi thì mở lại bằng nút **Xem dàn ý**
+  - [x] Trình sửa slide ba cột: hình thu nhỏ bên trái (kéo đổi thứ tự, có cách làm bằng bàn phím), slide ở giữa, ô chỉnh theo phần đang chọn bên phải
+  - [x] Màn hình Video tạm dùng lại `SendStep` hiện có
+  - [x] Chuyển màn hình không làm mất chữ chưa lưu; màn hình hẹp thì cột phải thu thành ngăn kéo
+  - [x] Sửa test trình duyệt theo luồng mới, chạy cả nền sáng và tối
 
 ---
 
@@ -1339,12 +1339,12 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 - **Checklist triển khai & Review PR**:
   - [x] Danh sách cảnh bên trái có thời lượng và nhãn nhắc; khung xem trước và lời đọc ở giữa; phần chỉnh cảnh và chỉnh cả video bên phải
   - [x] Xem trước ngay trên trang bằng Remotion Player, không tốn credit, không tự gọi đọc giọng; cảnh chưa có giọng chạy không tiếng và ghi "Chưa có giọng đọc"
-  - [ ] Tô từ dễ đọc sai; bấm vào hiện ô **Cách đọc** với **Nghe thử** (đọc câu chứa từ), **Lưu**, **Đọc đúng rồi**; từ không tô vẫn chọn được
-  - [ ] Nhắc "Còn N từ chưa kiểm tra cách đọc" cạnh nút **Tạo video**, không khóa nút
+  - [x] Chọn một từ trong lời đọc, bấm **Cách đọc**, gõ cách đọc, **Nghe thử** (đọc câu chứa từ, chưa lưu cũng nghe được) rồi **Lưu**
   - [x] Chỉnh khoảng nghỉ, ẩn slide khỏi video, nút **Sửa slide này** mở đúng slide ở màn hình Slide
-  - [ ] Trang **Cách đọc của tôi**: xem, sửa, xóa
+  - [x] Trang **Cách đọc của tôi**: xem, sửa, xóa
   - [x] Giữ đủ các việc của `PR-FE-14`: lời đọc cũ, phí cập nhật, tải MP4, link chia sẻ
-  - [ ] Thêm test trình duyệt: sửa cách đọc rồi tạo video, phụ đề xem trước vẫn là chữ chuẩn
+  - [x] Thêm test trình duyệt: sửa cách đọc rồi tạo video, phụ đề xem trước vẫn là chữ chuẩn
+  - Để sau (quyết định 2026-12-29): tô từ dễ đọc sai, nút **Đọc đúng rồi**, nhắc "Còn N từ chưa kiểm tra cách đọc"
   - [ ] Review PR: Một giáo viên chưa từng dựng phim tự sửa được một từ đọc sai và tạo video
 
 ---
