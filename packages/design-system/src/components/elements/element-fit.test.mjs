@@ -80,7 +80,7 @@ test("bố cục không vẽ khối thì khối không làm chữ nhỏ lại", 
 });
 
 test("khối chưa có bản vẽ không chiếm chỗ", () => {
-  const elements = [{ type: "key_takeaways", items: Array(8).fill(long) }];
+  const elements = [{ type: "khoi_moi_chua_biet", items: Array(8).fill(long) }];
   assert.deepEqual(fit({ bullets, elements }), fit({ bullets }));
 });
 

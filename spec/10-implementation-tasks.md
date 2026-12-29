@@ -1383,9 +1383,9 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `packages/design-system/src/components/elements/LanguageAndGeneralElements.tsx` *(mới)*
   - `packages/design-system/src/components/elements/ElementRenderer.tsx`
 - **Checklist triển khai & Review PR**:
-  - [ ] Hiện thực `VocabCard` (từ vựng + từ loại + phiên âm `/IPA/` + nghĩa + câu ví dụ) và `GrammarPattern` (các viên thuốc màu ghép thành công thức câu `[S] + [V] + ...`)
-  - [ ] Hiện thực `DialogueBubbles` (bong bóng hội thoại 2 vai A/B căn trái/phải) và `ErrorCorrectionPair` (câu Sai gạch đỏ ✗ đặt cạnh câu Đúng tô xanh ✓)
-  - [ ] Hiện thực 3 khối dùng chung: `ObjectiveList` (mục tiêu đầu bài gắn nhãn bậc Bloom), `KeyTakeaways` (thẻ tóm tắt ghi nhớ cuối chương có dấu tích `✓`) và `MiniQuiz` (câu hỏi trắc nghiệm 3–4 đáp án A/B/C/D tô sáng đáp án đúng khi `revealAnswer = true`); câu chữ của 3 khối này vẽ công thức `$...$` bằng hàm chung của DS-04
+  - [x] Hiện thực `VocabCard` (từ vựng + từ loại + phiên âm `/IPA/` + nghĩa + câu ví dụ) và `GrammarPattern` (các viên thuốc màu ghép thành công thức câu `[S] + [V] + ...`)
+  - [x] Hiện thực `DialogueBubbles` (bong bóng hội thoại 2 vai A/B căn trái/phải) và `ErrorCorrectionPair` (câu Sai gạch đỏ ✗ đặt cạnh câu Đúng tô xanh ✓)
+  - [x] Hiện thực 3 khối dùng chung: `ObjectiveList` (mục tiêu đầu bài gắn nhãn bậc Bloom), `KeyTakeaways` (thẻ tóm tắt ghi nhớ cuối chương có dấu tích `✓`) và `MiniQuiz` (câu hỏi trắc nghiệm 3–4 đáp án A/B/C/D tô sáng đáp án đúng khi `revealAnswer = true`); câu chữ của 3 khối này vẽ công thức `$...$` bằng hàm chung của DS-04
   - [ ] Review PR: Kiểm tra font chữ hiển thị đầy đủ các ký tự phiên âm quốc tế IPA (`/ˈʃedjuːl/`, `/θ/`, `/ð/`) và đủ 19 case trong `ElementRenderer.tsx`
 
 ---

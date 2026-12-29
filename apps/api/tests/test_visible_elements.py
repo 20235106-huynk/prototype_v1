@@ -1,4 +1,4 @@
-"""Khối chuyên môn được tính vào lời đọc và video, chỉ khi thật sự được vẽ (PR-DS-04 đến 06)."""
+"""Khối chuyên môn được tính vào lời đọc và video, chỉ khi thật sự được vẽ (PR-DS-04 đến 07)."""
 
 from typing import Any
 
@@ -6,7 +6,7 @@ import pytest
 
 from app.domains.lectures.schemas import RenderOptions
 from app.domains.lectures.source import narration_source_hash, video_input_hash
-from app.media.slide_spec import SlideDeckSpec, SlideSpec, visible_text
+from app.media.slide_spec import SLIDE_ELEMENT_MODELS, SlideDeckSpec, SlideSpec, visible_text
 
 ELEMENTS: dict[str, tuple[dict[str, Any], list[str]]] = {
     "theorem_box": (
@@ -110,8 +110,61 @@ ELEMENTS: dict[str, tuple[dict[str, Any], list[str]]] = {
         {"quote": "Tự do", "attribution": "Hiến pháp", "source_section_id": "sec_02"},
         ["Tự do", "Hiến pháp"],
     ),
+    "vocab_card": (
+        {
+            "items": [
+                {
+                    "term": "think",
+                    "part_of_speech": "v",
+                    "ipa": "/θɪŋk/",
+                    "meaning": "suy nghĩ",
+                    "example": "I think so.",
+                }
+            ]
+        },
+        ["think", "v", "/θɪŋk/", "suy nghĩ", "I think so."],
+    ),
+    "grammar_pattern": (
+        {
+            "title": "Hiện tại đơn",
+            "slots": [{"text": "S", "role": "Chủ ngữ"}, {"text": "V", "highlight": True}],
+            "example": "He runs.",
+            "note": "Thêm s",
+        },
+        ["Hiện tại đơn", "S", "Chủ ngữ", "V", "He runs.", "Thêm s"],
+    ),
+    "dialogue_bubbles": (
+        {
+            "context": "Ở trường",
+            "turns": [{"speaker": "Lan", "text": "Hello", "translation": "Xin chào"}],
+        },
+        ["Ở trường", "Lan", "Hello", "Xin chào"],
+    ),
+    "error_correction_pair": (
+        {
+            "title": "Lỗi",
+            "pairs": [{"incorrect": "He go", "correct": "He goes", "explanation": "Thêm es"}],
+        },
+        ["Lỗi", "He go", "He goes", "Thêm es"],
+    ),
+    "objective_list": (
+        {"title": "Mục tiêu", "items": [{"text": "Nêu được", "bloom_level": "remember"}]},
+        ["Mục tiêu", "Nêu được"],
+    ),
+    "key_takeaways": (
+        {"title": "Ghi nhớ", "items": ["Ý một", "Ý hai"]},
+        ["Ghi nhớ", "Ý một", "Ý hai"],
+    ),
+    "mini_quiz": (
+        {
+            "question": "1 + 1?",
+            "options": ["1", "2", "3"],
+            "correct_index": 1,
+            "explanation": "Đếm",
+        },
+        ["1 + 1?", "1", "2", "3", "Đáp án: B", "Đếm"],
+    ),
 }
-NOT_DRAWN = {"type": "key_takeaways", "items": ["Ý chốt"]}
 
 
 def _slide(*elements: dict[str, Any], **fields: Any) -> SlideSpec:
@@ -155,6 +208,11 @@ def test_elements_do_not_count_on_layouts_that_hide_them(layout: str):
     assert _video_hash(hidden) == _video_hash(plain)
 
 
-def test_elements_without_a_drawing_do_not_count_yet():
-    assert visible_text(_slide(NOT_DRAWN)) == "T\nB"
-    assert _video_hash(_slide(NOT_DRAWN)) == _video_hash(_slide())
+def test_changing_the_right_answer_makes_the_narration_old():
+    fields = {"type": "mini_quiz"} | ELEMENTS["mini_quiz"][0]
+    first, second = _slide(fields), _slide(fields | {"correct_index": 0})
+    assert narration_source_hash(first) != narration_source_hash(second)
+
+
+def test_every_element_type_is_covered_here():
+    assert set(ELEMENTS) == set(SLIDE_ELEMENT_MODELS)
