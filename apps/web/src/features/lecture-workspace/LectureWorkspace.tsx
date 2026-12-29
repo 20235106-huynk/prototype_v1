@@ -3,7 +3,7 @@
 /** Khung làm việc của một bài giảng: giữ bản nháp xuyên suốt bốn màn hình và tiến độ đang chạy. */
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import React, { createContext, useEffect, useRef, useState } from "react";
+import React, { createContext, useCallback, useEffect, useRef, useState } from "react";
 import {
   DEFAULT_RENDER_OPTIONS,
   type Lecture,
@@ -22,7 +22,7 @@ import { VideoStep } from "@/features/video-branch/VideoStep";
 import { cancelRun } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useAction } from "@/lib/use-action";
-import { Alert } from "@/ui";
+import { Alert, Button } from "@/ui";
 import { PrepareStep } from "./PrepareStep";
 import { StepNav } from "./StepNav";
 import {
@@ -62,7 +62,10 @@ export function LectureWorkspace({
 
   const lessonDraft = useLessonDraft(lecture);
   const outlineDraft = useOutlineDraft(lecture);
-  const deckDraft = useDeckDraft(state, screen === "slides" && view === "slides");
+  const allowedScreen =
+    lecture && screen !== null && screenAccess(lecture, screen).allowed ? screen : null;
+  const onSlides = allowedScreen === "slides" && view === "slides";
+  const deckDraft = useDeckDraft(state, onSlides);
   const narrationDraft = useNarrationDraft(lecture);
   /** Giọng và tùy chọn video vừa chọn, dùng chung cho Lời đọc và Video. null là theo lần làm trước. */
   const [chosenOptions, setChosenOptions] = useState<VideoCustomization | null>(null);
@@ -102,6 +105,61 @@ export function LectureWorkspace({
     }
   }, [screen, deckDraft.flush]);
 
+  const handleUndo = useCallback(async () => {
+    const slideId = await deckDraft.undo();
+    if (slideId) setRequestedSlideId(slideId);
+  }, [deckDraft.undo]);
+
+  const handleRedo = useCallback(async () => {
+    const slideId = await deckDraft.redo();
+    if (slideId) setRequestedSlideId(slideId);
+  }, [deckDraft.redo]);
+
+  // Phím tắt hoàn tác và làm lại khi đang xem slide.
+  useEffect(() => {
+    if (!onSlides) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+      if (event.altKey) return;
+      const mod = event.ctrlKey || event.metaKey;
+      if (!mod) return;
+
+      const key = event.key.toLowerCase();
+      const isUndo = key === "z" && !event.shiftKey;
+      const isRedo =
+        (key === "z" && event.shiftKey) ||
+        (key === "y" && !event.shiftKey && event.ctrlKey && !event.metaKey);
+      if (!isUndo && !isRedo) return;
+
+      const target =
+        event.target instanceof Element
+          ? event.target
+          : event.target instanceof Node
+            ? event.target.parentElement
+            : null;
+      if (target) {
+        const tag = target.tagName;
+        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+        if (
+          target instanceof HTMLElement &&
+          target.isContentEditable &&
+          !target.closest("[data-slide-text]")
+        ) {
+          return;
+        }
+      }
+
+      event.preventDefault();
+      if (isUndo) {
+        void handleUndo();
+      } else {
+        void handleRedo();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onSlides, handleUndo, handleRedo]);
+
   if (!lecture) {
     return (
       <>
@@ -114,7 +172,6 @@ export function LectureWorkspace({
   }
 
   const activeRun = lecture.active_run;
-  const allowedScreen = screen !== null && screenAccess(lecture, screen).allowed ? screen : null;
   // Hai màn hình này vừa khít cửa sổ, trang không cuộn.
   const fitted = allowedScreen === "narration" || allowedScreen === "video";
 
@@ -168,32 +225,63 @@ export function LectureWorkspace({
           }
           actions={
             lecture.deck && (
-              <Link
-                href={`/present/${lecture.id}`}
-                onClick={(event) => {
-                  if (
-                    event.metaKey ||
-                    event.ctrlKey ||
-                    event.shiftKey ||
-                    event.altKey ||
-                    event.button !== 0
-                  ) {
-                    return;
-                  }
-                  if (!deckDraft.dirty && !deckDraft.hasConflict) {
-                    return;
-                  }
-                  event.preventDefault();
-                  void openPresent();
-                }}
-                className={`block whitespace-nowrap rounded-lg border px-3 py-1.5 text-sm font-semibold ${
-                  allowedScreen === "slides" && view === "slides"
-                    ? "border-transparent bg-brand text-fg-on-brand hover:bg-brand-hover"
-                    : "border-border bg-surface text-fg hover:bg-surface-muted"
-                }`}
-              >
-                Đứng lớp
-              </Link>
+              <div className="flex items-center gap-2">
+                {onSlides && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={!deckDraft.canUndo}
+                    aria-label="Hoàn tác"
+                    title="Hoàn tác (Ctrl+Z)"
+                    // Giữ con trỏ trong ô chữ đang gõ.
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => void handleUndo()}
+                    className="px-2.5 text-sm sm:px-3"
+                  >
+                    <svg
+                      className="h-4 w-4 shrink-0"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M9 14 4 9l5-5" />
+                      <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11" />
+                    </svg>
+                    <span className="hidden sm:inline">Hoàn tác</span>
+                  </Button>
+                )}
+                <Link
+                  href={`/present/${lecture.id}`}
+                  onClick={(event) => {
+                    if (
+                      event.metaKey ||
+                      event.ctrlKey ||
+                      event.shiftKey ||
+                      event.altKey ||
+                      event.button !== 0
+                    ) {
+                      return;
+                    }
+                    if (!deckDraft.dirty && !deckDraft.hasConflict) {
+                      return;
+                    }
+                    event.preventDefault();
+                    void openPresent();
+                  }}
+                  className={`block whitespace-nowrap rounded-lg border px-3 py-1.5 text-sm font-semibold ${
+                    onSlides
+                      ? "border-transparent bg-brand text-fg-on-brand hover:bg-brand-hover"
+                      : "border-border bg-surface text-fg hover:bg-surface-muted"
+                  }`}
+                >
+                  Đứng lớp
+                </Link>
+              </div>
             )
           }
         />
@@ -202,6 +290,9 @@ export function LectureWorkspace({
         >
           <div className="shrink-0 space-y-3 px-4 pt-4 empty:hidden">
             {presentError && <Alert variant="danger">{presentError}</Alert>}
+            {onSlides && deckDraft.notice && (
+              <Alert variant="warning">{deckDraft.notice}</Alert>
+            )}
 
             {error && <Alert variant="danger">{error}</Alert>}
             {cancel.error && <Alert variant="danger">{cancel.error}</Alert>}

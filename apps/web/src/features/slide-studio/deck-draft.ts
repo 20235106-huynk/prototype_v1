@@ -17,7 +17,7 @@ export interface DeckDraft {
 
 const NONE: DeckConflicts = { slideIds: [], deck: false };
 
-const SLIDE_KEYS = [
+export const SLIDE_KEYS = [
   "layout",
   "title",
   "subtitle",
@@ -37,7 +37,7 @@ const SLIDE_KEYS = [
   "teacher_reviewed",
 ] as const satisfies readonly (keyof SlideSpec)[];
 
-type SlideKey = (typeof SLIDE_KEYS)[number];
+export type SlideKey = (typeof SLIDE_KEYS)[number];
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -288,6 +288,23 @@ export function receive(draft: DeckDraft, server: SlideDeckSpec): DeckDraft {
   };
 }
 
+/** Ghép mã tạm sang mã thật mà máy chủ vừa cấp theo vị trí trong bản đã gửi. */
+export function savedSlideIds(
+  sent: SlideDeckSpec,
+  server: SlideDeckSpec
+): Map<string, string> {
+  const tempToRealId = new Map<string, string>();
+  if (sent.slides.length === server.slides.length) {
+    sent.slides.forEach((sentSlide, idx) => {
+      const serverId = server.slides[idx].slide_id;
+      if (isNewSlide(sentSlide.slide_id) && serverId !== sentSlide.slide_id) {
+        tempToRealId.set(sentSlide.slide_id, serverId);
+      }
+    });
+  }
+  return tempToRealId;
+}
+
 /**
  * Cập nhật mốc sau khi lưu thành công: ghép mã thật cho slide mới theo vị trí trong `sent`,
  * ô nào vẫn bằng `sent` mà máy chủ chỉnh lại thì lấy theo máy chủ; giữ thao tác làm thêm lúc chờ.
@@ -297,14 +314,7 @@ export function afterSave(
   sent: SlideDeckSpec,
   server: SlideDeckSpec
 ): DeckDraft {
-  const tempToRealId = new Map<string, string>();
-  if (sent.slides.length === server.slides.length) {
-    sent.slides.forEach((sentSlide, idx) => {
-      if (isNewSlide(sentSlide.slide_id)) {
-        tempToRealId.set(sentSlide.slide_id, server.slides[idx].slide_id);
-      }
-    });
-  }
+  const tempToRealId = savedSlideIds(sent, server);
 
   const serverById = new Map(server.slides.map((s) => [s.slide_id, s]));
   const sentById = new Map(sent.slides.map((s) => [s.slide_id, s]));
