@@ -13,9 +13,6 @@ export default function HomePage() {
         >
           Tạo bài mới
         </Link>
-        <Link href="/curricula" className="text-sm text-brand-text hover:underline">
-          Chương trình của tôi
-        </Link>
       </div>
       <LectureLibrary />
       <PackSection />

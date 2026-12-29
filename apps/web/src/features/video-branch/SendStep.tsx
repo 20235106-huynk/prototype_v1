@@ -4,6 +4,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   DEFAULT_RENDER_OPTIONS,
+  ResponsiveSlideViewport,
   type Lecture,
   type NarrationPayload,
   type NarrationPreviewTrial,
@@ -509,7 +510,7 @@ export function SendStep({
                   onEditSlide={(slideId) => onEditSlide?.(slideId)}
                 />
               )}
-              <div className="space-y-3 rounded-xl border border-border bg-surface-elevated p-4">
+              <div className="space-y-3">
                 <h3 className="text-sm font-semibold text-fg">Tùy chọn cả video</h3>
                 <VideoOptions options={options} onChange={setOptions} />
               </div>
@@ -593,6 +594,19 @@ export function SendStep({
             handle={previewHandleRef}
             onActiveSlideChange={handleActiveSlideChange}
             onBeforePlay={handleBeforePreviewPlay}
+            renderPoster={(slideId) => {
+              const slide = slides.find((item) => item.slide_id === slideId);
+              return slide ? (
+                <ResponsiveSlideViewport
+                  slide={slide}
+                  deck={deck}
+                  totalSlides={slides.length}
+                  showCitations={showCitations}
+                  renderImage={renderImage}
+                  renderFormulaHtml={renderFormulaHtml}
+                />
+              ) : null;
+            }}
           />
         )}
 

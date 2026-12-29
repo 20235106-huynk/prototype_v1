@@ -48,6 +48,7 @@ export function SlideStudio({
   deck,
   initialSlideId = null,
   onInitialSlideHandled,
+  notices,
   onOpenOutline,
   onDeckChange,
   renderImage,
@@ -85,6 +86,8 @@ export function SlideStudio({
   deck: SlideDeckSpec;
   initialSlideId?: string | null;
   onInitialSlideHandled?: () => void;
+  /** Thông báo về cả bộ slide, hiện ở đầu cột giữa. */
+  notices?: React.ReactNode;
   onOpenOutline: () => void;
   onDeckChange: (next: SlideDeckSpec) => void;
   renderImage?: SlideCanvasProps["renderImage"];
@@ -279,7 +282,7 @@ export function SlideStudio({
                       role="tab"
                       aria-selected={isActive}
                       onClick={() => setRequestedSection(section.id)}
-                      className={`-mb-px inline-flex cursor-pointer items-center gap-1.5 border-b-2 px-1 py-2 text-sm ${
+                      className={`-mb-px inline-flex cursor-pointer items-center gap-1.5 border-b-2 py-2 text-[13px] ${
                         isActive
                           ? "border-brand-text font-semibold text-fg"
                           : "border-transparent font-medium text-fg-muted hover:text-fg"
@@ -382,6 +385,7 @@ export function SlideStudio({
           </InspectorDrawer>
         }
       >
+        {notices}
         {locked && (
           <p className="text-sm text-fg-muted">Hệ thống đang soạn, bạn chờ xong rồi sửa tiếp.</p>
         )}
@@ -402,24 +406,25 @@ export function SlideStudio({
           </Alert>
         )}
         <div className="flex flex-wrap items-center gap-2">
-          <Select
-            aria-label="Màu slide"
-            className="w-48"
-            disabled={locked}
-            value={deck.theme.name}
-            onChange={(e) =>
-              onDeckChange({
-                ...deck,
-                theme: resolveSlideTheme(e.target.value as SlideThemeName),
-              })
-            }
-          >
-            {SLIDE_THEME_LIST.map((theme) => (
-              <option key={theme.name} value={theme.name}>
-                Màu: {theme.label}
-              </option>
-            ))}
-          </Select>
+          <div className="w-48">
+            <Select
+              aria-label="Màu slide"
+              disabled={locked}
+              value={deck.theme.name}
+              onChange={(e) =>
+                onDeckChange({
+                  ...deck,
+                  theme: resolveSlideTheme(e.target.value as SlideThemeName),
+                })
+              }
+            >
+              {SLIDE_THEME_LIST.map((theme) => (
+                <option key={theme.name} value={theme.name}>
+                  Màu: {theme.label}
+                </option>
+              ))}
+            </Select>
+          </div>
           {saving ? (
             <span className="text-xs text-fg-muted">Đang lưu…</span>
           ) : saveError ? (

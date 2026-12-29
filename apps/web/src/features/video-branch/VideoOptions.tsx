@@ -19,7 +19,7 @@ export function VideoOptions({
   const set = (patch: Partial<VideoCustomization>) => onChange({ ...options, ...patch });
 
   return (
-    <div className="grid gap-3 md:grid-cols-2">
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
       <div>
         <FieldLabel htmlFor="voice">Giọng đọc</FieldLabel>
         <Select id="voice" value={options.voice} onChange={(e) => set({ voice: e.target.value })}>
@@ -41,7 +41,7 @@ export function VideoOptions({
           step={0.05}
           value={options.speech_rate}
           onChange={(e) => set({ speech_rate: Number(e.target.value) })}
-          className="w-full accent-[var(--ds-accent)]"
+          className="w-full accent-brand-text"
         />
       </div>
       <div>

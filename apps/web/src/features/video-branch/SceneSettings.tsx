@@ -71,7 +71,7 @@ export function SceneSettings({
   }
 
   return (
-    <div className="space-y-3 rounded-xl border border-border bg-surface-elevated p-4">
+    <div className="space-y-3 border-b border-border pb-4">
       <div className="space-y-0.5">
         <h3 className="text-sm font-semibold text-fg">Cảnh {slide.slide_number}</h3>
         <p className="truncate text-xs text-fg-muted">{slide.title || "Chưa có tiêu đề"}</p>

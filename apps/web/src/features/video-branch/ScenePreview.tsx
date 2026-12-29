@@ -44,6 +44,11 @@ export interface ScenePreviewProps {
   /** Gọi trước khi bắt đầu phát (ví dụ làm mới URL giọng đã quá hạn). */
   onBeforePlay?: () => void;
   handle?: React.Ref<ScenePreviewHandle>;
+  /**
+   * Slide tĩnh, phủ lên khung khi đang dừng đúng đầu cảnh: lúc đó chữ trong video chưa bay vào
+   * nên khung gần như trống.
+   */
+  renderPoster?: (slideId: string) => React.ReactNode;
 }
 
 function formatTime(seconds: number): string {
@@ -62,6 +67,7 @@ export function ScenePreview({
   onActiveSlideChange,
   onBeforePlay,
   handle,
+  renderPoster,
 }: ScenePreviewProps) {
   const playerRef = useRef<PlayerRef | null>(null);
   const activeSlideIdRef = useRef<string | null>(null);
@@ -288,6 +294,11 @@ export function ScenePreview({
     [currentFrame, seekToFrame, togglePlay, totalFrames]
   );
 
+  const posterScene =
+    renderPoster && !isPlaying
+      ? segments.find((segment) => segment.from === currentFrame)
+      : undefined;
+
   if (segments.length === 0) {
     return (
       <div
@@ -309,7 +320,12 @@ export function ScenePreview({
       onKeyDown={handleKeyDown}
       className="space-y-3 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-brand-text/60"
     >
-      <div className="overflow-hidden rounded-xl border border-border bg-black">
+      <div className="relative overflow-hidden rounded-xl border border-border bg-black">
+        {posterScene && (
+          <div aria-hidden="true" inert className="pointer-events-none absolute inset-0 z-10">
+            {renderPoster?.(posterScene.slideId)}
+          </div>
+        )}
         <ScenePreviewPlayer
           deck={deck}
           options={options}

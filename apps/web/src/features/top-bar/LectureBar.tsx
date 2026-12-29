@@ -16,7 +16,7 @@ export function LectureBar({
 }) {
   return (
     <header className="z-30 border-b border-border bg-surface lg:sticky lg:top-0">
-      <div className="flex min-h-15 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 lg:grid lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+      <div className="flex min-h-15 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 lg:grid lg:grid-cols-[minmax(0,1fr)_auto_auto] xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
         <div className="flex min-w-0 items-center gap-2">
           <Link
             href="/"
@@ -43,7 +43,7 @@ export function LectureBar({
           )}
         </div>
         <div className="min-w-0">{nav}</div>
-        <div className="flex flex-wrap items-center gap-2 lg:justify-end">
+        <div className="flex flex-wrap items-center gap-2 whitespace-nowrap lg:flex-nowrap lg:justify-end">
           <AccountControls showPages />
           {actions}
         </div>
