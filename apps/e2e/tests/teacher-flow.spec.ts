@@ -21,7 +21,7 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
   const slideList = page.getByRole("list", { name: "Danh sách slide" });
   const slideButton = (number: number) =>
     slideList.getByRole("button", { name: new RegExp(`^Slide ${number}( |$)`) });
-  const inspectorTab = (name: string) => page.getByRole("tab", { name });
+  const settings = page.locator('[id$="-right"]');
   // Chữ được sửa ngay trên slide ở khung giữa.
   const slideText = (path: string) =>
     page.locator(`[data-slide-preview] [data-slide-text="${path}"]`);
@@ -29,6 +29,10 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
   /** Nút mở một danh sách việc: Thêm, Bố cục, Khác hoặc ba chấm trên hình thu nhỏ. */
   const menu = (name: string) => page.getByRole("button", { name, exact: true });
   const slideMenu = menu("Thao tác với slide này");
+  const openImage = async () => {
+    await menu("Thêm").click();
+    await page.getByRole("menuitem", { name: "Hình ảnh", exact: true }).click();
+  };
   const saved = page.getByText("Đã lưu", { exact: true });
 
   await test.step("đăng nhập", async () => {
@@ -208,7 +212,35 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
     await expect(saved).toBeVisible();
   });
 
-  await test.step("ngăn kéo chỉnh sửa trên màn hình hẹp", async () => {
+  await test.step("đổi bố cục không làm mất chữ", async () => {
+    const choose = async (name: string) => {
+      await menu("Bố cục").click();
+      await page.getByRole("menuitemradio", { name, exact: true }).click();
+    };
+    const lines = page.locator('[data-slide-preview] [data-slide-text^="bullets."]');
+    const columns = page.locator('[data-slide-preview] [data-slide-text*="_column."]');
+    await slideButton(2).click();
+    await menu("Bố cục").click();
+    const before = (await page.getByRole("menuitemradio", { checked: true }).textContent())!.trim();
+    await page.keyboard.press("Escape");
+    const texts = await lines.allTextContents();
+    expect(texts.length).toBeGreaterThan(1);
+
+    await choose("Hai cột");
+    await expect(columns).toHaveText(texts);
+    await choose(before);
+    await expect(lines).toHaveText(texts);
+
+    // Bố cục không đủ chỗ thì báo phần bị ẩn và cho quay lại.
+    await choose("Mở đầu");
+    await expect(page.getByText(/^Bố cục này chưa hiện:/).first()).toBeVisible();
+    await page.getByRole("button", { name: "Quay lại bố cục cũ" }).click();
+    await expect(lines).toHaveText(texts);
+    await expect(saved).toBeVisible();
+    await slideButton(1).click();
+  });
+
+  await test.step("sửa slide trên màn hình hẹp", async () => {
     const desktop = page.viewportSize() ?? { width: 1440, height: 900 };
     try {
       await page.setViewportSize({ width: 390, height: 844 });
@@ -216,6 +248,21 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
       const drawer = page.getByRole("dialog", { name: "Chỉnh sửa slide" });
       await expect(openDrawer).toBeVisible();
       await expectNoSidewaysScroll(page);
+
+      // Chạm vào chữ thì mở khay gõ chữ 16px ở đáy, slide đổi theo từng phím.
+      await slideText("title").click();
+      const tray = page.getByRole("dialog", { name: "Sửa tiêu đề" });
+      const input = tray.getByRole("textbox");
+      await expect(input).toBeFocused();
+      await expect(input).toHaveValue(NEW_TITLE);
+      await expect(input).toHaveCSS("font-size", "16px");
+      await input.fill(`${NEW_TITLE} trên điện thoại`);
+      await expect(slideText("title")).toContainText("trên điện thoại");
+      await input.fill(NEW_TITLE);
+      await tray.getByRole("button", { name: "Xong" }).click();
+      await expect(tray).toBeHidden();
+      await expect(slideText("title")).toContainText(NEW_TITLE);
+      await expect(saved).toBeVisible();
 
       await openDrawer.click();
       await expect(drawer).toBeVisible();
@@ -230,11 +277,13 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
 
   await test.step("thêm và sửa khối chuyên môn", async () => {
     await slideButton(4).click();
-    await inspectorTab("Khối chuyên môn").click();
-    await page.getByLabel("Thêm khối", { exact: true }).selectOption("key_takeaways");
-    const block = page.getByRole("group", { name: /Tóm tắt ghi nhớ/ });
-    await block.getByRole("button", { name: "Mở rộng" }).click();
-    const first = block.getByLabel("Ý 1", { exact: true });
+    await menu("Thêm").click();
+    await page.getByRole("menuitem", { name: "Khối chuyên môn" }).click();
+    const picker = page.getByRole("dialog", { name: "Thêm khối chuyên môn" });
+    await picker.getByRole("button", { name: /^Tóm tắt ghi nhớ/ }).first().click();
+    await expect(picker).toBeHidden();
+    // Khối vừa thêm được chọn sẵn, cột phải hiện phần chỉnh của nó.
+    const first = settings.getByLabel("Ý 1", { exact: true });
     const text = "Đỉnh parabol nằm trên trục đối xứng";
     await first.fill(text);
     const drawn = page.locator('[data-element="key_takeaways"]').filter({ visible: true });
@@ -250,22 +299,31 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
 
     await page.reload();
     await slideButton(4).click();
-    await inspectorTab("Khối chuyên môn").click();
-    await block.getByRole("button", { name: "Mở rộng" }).click();
+    // Bấm vào chữ trong khối vừa gõ được ngay vừa chọn khối đó.
+    await slideText("elements.0.items.0").click();
     await expect(first).toHaveValue(text);
-    // Chữ trong khối cũng sửa được ngay trên slide.
     await slideText("elements.0.items.0").fill(`${text}.`);
     await expect(first).toHaveValue(`${text}.`);
     await shot(page, "sua-khoi-chuyen-mon");
-    await block.getByRole("button", { name: "Xóa khối" }).click();
-    await expect(block).toBeHidden();
+    // Xóa khối không hỏi, nhưng lấy lại được ngay trên thông báo.
+    const removeBlock = settings.getByRole("button", { name: "Xóa khối" });
+    await removeBlock.click();
+    await expect(drawn).toHaveCount(0);
+    const removed = page.getByRole("status").filter({ hasText: "Đã xóa khối" });
+    await removed.getByRole("button", { name: "Hoàn tác" }).click();
+    await expect(drawn.first()).toContainText(text);
+    await expect(removed).toBeHidden();
+    await expect(saved).toBeVisible();
+    await slideText("elements.0.items.0").click();
+    await removeBlock.click();
+    await expect(drawn).toHaveCount(0);
     await expect(saved).toBeHidden();
     await expect(saved).toBeVisible();
   });
 
   await test.step("vẽ lại hình khoa học", async () => {
     await slideButton(2).click();
-    await inspectorTab("Hình ảnh").click();
+    await openImage();
     await page.getByRole("button", { name: "Sửa hình" }).click();
     await page.getByLabel("Hàm số", { exact: true }).fill("x^2 - 2*x - 3");
     await expect(page.getByText("Đã vẽ lại", { exact: true })).toBeVisible({ timeout: MINUTE });
@@ -280,7 +338,7 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
     // Slide 1 "Mở đầu" và slide 3 "Hai cột" không có chỗ đặt hình.
     for (const number of [1, 3]) {
       await slideButton(number).click();
-      await inspectorTab("Hình ảnh").click();
+      await openImage();
       await expect(page.getByText(/^Bố cục này không có chỗ đặt hình/)).toBeVisible();
       await expect(createByAi).toBeDisabled();
       await expect(page.locator("#slide-image")).toBeDisabled();
@@ -288,14 +346,14 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
     await shot(page, "bo-cuc-khong-co-hinh");
 
     await slideButton(4).click();
-    await inspectorTab("Hình ảnh").click();
+    await openImage();
     await expect(remove).toBeHidden();
     await page.locator("#slide-image").setInputFiles("fixtures/hinh-tron.png");
     await expect(remove).toBeVisible();
     await shot(page, "hinh-cua-giao-vien");
 
     await slideButton(5).click();
-    await inspectorTab("Hình ảnh").click();
+    await openImage();
     await expect(remove).toBeHidden();
     await createByAi.click();
     await waitForRun(page, remove, 2 * MINUTE);
@@ -305,7 +363,7 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
   await test.step("chọn hình có sẵn trong kho", async () => {
     // Hình AI vừa vẽ ở slide 5 đã vào kho, slide 4 dùng lại miễn phí.
     await slideButton(4).click();
-    await inspectorTab("Hình ảnh").click();
+    await openImage();
     const openLibrary = page.getByRole("button", { name: "Chọn từ thư viện (miễn phí)" });
     const library = page.getByRole("dialog", { name: "Thư viện hình của môn" });
     await openLibrary.click();

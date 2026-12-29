@@ -116,10 +116,14 @@ Giáo viên cũng có thể quay lại sửa màn hình Tài liệu hoặc sửa
 Trình sửa có ba cột, trên máy tính vừa khít cửa sổ nên trang không cuộn. Trên máy tính, hai cột bên của màn hình Slide, Lời đọc và cột phải của màn hình Video đóng mở được bằng tay nắm ở mép; các màn hình dùng chung kích thước cột và trạng thái đóng mở, trình duyệt nhớ cho lần sau.
 
 - **Trái**: hình thu nhỏ của các slide; bấm để chọn, kéo để đổi thứ tự. Slide đang chọn có nút ba chấm chứa các việc của riêng slide: AI soạn lại, nhân bản, đổi chỗ, khôi phục bản trước, xóa. Cuối cột là nút **Thêm slide**.
-- **Giữa**: slide đang chọn, phía trên chỉ có ba menu **Thêm** (ý, công thức, hình, khối...), **Bố cục** và **Khác** (việc của cả bộ slide), phía dưới là ô **Ghi chú đứng lớp**. Mỗi lúc chỉ hiện một thông báo, việc gấp hơn hiện trước: xung đột, lỗi lưu, lỗi thao tác, AI đang xử lý, chữ bị bố cục ẩn, cần kiểm tra, nhiều chữ quá, dàn ý đã đổi, slide còn thiếu.
-- **Phải**: những gì không nằm trên mặt slide, gồm mức nhận thức, màu của cả bộ slide, hình ảnh, tùy chọn của khối chuyên môn và trang nguồn. Phần chữ mà bố cục đang chọn không hiện ra thì vẫn sửa được ở đây.
+- **Giữa**: slide đang chọn, phía trên chỉ có ba menu **Thêm** (ý, công thức, hình, khối...), **Bố cục** và **Khác** (việc của cả bộ slide), phía dưới là ô **Ghi chú đứng lớp**. Mỗi lúc chỉ hiện một thông báo, việc gấp hơn hiện trước: xung đột, lỗi lưu, lỗi thao tác, AI đang xử lý, nội dung bị bố cục ẩn, cần kiểm tra, nhiều chữ quá, dàn ý đã đổi, slide còn thiếu.
+- **Phải**: phần chỉnh của thứ đang chọn, không có tab. Bấm vào hình thì hiện phần hình ảnh, bấm vào khối chuyên môn thì hiện các ô của khối đó; chưa chọn gì thì là phần chung của slide: màu của cả bộ slide, nội dung đang bị bố cục ẩn, trang nguồn và mức nhận thức (trong mục **Nâng cao**).
 
-Chữ được sửa **ngay trên slide**: bấm vào chữ là gõ. Trong danh sách ý, Enter thêm ý mới, Backspace ở đầu dòng nối lên dòng trên, dán nhiều dòng thì thành nhiều ý; ý đang chọn có thanh nhỏ để thêm, đưa lên hoặc xóa. Bấm vào công thức thì mở ô LaTeX ngay cạnh, có nút chèn ký hiệu hay dùng (phân số, căn, số mũ...), slide vẽ lại theo từng phím gõ. Bấm vào hình thì mở mục **Hình ảnh**. Chữ trong khối chuyên môn cũng sửa như vậy. Trên máy tính lẫn điện thoại đều dùng được.
+**Bố cục** chọn bằng tám hình minh họa. Đổi giữa **Hai cột** và bố cục khác thì các ý tự chia đôi hoặc gộp lại, trừ khi chỗ đến đã có chữ hoặc gộp lại quá 8 ý. Bố cục mới không hiện hết nội dung thì có thông báo ghi rõ phần nào, kèm nút **Quay lại bố cục cũ**; nội dung bị ẩn vẫn được giữ. **Xóa khối** chạy ngay không hỏi, thông báo hiện ra có nút **Hoàn tác**.
+
+Chữ được sửa **ngay trên slide**: bấm vào chữ là gõ. Trong danh sách ý, Enter thêm ý mới, Backspace ở đầu dòng nối lên dòng trên, dán nhiều dòng thì thành nhiều ý; khi con trỏ ở trong một ý, hàng nút phía trên slide đổi thành thêm ý, đưa lên, đưa xuống và xóa. Bấm vào công thức thì mở ô LaTeX ngay cạnh, có nút chèn ký hiệu hay dùng (phân số, căn, số mũ...), slide vẽ lại theo từng phím gõ. Chữ trong khối chuyên môn cũng sửa như vậy.
+
+Trên màn hình hẹp hơn 1024px, ba menu nằm ở đáy màn hình. Chạm vào chữ hoặc công thức thì mở một khay gõ chữ cỡ 16px ngay trên bàn phím, slide phía trên đổi theo từng phím; bấm **Xong** để đóng. Các phần chỉnh khác mở thành tấm trượt từ dưới lên.
 
 AI viết nội dung slide và ghi chú đứng lớp (`speaker_notes`), gắn những hình đã có sẵn, rồi đối chiếu với tài liệu. Soạn xong, bài ở trạng thái `slides_ready`, nghĩa là mang đi dạy được.
 
