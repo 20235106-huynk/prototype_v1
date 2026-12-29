@@ -11,12 +11,13 @@ import { OutlineStep } from "@/features/outline-review/OutlineStep";
 import { useOutlineDraft } from "@/features/outline-review/use-outline-draft";
 import { SlideStep } from "@/features/slide-studio/SlideStep";
 import { useDeckDraft } from "@/features/slide-studio/use-deck-draft";
+import { LectureBar } from "@/features/top-bar/LectureBar";
 import { SendStep } from "@/features/video-branch/SendStep";
 import { useNarrationDraft } from "@/features/video-branch/use-narration-draft";
 import { cancelRun } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useAction } from "@/lib/use-action";
-import { Alert, Button } from "@/ui";
+import { Alert } from "@/ui";
 import { PrepareStep } from "./PrepareStep";
 import { StepNav } from "./StepNav";
 import {
@@ -91,7 +92,14 @@ export function LectureWorkspace({
   }, [screen, deckDraft.flush]);
 
   if (!lecture) {
-    return error ? <Alert variant="danger">{error}</Alert> : <p>Đang tải bài giảng...</p>;
+    return (
+      <>
+        <LectureBar />
+        <main className="p-4 sm:p-6">
+          {error ? <Alert variant="danger">{error}</Alert> : <p>Đang tải bài giảng...</p>}
+        </main>
+      </>
+    );
   }
 
   const activeRun = lecture.active_run;
@@ -134,10 +142,17 @@ export function LectureWorkspace({
 
   return (
     <LectureWorkspaceContext.Provider value={{ lecture }}>
-      <div className="space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-xl font-bold">{lecture.title}</h1>
-          {lecture.deck && (
+      <LectureBar
+        title={lecture.title}
+        nav={
+          <StepNav
+            lecture={lecture}
+            current={screen}
+            onSelect={(next) => void selectScreen(next)}
+          />
+        }
+        actions={
+          lecture.deck && (
             <Link
               href={`/present/${lecture.id}`}
               onClick={(event) => {
@@ -156,85 +171,75 @@ export function LectureWorkspace({
                 event.preventDefault();
                 void openPresent();
               }}
-              className="rounded-xl bg-brand px-5 py-2 text-sm font-semibold text-fg-on-brand"
+              className="rounded-lg bg-brand px-4 py-1.5 text-sm font-semibold text-fg-on-brand hover:bg-brand-hover"
             >
               Đứng lớp
             </Link>
+          )
+        }
+      />
+      <main>
+        <div className="space-y-3 px-4 pt-4 empty:hidden">
+          {presentError && <Alert variant="danger">{presentError}</Alert>}
+
+          {error && <Alert variant="danger">{error}</Alert>}
+          {cancel.error && <Alert variant="danger">{cancel.error}</Alert>}
+          {!activeRun && stopped && <Alert>{stopped.text}</Alert>}
+          {!activeRun && lecture.last_failed_run && (
+            <Alert variant="danger" title="Lần làm gần nhất bị lỗi">
+              {lecture.last_failed_run.error_message} Nội dung cũ vẫn còn, bạn có thể thử lại.
+            </Alert>
+          )}
+          {activeRun && (
+            <JobProgressPanel
+              run={activeRun}
+              typicalSeconds={lecture.active_run_typical_seconds}
+              message={state.message}
+              planText={state.planText}
+              agentEvents={state.agentEvents}
+              connection={state.connection}
+              onReconnect={state.reconnect}
+              onSignIn={signOut}
+              cancelling={cancel.busy}
+              onCancel={() => stop(activeRun.id)}
+            />
           )}
         </div>
 
-        <StepNav
-          lecture={lecture}
-          current={screen}
-          onSelect={(next) => void selectScreen(next)}
-        />
-
-        {presentError && <Alert variant="danger">{presentError}</Alert>}
-
-        {error && <Alert variant="danger">{error}</Alert>}
-        {cancel.error && <Alert variant="danger">{cancel.error}</Alert>}
-        {!activeRun && stopped && <Alert>{stopped.text}</Alert>}
-        {!activeRun && lecture.last_failed_run && (
-          <Alert variant="danger" title="Lần làm gần nhất bị lỗi">
-            {lecture.last_failed_run.error_message} Nội dung cũ vẫn còn, bạn có thể thử lại.
-          </Alert>
-        )}
-        {activeRun && (
-          <JobProgressPanel
-            run={activeRun}
-            typicalSeconds={lecture.active_run_typical_seconds}
-            message={state.message}
-            planText={state.planText}
-            agentEvents={state.agentEvents}
-            connection={state.connection}
-            onReconnect={state.reconnect}
-            onSignIn={signOut}
-            cancelling={cancel.busy}
-            onCancel={() => stop(activeRun.id)}
-          />
-        )}
-
         {screen === null && children}
         {allowedScreen === "materials" && (
-          <PrepareStep
-            state={state}
-            lecture={lecture}
-            draft={lessonDraft}
-            onOpenSlides={(nextView: SlideView) => {
-              setViewingOutline(nextView === "outline");
-              router.push(screenPath(lecture.id, "slides"));
-            }}
-          />
-        )}
-        {allowedScreen === "slides" && view === "outline" && (
-          <OutlineStep
-            state={state}
-            lecture={lecture}
-            draft={outlineDraft}
-            onBackToSlides={lecture.deck ? () => setViewingOutline(false) : undefined}
-            onSlidesStarted={() => setViewingOutline(false)}
-          />
-        )}
-        {allowedScreen === "slides" && view === "slides" && (
-          <div className="space-y-3">
-            <div className="flex justify-end">
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => void openOutlineFromSlides()}
-              >
-                Xem dàn ý
-              </Button>
-            </div>
-            <SlideStep
+          <div className="mx-auto max-w-[1440px] p-4">
+            <PrepareStep
               state={state}
               lecture={lecture}
-              draft={deckDraft}
-              initialSlideId={requestedSlideId}
-              onInitialSlideHandled={() => setRequestedSlideId(null)}
+              draft={lessonDraft}
+              onOpenSlides={(nextView: SlideView) => {
+                setViewingOutline(nextView === "outline");
+                router.push(screenPath(lecture.id, "slides"));
+              }}
             />
           </div>
+        )}
+        {allowedScreen === "slides" && view === "outline" && (
+          <div className="mx-auto max-w-5xl p-4">
+            <OutlineStep
+              state={state}
+              lecture={lecture}
+              draft={outlineDraft}
+              onBackToSlides={lecture.deck ? () => setViewingOutline(false) : undefined}
+              onSlidesStarted={() => setViewingOutline(false)}
+            />
+          </div>
+        )}
+        {allowedScreen === "slides" && view === "slides" && (
+          <SlideStep
+            state={state}
+            lecture={lecture}
+            draft={deckDraft}
+            initialSlideId={requestedSlideId}
+            onInitialSlideHandled={() => setRequestedSlideId(null)}
+            onOpenOutline={() => void openOutlineFromSlides()}
+          />
         )}
         {allowedScreen === "video" && (
           <SendStep
@@ -248,7 +253,7 @@ export function LectureWorkspace({
             }}
           />
         )}
-      </div>
+      </main>
     </LectureWorkspaceContext.Provider>
   );
 }

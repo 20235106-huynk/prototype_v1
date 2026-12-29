@@ -1,6 +1,6 @@
 "use client";
 
-/** Dựng, xem, tải và chia sẻ video của bài giảng. */
+/** Xem, tải và chia sẻ video đã làm; kèm nút làm video đặt ở đầu màn hình Video. */
 import React, { useEffect, useRef, useState } from "react";
 import { Alert, Button, Card, CardContent, CardHeader, CardTitle, FieldLabel, Input } from "@/ui";
 import { VideoPlayer } from "./VideoPlayer";
@@ -16,12 +16,28 @@ export interface VideoPanelProps {
   videoCurrent: boolean;
   /** null nghĩa là link chia sẻ đang tắt. */
   shareToken: string | null;
-  buildCost: number | null;
-  /** false khi còn slide thiếu lời đọc, lời đọc đã cũ hoặc video đang mới nhất. */
-  canBuild: boolean;
-  onBuild: () => void;
   onShareChange: (enabled: boolean) => void;
   onDownload: () => void;
+}
+
+export function BuildVideoButton({
+  hasVideo,
+  cost,
+  disabled,
+  onClick,
+}: {
+  hasVideo: boolean;
+  cost: number | null;
+  /** true khi còn slide thiếu lời đọc, lời đọc đã cũ hoặc video đang mới nhất. */
+  disabled: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <Button type="button" disabled={disabled} onClick={onClick}>
+      {hasVideo ? "Cập nhật video" : "Làm video"}
+      {cost !== null && ` (${cost} credit)`}
+    </Button>
+  );
 }
 
 export function VideoPanel({
@@ -31,9 +47,6 @@ export function VideoPanel({
   videoOutdated,
   videoCurrent,
   shareToken,
-  buildCost,
-  canBuild,
-  onBuild,
   onShareChange,
   onDownload,
 }: VideoPanelProps) {
@@ -95,10 +108,6 @@ export function VideoPanel({
           </div>
         )}
         <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" disabled={!canBuild} onClick={onBuild}>
-            {videoUrl ? "Cập nhật video" : "Làm video"}
-            {buildCost !== null && ` (${buildCost} credit)`}
-          </Button>
           {videoUrl && videoCurrent && (
             <span className="text-sm text-fg-muted">Video đang là bản mới nhất.</span>
           )}

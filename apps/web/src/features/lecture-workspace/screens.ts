@@ -36,6 +36,11 @@ export function screenFromPathname(pathname: string): Screen | null {
   return match ? (match[1] as Screen) : null;
 }
 
+/** Trang của một bài đã có. Ở đó LectureWorkspace tự vẽ thanh trên cùng và lề trang. */
+export function isLecturePath(pathname: string | null | undefined): boolean {
+  return /^\/lectures\/(?!new(?:\/|$))[^/]+/.test(pathname ?? "");
+}
+
 /** Chọn lớp độ rộng khung trang: mở rộng 1440px cho màn soạn slide và video. */
 export function containerWidthClass(pathname: string | null | undefined): string {
   if (!pathname) return DEFAULT_CONTAINER_CLASS;

@@ -1,139 +1,49 @@
 "use client";
 
+/** Thanh trên cùng của các trang ngoài bài giảng. Trong bài giảng dùng LectureBar. */
 import Link from "next/link";
-import React, { useCallback, useRef, useState } from "react";
-import type { CreditOverview } from "@lecture/design-system";
-import { CreditHistoryModal } from "@/features/credits/CreditHistoryModal";
-import { API_BASE, getCredits } from "@/lib/api";
-import { useAuth } from "@/lib/auth";
-import { useAction } from "@/lib/use-action";
-import { Alert, Button, ThemeToggle } from "@/ui";
+import { usePathname } from "next/navigation";
+import React from "react";
+import { AccountControls } from "./AccountControls";
+
+const PAGES = [
+  { href: "/", label: "Bài giảng" },
+  { href: "/curricula", label: "Chương trình của tôi" },
+  { href: "/pronunciations", label: "Cách đọc của tôi" },
+];
 
 export function TopBar() {
-  const { token, user, signOut, signOutEverywhere, refreshUser } = useAuth();
-  const [open, setOpen] = useState(false);
-  const [confirmLogoutAll, setConfirmLogoutAll] = useState(false);
-  const [overview, setOverview] = useState<CreditOverview | null>(null);
-  const { busy, error, run } = useAction();
-  const logoutAllAction = useAction();
-  const requestId = useRef(0);
-
-  const loadCredits = useCallback(() => {
-    const id = ++requestId.current;
-    void run(async () => {
-      const data = await getCredits(token);
-      if (requestId.current !== id) return;
-      setOverview(data);
-      refreshUser();
-    });
-  }, [run, token, refreshUser]);
-
-  const openHistory = () => {
-    setOpen(true);
-    loadCredits();
-  };
-
-  const closeHistory = useCallback(() => {
-    requestId.current += 1;
-    setOpen(false);
-    setOverview(null);
-  }, []);
-
-  const topBarBalance = user?.credit_balance ?? overview?.credit_balance ?? null;
-  const modalBalance = overview?.credit_balance ?? user?.credit_balance ?? null;
+  const pathname = usePathname();
 
   return (
-    <header className="space-y-3 border-b border-border pb-5">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <Link href="/" className="text-xl font-bold tracking-tight text-fg">
+    <header className="sticky top-0 z-30 border-b border-border bg-surface">
+      <div className="flex min-h-15 flex-wrap items-center gap-x-6 gap-y-2 px-4 py-2.5 sm:px-6">
+        <Link href="/" className="text-base font-bold tracking-tight text-fg">
           AI Lecture Studio
         </Link>
-
-        <nav className="flex flex-wrap items-center gap-3 text-sm">
-          <Link href="/" className="text-fg-secondary hover:text-fg">
-            Bài giảng
-          </Link>
-          <Link href="/curricula" className="text-fg-secondary hover:text-fg">
-            Chương trình của tôi
-          </Link>
-          <Link href="/pronunciations" className="text-fg-secondary hover:text-fg">
-            Cách đọc của tôi
-          </Link>
-          {user?.role === "admin" && (
-            <a
-              href={`${API_BASE}/admin`}
-              target="_blank"
-              rel="noreferrer"
-              className="text-fg-secondary hover:text-fg"
-            >
-              Quản trị
-            </a>
-          )}
-          <ThemeToggle />
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={openHistory}
-            title="Xem lịch sử sử dụng & hoàn trả credit"
-            className="rounded-full font-medium tabular-nums"
-          >
-            <span className="h-2 w-2 rounded-full bg-brand" aria-hidden="true" />
-            <span>{topBarBalance ?? "—"} credit</span>
-          </Button>
-          <Button type="button" variant="ghost" size="sm" onClick={signOut}>
-            Đăng xuất
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => setConfirmLogoutAll(true)}
-          >
-            Đăng xuất khỏi mọi thiết bị
-          </Button>
+        <nav className="order-last flex w-full flex-wrap items-center gap-1 text-sm lg:order-none lg:w-auto">
+          {PAGES.map((page) => {
+            const active = pathname === page.href;
+            return (
+              <Link
+                key={page.href}
+                href={page.href}
+                aria-current={active ? "page" : undefined}
+                className={`rounded-lg px-3 py-1.5 font-medium ${
+                  active
+                    ? "bg-surface-muted text-fg"
+                    : "text-fg-secondary hover:bg-surface-muted hover:text-fg"
+                }`}
+              >
+                {page.label}
+              </Link>
+            );
+          })}
         </nav>
+        <div className="ml-auto">
+          <AccountControls />
+        </div>
       </div>
-      {confirmLogoutAll && (
-        <Alert variant="warning">
-          <div className="space-y-2">
-            <p>
-              Mọi máy đang đăng nhập tài khoản này, kể cả máy này, sẽ phải đăng nhập lại. Nội dung
-              chưa lưu sẽ mất.
-            </p>
-            {logoutAllAction.error && <p className="text-danger">{logoutAllAction.error}</p>}
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                variant="danger"
-                size="sm"
-                disabled={logoutAllAction.busy}
-                onClick={() => void logoutAllAction.run(signOutEverywhere)}
-              >
-                {logoutAllAction.busy ? "Đang đăng xuất..." : "Đăng xuất tất cả"}
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={logoutAllAction.busy}
-                onClick={() => setConfirmLogoutAll(false)}
-              >
-                Thôi
-              </Button>
-            </div>
-          </div>
-        </Alert>
-      )}
-      <CreditHistoryModal
-        open={open}
-        balance={modalBalance}
-        transactions={overview?.transactions ?? []}
-        loading={busy}
-        error={error}
-        onRetry={loadCredits}
-        onClose={closeHistory}
-      />
     </header>
   );
 }

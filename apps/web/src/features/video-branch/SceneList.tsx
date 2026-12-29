@@ -63,7 +63,7 @@ export function SceneList({
       <div
         role="list"
         aria-label="Danh sách cảnh"
-        className="flex flex-row gap-2 overflow-x-auto pb-2 lg:max-h-[75vh] lg:flex-col lg:overflow-x-visible lg:overflow-y-auto lg:pb-0 lg:pr-1"
+        className="flex flex-row gap-2 overflow-x-auto pb-2 lg:flex-col lg:overflow-x-visible lg:pb-0"
       >
         {slides.map((slide) => {
           const isSelected = slide.slide_id === selectedSlideId;

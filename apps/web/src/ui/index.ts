@@ -7,3 +7,4 @@ export * from "./Progress";
 export * from "./RetryButton";
 export * from "./Tabs";
 export * from "./ThemeToggle";
+export { EditorColumns } from "./EditorColumns";

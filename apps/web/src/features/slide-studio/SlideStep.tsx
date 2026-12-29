@@ -35,12 +35,14 @@ export function SlideStep({
   draft,
   initialSlideId,
   onInitialSlideHandled,
+  onOpenOutline,
 }: {
   state: LectureState;
   lecture: Lecture;
   draft: DeckDraftState;
   initialSlideId?: string | null;
   onInitialSlideHandled?: () => void;
+  onOpenOutline: () => void;
 }) {
   const { token, refreshUser } = useAuth();
   const { busy, error, run } = useAction();
@@ -89,16 +91,18 @@ export function SlideStep({
   };
 
   return (
-    <div className="space-y-3">
-      {error && <Alert variant="danger">{error}</Alert>}
-      {lecture.slides_outdated && (
-        <Alert variant="warning">Dàn ý đã thay đổi nhưng chưa cập nhật vào slide.</Alert>
-      )}
-      {lecture.missing_outputs.length > 0 && (
-        <Alert variant="warning" title="Slide còn thiếu">
-          {lecture.missing_outputs.join(", ")}
-        </Alert>
-      )}
+    <>
+      <div className="space-y-3 px-4 pt-4 empty:hidden">
+        {error && <Alert variant="danger">{error}</Alert>}
+        {lecture.slides_outdated && (
+          <Alert variant="warning">Dàn ý đã thay đổi nhưng chưa cập nhật vào slide.</Alert>
+        )}
+        {lecture.missing_outputs.length > 0 && (
+          <Alert variant="warning" title="Slide còn thiếu">
+            {lecture.missing_outputs.join(", ")}
+          </Alert>
+        )}
+      </div>
       <SlideStudio
         lectureId={lecture.id}
         subjectPack={lecture.subject_pack}
@@ -106,6 +110,7 @@ export function SlideStep({
         deck={deck}
         initialSlideId={initialSlideId}
         onInitialSlideHandled={onInitialSlideHandled}
+        onOpenOutline={onOpenOutline}
         onDeckChange={draft.change}
         renderImage={renderImage}
         showCitations={lecture.render_options?.slide.show_citations ?? true}
@@ -244,6 +249,6 @@ export function SlideStep({
           }
         }}
       />
-    </div>
+    </>
   );
 }

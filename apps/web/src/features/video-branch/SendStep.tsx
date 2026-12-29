@@ -37,7 +37,7 @@ import { saveFile } from "@/lib/download";
 import { renderFormulaHtml } from "@/lib/formula";
 import { useAction } from "@/lib/use-action";
 import { useFreshImages } from "@/lib/use-fresh-images";
-import { Alert, Button, Card, CardContent } from "@/ui";
+import { Alert, Button, EditorColumns } from "@/ui";
 import { applyEdits } from "./narration-draft";
 import {
   allSlidesHidden,
@@ -53,7 +53,7 @@ import { SceneSettings } from "./SceneSettings";
 import type { NarrationDraft } from "./use-narration-draft";
 import { useSceneAudio } from "./use-scene-audio";
 import { VideoOptions } from "./VideoOptions";
-import { VideoPanel } from "./VideoPanel";
+import { BuildVideoButton, VideoPanel } from "./VideoPanel";
 import { pendingNarration, revoicedSlides, videoIsCurrent } from "./video-plan";
 
 export function SendStep({
@@ -466,223 +466,216 @@ export function SendStep({
   const narrationCost = state.estimate?.narration_cost ?? 0;
   const previewCost = state.estimate?.preview_cost ?? 0;
   const showCitations = slideRenderOptions.show_citations;
+  const hasVideo = Boolean(lecture.latest_video?.video_url);
+  const canBuild =
+    !allHidden && unready.length === 0 && !aiBusy && !busy && !conflicted && !isCurrent;
 
   return (
-    <div className="space-y-4">
-      {error && <Alert variant="danger">{error}</Alert>}
-      {sceneAudio.error && <Alert variant="warning">{sceneAudio.error}</Alert>}
-      {conflicted && (
-        <Alert variant="warning" title="Lời đọc đã được đổi ở nơi khác">
-          <p>
-            Trong lúc bạn sửa, lời đọc đã thay đổi ở nơi khác ({conflictedTitles.join(", ")}). Phần
-            bạn đang sửa vẫn còn ở dưới và chưa được lưu.
-          </p>
-          <div className="mt-2 flex flex-wrap gap-2">
-            <Button type="button" size="sm" onClick={draft.keep}>
-              Giữ bản đang sửa
-            </Button>
-            <Button type="button" size="sm" variant="secondary" onClick={draft.discardConflicted}>
-              Bỏ, xem bản mới
-            </Button>
-          </div>
-        </Alert>
-      )}
-
-      <Card>
-        <CardContent className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm">
-              Lời đọc là lời giảng trong video. Viết lời đọc và nghe thử miễn phí trong hạn mức
-              ngày của tài khoản
-              {narrationRunsLeft !== undefined &&
-                ` (còn ${narrationRunsLeft} lượt viết lời đọc miễn phí hôm nay)`}
-              {narrationCost > 0 && `; lượt viết tiếp theo thu ${narrationCost} credit`}.
-            </p>
-            <Button
-              ref={drawerTriggerRef}
-              type="button"
-              size="sm"
-              variant="secondary"
-              className="lg:hidden"
-              onClick={() => setDrawerOpen(true)}
-            >
-              Chỉnh cảnh & video
-            </Button>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={aiBusy || busy || conflicted || aiWillWrite.length === 0}
-              onClick={() => writeScripts({}, state.estimate?.narration_cost)}
-            >
-              Viết lời đọc cho slide thiếu hoặc đã cũ
-              {narrationCost > 0 && ` (${narrationCost} credit)`}
-            </Button>
-            {aiWillWrite.length === 0 && (
-              <span className="text-sm text-fg-muted">
-                Không có slide nào cần AI viết lời đọc.
-              </span>
-            )}
-          </div>
-
-          <div className="grid gap-4 lg:grid-cols-12">
-            <div className="min-w-0 lg:col-span-2">
-              <SceneList
-                slides={slides}
-                deck={deck}
-                selectedSlideId={resolvedSelectedId}
-                audioBySlideId={sceneAudio.audioBySlideId}
-                staleSlideIds={lecture.stale_narration_slide_ids}
-                unsavedNarrationIds={unsavedNarrationIds}
-                speechRate={speech_rate}
-                showCitations={showCitations}
-                renderImage={renderImage}
-                renderFormulaHtml={renderFormulaHtml}
-                onSelect={handleSelectScene}
-              />
-            </div>
-
-            <div className="min-w-0 space-y-3 lg:col-span-6">
-              {allHidden ? (
-                <Alert variant="warning" title="Tất cả slide đang bị ẩn khỏi video">
-                  Bạn hãy bật lại &quot;Hiện trong video&quot; cho ít nhất một cảnh để xem trước và
-                  tạo video.
-                </Alert>
-              ) : (
-                <ScenePreview
-                  deck={previewDeck}
-                  options={previewOptions}
-                  handle={previewHandleRef}
-                  onActiveSlideChange={handleActiveSlideChange}
-                  onBeforePlay={handleBeforePreviewPlay}
+    <>
+      <EditorColumns
+        list={
+          <SceneList
+            slides={slides}
+            deck={deck}
+            selectedSlideId={resolvedSelectedId}
+            audioBySlideId={sceneAudio.audioBySlideId}
+            staleSlideIds={lecture.stale_narration_slide_ids}
+            unsavedNarrationIds={unsavedNarrationIds}
+            speechRate={speech_rate}
+            showCitations={showCitations}
+            renderImage={renderImage}
+            renderFormulaHtml={renderFormulaHtml}
+            onSelect={handleSelectScene}
+          />
+        }
+        settings={
+          <InspectorDrawer
+            open={drawerOpen}
+            title="Chỉnh cảnh & video"
+            triggerRef={drawerTriggerRef}
+            onClose={() => setDrawerOpen(false)}
+          >
+            <div className="min-w-0 space-y-4">
+              {selectedSlide && (
+                <SceneSettings
+                  slide={selectedSlide}
+                  disabled={busy || conflicted || isWritingNarration}
+                  onPauseChange={(slideId, pause_after_sec) =>
+                    saveSlideSetting(slideId, { pause_after_sec })
+                  }
+                  onVisibilityChange={(slideId, hidden_from_video) =>
+                    saveSlideSetting(slideId, { hidden_from_video })
+                  }
+                  onEditSlide={(slideId) => onEditSlide?.(slideId)}
                 />
               )}
-
-              {selectedSlide && selectedSlide.hidden_from_video && (
-                <p className="text-xs text-fg-muted">
-                  Cảnh {selectedSlide.slide_number} đang bị ẩn khỏi video nên không hiện trong khung
-                  xem trước.
-                </p>
-              )}
-              {selectedSlide && !selectedSlide.hidden_from_video && !selectedHasAudio && (
-                <p className="text-xs text-fg-muted">Chưa có giọng đọc</p>
-              )}
-
-              {selectedSlide && (
-                <fieldset disabled={isWritingNarration} className="min-w-0">
-                  <SceneNarration
-                    slide={selectedSlide}
-                    allSlides={slides}
-                    outdatedSlideIds={lecture.stale_narration_slide_ids}
-                    waitingSlideIds={waiting}
-                    symbolSlideIds={lecture.symbol_narration_slide_ids}
-                    previewsLeft={previewsLeft}
-                    previewCost={previewCost}
-                    dirty={dirty}
-                    saving={busy}
-                    saveDisabled={conflicted || busy}
-                    rewriteDisabled={aiBusy || busy || conflicted}
-                    previewDisabled={busy || conflicted}
-                    confirmDisabled={busy || conflicted}
-                    onChange={draft.change}
-                    onPreview={preview}
-                    onRewrite={(slideId) => writeScripts({ overwrite_slide_ids: [slideId] })}
-                    onConfirm={confirmNarration}
-                    onSave={() => void run(saveFirst)}
-                    pronunciations={pronunciations}
-                    onPreviewTrial={previewTrial}
-                    onSavePronunciation={savePronunciation}
-                  />
-                </fieldset>
-              )}
-
-              {trialAudio && (
-                <div className="space-y-1.5 rounded-xl border border-border bg-surface-elevated p-3">
-                  <p className="text-xs font-medium text-fg-secondary">
-                    {trialAudio.trialTerm
-                      ? `Đang nghe thử từ "${trialAudio.trialTerm}" (cảnh ${trialAudio.slideNumber})`
-                      : `Đang nghe thử cảnh ${trialAudio.slideNumber}`}
-                  </p>
-                  <audio
-                    ref={trialAudioRef}
-                    src={trialAudio.url}
-                    controls
-                    autoPlay
-                    onPlay={() => previewHandleRef.current?.pause()}
-                    onError={() => {
-                      setTrialAudio(null);
-                      setAudioExpired(true);
-                    }}
-                    className="w-full"
-                  />
-                </div>
-              )}
-              {audioExpired && (
-                <Alert variant="warning">
-                  Đoạn nghe thử đã hết hạn. Bạn bấm Nghe cảnh này để nghe lại; lời đọc chưa đổi thì
-                  không mất phí.
-                </Alert>
-              )}
+              <div className="space-y-3 rounded-xl border border-border bg-surface-elevated p-4">
+                <h3 className="text-sm font-semibold text-fg">Tùy chọn cả video</h3>
+                <VideoOptions options={options} onChange={setOptions} />
+              </div>
             </div>
-
-            <div className="min-w-0 lg:col-span-4">
-              <InspectorDrawer
-                open={drawerOpen}
-                title="Chỉnh cảnh & video"
-                triggerRef={drawerTriggerRef}
-                onClose={() => setDrawerOpen(false)}
-              >
-                <div className="min-w-0 space-y-4">
-                  {selectedSlide && (
-                    <SceneSettings
-                      slide={selectedSlide}
-                      disabled={busy || conflicted || isWritingNarration}
-                      onPauseChange={(slideId, pause_after_sec) =>
-                        saveSlideSetting(slideId, { pause_after_sec })
-                      }
-                      onVisibilityChange={(slideId, hidden_from_video) =>
-                        saveSlideSetting(slideId, { hidden_from_video })
-                      }
-                      onEditSlide={(slideId) => onEditSlide?.(slideId)}
-                    />
-                  )}
-                  <div className="space-y-3 rounded-xl border border-border bg-surface-elevated p-4">
-                    <h3 className="text-sm font-semibold text-fg">Tùy chọn cả video</h3>
-                    <VideoOptions options={options} onChange={setOptions} />
-                  </div>
-                </div>
-              </InspectorDrawer>
+          </InspectorDrawer>
+        }
+      >
+        {error && <Alert variant="danger">{error}</Alert>}
+        {sceneAudio.error && <Alert variant="warning">{sceneAudio.error}</Alert>}
+        {conflicted && (
+          <Alert variant="warning" title="Lời đọc đã được đổi ở nơi khác">
+            <p>
+              Trong lúc bạn sửa, lời đọc đã thay đổi ở nơi khác ({conflictedTitles.join(", ")}). Phần
+              bạn đang sửa vẫn còn ở dưới và chưa được lưu.
+            </p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <Button type="button" size="sm" onClick={draft.keep}>
+                Giữ bản đang sửa
+              </Button>
+              <Button type="button" size="sm" variant="secondary" onClick={draft.discardConflicted}>
+                Bỏ, xem bản mới
+              </Button>
             </div>
+          </Alert>
+        )}
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            ref={drawerTriggerRef}
+            type="button"
+            size="sm"
+            variant="secondary"
+            className="lg:hidden"
+            onClick={() => setDrawerOpen(true)}
+          >
+            Chỉnh cảnh & video
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={aiBusy || busy || conflicted || aiWillWrite.length === 0}
+            onClick={() => writeScripts({}, state.estimate?.narration_cost)}
+          >
+            Viết lời đọc cho slide thiếu hoặc đã cũ
+            {narrationCost > 0 && ` (${narrationCost} credit)`}
+          </Button>
+          <div className="ml-auto">
+            <BuildVideoButton
+              hasVideo={hasVideo}
+              cost={videoCost}
+              disabled={!canBuild}
+              onClick={build}
+            />
           </div>
-        </CardContent>
-      </Card>
+        </div>
+        <div className="space-y-1 text-xs text-fg-muted">
+          {aiWillWrite.length === 0 && <p>Không có slide nào cần AI viết lời đọc.</p>}
+          {narrationRunsLeft !== undefined && (
+            <p>
+              Còn {narrationRunsLeft} lượt viết lời đọc miễn phí hôm nay
+              {narrationCost > 0 && `; lượt viết tiếp theo thu ${narrationCost} credit`}.
+            </p>
+          )}
+          {allHidden && <p>Tất cả slide đang bị ẩn khỏi video nên chưa làm video được.</p>}
+          {unready.length > 0 && (
+            <p>
+              Còn {unready.length} slide thiếu lời đọc hoặc lời đọc đã cũ nên chưa làm video được.
+            </p>
+          )}
+        </div>
 
-      {allHidden && (
-        <p className="text-sm text-fg-muted">
-          Tất cả slide đang bị ẩn khỏi video nên chưa làm video được.
-        </p>
-      )}
-      {unready.length > 0 && (
-        <p className="text-sm text-fg-muted">
-          Còn {unready.length} slide thiếu lời đọc hoặc lời đọc đã cũ nên chưa làm video được.
-        </p>
-      )}
-      <VideoPanel
-        videoId={latestVideoId ?? null}
-        videoUrl={lecture.latest_video?.video_url ?? null}
-        getFreshVideoUrl={getFreshVideoUrl}
-        videoOutdated={lecture.video_outdated}
-        videoCurrent={isCurrent}
-        shareToken={lecture.share_token}
-        buildCost={videoCost}
-        canBuild={!allHidden && unready.length === 0 && !aiBusy && !busy && !conflicted && !isCurrent}
-        onBuild={build}
-        onShareChange={changeShare}
-        onDownload={download}
-      />
+        {allHidden ? (
+          <Alert variant="warning" title="Tất cả slide đang bị ẩn khỏi video">
+            Bạn hãy bật lại &quot;Hiện trong video&quot; cho ít nhất một cảnh để xem trước và
+            tạo video.
+          </Alert>
+        ) : (
+          <ScenePreview
+            deck={previewDeck}
+            options={previewOptions}
+            handle={previewHandleRef}
+            onActiveSlideChange={handleActiveSlideChange}
+            onBeforePlay={handleBeforePreviewPlay}
+          />
+        )}
+
+        {selectedSlide && selectedSlide.hidden_from_video && (
+          <p className="text-xs text-fg-muted">
+            Cảnh {selectedSlide.slide_number} đang bị ẩn khỏi video nên không hiện trong khung
+            xem trước.
+          </p>
+        )}
+        {selectedSlide && !selectedSlide.hidden_from_video && !selectedHasAudio && (
+          <p className="text-xs text-fg-muted">Chưa có giọng đọc</p>
+        )}
+
+        {selectedSlide && (
+          <fieldset disabled={isWritingNarration} className="min-w-0">
+            <SceneNarration
+              slide={selectedSlide}
+              allSlides={slides}
+              outdatedSlideIds={lecture.stale_narration_slide_ids}
+              waitingSlideIds={waiting}
+              symbolSlideIds={lecture.symbol_narration_slide_ids}
+              previewsLeft={previewsLeft}
+              previewCost={previewCost}
+              dirty={dirty}
+              saving={busy}
+              saveDisabled={conflicted || busy}
+              rewriteDisabled={aiBusy || busy || conflicted}
+              previewDisabled={busy || conflicted}
+              confirmDisabled={busy || conflicted}
+              onChange={draft.change}
+              onPreview={preview}
+              onRewrite={(slideId) => writeScripts({ overwrite_slide_ids: [slideId] })}
+              onConfirm={confirmNarration}
+              onSave={() => void run(saveFirst)}
+              pronunciations={pronunciations}
+              onPreviewTrial={previewTrial}
+              onSavePronunciation={savePronunciation}
+            />
+          </fieldset>
+        )}
+
+        {trialAudio && (
+          <div className="space-y-1.5 rounded-xl border border-border bg-surface-elevated p-3">
+            <p className="text-xs font-medium text-fg-secondary">
+              {trialAudio.trialTerm
+                ? `Đang nghe thử từ "${trialAudio.trialTerm}" (cảnh ${trialAudio.slideNumber})`
+                : `Đang nghe thử cảnh ${trialAudio.slideNumber}`}
+            </p>
+            <audio
+              ref={trialAudioRef}
+              src={trialAudio.url}
+              controls
+              autoPlay
+              onPlay={() => previewHandleRef.current?.pause()}
+              onError={() => {
+                setTrialAudio(null);
+                setAudioExpired(true);
+              }}
+              className="w-full"
+            />
+          </div>
+        )}
+        {audioExpired && (
+          <Alert variant="warning">
+            Đoạn nghe thử đã hết hạn. Bạn bấm Nghe cảnh này để nghe lại; lời đọc chưa đổi thì
+            không mất phí.
+          </Alert>
+        )}
+
+        {hasVideo && (
+          <VideoPanel
+            videoId={latestVideoId ?? null}
+            videoUrl={lecture.latest_video?.video_url ?? null}
+            getFreshVideoUrl={getFreshVideoUrl}
+            videoOutdated={lecture.video_outdated}
+            videoCurrent={isCurrent}
+            shareToken={lecture.share_token}
+            onShareChange={changeShare}
+            onDownload={download}
+          />
+        )}
+      </EditorColumns>
       {costDialog}
-    </div>
+    </>
   );
 }
