@@ -5,7 +5,7 @@
  * Tự lưu sau 1,5 giây ngừng gõ, xử lý 409 bằng ghép từng ô và cảnh báo khi đóng trang.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Lecture, SlideDeckSpec } from "@lecture/design-system";
+import { SLIDE_ELEMENT_META, type Lecture, type SlideDeckSpec } from "@lecture/design-system";
 import type { LectureState } from "@/features/lecture-workspace/use-lecture";
 import { writingWholeLecture } from "@/features/lecture-workspace/writing";
 import { ApiError, errorMessage, getLecture, saveDeck } from "@/lib/api";
@@ -20,6 +20,7 @@ import {
   type DeckConflicts,
   type DeckDraft,
 } from "./deck-draft";
+import { deckProblem } from "./element-form";
 import { toSaveDeckPayload } from "./save-payload";
 
 const AUTOSAVE_DELAY_MS = 1500;
@@ -119,6 +120,11 @@ export function useDeckDraft(state: LectureState, onSlidesStep: boolean) {
 
       for (let attempt = 0; attempt < 2; attempt += 1) {
         const sent = workingDraft.local;
+        const problem = deckProblem(sent, (type) => SLIDE_ELEMENT_META[type].label);
+        if (problem) {
+          setError(problem);
+          return { ok: false, error: problem };
+        }
         const payload = toSaveDeckPayload(sent, workingLecture.content_version);
         try {
           const saved = await saveDeck(tokenRef.current, workingLecture.id, payload);
