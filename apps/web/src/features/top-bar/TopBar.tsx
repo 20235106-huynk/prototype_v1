@@ -56,6 +56,9 @@ export function TopBar() {
           <Link href="/curricula" className="text-fg-secondary hover:text-fg">
             Chương trình của tôi
           </Link>
+          <Link href="/pronunciations" className="text-fg-secondary hover:text-fg">
+            Cách đọc của tôi
+          </Link>
           {user?.role === "admin" && (
             <a
               href={`${API_BASE}/admin`}

@@ -7,6 +7,7 @@ export * from "./materials";
 export * from "./lectures";
 export * from "./slides";
 export * from "./elements";
+export * from "./pronunciations";
 export * from "./video";
 export * from "./share";
 export * from "./events";

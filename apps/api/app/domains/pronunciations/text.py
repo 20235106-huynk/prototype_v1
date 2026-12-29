@@ -308,6 +308,24 @@ def _compile_rewriter(entries: Iterable[PronunciationEntry]) -> Callable[[str], 
     return _rewrite
 
 
+def contains_term(text: str, term: str) -> bool:
+    """Đúng khi `text` có chứa `term` theo đúng quy tắc khớp từ của danh sách cách đọc."""
+    cleaned = normalize_term(term)
+    if not cleaned or not text:
+        return False
+    pattern = _compile_terms_pattern([(cleaned, is_all_caps_term(cleaned))])
+    return pattern is not None and pattern.search(unicodedata.normalize("NFC", text)) is not None
+
+
+def override_pronunciations(
+    entries: Sequence[PronunciationEntry],
+    override: PronunciationEntry,
+) -> list[PronunciationEntry]:
+    """Trả danh sách mới thay mục trùng `term_lookup_key` bằng `override`, không sửa danh sách cũ."""
+    override_key = term_lookup_key(override.term)
+    return [entry for entry in entries if term_lookup_key(entry.term) != override_key] + [override]
+
+
 def make_pronunciation_rewriter(
     entries: Sequence[PronunciationEntry],
 ) -> Callable[[str], str] | None:

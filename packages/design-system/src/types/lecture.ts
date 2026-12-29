@@ -93,7 +93,8 @@ export interface ConflictDetail {
     | "narration_not_ready"
     | "cost_changed"
     | "material_in_use"
-    | "curriculum_unavailable";
+    | "curriculum_unavailable"
+    | "term_not_found";
   message: string;
   slide_ids?: string[] | null;
 }
@@ -272,10 +273,16 @@ export interface NarrationPayload extends RunPayload {
   overwrite_slide_ids?: string[];
 }
 
+export interface NarrationPreviewTrial {
+  term: string;
+  reading: string;
+}
+
 export interface NarrationPreviewPayload extends RunPayload {
   slide_id: string;
   voice?: string;
   speech_rate?: number;
+  trial?: NarrationPreviewTrial;
 }
 
 export interface NarrationPreview {

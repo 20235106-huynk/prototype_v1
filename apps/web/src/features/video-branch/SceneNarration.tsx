@@ -1,9 +1,16 @@
 "use client";
 
 /** Khung sửa và nghe thử lời đọc cho một cảnh đang chọn. */
-import React, { useRef } from "react";
-import type { NarrationSlide, SlideSpec } from "@lecture/design-system";
+import React, { useEffect, useRef, useState } from "react";
+import type {
+  NarrationPreviewTrial,
+  NarrationSlide,
+  Pronunciation,
+  SlideSpec,
+} from "@lecture/design-system";
+import { extractSelectedTerm } from "@/features/pronunciations/pronunciation-helpers";
 import { Alert, Badge, Button, FieldLabel, Textarea } from "@/ui";
+import { PronunciationInlinePanel } from "./PronunciationInlinePanel";
 
 export type SceneNarrationSlide = NarrationSlide & Pick<SlideSpec, "slide_number">;
 
@@ -26,6 +33,13 @@ export interface SceneNarrationProps {
   onRewrite: (slideId: string) => void;
   onConfirm: (slideId: string) => void;
   onSave: () => void;
+  pronunciations: readonly Pronunciation[];
+  onPreviewTrial: (slideId: string, trial: NarrationPreviewTrial) => Promise<void>;
+  onSavePronunciation: (input: {
+    existingId: string | null;
+    term: string;
+    reading: string;
+  }) => Promise<void>;
 }
 
 export function SceneNarration({
@@ -47,11 +61,31 @@ export function SceneNarration({
   onRewrite,
   onConfirm,
   onSave,
+  pronunciations,
+  onPreviewTrial,
+  onSavePronunciation,
 }: SceneNarrationProps): React.JSX.Element {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const [pronunciationOpen, setPronunciationOpen] = useState(false);
+  const [initialTerm, setInitialTerm] = useState("");
+  const [panelOpenKey, setPanelOpenKey] = useState(0);
   const waitingSlides = allSlides.filter((item) => waitingSlideIds.includes(item.slide_id));
   const isOutdated = outdatedSlideIds.includes(slide.slide_id);
   const hasSymbol = symbolSlideIds.includes(slide.slide_id);
+
+  // Chuyển sang cảnh khác thì đóng ô Cách đọc để tránh nhầm cảnh.
+  useEffect(() => {
+    setPronunciationOpen(false);
+  }, [slide.slide_id]);
+
+  const openPronunciation = () => {
+    const el = textareaRef.current;
+    const start = el?.selectionStart ?? 0;
+    const end = el?.selectionEnd ?? 0;
+    setInitialTerm(extractSelectedTerm(slide.narration_script, start, end));
+    setPanelOpenKey((key) => key + 1);
+    setPronunciationOpen(true);
+  };
 
   return (
     <div className="space-y-3 rounded-xl border border-border bg-surface-elevated p-4">
@@ -96,6 +130,14 @@ export function SceneNarration({
           >
             Nghe cảnh này{previewCost > 0 && ` (${previewCost} credit)`}
           </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={openPronunciation}
+          >
+            Cách đọc
+          </Button>
           {(slide.narration_script || isOutdated) && (
             <Button
               type="button"
@@ -138,6 +180,19 @@ export function SceneNarration({
             Lưu lời đọc
           </Button>
         </div>
+
+        {pronunciationOpen && (
+          <PronunciationInlinePanel
+            key={`${slide.slide_id}-${panelOpenKey}`}
+            initialTerm={initialTerm}
+            pronunciations={pronunciations}
+            previewCost={previewCost}
+            previewDisabled={previewDisabled || !slide.narration_script.trim()}
+            onPreview={(trial) => onPreviewTrial(slide.slide_id, trial)}
+            onSave={onSavePronunciation}
+            onClose={() => setPronunciationOpen(false)}
+          />
+        )}
       </div>
     </div>
   );
