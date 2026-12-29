@@ -12,12 +12,18 @@
     "./tokens/themes.json": "./src/tokens/themes.json",
     "./types": "./src/types/index.ts",
     "./components": "./src/components/index.ts",
+    "./video": "./src/video/index.ts",
+    "./video/timeline": "./src/video/timeline.ts",
     "./styles.css": "./src/tokens/ui-tokens.css"
   },
   "peerDependencies": {
-    "react": ">=18.0.0"
+    "katex": "^0.18.2",
+    "react": ">=18.0.0",
+    "react-dom": ">=18.0.0",
+    "remotion": "4.0.551"
   },
   "devDependencies": {
+    "@types/katex": "^0.16.7",
     "@types/react": "^19.0.0"
   }
 }

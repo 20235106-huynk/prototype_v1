@@ -20,6 +20,7 @@ from app.media.slide_spec import (
     SLIDE_ELEMENT_MODELS,
     BackgroundMotif,
     BloomLevel,
+    Caption,
     SlideDeckSpec,
     SlideElement,
     SlideLayout,
@@ -290,6 +291,19 @@ class NarrationPreviewRequest(RunRequest):
 class NarrationPreviewResponse(BaseModel):
     slide_id: str
     audio_url: str
+
+
+class SceneAudio(BaseModel):
+    """Giọng đọc đã lưu của một slide, nếu khớp cấu hình và lời đọc hiện tại."""
+
+    slide_id: str
+    audio_url: str | None = None
+    duration_sec: float | None = None
+    captions: list[Caption] | None = None
+
+
+class SceneAudioResponse(BaseModel):
+    scenes: list[SceneAudio]
 
 
 class CreateVideoRequest(VideoCustomization, RunRequest):

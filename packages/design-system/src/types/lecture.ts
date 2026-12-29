@@ -5,6 +5,7 @@
 import type { Figure } from "./figure";
 import type {
   RenderOptions,
+  SlideCaption,
   SlideDeckSpec,
   SlideSpec,
   SlideThemeName,
@@ -221,6 +222,8 @@ export interface SlideInput
     | "speaker_notes"
     | "narration_script"
     | "teacher_reviewed"
+    | "pause_after_sec"
+    | "hidden_from_video"
   > {
   /** Để trống là slide mới. */
   slide_id?: string | null;
@@ -278,6 +281,19 @@ export interface NarrationPreviewPayload extends RunPayload {
 export interface NarrationPreview {
   slide_id: string;
   audio_url: string;
+}
+
+/** Giọng đọc đã lưu của một slide, nếu khớp giọng, tốc độ và lời đọc hiện tại. */
+export interface SceneAudio {
+  slide_id: string;
+  audio_url: string | null;
+  duration_sec: number | null;
+  captions: SlideCaption[] | null;
+}
+
+/** GET /lectures/{id}/narration/audio */
+export interface SceneAudioResponse {
+  scenes: SceneAudio[];
 }
 
 /** Phần của một slide mà bước duyệt lời đọc cần tới. */

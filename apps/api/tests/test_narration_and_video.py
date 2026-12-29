@@ -473,7 +473,11 @@ async def test_simultaneous_previews_cannot_overspend(
 
     assert sorted(r.status_code for r in responses) == [200, refused], [r.text for r in responses]
     paid = next(r for r in responses if r.status_code == 200)
-    saved = list((get_private_storage().root / f"lectures/{lecture.id}/audio").iterdir())
+    saved = [
+        file
+        for file in (get_private_storage().root / f"lectures/{lecture.id}/audio").iterdir()
+        if file.suffix in (".wav", ".mp3")
+    ]
     assert [file.name for file in saved] == [signed_key(paid.json()["audio_url"]).rsplit("/", 1)[-1]]
     assert await _charges(real_sessions, committed_user) == charges
 

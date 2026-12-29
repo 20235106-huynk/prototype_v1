@@ -10,7 +10,7 @@ import { elementProblems } from "./element-form.ts";
 
 const nonEmpty = (lines: string[]) => lines.filter((line) => line.trim());
 
-function toSlideInput(slide: SlideSpec): SlideInput {
+export function toSlideInput(slide: SlideSpec): SlideInput {
   const elements =
     slide.elements && elementProblems(slide.elements).length > 0
       ? undefined
@@ -35,6 +35,8 @@ function toSlideInput(slide: SlideSpec): SlideInput {
     // Máy chủ coi lời chỉ có khoảng trắng là đã có lời đọc, video sẽ im lặng ở slide đó.
     narration_script: slide.narration_script.trim() ? slide.narration_script : "",
     teacher_reviewed: slide.teacher_reviewed,
+    pause_after_sec: slide.pause_after_sec ?? null,
+    hidden_from_video: Boolean(slide.hidden_from_video),
   };
 }
 

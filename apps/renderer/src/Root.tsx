@@ -6,7 +6,14 @@ import {
   SLIDE_THEME_PRESETS,
   type SlideDeckSpec,
 } from "@lecture/design-system";
-import { LectureComposition, type LectureCompositionProps } from "./LectureComposition";
+import {
+  DEFAULT_FPS,
+  LectureComposition,
+  MIN_SCENE_DURATION_SEC,
+  buildSceneTimeline,
+  totalTimelineFrames,
+  type LectureCompositionProps,
+} from "@lecture/design-system/video";
 
 const DEFAULT_DECK: SlideDeckSpec = {
   deck_title: "AI Lecture Studio",
@@ -53,16 +60,16 @@ export const RemotionRoot: React.FC = () => {
       }}
       calculateMetadata={({ props }) => {
         const typed = props as unknown as LectureCompositionProps;
-        const fps = 30;
+        const fps = DEFAULT_FPS;
         const resolution = typed.options?.video?.resolution ?? "1080p";
         const width = resolution === "720p" ? 1280 : 1920;
         const height = resolution === "720p" ? 720 : 1080;
-        const totalSec = typed.deck.slides.reduce(
-          (acc, s) => acc + Math.max(2, s.estimated_duration_sec || 6),
-          0
-        );
+        const segments = buildSceneTimeline(typed.deck.slides, fps);
         return {
-          durationInFrames: Math.max(fps * 2, Math.round(totalSec * fps)),
+          durationInFrames: Math.max(
+            fps * MIN_SCENE_DURATION_SEC,
+            totalTimelineFrames(segments)
+          ),
           fps,
           width,
           height,

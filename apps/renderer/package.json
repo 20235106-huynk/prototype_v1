@@ -8,14 +8,14 @@
   },
   "dependencies": {
     "@lecture/design-system": "workspace:*",
-    "@remotion/bundler": "^4.0.240",
-    "@remotion/renderer": "^4.0.240",
+    "@remotion/bundler": "4.0.551",
+    "@remotion/renderer": "4.0.551",
     "express": "^4.21.2",
     "express-rate-limit": "^8.7.6",
     "katex": "^0.18.2",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "remotion": "^4.0.240"
+    "remotion": "4.0.551"
   },
   "devDependencies": {
     "@types/express": "^5.0.0",

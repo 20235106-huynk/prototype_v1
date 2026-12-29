@@ -1332,18 +1332,18 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 - **Giải thích bối cảnh & Lý do**:
   Giáo viên cần xem trước, sửa lời đọc và chỉnh cách đọc trước khi trả credit tạo video, mà không phải biết dựng phim.
 - **File chạm tới**:
-  - `apps/web/src/features/video-branch/` (`SendStep.tsx`, `NarrationReview.tsx`, `VideoOptions.tsx`)
+  - `apps/web/src/features/video-branch/` (`SendStep.tsx`, `SceneList.tsx`, `SceneNarration.tsx`, `SceneSettings.tsx`, `VideoOptions.tsx`)
   - `apps/web/src/lib/api/`
-  - `apps/renderer/src/LectureComposition.tsx` *(dùng chung cho khung xem trước)*
+  - `packages/design-system/src/video/LectureComposition.tsx` *(dùng chung cho khung xem trước)*
   - `apps/e2e/`
 - **Checklist triển khai & Review PR**:
-  - [ ] Danh sách cảnh bên trái có thời lượng và nhãn nhắc; khung xem trước và lời đọc ở giữa; phần chỉnh cảnh và chỉnh cả video bên phải
-  - [ ] Xem trước ngay trên trang bằng Remotion Player, không tốn credit, không tự gọi đọc giọng; cảnh chưa có giọng chạy không tiếng và ghi "Chưa có giọng đọc"
+  - [x] Danh sách cảnh bên trái có thời lượng và nhãn nhắc; khung xem trước và lời đọc ở giữa; phần chỉnh cảnh và chỉnh cả video bên phải
+  - [x] Xem trước ngay trên trang bằng Remotion Player, không tốn credit, không tự gọi đọc giọng; cảnh chưa có giọng chạy không tiếng và ghi "Chưa có giọng đọc"
   - [ ] Tô từ dễ đọc sai; bấm vào hiện ô **Cách đọc** với **Nghe thử** (đọc câu chứa từ), **Lưu**, **Đọc đúng rồi**; từ không tô vẫn chọn được
   - [ ] Nhắc "Còn N từ chưa kiểm tra cách đọc" cạnh nút **Tạo video**, không khóa nút
-  - [ ] Chỉnh khoảng nghỉ, ẩn slide khỏi video, nút **Sửa slide này** mở đúng slide ở màn hình Slide
+  - [x] Chỉnh khoảng nghỉ, ẩn slide khỏi video, nút **Sửa slide này** mở đúng slide ở màn hình Slide
   - [ ] Trang **Cách đọc của tôi**: xem, sửa, xóa
-  - [ ] Giữ đủ các việc của `PR-FE-14`: lời đọc cũ, phí cập nhật, tải MP4, link chia sẻ
+  - [x] Giữ đủ các việc của `PR-FE-14`: lời đọc cũ, phí cập nhật, tải MP4, link chia sẻ
   - [ ] Thêm test trình duyệt: sửa cách đọc rồi tạo video, phụ đề xem trước vẫn là chữ chuẩn
   - [ ] Review PR: Một giáo viên chưa từng dựng phim tự sửa được một từ đọc sai và tạo video
 
@@ -1489,7 +1489,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 - **File chạm tới**:
   - `packages/design-system/src/components/SlideCanvas.tsx` (mở rộng `SlideMotionState`)
   - `packages/design-system/src/components/elements/*`
-  - `apps/renderer/src/LectureComposition.tsx`
+  - `packages/design-system/src/video/LectureComposition.tsx`
 - **Checklist triển khai & Review PR**:
   - [x] Mở rộng `SlideMotionState` thêm `progressRatio` (`0..1`) và `getStepProgress(stepIndex, totalSteps)` (mặc định bằng `1` trên trình duyệt Web để lúc gõ sửa luôn thấy đầy đủ mọi phần tử!)
   - [x] Bên `LectureComposition.tsx` (chế độ `animation_style === "smooth"`): cho từng bước của `StepDerivation`, từng mốc của `TimelineStrip` và từng lượt thoại của `DialogueBubbles` hiện tuần tự theo thời lượng slide
@@ -1716,7 +1716,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `infra/runpod/tts_worker/handler.py`
   - `packages/design-system/src/types/slide.ts` & `apps/api/app/media/slide_spec.py`
   - `apps/api/app/media/tts.py`, `apps/api/app/domains/lectures/narration.py` & `apps/api/app/workers/runs/video.py`
-  - `apps/renderer/src/LectureComposition.tsx`
+  - `packages/design-system/src/video/LectureComposition.tsx`
 - **Checklist triển khai & Review PR**:
   - [ ] Thêm trường tùy chọn `captions?: Array<{ text: string; start: number; end: number }>` vào `SlideSpec` ở cả TypeScript và Python
   - [ ] Backend tách câu từ lời đọc gốc, gửi cả danh sách trong một job; `tts_worker` đọc từng câu và trả `segments` theo âm thanh đã đổi tốc độ. Worker vẫn nhận job kiểu cũ chỉ có `text`

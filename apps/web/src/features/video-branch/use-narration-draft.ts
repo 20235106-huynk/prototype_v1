@@ -7,8 +7,8 @@
  * nơi khác trong lúc đang sửa mới cần hỏi giáo viên chọn giữ bản nào; các slide khác vẫn giữ
  * nguyên để không ghi đè công sức của người khác.
  */
-import { useState } from "react";
-import type { Lecture } from "@lecture/design-system";
+import { useMemo, useState } from "react";
+import type { Lecture, SlideSpec } from "@lecture/design-system";
 import {
   afterSave,
   changeEdit,
@@ -24,12 +24,17 @@ interface Draft {
   edits: NarrationEdits;
 }
 
+const EMPTY_SLIDES: readonly SlideSpec[] = [];
+
 export function useNarrationDraft(lecture: Lecture | null) {
   const [stored, setDraft] = useState<Draft>({ lectureId: "", edits: {} });
-  const server = lecture?.deck?.slides ?? [];
-  const active = lecture && stored.lectureId === lecture.id ? stored.edits : {};
-  const edits = liveEdits(active, server);
-  const conflictedIds = conflictedSlideIds(edits, server);
+  const server = lecture?.deck?.slides ?? EMPTY_SLIDES;
+  const lectureId = lecture?.id ?? "";
+  const edits = useMemo(() => {
+    const active = lectureId && stored.lectureId === lectureId ? stored.edits : {};
+    return liveEdits(active, server);
+  }, [stored, lectureId, server]);
+  const conflictedIds = useMemo(() => conflictedSlideIds(edits, server), [edits, server]);
 
   return {
     edits,

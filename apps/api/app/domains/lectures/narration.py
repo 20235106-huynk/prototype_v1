@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import json
 import logging
+import math
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -27,6 +28,7 @@ from app.domains.lectures.pricing import (
     cost_within_quota,
     free_previews_left,
 )
+from app.domains.lectures.schemas import SceneAudio
 from app.domains.lectures.source import narration_source_hash, rewritten_spoken_sentences
 from app.domains.pronunciations.service import load_user_pronunciations
 from app.domains.pronunciations.text import PronunciationEntry, make_pronunciation_rewriter
@@ -37,6 +39,8 @@ from app.media.tts_normalizer import normalize_for_tts
 logger = logging.getLogger(__name__)
 
 MIME_TYPES = {"wav": "audio/wav", "mp3": "audio/mpeg"}
+# Số yêu cầu kiểm tra kho file chạy cùng lúc khi tra giọng đọc của cả bài.
+AUDIO_LOOKUP_CONCURRENCY = 8
 # Thời gian tối đa để kiểm tra và lưu một đoạn nghe thử trong lúc giữ khóa dòng user.
 SAVE_PREVIEW_TIMEOUT_SEC = 30
 _CAPTIONS_LIST = TypeAdapter(list[Caption])
@@ -195,25 +199,143 @@ async def _read_aloud(
 
 
 async def _save_voice(storage: StorageProvider, base: str, spoken: Voice) -> str:
-    if spoken.captions:
-        captions_key = f"{base}.captions.json"
-        payload = {
-            "audio_sha256": hashlib.sha256(spoken.data).hexdigest(),
-            "captions": [caption.model_dump(mode="json") for caption in spoken.captions],
-        }
-        try:
-            await storage.upload_bytes(
-                captions_key,
-                json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-                content_type="application/json",
-            )
-        except Exception:
-            logger.warning("Could not save captions %s", captions_key, exc_info=True)
+    captions_key = f"{base}.captions.json"
+    payload = {
+        "audio_sha256": hashlib.sha256(spoken.data).hexdigest(),
+        "duration_sec": spoken.duration_sec,
+        "ext": spoken.ext,
+        "captions": [caption.model_dump(mode="json") for caption in spoken.captions]
+        if spoken.captions
+        else [],
+    }
+    try:
+        await storage.upload_bytes(
+            captions_key,
+            json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+            content_type="application/json",
+        )
+    except Exception:
+        logger.warning("Could not save captions %s", captions_key, exc_info=True)
     return await storage.upload_bytes(
         f"{base}.{spoken.ext}",
         spoken.data,
         content_type=MIME_TYPES.get(spoken.ext, "application/octet-stream"),
     )
+
+
+def _parse_audio_meta(raw_bytes: bytes) -> tuple[float, str, list[Caption] | None] | None:
+    """Đọc thời lượng, đuôi file và phụ đề từ file nhỏ cạnh âm thanh."""
+    try:
+        payload = json.loads(raw_bytes.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return None
+    if not isinstance(payload, dict):
+        return None
+    duration_sec = payload.get("duration_sec")
+    if (
+        isinstance(duration_sec, bool)
+        or not isinstance(duration_sec, int | float)
+        or not math.isfinite(duration_sec)
+        or duration_sec <= 0
+    ):
+        return None
+    ext = payload.get("ext")
+    if not isinstance(ext, str) or ext not in MIME_TYPES:
+        return None
+    raw_captions = payload.get("captions")
+    captions: list[Caption] | None = None
+    if raw_captions:
+        try:
+            captions = _CAPTIONS_LIST.validate_python(raw_captions) or None
+        except ValidationError:
+            captions = None
+    return float(duration_sec), ext, captions
+
+
+async def _lookup_scene_audio(
+    storage: StorageProvider, base: str
+) -> tuple[str, float, list[Caption] | None] | None:
+    """Tra giọng đã lưu của một slide; ưu tiên đọc file nhỏ để không tải cả file âm thanh."""
+    raw_bytes: bytes | None = None
+    try:
+        raw_bytes = await storage.download_bytes(f"{base}.captions.json")
+    except FileNotFoundError:
+        raw_bytes = None
+    except ClientError as error:
+        if is_missing_key(error):
+            raw_bytes = None
+        else:
+            raise
+
+    if raw_bytes is not None:
+        meta = _parse_audio_meta(raw_bytes)
+        if meta is not None:
+            duration_sec, ext, captions = meta
+            audio_key = f"{base}.{ext}"
+            if not await storage.exists(audio_key):
+                return None
+            return audio_key, duration_sec, captions
+
+    stored = await _stored_voice(storage, base)
+    if stored is None:
+        return None
+    return f"{base}.{stored.ext}", stored.duration_sec, stored.captions
+
+
+async def list_scene_audio(
+    db: AsyncSession,
+    lecture: Lecture,
+    deck: SlideDeckSpec,
+    *,
+    voice: str,
+    speech_rate: float,
+) -> list[SceneAudio]:
+    """Liệt kê giọng đọc đã lưu cho từng slide mà không gọi TTS hay ghi dữ liệu."""
+    pronunciations = await load_user_pronunciations(db, lecture.user_id)
+    lecture_id = lecture.id
+    language = lecture.language
+    # Trả kết nối DB về pool trước khi chờ kho file.
+    await db.commit()
+
+    storage = get_private_storage()
+    semaphore = asyncio.Semaphore(AUDIO_LOOKUP_CONCURRENCY)
+
+    async def lookup_slide(slide: SlideSpec) -> tuple[str, float, list[Caption] | None] | None:
+        if not slide.narration_script.strip():
+            return None
+        base = _audio_base(
+            lecture_id,
+            slide,
+            voice=voice,
+            language=language,
+            speech_rate=speech_rate,
+            pronunciations=pronunciations,
+        )
+        async with semaphore:
+            return await _lookup_scene_audio(storage, base)
+
+    try:
+        found = await asyncio.gather(*(lookup_slide(slide) for slide in deck.slides))
+        keys = [item[0] for item in found if item is not None]
+        signed_urls = await storage.get_signed_urls(keys)
+    except Exception as error:
+        logger.exception("Could not inspect stored narration for lecture %s", lecture_id)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Không kiểm tra được giọng đọc đã lưu, bạn thử lại sau.",
+        ) from error
+
+    return [
+        SceneAudio(
+            slide_id=slide.slide_id,
+            audio_url=signed_urls[item[0]],
+            duration_sec=item[1],
+            captions=item[2],
+        )
+        if item is not None
+        else SceneAudio(slide_id=slide.slide_id)
+        for slide, item in zip(deck.slides, found, strict=True)
+    ]
 
 
 async def voice_slide(

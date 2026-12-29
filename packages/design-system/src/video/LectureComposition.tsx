@@ -12,15 +12,18 @@ import {
 import katex from "katex";
 import {
   DEFAULT_RENDER_OPTIONS,
+  type RenderOptions,
+  type SlideDeckSpec,
+  type SlideSpec,
+} from "../types";
+import {
   SlideCanvas,
   elementMotion,
   subtitleAt,
   subtitleCues,
-  type RenderOptions,
-  type SlideDeckSpec,
   type SlideMotionState,
-  type SlideSpec,
-} from "@lecture/design-system";
+} from "../components";
+import { buildSceneTimeline } from "./timeline";
 
 function SlideScene({
   slide,
@@ -118,7 +121,7 @@ function SlideScene({
       />
     </AbsoluteFill>
   );
-};
+}
 
 export interface LectureCompositionProps {
   deck: SlideDeckSpec;
@@ -130,24 +133,23 @@ export function LectureComposition({
   options = DEFAULT_RENDER_OPTIONS,
 }: LectureCompositionProps) {
   const { fps } = useVideoConfig();
-  let offsetFrames = 0;
+  const segments = buildSceneTimeline(deck.slides, fps);
 
   return (
     <AbsoluteFill>
-      {deck.slides.map((slide) => {
-        const durationFrames = Math.max(
-          fps * 2,
-          Math.round((slide.estimated_duration_sec || 6) * fps)
-        );
-        const from = offsetFrames;
-        offsetFrames += durationFrames;
+      {segments.map((segment) => {
+        const slide = deck.slides[segment.index];
         return (
-          <Sequence key={slide.slide_id} from={from} durationInFrames={durationFrames}>
+          <Sequence
+            key={segment.slideId}
+            from={segment.from}
+            durationInFrames={segment.durationInFrames}
+          >
             <SlideScene
               slide={slide}
               deck={deck}
               totalSlides={deck.slides.length}
-              durationFrames={durationFrames}
+              durationFrames={segment.durationInFrames}
               options={options}
             />
           </Sequence>
@@ -155,4 +157,4 @@ export function LectureComposition({
       })}
     </AbsoluteFill>
   );
-};
+}

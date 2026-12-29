@@ -2,7 +2,7 @@
 
 from functools import partial
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,7 +13,7 @@ from app.domains.lectures.access import get_owned_lecture, get_viewable_lecture
 from app.domains.lectures.deck_editing import deck_of, find_slide
 from app.domains.lectures.lecture_view import latest_video_run
 from app.domains.lectures.models import Lecture, RunKind
-from app.domains.lectures.narration import preview, slides_to_narrate
+from app.domains.lectures.narration import list_scene_audio, preview, slides_to_narrate
 from app.domains.lectures.runs import conflict, start_run
 from app.domains.lectures.schemas import (
     CreateVideoRequest,
@@ -22,6 +22,7 @@ from app.domains.lectures.schemas import (
     NarrationPreviewResponse,
     NarrationRequest,
     RunAccepted,
+    SceneAudioResponse,
 )
 
 router = APIRouter(prefix="/lectures", tags=["Lectures: video"])
@@ -74,6 +75,21 @@ async def preview_narration(
         before_tts=partial(limit_ai_run, request),
     )
     return NarrationPreviewResponse(slide_id=body.slide_id, audio_url=url)
+
+
+@router.get("/{lecture_id}/narration/audio", response_model=SceneAudioResponse)
+async def get_narration_audio(
+    voice: str = Query(default="vi-female-1", max_length=64),
+    speech_rate: float = Query(default=1.0, ge=0.75, le=1.35),
+    lecture: Lecture = Depends(get_owned_lecture),
+    db: AsyncSession = Depends(get_db),
+) -> SceneAudioResponse:
+    """Trả danh sách giọng đọc đã lưu cho từng slide theo giọng và tốc độ đang chọn."""
+    deck = deck_of(lecture)
+    if deck is None:
+        raise conflict("not_ready", "Bài giảng chưa có slide.")
+    scenes = await list_scene_audio(db, lecture, deck, voice=voice, speech_rate=speech_rate)
+    return SceneAudioResponse(scenes=scenes)
 
 
 @router.post(

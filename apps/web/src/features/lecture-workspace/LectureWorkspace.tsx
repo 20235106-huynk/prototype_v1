@@ -48,6 +48,7 @@ export function LectureWorkspace({
   const { token, refreshUser, signOut } = useAuth();
   const state = useLecture(lectureId);
   const [viewingOutline, setViewingOutline] = useState(false);
+  const [requestedSlideId, setRequestedSlideId] = useState<string | null>(null);
   const [presentError, setPresentError] = useState<string | null>(null);
   const cancel = useAction();
   const { lecture, error } = state;
@@ -226,11 +227,26 @@ export function LectureWorkspace({
                 Xem dàn ý
               </Button>
             </div>
-            <SlideStep state={state} lecture={lecture} draft={deckDraft} />
+            <SlideStep
+              state={state}
+              lecture={lecture}
+              draft={deckDraft}
+              initialSlideId={requestedSlideId}
+              onInitialSlideHandled={() => setRequestedSlideId(null)}
+            />
           </div>
         )}
         {allowedScreen === "video" && (
-          <SendStep state={state} lecture={lecture} draft={narrationDraft} />
+          <SendStep
+            state={state}
+            lecture={lecture}
+            draft={narrationDraft}
+            onEditSlide={(slideId) => {
+              setViewingOutline(false);
+              setRequestedSlideId(slideId);
+              router.push(screenPath(lecture.id, "slides"));
+            }}
+          />
         )}
       </div>
     </LectureWorkspaceContext.Provider>
