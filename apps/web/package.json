@@ -10,10 +10,12 @@
   },
   "dependencies": {
     "@lecture/design-system": "workspace:*",
+    "@remotion/player": "4.0.551",
     "katex": "^0.18.2",
     "next": "^15.1.0",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "remotion": "4.0.551"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.0.0",

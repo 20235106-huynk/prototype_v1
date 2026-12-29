@@ -1334,7 +1334,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 - **File chạm tới**:
   - `apps/web/src/features/video-branch/` (`SendStep.tsx`, `NarrationReview.tsx`, `VideoOptions.tsx`)
   - `apps/web/src/lib/api/`
-  - `apps/renderer/src/LectureComposition.tsx` *(dùng chung cho khung xem trước)*
+  - `packages/design-system/src/video/LectureComposition.tsx` *(dùng chung cho khung xem trước)*
   - `apps/e2e/`
 - **Checklist triển khai & Review PR**:
   - [ ] Danh sách cảnh bên trái có thời lượng và nhãn nhắc; khung xem trước và lời đọc ở giữa; phần chỉnh cảnh và chỉnh cả video bên phải
@@ -1489,7 +1489,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 - **File chạm tới**:
   - `packages/design-system/src/components/SlideCanvas.tsx` (mở rộng `SlideMotionState`)
   - `packages/design-system/src/components/elements/*`
-  - `apps/renderer/src/LectureComposition.tsx`
+  - `packages/design-system/src/video/LectureComposition.tsx`
 - **Checklist triển khai & Review PR**:
   - [x] Mở rộng `SlideMotionState` thêm `progressRatio` (`0..1`) và `getStepProgress(stepIndex, totalSteps)` (mặc định bằng `1` trên trình duyệt Web để lúc gõ sửa luôn thấy đầy đủ mọi phần tử!)
   - [x] Bên `LectureComposition.tsx` (chế độ `animation_style === "smooth"`): cho từng bước của `StepDerivation`, từng mốc của `TimelineStrip` và từng lượt thoại của `DialogueBubbles` hiện tuần tự theo thời lượng slide
@@ -1716,7 +1716,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `infra/runpod/tts_worker/handler.py`
   - `packages/design-system/src/types/slide.ts` & `apps/api/app/media/slide_spec.py`
   - `apps/api/app/media/tts.py`, `apps/api/app/domains/lectures/narration.py` & `apps/api/app/workers/runs/video.py`
-  - `apps/renderer/src/LectureComposition.tsx`
+  - `packages/design-system/src/video/LectureComposition.tsx`
 - **Checklist triển khai & Review PR**:
   - [ ] Thêm trường tùy chọn `captions?: Array<{ text: string; start: number; end: number }>` vào `SlideSpec` ở cả TypeScript và Python
   - [ ] Backend tách câu từ lời đọc gốc, gửi cả danh sách trong một job; `tts_worker` đọc từng câu và trả `segments` theo âm thanh đã đổi tốc độ. Worker vẫn nhận job kiểu cũ chỉ có `text`

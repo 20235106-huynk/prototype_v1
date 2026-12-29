@@ -67,7 +67,7 @@ Thay vì chỉ dùng `response_format={"type": "json_object"}` rồi cắt thẻ
 2. **`tts_worker` đọc lần lượt từng câu**, nối lại kèm khoảng nghỉ, và trả `segments: [{"start": 0.0, "end": 2.4}, ...]` theo đúng thứ tự câu. Mốc được tính trên âm thanh sau khi đã đổi tốc độ đọc.
 3. **Backend ghép mốc với câu gốc** thành `captions: [{"text", "start", "end"}]`. Phụ đề vì vậy hiện đúng chữ của giáo viên, không phải chữ đã chuẩn hóa để đọc.
 4. **`captions` được lưu cạnh file âm thanh**, vì lần dựng sau lấy lại âm thanh theo `audio_hash` mà không gọi TTS. Không đổi cách tính `audio_hash`: phí cập nhật video dựa vào mã này, đổi là giáo viên bị tính lại tiền cho slide không sửa.
-5. **[LectureComposition.tsx](../apps/renderer/src/LectureComposition.tsx)** chọn câu theo `currentTime = frame / fps`. Câu dài hơn một dòng phụ đề thì chia theo độ dài chữ, trong khoảng thời gian của chính câu đó.
+5. **[LectureComposition.tsx](../packages/design-system/src/video/LectureComposition.tsx)** chọn câu theo `currentTime = frame / fps`. Câu dài hơn một dòng phụ đề thì chia theo độ dài chữ, trong khoảng thời gian của chính câu đó.
 
 Không có `captions` (âm thanh cũ, chế độ giả lập, TTS qua HTTP, worker bản cũ) thì chia thời gian theo số câu như hiện nay.
 
