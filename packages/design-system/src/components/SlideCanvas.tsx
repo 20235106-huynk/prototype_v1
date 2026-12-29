@@ -11,13 +11,17 @@ import {
 import { ELEMENT_SIZES, shownElements } from "./elements/element-fit";
 import { ElementRenderer } from "./elements/ElementRenderer";
 import { SlideBackdropMotif } from "./SlideBackdropMotif";
+import { answerRevealed } from "./element-motion";
 
-// TODO(PR-DS-08): Thêm progressRatio và getStepProgress(step, total), mặc định 1 khi xem trên web.
 export interface SlideMotionState {
   headerOpacity?: number;
   headerTranslateY?: number;
   contentOpacity?: number;
   getItemOpacity?: (index: number) => number;
+  /** Tiến độ slide 0..1 trong video; trên web mặc định coi như 1 (hiện đủ). */
+  progressRatio?: number;
+  /** Độ mờ 0..1 của bước thứ step trong tổng total bước; trên web mặc định 1. */
+  getStepProgress?: (step: number, total: number) => number;
 }
 
 export interface SlideCanvasProps {
@@ -32,6 +36,8 @@ export interface SlideCanvasProps {
   /** Logical canvas height (default 1080). Use 720 for 720p renders. */
   height?: number;
   showCitations?: boolean;
+  /** Hiện đáp án đúng của mini_quiz (mặc định true; tắt khi chưa muốn lộ đáp án). */
+  revealAnswer?: boolean;
   /** Chỉ màn soạn bật: trình chiếu và video không được lộ khung trống cho học sinh. */
   showImagePlaceholder?: boolean;
   subtitleText?: string | null;
@@ -53,6 +59,7 @@ export function SlideCanvas({
   width = 1920,
   height = 1080,
   showCitations = true,
+  revealAnswer = true,
   showImagePlaceholder = false,
   subtitleText = null,
   reserveSubtitleSpace = Boolean(subtitleText),
@@ -353,12 +360,6 @@ export function SlideCanvas({
           ) : (
             <>
               <div style={{ flex: 1, minWidth: 0 }}>
-                {/* TODO(PR-DS-05): Thêm code_spotlight, io_trace, flow_diagram, complexity_chips
-                    vào ElementRenderer. */}
-                {/* TODO(PR-DS-06): Thêm stat_cards, timeline_strip, cause_effect_matrix,
-                    source_quote. */}
-                {/* TODO(PR-DS-07): Thêm khối Ngoại ngữ và khối dùng chung; đủ 19 case trong
-                    ElementRenderer. */}
                 {/* Formula Block (STEM) */}
                 {slide.formula_latex && (
                   <div
@@ -449,6 +450,9 @@ export function SlideCanvas({
                         bodyPx={bodyPx}
                         bodyTextPx={bodyTextPx}
                         contentWidth={contentWidth}
+                        showCitations={showCitations}
+                        revealAnswer={revealAnswer && answerRevealed(motion)}
+                        getStepProgress={motion?.getStepProgress}
                         renderFormulaHtml={renderFormulaHtml}
                       />
                     ))}
