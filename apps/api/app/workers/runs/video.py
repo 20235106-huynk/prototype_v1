@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+from collections.abc import Sequence
 from typing import Any
 from uuid import UUID
 
@@ -15,6 +16,7 @@ from app.domains.lectures.narration import voice_slide
 from app.domains.lectures.runs import FINISHED_STATUSES
 from app.domains.lectures.schemas import RenderOptions, VideoCustomization
 from app.domains.lectures.video_files import video_file_key
+from app.domains.pronunciations.text import PronunciationEntry, deserialize_pronunciations
 from app.media import (
     FFmpegVideoAssembler,
     RemotionClient,
@@ -84,7 +86,12 @@ async def _mark_voiced(job_id: UUID) -> None:
 
 
 async def voice_all_slides(
-    job: LectureJob, deck: SlideDeckSpec, options: VideoCustomization, *, language: str
+    job: LectureJob,
+    deck: SlideDeckSpec,
+    options: VideoCustomization,
+    *,
+    language: str,
+    pronunciations: Sequence[PronunciationEntry] = (),
 ) -> list[tuple[bytes, str]]:
     """Đọc giọng cho mọi slide, dùng lại đoạn đã có. Trả (âm thanh, đuôi file) từng slide."""
     sem = asyncio.Semaphore(MAX_MEDIA_CONCURRENCY)
@@ -109,6 +116,7 @@ async def voice_all_slides(
                 language=language,
                 speech_rate=options.speech_rate,
                 before_tts=mark_once,
+                pronunciations=pronunciations,
             )
         slide.captions = spoken.captions
         # Tối thiểu 2 giây, như renderer, để mốc chapters khớp với video.
@@ -170,6 +178,7 @@ async def run_video(ctx: dict[str, Any], job_id: str) -> str:
         job = await db.get_one(LectureJob, UUID(job_id))
         lecture = await db.get_one(Lecture, job.lecture_id)
         language = job.run_input.get("language", lecture.language)
+        pronunciations = deserialize_pronunciations((job.run_input or {}).get("pronunciations"))
         deck = SlideDeckSpec.model_validate(job.deck_snapshot)
         visible = video_slides(deck)
         if not visible:
@@ -187,7 +196,9 @@ async def run_video(ctx: dict[str, Any], job_id: str) -> str:
         await update_progress(
             db, job, LectureJobStatus.SYNTHESIZING_AUDIO, 10, "Đang đọc giọng..."
         )
-    audio = await voice_all_slides(job, video_deck, options.video, language=language)
+    audio = await voice_all_slides(
+        job, video_deck, options.video, language=language, pronunciations=pronunciations
+    )
 
     async with AsyncSessionLocal() as db:
         await update_progress(

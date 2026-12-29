@@ -2,6 +2,8 @@
 
 import hashlib
 import json
+import unicodedata
+from collections.abc import Sequence
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,6 +12,8 @@ from app.domains.lectures.models import Lecture
 from app.domains.lectures.schemas import OutlineSection, RenderOptions
 from app.domains.materials.indexer import MaterialIndexer
 from app.domains.materials.models import LearningMaterial, MaterialSection
+from app.domains.pronunciations.text import PronunciationEntry, make_pronunciation_rewriter
+from app.media.captions import sentences_for_tts
 from app.media.slide_spec import (
     DEFAULT_PAUSE_SEC,
     SlideDeckSpec,
@@ -73,7 +77,32 @@ def slides_source_hash(outline_json: list[dict[str, Any]]) -> str:
     return _digest([OutlineSection.model_validate(s).model_dump() for s in outline_json])
 
 
-def video_input_hash(deck: SlideDeckSpec, options: RenderOptions, language: str) -> str:
+def rewritten_spoken_sentences(
+    script: str,
+    language: str = "vi",
+    pronunciations: Sequence[PronunciationEntry] = (),
+) -> list[str] | None:
+    """Danh sách câu sau khi áp cách đọc, hoặc None nếu không làm đổi chữ nào."""
+    rewriter = make_pronunciation_rewriter(pronunciations)
+    if rewriter is None:
+        return None
+    base_pairs = sentences_for_tts(script, language)
+    if not base_pairs:
+        return None
+    rewritten_pairs = sentences_for_tts(script, language, rewrite=rewriter)
+    base_spoken = [unicodedata.normalize("NFC", spoken) for _, spoken in base_pairs]
+    rewritten_spoken = [unicodedata.normalize("NFC", spoken) for _, spoken in rewritten_pairs]
+    if rewritten_spoken == base_spoken:
+        return None
+    return rewritten_spoken
+
+
+def video_input_hash(
+    deck: SlideDeckSpec,
+    options: RenderOptions,
+    language: str,
+    pronunciations: Sequence[PronunciationEntry] = (),
+) -> str:
     """Dấu vết của mọi thứ thấy và nghe được trong video; khác đi thì video đã cũ.
 
     Không gồm ghi chú đứng lớp, kết quả đối chiếu và gợi ý hình. Thêm thứ mới vào SlideCanvas thì
@@ -91,6 +120,10 @@ def video_input_hash(deck: SlideDeckSpec, options: RenderOptions, language: str)
             "citations": slide.source_citations if options.slide.show_citations else [],
             "narration": slide.narration_script,
         }
+        if rewritten := rewritten_spoken_sentences(
+            slide.narration_script, language, pronunciations
+        ):
+            entry["spoken_narration"] = rewritten
         if drawn := visible_elements(slide):
             entry["elements"] = [el.model_dump(mode="json") for el in drawn]
         if (pause := effective_pause_sec(slide)) != DEFAULT_PAUSE_SEC:

@@ -21,6 +21,7 @@ from app.domains.lectures.schemas import (
     LectureSummary,
     LectureVideo,
     RenderOptions,
+    SlideUncheckedTerms,
     SourceSection,
 )
 from app.domains.lectures.source import (
@@ -30,6 +31,8 @@ from app.domains.lectures.source import (
     video_input_hash,
 )
 from app.domains.lectures.standards_check import find_missing_inputs, find_missing_outputs
+from app.domains.pronunciations.service import load_user_pronunciations
+from app.domains.pronunciations.text import find_unusual_terms
 from app.media.slide_spec import SlideDeckSpec, video_slides
 from app.media.slide_urls import fill_media_urls
 
@@ -104,6 +107,15 @@ async def to_lecture_detail(
     if summary.active_run:
         typical_seconds = await typical_run_seconds(db, summary.active_run.kind)
     shown_in_video = video_slides(deck) if deck else []
+    pronunciations = (
+        await load_user_pronunciations(db, lecture.user_id) if deck is not None else []
+    )
+    unchecked_terms = [
+        SlideUncheckedTerms(slide_id=slide.slide_id, terms=terms)
+        for slide in shown_in_video
+        if slide.narration_script
+        and (terms := find_unusual_terms(slide.narration_script, pronunciations))
+    ]
     return LectureDetail(
         **summary.model_dump(),
         source_sections=[SourceSection.model_validate(section) for section in sections],
@@ -129,7 +141,8 @@ async def to_lecture_detail(
         latest_video=latest_video,
         video_outdated=video_run is not None
         and deck is not None
-        and video_run.input_hash != video_input_hash(deck, options, lecture.language),
+        and video_run.input_hash
+        != video_input_hash(deck, options, lecture.language, pronunciations),
         missing_narration_slide_ids=[
             slide.slide_id for slide in shown_in_video if not slide.narration_script
         ],
@@ -141,6 +154,7 @@ async def to_lecture_detail(
             for slide in shown_in_video
             if UNREADABLE_MARKS.search(slide.narration_script)
         ],
+        unchecked_terms=unchecked_terms,
         narration_previews_left=free_previews_left(owner),
         share_token=lecture.share_token,
         missing_inputs=missing_inputs,

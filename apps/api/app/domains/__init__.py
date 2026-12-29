@@ -27,6 +27,8 @@ from app.domains.lectures.models import (
 from app.domains.lectures.routes_packs import packs_router
 from app.domains.materials.models import LearningMaterial, MaterialImage, MaterialSection
 from app.domains.materials.router import materials_router
+from app.domains.pronunciations.models import Pronunciation
+from app.domains.pronunciations.router import pronunciations_router
 
 api_router = APIRouter()
 api_router.include_router(auth_router)
@@ -37,6 +39,7 @@ api_router.include_router(materials_router)
 api_router.include_router(elements_router)
 api_router.include_router(admin_elements_router)
 api_router.include_router(curricula_router)
+api_router.include_router(pronunciations_router)
 for routes in (routes_lecture, routes_outline, routes_slides, routes_video, routes_share):
     api_router.include_router(routes.router)
 
@@ -57,6 +60,7 @@ __all__ = [
     "LectureStatus",
     "MaterialImage",
     "MaterialSection",
+    "Pronunciation",
     "RunKind",
     "User",
     "UserRole",

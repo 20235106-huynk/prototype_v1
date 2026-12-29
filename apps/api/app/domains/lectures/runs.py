@@ -5,6 +5,7 @@ Tên job trong hàng đợi là `run_<kind>` (xem app/workers/runs/).
 """
 
 import logging
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
@@ -35,6 +36,8 @@ from app.domains.lectures.source import lesson_sections, video_input_hash
 from app.domains.lectures.video_update import plan_video_update, slides_without_fresh_narration
 from app.domains.materials.models import IndexingStatus, LearningMaterial
 from app.domains.materials.parser import pages_in, to_ranges
+from app.domains.pronunciations.service import load_user_pronunciations
+from app.domains.pronunciations.text import PronunciationEntry, serialize_pronunciations
 from app.media.remotion_client import RemotionClient
 from app.media.slide_spec import SlideDeckSpec, video_slides
 
@@ -137,7 +140,12 @@ def _video_options(run_input: dict[str, Any] | None) -> VideoCustomization:
     return VideoCustomization.model_validate((run_input or {}).get("video", {}))
 
 
-async def _run_cost(db: AsyncSession, lecture: Lecture, job: LectureJob) -> int:
+async def _run_cost(
+    db: AsyncSession,
+    lecture: Lecture,
+    job: LectureJob,
+    pronunciations: Sequence[PronunciationEntry] = (),
+) -> int:
     """Phí của lần chạy, tính cùng cách với /estimate.
 
     Gọi khi đang khóa dòng user, để các yêu cầu cùng lúc không cùng dùng lượt miễn phí cuối.
@@ -153,10 +161,18 @@ async def _run_cost(db: AsyncSession, lecture: Lecture, job: LectureJob) -> int:
         case RunKind.IMAGE:
             return settings.COST_IMAGE_PER_SLIDE * len(job.run_input["prompts"])
         case RunKind.VIDEO:
-            return video_cost(await plan_video_update(db, lecture, _video_options(job.run_input)))
+            return video_cost(
+                await plan_video_update(
+                    db, lecture, _video_options(job.run_input), pronunciations
+                )
+            )
 
 
-def _snapshot_video_input(job: LectureJob, lecture: Lecture) -> None:
+def _snapshot_video_input(
+    job: LectureJob,
+    lecture: Lecture,
+    pronunciations: Sequence[PronunciationEntry] = (),
+) -> None:
     """Chụp slide và tùy chọn vào lần chạy, để sửa bài trong lúc dựng không ảnh hưởng video."""
     deck = SlideDeckSpec.model_validate(lecture.deck_json)
     if not video_slides(deck):
@@ -174,8 +190,11 @@ def _snapshot_video_input(job: LectureJob, lecture: Lecture) -> None:
     options.video = _video_options(job.run_input)
     job.deck_snapshot = lecture.deck_json
     job.render_options = options.model_dump(mode="json")
-    job.run_input = (job.run_input or {}) | {"language": lecture.language}
-    job.input_hash = video_input_hash(deck, options, lecture.language)
+    job.run_input = (job.run_input or {}) | {
+        "language": lecture.language,
+        "pronunciations": serialize_pronunciations(pronunciations),
+    }
+    job.input_hash = video_input_hash(deck, options, lecture.language, pronunciations)
 
 
 async def start_run(
@@ -249,9 +268,14 @@ async def _charge_and_add(db: AsyncSession, job: LectureJob, expected_cost: int 
         raise conflict("not_ready", missing)
 
     job.user_id = lecture.user_id
-    job.credit_cost = cost = await _run_cost(db, lecture, job)
+    pronunciations: list[PronunciationEntry] = (
+        await load_user_pronunciations(db, lecture.user_id)
+        if job.kind == RunKind.VIDEO
+        else []
+    )
+    job.credit_cost = cost = await _run_cost(db, lecture, job, pronunciations)
     if job.kind == RunKind.VIDEO:
-        _snapshot_video_input(job, lecture)
+        _snapshot_video_input(job, lecture, pronunciations)
     check_expected_cost(cost, expected_cost)
     db.add(job)
     await db.flush()

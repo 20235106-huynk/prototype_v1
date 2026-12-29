@@ -3,6 +3,7 @@
 import logging
 import math
 import re
+from collections.abc import Callable
 from typing import Any
 
 from app.media.slide_spec import Caption
@@ -100,7 +101,12 @@ def split_sentences(script: str) -> list[str]:
     return _merge_short(raw_sentences)
 
 
-def sentences_for_tts(script: str, language: str = "vi") -> list[tuple[str, str]]:
+def sentences_for_tts(
+    script: str,
+    language: str = "vi",
+    *,
+    rewrite: Callable[[str], str] | None = None,
+) -> list[tuple[str, str]]:
     """Trả về cặp (câu gốc, câu đã chuẩn hóa). Tách câu làm đổi kết quả chuẩn hóa thì giữ cả đoạn."""
     whole_spoken = normalize_for_tts(script, language)
     if not whole_spoken:
@@ -114,7 +120,9 @@ def sentences_for_tts(script: str, language: str = "vi") -> list[tuple[str, str]
         return []
     joined_spoken = " ".join(spoken for _, spoken in pairs)
     if joined_spoken.split() != whole_spoken.split():
-        return [(script.strip(), whole_spoken)]
+        pairs = [(script.strip(), whole_spoken)]
+    if rewrite is not None:
+        return [(raw, rewrite(spoken)) for raw, spoken in pairs]
     return pairs
 
 
