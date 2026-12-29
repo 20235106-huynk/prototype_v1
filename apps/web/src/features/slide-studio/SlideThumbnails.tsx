@@ -147,9 +147,9 @@ export function SlideThumbnails({
               }}
               className={`group flex w-40 shrink-0 flex-col rounded-xl border transition-colors lg:w-full ${
                 isSelected
-                  ? "border-brand bg-brand-subtle"
+                  ? "border-brand-text bg-brand-subtle"
                   : "border-border bg-surface-elevated hover:border-border-strong"
-              } ${isDropTarget ? "ring-2 ring-brand" : ""} ${
+              } ${isDropTarget ? "ring-2 ring-brand-text" : ""} ${
                 dragIndex === idx ? "opacity-60" : ""
               }`}
             >
@@ -175,7 +175,7 @@ export function SlideThumbnails({
                   aria-current={isSelected ? "true" : undefined}
                   onClick={() => onSelect(s.slide_id, idx)}
                   onKeyDown={(e) => handleKeyDown(e, idx)}
-                  className="min-w-0 flex-1 cursor-pointer rounded-t-xl px-2.5 py-2 text-left before:absolute before:inset-0 before:content-[''] focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                  className="min-w-0 flex-1 cursor-pointer rounded-t-xl px-2.5 py-2 text-left before:absolute before:inset-0 before:content-[''] focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-text"
                 >
                   <span
                     className={`block truncate text-xs font-semibold ${

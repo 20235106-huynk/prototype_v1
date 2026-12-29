@@ -80,7 +80,7 @@ export function SceneList({
               role="listitem"
               className={`relative flex w-44 shrink-0 flex-col rounded-xl border transition-colors lg:w-full ${
                 isSelected
-                  ? "border-brand bg-brand-subtle"
+                  ? "border-brand-text bg-brand-subtle"
                   : "border-border bg-surface-elevated hover:border-border-strong"
               } ${slide.hidden_from_video ? "opacity-70" : ""}`}
             >
@@ -103,7 +103,7 @@ export function SceneList({
                 type="button"
                 aria-current={isSelected ? "true" : undefined}
                 onClick={() => onSelect(slide.slide_id)}
-                className="min-w-0 flex-1 cursor-pointer rounded-xl px-2.5 py-2 text-left before:absolute before:inset-0 before:content-[''] focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                className="min-w-0 flex-1 cursor-pointer rounded-xl px-2.5 py-2 text-left before:absolute before:inset-0 before:content-[''] focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-text"
               >
                 <span className="flex items-center justify-between gap-2">
                   <span

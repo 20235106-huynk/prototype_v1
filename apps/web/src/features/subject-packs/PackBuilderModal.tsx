@@ -322,7 +322,7 @@ export function PackBuilderModal({
                         onClick={() => toggleLayout(layoutKey)}
                         className={`cursor-pointer rounded-lg border px-2.5 py-1 text-xs transition-all ${
                           active
-                            ? "border-brand bg-brand-subtle font-medium text-brand-text"
+                            ? "border-brand-text bg-brand-subtle font-medium text-brand-text"
                             : "border-border bg-canvas-subtle text-fg-muted hover:text-fg"
                         }`}
                       >

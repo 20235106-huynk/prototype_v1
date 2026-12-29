@@ -4,7 +4,7 @@ type BadgeVariant = "neutral" | "brand" | "accent" | "success" | "warning" | "da
 
 const BADGE_CLASSES: Record<BadgeVariant, string> = {
   neutral: "bg-surface-muted text-fg-secondary border-border",
-  brand: "bg-brand-subtle text-brand-text border-brand/30",
+  brand: "bg-brand-subtle text-brand-text border-brand-text/30",
   accent: "bg-accent-subtle text-accent-text border-accent/30",
   success: "bg-success-subtle text-success border-success/30",
   warning: "bg-warning-subtle text-warning border-warning/30",

@@ -20,7 +20,7 @@ export function Progress({
       className={`h-2.5 w-full overflow-hidden rounded-full bg-surface-muted ${className}`}
     >
       <div
-        className="h-full rounded-full bg-gradient-to-r from-brand to-accent transition-all duration-300"
+        className="h-full rounded-full bg-brand-text transition-all duration-300"
         style={{ width: `${clamped}%` }}
       />
     </div>

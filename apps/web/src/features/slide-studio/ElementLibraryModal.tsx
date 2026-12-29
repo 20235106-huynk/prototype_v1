@@ -300,7 +300,7 @@ function ElementLibraryDialog({
                       aria-label={`Dùng hình ${item.title}`}
                       disabled={pickingId !== null}
                       onClick={() => void handleSelect(item.id)}
-                      className="group flex min-w-0 cursor-pointer flex-col gap-2 rounded-xl border border-border bg-surface p-2 text-left transition-colors hover:border-brand focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 disabled:cursor-not-allowed disabled:opacity-60"
+                      className="group flex min-w-0 cursor-pointer flex-col gap-2 rounded-xl border border-border bg-surface p-2 text-left transition-colors hover:border-brand-text focus-visible:border-brand-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-text/40 disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       <div
                         style={CHECKERBOARD_STYLE}

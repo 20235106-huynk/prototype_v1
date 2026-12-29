@@ -2,6 +2,8 @@
 
 /*
  * Semantic color & elevation tokens for Light and Dark modes.
+ * Vàng `brand` chỉ dùng làm nền, luôn đi với chữ `fg-on-brand`: trên nền trắng nó gần như không
+ * thấy được. Chữ, viền và dấu chọn dùng `brand-text` (navy ở nền sáng, vàng ở nền tối).
  * Mapped to Tailwind v4 utility classes (`bg-canvas`, `bg-surface`, `text-fg`, etc.) below.
  */
 
@@ -9,37 +11,37 @@
 [data-theme="light"] {
   color-scheme: light;
 
-  --ds-canvas: #f8fafc;
-  --ds-canvas-subtle: #f1f5f9;
+  --ds-canvas: #f1f5f9;
+  --ds-canvas-subtle: #f8fafc;
   --ds-surface: #ffffff;
   --ds-surface-elevated: #ffffff;
   --ds-surface-muted: #f1f5f9;
   --ds-surface-inset: #e2e8f0;
 
-  --ds-fg: #0f172a;
+  --ds-fg: #020617;
   --ds-fg-secondary: #334155;
-  --ds-fg-muted: #64748b;
-  --ds-fg-on-brand: #ffffff;
+  --ds-fg-muted: #475569;
+  --ds-fg-on-brand: #1e164e;
 
   --ds-border: #e2e8f0;
-  --ds-border-strong: #cbd5e1;
-  --ds-ring: rgba(2, 132, 199, 0.35);
+  --ds-border-strong: #94a3b8;
+  --ds-ring: #64748b;
 
-  --ds-brand: #0284c7;
-  --ds-brand-hover: #0369a1;
-  --ds-brand-subtle: #e0f2fe;
-  --ds-brand-text: #0369a1;
+  --ds-brand: #ffd60a;
+  --ds-brand-hover: #ffd60ae5;
+  --ds-brand-subtle: #fff7cc;
+  --ds-brand-text: #1e164e;
 
-  --ds-accent: #4f46e5;
-  --ds-accent-subtle: #eef2ff;
-  --ds-accent-text: #4338ca;
+  --ds-accent: #2563eb;
+  --ds-accent-subtle: #dbeafe;
+  --ds-accent-text: #1d4ed8;
 
-  --ds-success: #059669;
-  --ds-success-subtle: #d1fae5;
-  --ds-warning: #d97706;
-  --ds-warning-subtle: #fef3c7;
-  --ds-danger: #e11d48;
-  --ds-danger-subtle: #ffe4e6;
+  --ds-success: #166534;
+  --ds-success-subtle: #dcfce7;
+  --ds-warning: #9a3412;
+  --ds-warning-subtle: #ffedd5;
+  --ds-danger: #b91c1c;
+  --ds-danger-subtle: #fee2e2;
 
   --ds-shadow-sm: 0 1px 2px 0 rgba(15, 23, 42, 0.05);
   --ds-shadow-md: 0 8px 24px -4px rgba(15, 23, 42, 0.08), 0 2px 6px -1px rgba(15, 23, 42, 0.04);
@@ -57,33 +59,33 @@
   --ds-canvas-subtle: #090d16;
   --ds-surface: #0f172a;
   --ds-surface-elevated: #1e293b;
-  --ds-surface-muted: #162033;
+  --ds-surface-muted: #1e293b;
   --ds-surface-inset: #020617;
 
   --ds-fg: #f8fafc;
   --ds-fg-secondary: #cbd5e1;
   --ds-fg-muted: #94a3b8;
-  --ds-fg-on-brand: #020617;
+  --ds-fg-on-brand: #1e164e;
 
-  --ds-border: #1e293b;
-  --ds-border-strong: #334155;
-  --ds-ring: rgba(56, 189, 248, 0.35);
+  --ds-border: #334155;
+  --ds-border-strong: #64748b;
+  --ds-ring: #94a3b8;
 
-  --ds-brand: #38bdf8;
-  --ds-brand-hover: #7dd3fc;
-  --ds-brand-subtle: rgba(56, 189, 248, 0.14);
-  --ds-brand-text: #38bdf8;
+  --ds-brand: #ffd60a;
+  --ds-brand-hover: #ffd60ae5;
+  --ds-brand-subtle: rgba(255, 214, 10, 0.14);
+  --ds-brand-text: #ffd60a;
 
-  --ds-accent: #818cf8;
-  --ds-accent-subtle: rgba(129, 140, 248, 0.14);
-  --ds-accent-text: #a5b4fc;
+  --ds-accent: #60a5fa;
+  --ds-accent-subtle: rgba(96, 165, 250, 0.14);
+  --ds-accent-text: #93c5fd;
 
-  --ds-success: #34d399;
-  --ds-success-subtle: rgba(52, 211, 153, 0.14);
-  --ds-warning: #fbbf24;
-  --ds-warning-subtle: rgba(251, 191, 36, 0.14);
-  --ds-danger: #fb7185;
-  --ds-danger-subtle: rgba(251, 113, 133, 0.14);
+  --ds-success: #4ade80;
+  --ds-success-subtle: rgba(74, 222, 128, 0.14);
+  --ds-warning: #fb923c;
+  --ds-warning-subtle: rgba(251, 146, 60, 0.14);
+  --ds-danger: #f87171;
+  --ds-danger-subtle: rgba(248, 113, 113, 0.14);
 
   --ds-shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.35);
   --ds-shadow-md: 0 10px 30px -6px rgba(0, 0, 0, 0.5);
@@ -137,7 +139,7 @@
   }
 
   *:focus-visible {
-    outline: 2px solid var(--ds-brand);
+    outline: 2px solid var(--ds-ring);
     outline-offset: 2px;
   }
 }

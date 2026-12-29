@@ -56,7 +56,7 @@ export function MaterialSource({
             <label
               key={option.id}
               className={`flex cursor-pointer items-center gap-2 rounded-xl border px-4 py-3 text-base text-fg ${
-                mode === option.id ? "border-brand bg-brand-subtle" : "border-border bg-surface"
+                mode === option.id ? "border-brand-text bg-brand-subtle" : "border-border bg-surface"
               }`}
             >
               <input
@@ -66,7 +66,7 @@ export function MaterialSource({
                 onChange={() => setMode(option.id)}
                 // Enter trên ô chọn sẽ gửi cả form, nên chặn lại.
                 onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
-                className="h-5 w-5 accent-[var(--ds-brand)]"
+                className="h-5 w-5 accent-brand-text"
               />
               {option.label}
             </label>

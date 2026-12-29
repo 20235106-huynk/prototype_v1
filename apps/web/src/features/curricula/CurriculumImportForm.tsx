@@ -67,7 +67,7 @@ export function CurriculumImportForm({
                 // Ô chọn file được dựng lại trống, nên bỏ file đã chọn.
                 setFile(undefined);
               }}
-              className="accent-[var(--ds-brand)]"
+              className="accent-brand-text"
             />
             {option.label}
           </label>

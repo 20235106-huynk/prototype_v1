@@ -307,7 +307,7 @@ export function ScenePreview({
       data-scene-preview="true"
       tabIndex={0}
       onKeyDown={handleKeyDown}
-      className="space-y-3 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
+      className="space-y-3 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-brand-text/60"
     >
       <div className="overflow-hidden rounded-xl border border-border bg-black">
         <ScenePreviewPlayer
@@ -345,7 +345,7 @@ export function ScenePreview({
           disabled={!isReady}
           onChange={(event) => seekToFrame(Number(event.target.value))}
           aria-label="Thanh tua video"
-          className="flex-1 cursor-pointer accent-brand disabled:cursor-not-allowed disabled:opacity-50"
+          className="flex-1 cursor-pointer accent-brand-text disabled:cursor-not-allowed disabled:opacity-50"
         />
 
         <span className="min-w-[5.5rem] text-right text-xs tabular-nums text-fg-secondary">

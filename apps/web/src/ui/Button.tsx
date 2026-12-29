@@ -13,21 +13,21 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
     "bg-brand text-fg-on-brand hover:bg-brand-hover shadow-sm font-semibold",
   secondary:
-    "bg-surface-elevated text-fg border border-border hover:border-border-strong",
+    "bg-surface text-fg border border-border font-medium hover:bg-surface-muted",
   outline:
-    "bg-transparent text-brand-text border border-brand/50 hover:bg-brand-subtle",
+    "bg-transparent text-brand-text border border-brand-text/50 hover:bg-brand-subtle",
   ghost:
-    "bg-transparent text-fg-secondary hover:bg-surface-muted hover:text-fg",
+    "bg-transparent text-fg-secondary font-medium hover:bg-surface-muted hover:text-fg",
   success:
-    "bg-success text-slate-950 hover:opacity-90 font-semibold shadow-sm",
+    "bg-success text-canvas hover:opacity-90 font-semibold shadow-sm",
   danger:
     "bg-danger-subtle text-danger border border-danger/40 hover:bg-danger/20",
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
   sm: "px-3 py-1.5 text-xs rounded-lg gap-1.5",
-  md: "px-4 py-2 text-sm rounded-xl gap-2",
-  lg: "px-6 py-2.5 text-sm rounded-xl gap-2.5",
+  md: "px-4 py-2 text-sm rounded-lg gap-2",
+  lg: "px-6 py-2.5 text-sm rounded-lg gap-2.5",
 };
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
