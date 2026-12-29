@@ -488,6 +488,7 @@ class LectureVideo(BaseModel):
     job_id: UUID
     video_url: str
     created_at: datetime
+    chapters: list[VideoChapter] = Field(default_factory=list)
 
 
 class SourceSection(BaseModel):

@@ -21,8 +21,7 @@ import {
   totalTimelineFrames,
   type SceneSegment,
 } from "@lecture/design-system/video/timeline";
-import { Button } from "@/ui";
-import { FRAME_AREA, FRAME_SIZE } from "./frame-classes";
+import { PlayerShell } from "./PlayerShell";
 import { remapFrameForTimeline } from "./preview-frame";
 
 const ScenePreviewPlayer = dynamic(() => import("./ScenePreviewPlayer"), {
@@ -39,13 +38,8 @@ export interface ScenePreviewProps {
    * nên khung gần như trống.
    */
   renderPoster?: (slideId: string) => React.ReactNode;
-}
-
-function formatTime(seconds: number): string {
-  const safe = Math.max(0, Math.floor(seconds));
-  const minutes = Math.floor(safe / 60);
-  const secs = safe % 60;
-  return `${String(minutes).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  /** Hình nhỏ của cảnh, hiện khi trỏ vào thanh thời gian. */
+  renderThumbnail?: (slideId: string) => React.ReactNode;
 }
 
 /**
@@ -56,6 +50,7 @@ export function ScenePreview({
   options = DEFAULT_RENDER_OPTIONS,
   onBeforePlay,
   renderPoster,
+  renderThumbnail,
 }: ScenePreviewProps) {
   const playerRef = useRef<PlayerRef | null>(null);
   const activeSlideIdRef = useRef<string | null>(null);
@@ -73,6 +68,15 @@ export function ScenePreview({
   const totalFrames = useMemo(
     () => totalTimelineFrames(segments),
     [segments]
+  );
+  const scenes = useMemo(
+    () =>
+      segments.map((segment) => ({
+        title: deck.slides[segment.index].title,
+        start: segment.from / DEFAULT_FPS,
+        end: segment.endFrame / DEFAULT_FPS,
+      })),
+    [segments, deck.slides]
   );
   const prevSegmentsRef = useRef<SceneSegment[]>(segments);
   const currentFrameRef = useRef(0);
@@ -173,58 +177,6 @@ export function ScenePreview({
     setIsPlaying(false);
   }, []);
 
-  const handleKeyDown = useCallback(
-    (event: React.KeyboardEvent<HTMLDivElement>) => {
-      if (!isReadyRef.current) return;
-      const target = event.target as HTMLElement | null;
-      const tag = target?.tagName;
-      // Bỏ qua khi con trỏ đang ở ô nhập liệu hoặc nút để tránh bấm Space phát rồi dừng ngay.
-      if (
-        tag === "INPUT" ||
-        tag === "TEXTAREA" ||
-        tag === "SELECT" ||
-        tag === "BUTTON" ||
-        target?.isContentEditable
-      ) {
-        return;
-      }
-
-      if (event.key === " " || event.code === "Space" || event.key.toLowerCase() === "k") {
-        event.preventDefault();
-        togglePlay();
-        return;
-      }
-
-      if (event.key === "ArrowLeft") {
-        event.preventDefault();
-        const step = event.shiftKey ? 5 * DEFAULT_FPS : DEFAULT_FPS;
-        const base = playerRef.current?.getCurrentFrame() ?? currentFrame;
-        seekToFrame(base - step);
-        return;
-      }
-
-      if (event.key === "ArrowRight") {
-        event.preventDefault();
-        const step = event.shiftKey ? 5 * DEFAULT_FPS : DEFAULT_FPS;
-        const base = playerRef.current?.getCurrentFrame() ?? currentFrame;
-        seekToFrame(base + step);
-        return;
-      }
-
-      if (event.key === "Home") {
-        event.preventDefault();
-        seekToFrame(0);
-        return;
-      }
-
-      if (event.key === "End") {
-        event.preventDefault();
-        seekToFrame(totalFrames - 1);
-      }
-    },
-    [currentFrame, seekToFrame, togglePlay, totalFrames]
-  );
-
   const posterScene =
     renderPoster && !isPlaying
       ? segments.find((segment) => segment.from === currentFrame)
@@ -241,18 +193,20 @@ export function ScenePreview({
     );
   }
 
-  const maxFrame = Math.max(0, totalFrames - 1);
-  const displayFrame = Math.min(currentFrame, maxFrame);
-
   return (
-    <div
-      data-scene-preview="true"
-      tabIndex={0}
-      onKeyDown={handleKeyDown}
-      className="flex flex-col gap-2 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-brand-text/60 lg:min-h-[10.5rem] lg:flex-1"
-    >
-      <div className={FRAME_AREA}>
-        <div className={`relative overflow-hidden rounded-xl border border-border bg-surface-muted ${FRAME_SIZE}`}>
+    <div data-scene-preview="true" className="flex flex-col lg:min-h-56 lg:flex-1">
+      <PlayerShell
+        scenes={scenes}
+        time={currentFrame / DEFAULT_FPS}
+        playing={isPlaying}
+        ready={isReady}
+        onToggle={togglePlay}
+        onSeek={(seconds) => seekToFrame(seconds * DEFAULT_FPS)}
+        renderThumbnail={
+          renderThumbnail && ((index) => renderThumbnail(segments[index].slideId))
+        }
+      >
+        <div className="relative">
           {posterScene && (
             <div aria-hidden="true" inert className="pointer-events-none absolute inset-0 z-10">
               {renderPoster?.(posterScene.slideId)}
@@ -273,34 +227,7 @@ export function ScenePreview({
             onEnded={handleEnded}
           />
         </div>
-      </div>
-
-      <div className="flex items-center gap-3 rounded-xl border border-border bg-surface-elevated px-3 py-1.5">
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          disabled={!isReady}
-          onClick={togglePlay}
-        >
-          {isPlaying ? "Tạm dừng" : "Phát"}
-        </Button>
-
-        <input
-          type="range"
-          min={0}
-          max={maxFrame}
-          value={displayFrame}
-          disabled={!isReady}
-          onChange={(event) => seekToFrame(Number(event.target.value))}
-          aria-label="Thanh tua video"
-          className="min-w-0 flex-1 cursor-pointer accent-brand-text disabled:cursor-not-allowed disabled:opacity-50"
-        />
-
-        <span className="min-w-[5.5rem] text-right text-xs tabular-nums text-fg-secondary">
-          {formatTime(displayFrame / DEFAULT_FPS)} / {formatTime(totalFrames / DEFAULT_FPS)}
-        </span>
-      </div>
+      </PlayerShell>
     </div>
   );
 }

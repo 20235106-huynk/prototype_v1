@@ -1,10 +1,13 @@
 "use client";
 
 /** Phát video bằng URL có hạn. Hết hạn giữa chừng thì xin URL mới và phát tiếp đúng chỗ. */
-import React, { useImperativeHandle, useRef, useState } from "react";
+import React, { useEffect, useImperativeHandle, useRef, useState } from "react";
+import type { VideoChapter } from "@lecture/design-system";
 import { errorMessage } from "@/lib/api/base";
 import { SharedVideoError } from "@/lib/api/share";
 import { Alert, RetryButton } from "@/ui";
+import { PlayerShell } from "./PlayerShell";
+import { scenesFromChapters } from "./player-time";
 
 /** Phát được chừng này giây sau khi xin URL mới thì coi là file không hỏng. */
 const HEALTHY_SECONDS = 5;
@@ -16,6 +19,11 @@ export interface VideoPlayerProps {
   /** Tốc độ vừa đổi, qua `setRate` hoặc menu có sẵn của trình duyệt. */
   onRateChange?: (rate: number) => void;
   handle?: React.Ref<VideoPlayerHandle>;
+  /**
+   * Mốc các phần: có thì dùng khung điều khiển riêng, chia thanh thời gian theo cảnh.
+   * Trang học sinh bỏ trống để giữ nút có sẵn của trình duyệt, chắc chắn chạy được trong Zalo.
+   */
+  chapters?: readonly VideoChapter[];
 }
 
 export interface VideoPlayerHandle {
@@ -29,16 +37,30 @@ export function VideoPlayer({
   getFreshUrl,
   onRateChange,
   handle,
+  chapters,
 }: VideoPlayerProps) {
   const [source, setSource] = useState({ url: initialUrl, attempt: 0 });
   const [failure, setFailure] = useState({ message: "", waitSeconds: 0 });
   const videoRef = useRef<HTMLVideoElement>(null);
+  const [playing, setPlaying] = useState(false);
+  const [time, setTime] = useState(0);
+  const [duration, setDuration] = useState(0);
   /** Chỗ cần phát tiếp, giữ tới khi video mới mở được. */
   const resume = useRef({ time: 0, playing: false });
   /** Tốc độ người xem đang dùng, để đặt lại khi phải tạo lại thẻ video. */
   const rate = useRef(1);
   /** Mốc để đếm HEALTHY_SECONDS sau lần tự xin URL gần nhất; null là được tự xin tiếp. */
   const refreshedAt = useRef<number | null>(null);
+
+  // Sự kiện timeupdate chỉ có khoảng 4 lần mỗi giây, nên lúc phát thì đọc theo từng khung hình.
+  useEffect(() => {
+    if (!chapters || !playing) return;
+    let request = requestAnimationFrame(function follow() {
+      if (videoRef.current) setTime(videoRef.current.currentTime);
+      request = requestAnimationFrame(follow);
+    });
+    return () => cancelAnimationFrame(request);
+  }, [chapters, playing]);
 
   const fail = (message: string, waitSeconds = 0) => setFailure({ message, waitSeconds });
 
@@ -89,6 +111,7 @@ export function VideoPlayer({
     const { time, playing } = resume.current;
     resume.current = { time: 0, playing: false };
     video.playbackRate = rate.current;
+    setDuration(video.duration);
     if (time > 0) video.currentTime = time;
     // Trình duyệt có thể chặn tự phát; khi đó người xem bấm phát.
     if (playing) video.play().catch(() => {});
@@ -106,24 +129,61 @@ export function VideoPlayer({
     onRateChange?.(video.playbackRate);
   };
 
+  const toggle = () => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (video.paused) video.play().catch(() => {});
+    else video.pause();
+  };
+
+  const seek = (seconds: number) => {
+    if (!videoRef.current) return;
+    videoRef.current.currentTime = seconds;
+    setTime(seconds);
+  };
+
+  const video = (
+    <video
+      // Tạo lại thẻ video ở mỗi lần thử, kể cả khi URL mới trùng URL cũ.
+      key={source.attempt}
+      ref={videoRef}
+      src={source.url}
+      onError={(event) => {
+        setPlaying(false);
+        setDuration(0);
+        handleError(event.currentTarget);
+      }}
+      onLoadedMetadata={(event) => handleLoaded(event.currentTarget)}
+      onTimeUpdate={(event) => handleTimeUpdate(event.currentTarget)}
+      onSeeked={(event) => setTime(event.currentTarget.currentTime)}
+      onPlay={() => setPlaying(true)}
+      onPause={() => setPlaying(false)}
+      onRateChange={(event) => handleRateChange(event.currentTarget)}
+      controls={!chapters}
+      // Điện thoại: phát ngay trong trang, và chỉ tải phần đầu cho tới khi bấm phát.
+      playsInline
+      preload="metadata"
+      aria-label="Video bài giảng"
+      className={`aspect-video w-full ${chapters ? "bg-black" : "rounded-xl"}`}
+    />
+  );
+
   return (
-    <div className="space-y-2">
-      <video
-        // Tạo lại thẻ video ở mỗi lần thử, kể cả khi URL mới trùng URL cũ.
-        key={source.attempt}
-        ref={videoRef}
-        src={source.url}
-        onError={(event) => handleError(event.currentTarget)}
-        onLoadedMetadata={(event) => handleLoaded(event.currentTarget)}
-        onTimeUpdate={(event) => handleTimeUpdate(event.currentTarget)}
-        onRateChange={(event) => handleRateChange(event.currentTarget)}
-        controls
-        // Điện thoại: phát ngay trong trang, và chỉ tải phần đầu cho tới khi bấm phát.
-        playsInline
-        preload="metadata"
-        aria-label="Video bài giảng"
-        className="aspect-video w-full rounded-xl"
-      />
+    <div className={chapters ? "flex flex-col gap-2 lg:min-h-56 lg:flex-1" : "space-y-2"}>
+      {chapters ? (
+        <PlayerShell
+          scenes={scenesFromChapters(chapters, duration)}
+          time={time}
+          playing={playing}
+          ready={duration > 0}
+          onToggle={toggle}
+          onSeek={seek}
+        >
+          {video}
+        </PlayerShell>
+      ) : (
+        video
+      )}
       {failure.message && (
         <Alert variant="danger">
           <p className="text-sm">{failure.message}</p>

@@ -12,6 +12,7 @@ import {
 import { useCostConfirm } from "@/features/cost-confirm/use-cost-confirm";
 import type { LectureState } from "@/features/lecture-workspace/use-lecture";
 import { uncheckedSlides } from "@/features/presenter/presenting";
+import { SlideThumbnailPreview } from "@/features/slide-studio/SlideThumbnailPreview";
 import {
   createVideo,
   disableShare,
@@ -268,16 +269,12 @@ export function VideoStep({
                   : "Bạn đã đổi tùy chọn. Bấm Cập nhật video để áp dụng."}
               </p>
             )}
-            {/* Từ cỡ lg, video 16:9 lấy trọn chỗ còn trống mà không vượt quá cửa sổ. */}
-            <div className="flex justify-center lg:min-h-48 lg:flex-1 lg:[container-type:size]">
-              <div className="w-full lg:w-[min(100cqw,calc(100cqh*16/9))]">
-                <VideoPlayer
-                  key={latestVideoId}
-                  initialUrl={videoUrl}
-                  getFreshUrl={getFreshVideoUrl}
-                />
-              </div>
-            </div>
+            <VideoPlayer
+              key={latestVideoId}
+              initialUrl={videoUrl}
+              getFreshUrl={getFreshVideoUrl}
+              chapters={lecture.latest_video?.chapters ?? []}
+            />
           </>
         ) : allHidden ? (
           <Alert variant="warning">Không có cảnh nào để xem trước.</Alert>
@@ -296,6 +293,19 @@ export function VideoStep({
                 const slide = slides.find((item) => item.slide_id === slideId);
                 return slide ? (
                   <ResponsiveSlideViewport
+                    slide={slide}
+                    deck={deck}
+                    totalSlides={slides.length}
+                    showCitations={slideRenderOptions.show_citations}
+                    renderImage={renderImage}
+                    renderFormulaHtml={renderFormulaHtml}
+                  />
+                ) : null;
+              }}
+              renderThumbnail={(slideId) => {
+                const slide = slides.find((item) => item.slide_id === slideId);
+                return slide ? (
+                  <SlideThumbnailPreview
                     slide={slide}
                     deck={deck}
                     totalSlides={slides.length}

@@ -121,6 +121,8 @@ export interface LectureVideo {
   job_id: string;
   video_url: string;
   created_at: string;
+  /** Giây bắt đầu của từng slide trong video; video cũ có thể không có. */
+  chapters: VideoChapter[];
 }
 
 export interface SlideUncheckedTerms {

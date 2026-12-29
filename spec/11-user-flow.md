@@ -213,7 +213,7 @@ Lời đọc luôn viết theo **chính tả chuẩn**: `20%`, `CO₂`, `a² + b
 
 Tách riêng khỏi Lời đọc vì soạn lời và xuất video là hai việc làm ở hai lúc khác nhau; gộp chung thì màn hình quá chật.
 
-- **Bên trái**: chưa có video thì là khung xem trước theo tùy chọn đang chọn; có rồi thì phát video đã làm; video đã cũ thì có dòng nhắc.
+- **Bên trái**: chưa có video thì là khung xem trước theo tùy chọn đang chọn; có rồi thì phát video đã làm; video đã cũ thì có dòng nhắc. Bản xem trước và video dùng chung một khung điều khiển: thanh thời gian chia đoạn theo từng cảnh, trỏ vào thì hiện tên cảnh, mốc giờ (bản xem trước có thêm hình nhỏ của cảnh), bấm để nhảy tới.
 - **Bên phải**: link cho học sinh và nút tải (khi đã có video), độ nét, hiệu ứng, phụ đề, giọng đang chọn, rồi nút **Làm video** hoặc **Cập nhật video** ghi sẵn số credit. Video đang mới nhất thì ẩn nút này.
 - Còn slide thiếu lời đọc hoặc lời đọc đã cũ thì chưa làm video được; màn hình nói rõ còn mấy slide và có nút **Sang Lời đọc** mở đúng cảnh cần sửa.
 

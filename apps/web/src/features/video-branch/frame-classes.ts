@@ -1,4 +1,4 @@
-/** Kích thước khung slide 16:9, dùng chung cho màn hình Lời đọc và Video. */
+/** Kích thước khung slide 16:9 của màn hình Lời đọc. */
 
 // Từ cỡ lg, khung lấy trọn phần chiều cao còn trống mà không vượt chiều rộng cột.
 export const FRAME_AREA =
