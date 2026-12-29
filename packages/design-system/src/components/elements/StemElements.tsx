@@ -17,6 +17,11 @@ export interface ElementRenderContext {
   bodyTextPx: (val: number) => number;
   /** Bề rộng cột nội dung ở khung chuẩn 1920px (full hoặc cột chữ của image_split). */
   contentWidth: number;
+  showCitations?: boolean;
+  /** Hiện đáp án đúng và lời giải của mini_quiz (mặc định true). */
+  revealAnswer?: boolean;
+  /** Độ mờ 0..1 của bước thứ step trong tổng total bước (mặc định 1 trên web). */
+  getStepProgress?: (step: number, total: number) => number;
   renderFormulaHtml?: (latex: string, inline?: boolean) => string | null;
 }
 
@@ -428,6 +433,9 @@ export function StepDerivation({
 
       <div style={{ display: "flex", flexDirection: "column" }}>
         {element.steps.map((step, idx) => {
+          const stepOpacity = ctx.getStepProgress
+            ? ctx.getStepProgress(idx, element.steps.length)
+            : 1;
           const labelText = step.label?.trim() || `Bước ${idx + 1}`;
           const labelW = stepLabelWidth(labelText, innerWidth);
           const exprInnerWidth = Math.max(
@@ -445,10 +453,12 @@ export function StepDerivation({
           return (
             <div
               key={idx}
+              data-step={idx}
               style={{
                 marginTop: idx > 0 ? bodyPx(s.stepGap) : 0,
                 display: "flex",
                 flexDirection: "column",
+                ...(stepOpacity < 1 ? { opacity: stepOpacity } : {}),
               }}
             >
               {(step.note?.trim() || idx > 0) && (

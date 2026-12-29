@@ -13,6 +13,7 @@ export interface SlideStageProps {
   deck: SlideDeckSpec;
   slideIndex: number;
   showCitations?: boolean;
+  revealAnswer?: boolean;
   renderImage?: SlideCanvasProps["renderImage"];
   renderFormulaHtml?: SlideCanvasProps["renderFormulaHtml"];
   className?: string;
@@ -24,6 +25,7 @@ interface SlideStageItemProps {
   totalSlides: number;
   active: boolean;
   showCitations: boolean;
+  revealAnswer: boolean;
   renderImage?: SlideCanvasProps["renderImage"];
   renderFormulaHtml?: SlideCanvasProps["renderFormulaHtml"];
 }
@@ -34,6 +36,7 @@ const SlideStageItem = React.memo(function SlideStageItem({
   totalSlides,
   active,
   showCitations,
+  revealAnswer,
   renderImage,
   renderFormulaHtml,
 }: SlideStageItemProps) {
@@ -48,6 +51,7 @@ const SlideStageItem = React.memo(function SlideStageItem({
         deck={deck}
         totalSlides={totalSlides}
         showCitations={showCitations}
+        revealAnswer={revealAnswer}
         renderImage={renderImage}
         renderFormulaHtml={renderFormulaHtml}
       />
@@ -59,6 +63,7 @@ export function SlideStage({
   deck,
   slideIndex,
   showCitations = true,
+  revealAnswer = false,
   renderImage,
   renderFormulaHtml,
   className = "",
@@ -83,6 +88,7 @@ export function SlideStage({
             totalSlides={deck.slides.length}
             active={index === slideIndex}
             showCitations={showCitations}
+            revealAnswer={index === slideIndex && revealAnswer}
             renderImage={renderImage}
             renderFormulaHtml={renderFormulaHtml}
           />
