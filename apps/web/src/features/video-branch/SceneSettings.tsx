@@ -24,9 +24,20 @@ export function SceneSettings({
   const serverPause = slide.pause_after_sec ?? null;
   const [pauseRaw, setPauseRaw] = useState(() => formatPauseInput(serverPause));
   const [pauseError, setPauseError] = useState<string | null>(null);
+  const [pendingHidden, setPendingHidden] = useState<{
+    slideId: string;
+    hidden: boolean;
+    seq: number;
+  } | null>(null);
   const submittingRef = useRef(false);
+  const visibilitySeqRef = useRef(0);
   const currentSlideIdRef = useRef(slide.slide_id);
   currentSlideIdRef.current = slide.slide_id;
+
+  const effectiveHidden =
+    pendingHidden && pendingHidden.slideId === slide.slide_id
+      ? pendingHidden.hidden
+      : Boolean(slide.hidden_from_video);
 
   useEffect(() => {
     setPauseRaw(formatPauseInput(serverPause));
@@ -98,10 +109,21 @@ export function SceneSettings({
         </div>
 
         <CheckboxField
-          checked={!slide.hidden_from_video}
+          checked={!effectiveHidden}
           onChange={(visible) => {
             if (disabled) return;
-            void onVisibilityChange(slide.slide_id, !visible).catch(() => {});
+            const targetSlideId = slide.slide_id;
+            const nextHidden = !visible;
+            const seq = visibilitySeqRef.current + 1;
+            visibilitySeqRef.current = seq;
+            setPendingHidden({ slideId: targetSlideId, hidden: nextHidden, seq });
+            void onVisibilityChange(targetSlideId, nextHidden)
+              .catch(() => {})
+              .finally(() => {
+                setPendingHidden((prev) =>
+                  prev && prev.slideId === targetSlideId && prev.seq === seq ? null : prev
+                );
+              });
           }}
           label="Hiện trong video"
           description="Tắt để bỏ slide này khỏi video (vẫn giữ khi trình chiếu và tải PowerPoint)."
