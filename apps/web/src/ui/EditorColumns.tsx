@@ -14,9 +14,9 @@ const FITTED_SIDE = "lg:min-h-0 lg:overflow-y-auto";
 
 type Side = "left" | "right";
 
-/** Nhớ cột đang đóng hay mở trên trình duyệt này, riêng cho từng màn hình. */
-function useSideOpen(screen: string, side: Side) {
-  const key = `lecture-column-${screen}-${side}`;
+/** Nhớ cột đang đóng hay mở trên trình duyệt này, dùng chung cho mọi màn hình. */
+function useSideOpen(side: Side) {
+  const key = `lecture-column-${side}`;
   const [open, setOpen] = useState(() => {
     try {
       return typeof window === "undefined" || localStorage.getItem(key) !== "closed";
@@ -83,27 +83,24 @@ function ColumnToggle({
 
 /**
  * Khung cột chung của màn hình Slide, Lời đọc và Video: danh sách (có thể không có), nội dung,
- * phần chỉnh. Từ cỡ lg, hai cột bên đóng mở được; màn hình hẹp thì xếp dọc và luôn hiện.
+ * phần chỉnh. Từ cỡ lg, hai cột bên cùng kích thước và cùng trạng thái đóng mở ở mọi màn hình; màn hình hẹp thì xếp dọc và luôn hiện.
  * Mặc định trang cuộn theo cột giữa, hai cột bên đứng yên. `fit` thì từ cỡ lg khung lấp vừa phần
  * còn lại của cửa sổ và trang không cuộn (thẻ cha phải là cột flex có chiều cao cố định).
  */
 export function EditorColumns({
-  screen,
   list,
   settings,
   fit = false,
   children,
 }: {
-  /** Tên màn hình, dùng để nhớ cột nào đang đóng. */
-  screen: string;
   list?: React.ReactNode;
   settings: React.ReactNode;
   fit?: boolean;
   children: React.ReactNode;
 }) {
   const id = useId();
-  const left = useSideOpen(screen, "left");
-  const right = useSideOpen(screen, "right");
+  const left = useSideOpen("left");
+  const right = useSideOpen("right");
   const side = fit ? FITTED_SIDE : STICKY_SIDE;
 
   return (

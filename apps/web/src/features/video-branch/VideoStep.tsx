@@ -203,7 +203,6 @@ export function VideoStep({
     <>
       <EditorColumns
         fit
-        screen="video"
         settings={
           <div className="space-y-5 border-t border-border p-4 lg:border-t-0 lg:p-0">
             {videoUrl && (

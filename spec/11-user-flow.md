@@ -113,7 +113,7 @@ Giáo viên cũng có thể quay lại sửa màn hình Tài liệu hoặc sửa
 
 #### Sửa slide
 
-Trình sửa có ba cột. Trên máy tính, hai cột bên của màn hình Slide, Lời đọc và cột phải của màn hình Video đóng mở được bằng tay nắm ở mép; trình duyệt nhớ lựa chọn riêng cho từng màn hình.
+Trình sửa có ba cột. Trên máy tính, hai cột bên của màn hình Slide, Lời đọc và cột phải của màn hình Video đóng mở được bằng tay nắm ở mép; các màn hình dùng chung kích thước cột và trạng thái đóng mở, trình duyệt nhớ cho lần sau.
 
 - **Trái**: hình thu nhỏ của các slide; bấm để chọn, kéo để đổi thứ tự.
 - **Giữa**: slide đang chọn, phía trên là các nút thêm slide, đổi bố cục, thêm khối, thêm hình và AI soạn lại.

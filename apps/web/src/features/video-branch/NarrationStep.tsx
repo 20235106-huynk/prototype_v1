@@ -380,7 +380,6 @@ export function NarrationStep({
     <>
       <EditorColumns
         fit
-        screen="narration"
         list={
           <SceneList
             slides={slides}

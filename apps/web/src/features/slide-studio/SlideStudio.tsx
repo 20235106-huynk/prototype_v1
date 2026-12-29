@@ -291,7 +291,6 @@ export function SlideStudio({
   return (
     <>
       <EditorColumns
-        screen="slide"
         list={
           <SlideThumbnails
             slides={slides}
