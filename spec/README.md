@@ -25,7 +25,7 @@ Thư mục này ghi lại cách hệ thống được thiết kế, tổ chức 
 ### Phần III — Giải pháp kỹ thuật sâu & Vận hành
 | Tài liệu | Nội dung trọng tâm |
 | :--- | :--- |
-| [07-technical-challenges-and-solutions.md](07-technical-challenges-and-solutions.md) | Giải pháp thực chiến cho **7 bài toán khó**: PDF 2 cột/công thức, khóa JSON XGrammar, phụ đề WhisperX, giảm RAM Chromium, giảm Cold Start Runpod, chống treo job `SIGKILL` và tách nền/tái sử dụng ảnh AI. |
+| [07-technical-challenges-and-solutions.md](07-technical-challenges-and-solutions.md) | Giải pháp thực chiến cho **7 bài toán khó**: PDF 2 cột/công thức, khóa JSON XGrammar, phụ đề khớp giọng đọc, giảm RAM Chromium, giảm Cold Start Runpod, chống treo job `SIGKILL` và tách nền/tái sử dụng ảnh AI. |
 | [08-local-dev-and-deployment.md](08-local-dev-and-deployment.md) | Cẩm nang *"Muốn sửa X thì mở file nào?"* và hướng dẫn triển khai lên VPS + Cloudflare R2 + Runpod. |
 
 ### Phần IV — Tra cứu & Kế hoạch phát triển

@@ -1,6 +1,6 @@
 # 07. Giải Pháp Kỹ Thuật Cụ Thể Cho 7 Thách Thức Lớn
 
-Tài liệu này tổng hợp các giải pháp thực chiến (kết hợp đối chiếu tài liệu chính thức của **vLLM, Remotion, Runpod, Docling/MinerU, WhisperX và ARQ**) để xử lý triệt để 7 bài toán khó nhất của dự án. Mỗi mục đều đi kèm cấu hình hoặc mẫu code gắn trực tiếp vào kiến trúc hiện tại.
+Tài liệu này tổng hợp các giải pháp thực chiến (kết hợp đối chiếu tài liệu chính thức của **vLLM, Remotion, Runpod, Docling/MinerU và ARQ**) để xử lý triệt để 7 bài toán khó nhất của dự án. Mỗi mục đều đi kèm cấu hình hoặc mẫu code gắn trực tiếp vào kiến trúc hiện tại.
 
 ---
 
@@ -52,7 +52,7 @@ Thay vì chỉ dùng `response_format={"type": "json_object"}` rồi cắt thẻ
 
 ---
 
-## 3. Đồng bộ Giọng đọc Song ngữ Việt–Anh & Phụ đề khớp tới từng cụm từ
+## 3. Đồng bộ Giọng đọc Song ngữ Việt–Anh & Phụ đề khớp theo từng câu
 
 ### Giải pháp A: Chọn `VieNeu-TTS-v3-Turbo` + Tiền xử lý chuỗi đọc
 1. **Model đọc song ngữ (Code-Switching)**: Tại [tts_worker/handler.py](../infra/runpod/tts_worker/handler.py), dùng **`pnnbao-ump/VieNeu-TTS-v3-Turbo`** (huấn luyện trên khoảng 10.000 giờ tiếng Anh–Việt, 48 kHz, chạy trên CPU qua ONNX hoặc GPU qua PyTorch). Không dùng `F5-TTS` và bản ViVoice vì giấy phép cấm dùng thương mại. Xem [ADR 007](decisions/007-ai-model-choices.md).
@@ -61,11 +61,15 @@ Thay vì chỉ dùng `response_format={"type": "json_object"}` rồi cắt thẻ
    - Đổi `>=`, `<=`, `!=`, `=>`, `<=>` sang `≥`, `≤`, `≠`, `⇒`, `⇔`, vì bộ đọc `sea-g2p` có sẵn trong VieNeu đọc sai dạng gõ bằng bàn phím. `%`, `m²` và công thức thì `sea-g2p` tự đọc.
    - Cách đọc phụ thuộc ngữ cảnh (như `→`) do LLM viết thành lời ngay trong `narration_script`.
 
-### Giải pháp B: Căn chỉnh mốc thời gian từng từ bằng `WhisperX` (Forced Alignment)
-Các model TTS thế hệ mới (Flow-Matching như F5-TTS hay LLM-backed như VieNeu) sinh toàn chuỗi âm thanh nên **không tự trả về thời gian đọc của từng từ**. Giải pháp chuẩn trong sản xuất video tự động là gắn thêm bước **Forced Alignment** nhẹ ngay trong `tts_worker`:
-- Ngay sau khi TTS tạo xong mảng âm thanh WAV trên GPU, đẩy qua `whisperx.align()` (dùng `Wav2Vec2` đa ngữ, chỉ mất **~0.2–0.3 giây/slide** trên cùng card GPU).
-- Trả thêm mảng `captions: [{"text": "...", "start": 0.0, "end": 2.4}, ...]` về cùng `audio_base64`.
-- Bên [LectureComposition.tsx](../apps/renderer/src/LectureComposition.tsx), đối chiếu `currentTime = frame / fps` với `start..end` để hiển thị phụ đề khớp chính xác 100% với nhịp ngắt hơi thật của giọng đọc.
+### Giải pháp B: Đọc từng câu để lấy mốc thời gian phụ đề
+*(làm ở `PR-AI-04`)* VieNeu trả về cả chuỗi âm thanh, không kèm thời gian đọc của từng từ. Thay vì thêm một model căn chỉnh, TTS đọc từng câu và lấy độ dài thật của mỗi đoạn. Lý do không dùng `WhisperX`: xem [ADR 007](decisions/007-ai-model-choices.md).
+1. **Backend tách câu** từ `narration_script` gốc, câu quá ngắn thì ghép với câu kế bên. Mỗi câu được chuẩn hóa riêng rồi gửi cả danh sách trong **một** job TTS, nên số job không tăng.
+2. **`tts_worker` đọc lần lượt từng câu**, nối lại kèm khoảng nghỉ, và trả `segments: [{"start": 0.0, "end": 2.4}, ...]` theo đúng thứ tự câu. Mốc được tính trên âm thanh sau khi đã đổi tốc độ đọc.
+3. **Backend ghép mốc với câu gốc** thành `captions: [{"text", "start", "end"}]`. Phụ đề vì vậy hiện đúng chữ của giáo viên, không phải chữ đã chuẩn hóa để đọc.
+4. **`captions` được lưu cạnh file âm thanh**, vì lần dựng sau lấy lại âm thanh theo `audio_hash` mà không gọi TTS. Không đổi cách tính `audio_hash`: phí cập nhật video dựa vào mã này, đổi là giáo viên bị tính lại tiền cho slide không sửa.
+5. **[LectureComposition.tsx](../apps/renderer/src/LectureComposition.tsx)** chọn câu theo `currentTime = frame / fps`. Câu dài hơn một dòng phụ đề thì chia theo độ dài chữ, trong khoảng thời gian của chính câu đó.
+
+Không có `captions` (âm thanh cũ, chế độ giả lập, TTS qua HTTP, worker bản cũ) thì chia thời gian theo số câu như hiện nay.
 
 ---
 
