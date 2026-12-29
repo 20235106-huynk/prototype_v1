@@ -65,24 +65,26 @@ export function OutlineSectionCard({
           <Button
             id={moveButtonId(index, "up")}
             type="button"
-            variant="secondary"
+            variant="ghost"
             size="sm"
             aria-label={`Đưa ${name} lên`}
+            title="Đưa lên"
             disabled={index === 0}
             onClick={() => onMove(index - 1)}
           >
-            ↑ Lên
+            ↑
           </Button>
           <Button
             id={moveButtonId(index, "down")}
             type="button"
-            variant="secondary"
+            variant="ghost"
             size="sm"
             aria-label={`Đưa ${name} xuống`}
+            title="Đưa xuống"
             disabled={index === count - 1}
             onClick={() => onMove(index + 1)}
           >
-            ↓ Xuống
+            ↓
           </Button>
           <Button
             type="button"

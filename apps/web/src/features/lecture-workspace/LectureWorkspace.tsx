@@ -172,7 +172,11 @@ export function LectureWorkspace({
                   event.preventDefault();
                   void openPresent();
                 }}
-                className="block whitespace-nowrap rounded-lg bg-brand px-3 py-1.5 text-sm font-semibold text-fg-on-brand hover:bg-brand-hover"
+                className={`block whitespace-nowrap rounded-lg border px-3 py-1.5 text-sm font-semibold ${
+                  allowedScreen === "slides" && view === "slides"
+                    ? "border-transparent bg-brand text-fg-on-brand hover:bg-brand-hover"
+                    : "border-border bg-surface text-fg hover:bg-surface-muted"
+                }`}
               >
                 Đứng lớp
               </Link>

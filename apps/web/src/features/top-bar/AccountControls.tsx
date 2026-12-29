@@ -87,9 +87,6 @@ export function AccountControls({ showPages = false }: { showPages?: boolean }) 
           <span className="sr-only sm:not-sr-only"> credit</span>
         </span>
       </Button>
-      <div className="hidden sm:block">
-        <ThemeToggle />
-      </div>
       <div ref={menuRef} className="relative">
         <Button
           ref={triggerRef}
@@ -103,7 +100,7 @@ export function AccountControls({ showPages = false }: { showPages?: boolean }) 
         </Button>
         {menuOpen && (
           <div className="absolute right-0 top-full z-50 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-surface p-1.5 shadow-floating">
-            <div className="mb-1.5 flex items-center justify-between border-b border-border px-3 pb-1.5 text-sm text-fg-secondary sm:hidden">
+            <div className="mb-1.5 flex items-center justify-between border-b border-border px-3 pb-1.5 text-sm text-fg-secondary">
               Nền sáng hoặc tối
               <ThemeToggle />
             </div>

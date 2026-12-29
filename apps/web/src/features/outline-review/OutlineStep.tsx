@@ -153,14 +153,16 @@ export function OutlineStep({
             onApprove={approve}
           />
           <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={draft.conflicted || sections.some((section) => !section.title.trim())}
-              onClick={() => run(save)}
-            >
-              Lưu dàn ý
-            </Button>
+            {draft.edited && (
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={draft.conflicted || sections.some((section) => !section.title.trim())}
+                onClick={() => run(save)}
+              >
+                Lưu dàn ý
+              </Button>
+            )}
             <Button type="button" variant="ghost" disabled={aiBusy} onClick={propose}>
               Đề xuất lại{quotaNote(state.estimate)}
             </Button>

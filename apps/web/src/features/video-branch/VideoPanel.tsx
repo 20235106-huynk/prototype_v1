@@ -24,16 +24,24 @@ export function BuildVideoButton({
   hasVideo,
   cost,
   disabled,
+  primary,
   onClick,
 }: {
   hasVideo: boolean;
   cost: number | null;
   /** true khi còn slide thiếu lời đọc, lời đọc đã cũ hoặc video đang mới nhất. */
   disabled: boolean;
+  primary: boolean;
   onClick: () => void;
 }) {
   return (
-    <Button type="button" size="sm" disabled={disabled} onClick={onClick}>
+    <Button
+      type="button"
+      size="sm"
+      variant={primary ? "primary" : "secondary"}
+      disabled={disabled}
+      onClick={onClick}
+    >
       {hasVideo ? "Cập nhật video" : "Làm video"}
       {cost !== null && ` (${cost} credit)`}
     </Button>

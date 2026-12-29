@@ -92,7 +92,7 @@ Khi bấm **Lập dàn ý**, hệ thống lưu thông tin, chuyển sang màn h�
 
 ### Màn hình 2: Slide
 
-Khi bài chưa có slide, màn hình này hiện dàn ý để duyệt. Soạn xong thì chuyển thành trình sửa slide, còn dàn ý mở lại bằng nút **Xem dàn ý**.
+Khi bài chưa có slide, màn hình này hiện dàn ý để duyệt. Soạn xong thì chuyển thành trình sửa slide, còn dàn ý mở lại bằng mục **Xem dàn ý** trong menu **Cả bộ slide**.
 
 #### Duyệt dàn ý
 
@@ -213,7 +213,7 @@ Video làm ra từ slide, nên slide đổi thì hệ thống tự tính xem ph�
 | Cho slide đang ẩn hiện lại | Xem lại nếu thiếu hoặc đã cũ | Đọc nếu chưa có giọng khớp | Dựng lại |
 | Chỉ sửa ghi chú đứng lớp | Giữ | Giữ | Không cần |
 
-Khi giáo viên bấm **Cập nhật video**, hệ thống liệt kê các slide bị ảnh hưởng, việc sẽ làm và số credit. AI viết lại lời đọc cho những slide có nội dung thay đổi (miễn phí trong hạn mức ngày). Nếu lời đọc trên slide đó từng được giáo viên sửa tay (`narration_edited`) thì AI không tự ghi đè; giao diện báo rõ số slide đang chờ giáo viên chọn một trong ba cách: *Cho AI viết lại*, *Tự sửa*, hoặc bấm *Vẫn khớp* (cập nhật dấu vết ngay, không phải đọc lại giọng). Duyệt xong các slide này thì xác nhận dựng.
+Khi giáo viên bấm **Cập nhật video**, hệ thống liệt kê các slide bị ảnh hưởng, việc sẽ làm và số credit. AI viết lại lời đọc cho những slide có nội dung thay đổi (miễn phí trong hạn mức ngày). Nếu lời đọc trên slide đó từng được giáo viên sửa tay (`narration_edited`) thì AI không tự ghi đè; giao diện báo rõ số slide đang chờ giáo viên chọn một trong ba cách: bấm *Cho AI viết lại*, sửa thẳng trong ô lời đọc, hoặc bấm *Vẫn khớp* (cập nhật dấu vết ngay, không phải đọc lại giọng). Duyệt xong các slide này thì xác nhận dựng.
 
 Còn slide nào thiếu lời đọc hoặc có lời đọc cũ chưa xử lý thì chưa dựng được video, trừ slide đã ẩn khỏi video. Phải còn ít nhất một slide hiện trong video. Nhờ vậy, video không bao giờ giảng theo số liệu hay hình vẽ cũ của slide.
 

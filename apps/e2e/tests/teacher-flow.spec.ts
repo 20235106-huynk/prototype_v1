@@ -76,7 +76,8 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
   });
 
   await test.step("điều hướng giữa các màn hình và dàn ý", async () => {
-    await page.getByRole("button", { name: "Xem dàn ý" }).click();
+    await page.getByRole("button", { name: "Cả bộ slide", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Xem dàn ý" }).click();
     await expect(page.locator("#outline-title-0")).toBeVisible();
     await page.getByRole("button", { name: "Quay lại slide" }).click();
     await expect(slideButton(1)).toBeVisible();
@@ -94,7 +95,7 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
     await titleInput.fill(draftTitle);
     await step("1. Tài liệu").click();
     await expect(page).toHaveURL(new RegExp(`/lectures/${lectureId}/materials$`));
-    await expect(page.getByRole("button", { name: "Lưu thông tin" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Lập dàn ý" })).toBeVisible();
 
     await page.goBack();
     await expect(page).toHaveURL(new RegExp(`/lectures/${lectureId}/slides$`));
@@ -140,7 +141,8 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
     await expect(slides).toHaveCount(count + 1);
     await expect(thumbnails).toHaveCount(count + 1);
     await expect(saved).toBeVisible();
-    await page.getByRole("button", { name: "Xóa slide" }).click();
+    await page.getByRole("button", { name: "Slide này", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Xóa slide" }).click();
     await expect(slides).toHaveCount(count);
     await expect(thumbnails).toHaveCount(count);
     await expect(saved).toBeVisible();
@@ -358,8 +360,8 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
   await test.step("viết lời đọc, xem trước, chỉnh cảnh và nghe thử", async () => {
     await step("3. Video").click();
     await expect(page).toHaveURL(new RegExp(`/lectures/${lectureId}/video$`));
-    await page.getByRole("button", { name: /^Viết lời đọc cho slide/ }).click();
-    const written = page.getByText("Không có slide nào cần AI viết lời đọc.");
+    await page.getByRole("button", { name: /^Viết lời đọc cho \d+ slide/ }).click();
+    const written = page.getByText("Mọi slide đã có lời đọc.");
     await waitForRun(page, written, 3 * MINUTE);
 
     const sceneList = page.getByRole("list", { name: "Danh sách cảnh" });
@@ -439,6 +441,7 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
     await page.getByRole("button", { name: "Đóng", exact: true }).click();
 
     // Vào trang Cách đọc của tôi, thấy mục vừa lưu, sửa rồi tải lại vẫn còn.
+    await page.getByRole("button", { name: "Tài khoản" }).click();
     await page.getByRole("link", { name: "Cách đọc của tôi" }).first().click();
     await expect(page).toHaveURL(/\/pronunciations$/);
     await expect(page.getByRole("heading", { name: "Cách đọc của tôi" })).toBeVisible();

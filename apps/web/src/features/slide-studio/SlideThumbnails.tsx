@@ -1,11 +1,9 @@
 "use client";
 
-/** Cột hình thu nhỏ bên trái (dải ngang trên màn hình hẹp), hỗ trợ kéo thả và bàn phím. */
+/** Cột hình thu nhỏ bên trái (dải ngang trên màn hình hẹp). Đổi thứ tự bằng kéo thả hoặc Alt + mũi tên. */
 import React, { useLayoutEffect, useRef, useState } from "react";
 import type { SlideCanvasProps, SlideSpec } from "@lecture/design-system";
 import { SlideThumbnailPreview, type SlideThumbnailDeck } from "./SlideThumbnailPreview";
-
-type FocusControl = "select" | "up" | "down";
 
 export interface SlideThumbnailsProps {
   slides: SlideSpec[];
@@ -35,46 +33,35 @@ export function SlideThumbnails({
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dropIndex, setDropIndex] = useState<number | null>(null);
   const [announcement, setAnnouncement] = useState("");
-  const controlRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
-  const pendingFocusRef = useRef<{ slideId: string; control: FocusControl } | null>(null);
+  const buttonRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const pendingFocusRef = useRef<string | null>(null);
 
-  function setControlRef(slideId: string, control: FocusControl) {
-    const key = `${slideId}:${control}`;
+  function setButtonRef(slideId: string) {
     return (el: HTMLButtonElement | null) => {
       if (el) {
-        controlRefs.current.set(key, el);
+        buttonRefs.current.set(slideId, el);
       } else {
-        controlRefs.current.delete(key);
+        buttonRefs.current.delete(slideId);
       }
     };
   }
 
-  // Giữ con trỏ trên nút của slide vừa đổi chỗ sau khi React sắp lại DOM.
+  // Giữ con trỏ trên slide vừa đổi chỗ sau khi React sắp lại DOM.
   useLayoutEffect(() => {
-    const pending = pendingFocusRef.current;
-    if (!pending) return;
+    const slideId = pendingFocusRef.current;
+    if (!slideId) return;
     pendingFocusRef.current = null;
-
-    const target = controlRefs.current.get(`${pending.slideId}:${pending.control}`);
-    if (target && !target.disabled) {
-      target.focus();
-      return;
-    }
-    const fallback = controlRefs.current.get(`${pending.slideId}:select`);
-    if (fallback && !fallback.disabled) {
-      fallback.focus();
-    }
+    buttonRefs.current.get(slideId)?.focus();
   }, [slides]);
 
-  function performMove(fromIndex: number, toIndex: number, focusControl?: FocusControl) {
+  function performMove(fromIndex: number, toIndex: number, keepFocus = false) {
     if (locked || fromIndex === toIndex) return;
     if (!Number.isInteger(fromIndex) || !Number.isInteger(toIndex)) return;
     if (fromIndex < 0 || fromIndex >= slides.length || toIndex < 0 || toIndex >= slides.length) {
       return;
     }
     const movedSlide = slides[fromIndex];
-    pendingFocusRef.current =
-      movedSlide && focusControl ? { slideId: movedSlide.slide_id, control: focusControl } : null;
+    pendingFocusRef.current = movedSlide && keepFocus ? movedSlide.slide_id : null;
     onMoveTo(fromIndex, toIndex);
     setAnnouncement(`Đã chuyển Slide ${fromIndex + 1} sang vị trí ${toIndex + 1}.`);
   }
@@ -84,12 +71,12 @@ export function SlideThumbnails({
     if (e.key === "ArrowUp" || e.key === "ArrowLeft") {
       if (idx > 0) {
         e.preventDefault();
-        performMove(idx, idx - 1, "select");
+        performMove(idx, idx - 1, true);
       }
     } else if (e.key === "ArrowDown" || e.key === "ArrowRight") {
       if (idx < slides.length - 1) {
         e.preventDefault();
-        performMove(idx, idx + 1, "select");
+        performMove(idx, idx + 1, true);
       }
     }
   }
@@ -170,12 +157,13 @@ export function SlideThumbnails({
                   />
                 </div>
                 <button
-                  ref={setControlRef(s.slide_id, "select")}
+                  ref={setButtonRef(s.slide_id)}
+                  title="Kéo để đổi chỗ, hoặc bấm Alt + mũi tên"
                   type="button"
                   aria-current={isSelected ? "true" : undefined}
                   onClick={() => onSelect(s.slide_id, idx)}
                   onKeyDown={(e) => handleKeyDown(e, idx)}
-                  className="min-w-0 flex-1 cursor-pointer rounded-t-xl px-2 py-1.5 text-left lg:px-2.5 lg:py-2 before:absolute before:inset-0 before:content-[''] focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-text"
+                  className="min-w-0 flex-1 cursor-pointer rounded-xl px-2 py-1.5 text-left lg:px-2.5 lg:py-2 before:absolute before:inset-0 before:content-[''] focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-text"
                 >
                   <span
                     className={`block truncate text-xs font-semibold ${
@@ -189,30 +177,6 @@ export function SlideThumbnails({
                   <span className="mt-0.5 hidden truncate text-[11px] sm:block text-fg-muted">
                     {s.title || "Chưa có tiêu đề"}
                   </span>
-                </button>
-              </div>
-              <div className="hidden items-center justify-end gap-1 border-t lg:flex border-border/60 px-1.5 py-1">
-                <button
-                  ref={setControlRef(s.slide_id, "up")}
-                  type="button"
-                  disabled={locked || idx === 0}
-                  aria-label={`Đưa slide ${s.slide_number} lên trước`}
-                  title="Đưa lên trước (Alt+↑)"
-                  onClick={() => performMove(idx, idx - 1, "up")}
-                  className="cursor-pointer rounded px-1.5 py-0.5 text-[11px] text-fg-muted hover:bg-surface-muted hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  ↑
-                </button>
-                <button
-                  ref={setControlRef(s.slide_id, "down")}
-                  type="button"
-                  disabled={locked || idx === slides.length - 1}
-                  aria-label={`Đưa slide ${s.slide_number} xuống sau`}
-                  title="Đưa xuống sau (Alt+↓)"
-                  onClick={() => performMove(idx, idx + 1, "down")}
-                  className="cursor-pointer rounded px-1.5 py-0.5 text-[11px] text-fg-muted hover:bg-surface-muted hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  ↓
                 </button>
               </div>
             </div>

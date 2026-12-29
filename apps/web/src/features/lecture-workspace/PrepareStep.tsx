@@ -381,15 +381,18 @@ export function PrepareStep({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                variant="secondary"
-                loading={busy || uploading}
-                disabled={draft.conflicted || rangeProblem !== null}
-                onClick={save}
-              >
-                Lưu thông tin
-              </Button>
+              {/* Chưa sửa gì thì không có gì để lưu; Lập dàn ý cũng tự lưu trước khi chạy. */}
+              {draft.edited && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  loading={busy || uploading}
+                  disabled={draft.conflicted || rangeProblem !== null}
+                  onClick={save}
+                >
+                  Lưu thông tin
+                </Button>
+              )}
               {draft.edited && !draft.conflicted && (
                 <Button type="button" variant="ghost" onClick={discard}>
                   Bỏ thay đổi chưa lưu

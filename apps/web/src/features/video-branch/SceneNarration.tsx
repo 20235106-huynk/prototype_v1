@@ -151,35 +151,29 @@ export function SceneNarration({
             </Button>
           )}
           {isOutdated && (
-            <>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => textareaRef.current?.focus()}
-              >
-                Tự sửa
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={confirmDisabled}
-                onClick={() => onConfirm(slide.slide_id)}
-              >
-                Vẫn khớp
-              </Button>
-            </>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={confirmDisabled}
+              onClick={() => onConfirm(slide.slide_id)}
+            >
+              Vẫn khớp
+            </Button>
           )}
-          <Button
-            type="button"
-            size="sm"
-            loading={saving}
-            disabled={!dirty || saveDisabled}
-            onClick={onSave}
-          >
-            Lưu lời đọc
-          </Button>
+          {dirty && (
+            <Button
+              type="button"
+              size="sm"
+              loading={saving}
+              variant="outline"
+              className="ml-auto"
+              disabled={saveDisabled}
+              onClick={onSave}
+            >
+              Lưu lời đọc
+            </Button>
+          )}
         </div>
 
         {pronunciationOpen && (

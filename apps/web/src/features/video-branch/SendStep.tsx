@@ -572,29 +572,34 @@ export function SendStep({
               Xem video đã làm
             </Button>
           )}
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            className="max-sm:order-last"
-            disabled={aiBusy || busy || conflicted || aiWillWrite.length === 0}
-            onClick={() => writeScripts({}, state.estimate?.narration_cost)}
-          >
-            Viết lời đọc cho slide thiếu hoặc đã cũ
-            {narrationCost > 0 && ` (${narrationCost} credit)`}
-          </Button>
+          {aiWillWrite.length > 0 && (
+            <Button
+              type="button"
+              size="sm"
+              className="max-sm:order-last"
+              disabled={aiBusy || busy || conflicted}
+              onClick={() => writeScripts({}, state.estimate?.narration_cost)}
+            >
+              Viết lời đọc cho {aiWillWrite.length} slide
+              {narrationCost > 0 && ` (${narrationCost} credit)`}
+            </Button>
+          )}
           <div className="ml-auto">
             <BuildVideoButton
               hasVideo={hasVideo}
               cost={videoCost}
               disabled={!canBuild}
+              // Còn slide cần viết lời đọc thì đó mới là việc chính tiếp theo.
+              primary={aiWillWrite.length === 0}
               onClick={build}
             />
           </div>
         </div>
         <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-fg-muted empty:hidden">
-          {aiWillWrite.length === 0 && <p>Không có slide nào cần AI viết lời đọc.</p>}
-          {narrationRunsLeft !== undefined && (
+          {aiWillWrite.length === 0 && unready.length === 0 && !allHidden && (
+            <p>Mọi slide đã có lời đọc.</p>
+          )}
+          {aiWillWrite.length > 0 && narrationRunsLeft !== undefined && (
             <p className={narrationCost > 0 ? undefined : "hidden sm:block"}>
               Còn {narrationRunsLeft} lượt viết lời đọc miễn phí hôm nay
               {narrationCost > 0 && `; lượt viết tiếp theo thu ${narrationCost} credit`}.
