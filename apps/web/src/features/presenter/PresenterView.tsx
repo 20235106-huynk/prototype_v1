@@ -60,6 +60,9 @@ export interface PresenterViewProps {
   deck: SlideDeckSpec;
   slideIndex: number;
   onSlideIndexChange: (index: number) => void;
+  hasQuiz: boolean;
+  answerShown: boolean;
+  onToggleAnswer: () => void;
   startedAt: number;
   onResetTimer: () => void;
   durationMinutes: number;
@@ -75,6 +78,9 @@ export function PresenterView({
   deck,
   slideIndex,
   onSlideIndexChange,
+  hasQuiz,
+  answerShown,
+  onToggleAnswer,
   startedAt,
   onResetTimer,
   durationMinutes,
@@ -138,11 +144,12 @@ export function PresenterView({
               deck={deck}
               slideIndex={slideIndex}
               showCitations={showCitations}
+              revealAnswer={answerShown}
               renderImage={renderImage}
               renderFormulaHtml={renderFormulaHtml}
             />
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <Button
               type="button"
               variant="secondary"
@@ -158,6 +165,15 @@ export function PresenterView({
             >
               Tiếp
             </Button>
+            {hasQuiz && (
+              <Button
+                type="button"
+                variant={answerShown ? "secondary" : "outline"}
+                onClick={onToggleAnswer}
+              >
+                {answerShown ? "Ẩn đáp án" : "Hiện đáp án"}
+              </Button>
+            )}
             <span className="text-sm text-fg-secondary">
               Slide {slideIndex + 1} / {deck.slides.length}
             </span>
