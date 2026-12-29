@@ -20,7 +20,8 @@ import {
   sum,
 } from "../text-metrics.ts";
 import { splitInlineMath } from "./inline-math.ts";
-import { csElementFontSizes, csElementHeight } from "./cs-fit.ts";
+import { NARROW_COLUMN_WIDTH, csElementFontSizes, csElementHeight } from "./cs-fit.ts";
+import { humanitiesElementFontSizes, humanitiesElementHeight } from "./humanities-fit.ts";
 
 /** Bố cục không vẽ khối chuyên môn; phải khớp với `visible_elements` ở `apps/api/app/media/slide_spec.py`. */
 const HIDDEN_ELEMENT_LAYOUTS = new Set<SlideLayout>(["title", "two_column", "visual_focus"]);
@@ -35,6 +36,10 @@ const DRAWN_ELEMENT_TYPES = new Set<SlideElementType>([
   "io_trace",
   "flow_diagram",
   "complexity_chips",
+  "stat_cards",
+  "timeline_strip",
+  "cause_effect_matrix",
+  "source_quote",
 ]);
 
 /** Trả các khối thật sự được vẽ trên slide; bố cục title, two_column, visual_focus trả mảng rỗng. */
@@ -126,7 +131,7 @@ const TALL_INLINE_MATH = /\\([dt]?frac|int|sum|prod|lim)/;
 export function formulaLegendColumns(itemCount: number, width: number): number {
   if (itemCount <= 1) return 1;
   if (itemCount === 2 || itemCount === 4) return 2;
-  return width < 1100 ? 2 : 3;
+  return width < NARROW_COLUMN_WIDTH ? 2 : 3;
 }
 
 /** Bề rộng cột nhãn của bước biến đổi (khung 1920), dùng chung cho vẽ và ước cỡ. */
@@ -397,6 +402,11 @@ export function elementsHeight(elements: SlideElement[], width: number, scale: n
       case "flow_diagram":
       case "complexity_chips":
         return csElementHeight(el, width, scale);
+      case "stat_cards":
+      case "timeline_strip":
+      case "cause_effect_matrix":
+      case "source_quote":
+        return humanitiesElementHeight(el, width, scale);
       default:
         return 0;
     }
@@ -462,6 +472,15 @@ export function elementTextSizes(elements: SlideElement[], width: number): Eleme
       case "flow_diagram":
       case "complexity_chips": {
         const sizes = csElementFontSizes(el);
+        text.push(...sizes.text);
+        code.push(...sizes.code);
+        break;
+      }
+      case "stat_cards":
+      case "timeline_strip":
+      case "cause_effect_matrix":
+      case "source_quote": {
+        const sizes = humanitiesElementFontSizes(el);
         text.push(...sizes.text);
         code.push(...sizes.code);
         break;

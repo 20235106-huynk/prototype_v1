@@ -353,8 +353,6 @@ export function SlideCanvas({
           ) : (
             <>
               <div style={{ flex: 1, minWidth: 0 }}>
-                {/* TODO(PR-DS-06): Thêm stat_cards, timeline_strip, cause_effect_matrix,
-                    source_quote. */}
                 {/* TODO(PR-DS-07): Thêm khối Ngoại ngữ và khối dùng chung; đủ 19 case trong
                     ElementRenderer. */}
                 {/* Formula Block (STEM) */}
@@ -447,6 +445,7 @@ export function SlideCanvas({
                         bodyPx={bodyPx}
                         bodyTextPx={bodyTextPx}
                         contentWidth={contentWidth}
+                        showCitations={showCitations}
                         renderFormulaHtml={renderFormulaHtml}
                       />
                     ))}

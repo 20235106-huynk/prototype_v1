@@ -7,6 +7,12 @@ import {
   IoTrace,
 } from "./CsElements";
 import {
+  CauseEffectMatrix,
+  SourceQuote,
+  StatCards,
+  TimelineStrip,
+} from "./HumanitiesElements";
+import {
   FormulaLegend,
   PitfallAlert,
   StepDerivation,
@@ -37,6 +43,14 @@ export function ElementRenderer({ element, ...ctx }: ElementRendererProps) {
       return <FlowDiagram element={element} ctx={ctx} />;
     case "complexity_chips":
       return <ComplexityChips element={element} ctx={ctx} />;
+    case "stat_cards":
+      return <StatCards element={element} ctx={ctx} />;
+    case "timeline_strip":
+      return <TimelineStrip element={element} ctx={ctx} />;
+    case "cause_effect_matrix":
+      return <CauseEffectMatrix element={element} ctx={ctx} />;
+    case "source_quote":
+      return <SourceQuote element={element} ctx={ctx} />;
     default:
       return null;
   }

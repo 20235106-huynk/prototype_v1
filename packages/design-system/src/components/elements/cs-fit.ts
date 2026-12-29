@@ -8,10 +8,12 @@ import type {
 } from "../../types/elements";
 import { BOLD_RATIO, MONO_RATIO, countLines, sum } from "../text-metrics.ts";
 
+/** Ngưỡng bề rộng cột (khung 1920): hẹp hơn (cạnh hình) thì chuyển sang xếp dọc. */
+export const NARROW_COLUMN_WIDTH = 1100;
+
 /** Số đo cố định (theo khung 1920) dùng chung cho CsElements và hàm ước chiều cao. Chỉ sửa ở đây. */
 export const CS_SIZES = {
-  /** Ngưỡng bề rộng cột (khung 1920): hẹp hơn (cạnh hình) thì xếp dọc. */
-  narrowWidth: 1100,
+  narrowWidth: NARROW_COLUMN_WIDTH,
   radius: 16,
   codeSpotlight: {
     barPadX: 20,
