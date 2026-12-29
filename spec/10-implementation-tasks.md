@@ -21,7 +21,7 @@ Tạo 6 cột theo thứ tự từ trái sang phải:
   - 🟢 `backend` — FastAPI, SQLAlchemy, Alembic, ARQ Worker (`apps/api`)
   - 🔵 `frontend` — Next.js 15, Giao diện người dùng & Studio (`apps/web`)
   - 🟣 `design-system` — `<SlideCanvas />`, `SlideElement`, Remotion (`packages/design-system`, `apps/renderer`)
-  - 🟠 `ai-runpod` — Worker GPU `FLUX.2`, `TTS`, `WhisperX`, `vLLM` (`infra/runpod`)
+  - 🟠 `ai-runpod` — Worker GPU `FLUX.2`, `TTS`, `vLLM` (`infra/runpod`)
   - ⚫ `devops` — Docker, Caddy, CI/CD, Backup, R2 (`infra/vps`, `.github`)
   - 🟡 `testing` — Kiểm thử tự động Pytest / Integration
 - **Theo độ ưu tiên & Độ lớn PR**:
@@ -1615,22 +1615,25 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 
 ---
 
-### `[PR-AI-04]` Căn chỉnh mốc thời gian phụ đề từng cụm từ bằng `WhisperX` & Đồng bộ trên Remotion
+### `[PR-AI-04]` Phụ đề khớp giọng đọc theo từng câu
 - **Labels**: `ai-runpod`, `design-system`, `P2`, `Size-M` (2.5h · ~190 dòng)
 - **Blocked by**: `PR-AI-03`
-- **Nhánh Git**: `feat/pr-ai-04-whisperx-caption-alignment`
+- **Nhánh Git**: `feat/pr-ai-04-sentence-captions`
 - **Giải thích bối cảnh & Lý do**:
-  Hiện `LectureComposition.tsx` đang chia đều thời gian hiển thị từng câu phụ đề theo độ dài chuỗi. Khi giọng đọc thực tế dừng nghỉ ở dấu phẩy hoặc nhấn giọng, việc gắn thêm bước Forced Alignment nhẹ (~0.25s/slide) trả về `captions: [{text, start, end}]` giúp phụ đề khớp chính xác 100% tới từng nhịp đọc.
+  Hiện `LectureComposition.tsx` chia đều thời gian của slide cho các dòng phụ đề, nên câu ngắn hiện quá lâu và câu dài bị chuyển sớm. Đọc từng câu thì biết chính xác câu nào bắt đầu và kết thúc lúc nào.
+- **Quyết định (2026-12-29)**: không dùng `WhisperX` vì model căn tiếng Việt mặc định cấm dùng thương mại ([ADR 007](decisions/007-ai-model-choices.md)). Cách làm ở [07, mục 3](07-technical-challenges-and-solutions.md).
 - **File chạm tới**:
   - `infra/runpod/tts_worker/handler.py`
   - `packages/design-system/src/types/slide.ts` & `apps/api/app/media/slide_spec.py`
-  - `apps/api/app/media/tts.py` & `apps/api/app/workers/lecture_jobs.py`
+  - `apps/api/app/media/tts.py`, `apps/api/app/domains/lectures/narration.py` & `apps/api/app/workers/runs/video.py`
   - `apps/renderer/src/LectureComposition.tsx`
 - **Checklist triển khai & Review PR**:
-  - [ ] Thêm trường tùy chọn `captions?: Array<{ text: string; start: number; end: number }>` vào `SlideSpec`
-  - [ ] Trong `tts_worker`, chạy căn chỉnh mốc thời gian trên mảng âm thanh vừa sinh để trả thêm mảng `captions` (theo cụm 8–14 từ dễ đọc trên màn hình)
-  - [ ] Bên `LectureComposition.tsx`: nếu `slide.captions` có dữ liệu thì tra theo `currentTime = frame / fps` để lấy câu phụ đề; nếu không có (hoặc đang chạy Mock Mode) thì tự fallback về hàm chia câu `splitSubtitleChunks` hiện tại
-  - [ ] Review PR: Xác nhận tương thích ngược hoàn toàn khi `slide.captions` rỗng hoặc `undefined`
+  - [ ] Thêm trường tùy chọn `captions?: Array<{ text: string; start: number; end: number }>` vào `SlideSpec` ở cả TypeScript và Python
+  - [ ] Backend tách câu từ lời đọc gốc, gửi cả danh sách trong một job; `tts_worker` đọc từng câu và trả `segments` theo âm thanh đã đổi tốc độ. Worker vẫn nhận job kiểu cũ chỉ có `text`
+  - [ ] Lưu `captions` cạnh file âm thanh để lần dựng sau dùng lại; `audio_hash` và phí cập nhật video không đổi
+  - [ ] `LectureComposition.tsx` chọn câu theo `currentTime = frame / fps`; không có `captions` thì chia theo số câu như hiện nay
+  - [ ] Viết test: phụ đề hiện chữ gốc chứ không phải chữ đã chuẩn hóa; âm thanh cũ không có `captions` vẫn dựng được video; dựng lại không gọi TTS thì vẫn có `captions`
+  - [ ] Review PR: Nghe thử bản đọc từng câu so với đọc cả đoạn, giọng không bị rời rạc
 
 ---
 
