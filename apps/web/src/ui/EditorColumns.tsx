@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useId, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 
 const LIST = "min-w-0 border-b border-border bg-surface p-3 lg:w-52 lg:shrink-0 lg:border-b-0 lg:border-r";
 
@@ -24,15 +24,15 @@ function useSideOpen(side: Side) {
       return true;
     }
   });
-  const toggle = () => {
-    setOpen(!open);
+  const change = (next: boolean) => {
+    setOpen(next);
     try {
-      localStorage.setItem(key, open ? "closed" : "open");
+      localStorage.setItem(key, next ? "open" : "closed");
     } catch {
       // Trình duyệt chặn lưu thì cột vẫn đóng mở được, chỉ không nhớ cho lần sau.
     }
   };
-  return { open, toggle };
+  return { open, change, toggle: () => change(!open) };
 }
 
 /** Tay nắm ở mép cột giữa, luôn nằm giữa chiều cao cửa sổ kể cả khi trang cuộn. */
@@ -91,17 +91,26 @@ export function EditorColumns({
   list,
   settings,
   fit = false,
+  settingsRequest = 0,
   children,
 }: {
   list?: React.ReactNode;
   settings: React.ReactNode;
   fit?: boolean;
+  /** Tăng số này để mở cột phải khi nó đang đóng. */
+  settingsRequest?: number;
   children: React.ReactNode;
 }) {
   const id = useId();
   const left = useSideOpen("left");
   const right = useSideOpen("right");
   const side = fit ? FITTED_SIDE : STICKY_SIDE;
+
+  const openSettings = useRef(right.change);
+  openSettings.current = right.change;
+  useEffect(() => {
+    if (settingsRequest > 0) openSettings.current(true);
+  }, [settingsRequest]);
 
   return (
     <div className={`grid lg:flex ${fit ? "lg:min-h-0 lg:flex-1" : ""}`}>

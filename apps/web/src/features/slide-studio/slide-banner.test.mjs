@@ -43,10 +43,10 @@ test("mỗi lúc chỉ một thông báo, việc gấp hơn đứng trước", (
   });
 });
 
-test("chỉ hai thông báo về cả bộ slide đóng được, đóng rồi thì tới thông báo sau", () => {
+test("chỉ lỗi thao tác và hai thông báo về cả bộ slide đóng được, đóng rồi thì tới thông báo sau", () => {
   for (const [name, fields] of ORDER) {
     const banner = resolveSlideBanner({ ...calm, ...fields });
-    assert.equal(banner.dismissible, ["slides_outdated", "missing_outputs"].includes(name), name);
+    assert.equal(banner.dismissible, ["action_error", "slides_outdated", "missing_outputs"].includes(name), name);
     const closed = { ...fields, dismissed: new Set([name]) };
     assert.equal(kind(closed), banner.dismissible ? null : name);
   }

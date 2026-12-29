@@ -31,7 +31,11 @@ export interface ResolvedSlideBanner {
   dismissible: boolean;
 }
 
-const DISMISSIBLE = new Set<SlideBannerKind>(["slides_outdated", "missing_outputs"]);
+const DISMISSIBLE = new Set<SlideBannerKind>([
+  "action_error",
+  "slides_outdated",
+  "missing_outputs",
+]);
 
 export function resolveSlideBanner(state: SlideBannerState): ResolvedSlideBanner | null {
   const candidates: [SlideBannerKind, boolean][] = [

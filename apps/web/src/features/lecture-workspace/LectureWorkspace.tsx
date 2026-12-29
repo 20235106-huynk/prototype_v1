@@ -324,7 +324,7 @@ export function LectureWorkspace({
         >
           <div className="shrink-0 space-y-3 px-4 pt-4 empty:hidden">
             {presentError && <Alert variant="danger">{presentError}</Alert>}
-            {pptx.error && <Alert variant="danger">{pptx.error}</Alert>}
+            {onSlides && pptx.error && <Alert variant="danger">{pptx.error}</Alert>}
             {onSlides && deckDraft.notice && (
               <Alert variant="warning">{deckDraft.notice}</Alert>
             )}

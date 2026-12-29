@@ -146,6 +146,9 @@ export function SlideStudio({
   const [textFocus, setTextFocus] = useState<TextFocus | null>(null);
   const [dismissedOutdated, setDismissedOutdated] = useState(false);
   const [dismissedMissingKey, setDismissedMissingKey] = useState<string | null>(null);
+  const [dismissedError, setDismissedError] = useState<string | null>(null);
+  /** Tăng lên mỗi lần cần mở cột phải. */
+  const [settingsRequest, setSettingsRequest] = useState(0);
   const [isNarrow, setIsNarrow] = useState(false);
   const clearTextFocus = useCallback(() => setTextFocus(null), []);
   const drawerTriggerRef = useRef<HTMLButtonElement | null>(null);
@@ -163,6 +166,11 @@ export function SlideStudio({
       idx: 0,
     };
   });
+
+  // Thao tác sau chạy lại thì lỗi cũ được xóa, nên lỗi mới y hệt vẫn hiện.
+  useEffect(() => {
+    if (!actionError) setDismissedError(null);
+  }, [actionError]);
 
   useEffect(() => {
     const mq = window.matchMedia("(max-width: 1023px)");
@@ -235,6 +243,7 @@ export function SlideStudio({
   if (dismissedMissingKey !== null && dismissedMissingKey === missingKey) {
     dismissed.add("missing_outputs");
   }
+  if (actionError !== null && dismissedError === actionError) dismissed.add("action_error");
   const banner = resolveSlideBanner({
     hasConflict,
     saveError,
@@ -250,7 +259,8 @@ export function SlideStudio({
   });
 
   function dismissBanner() {
-    if (banner?.kind === "slides_outdated") setDismissedOutdated(true);
+    if (banner?.kind === "action_error") setDismissedError(actionError);
+    else if (banner?.kind === "slides_outdated") setDismissedOutdated(true);
     else if (banner?.kind === "missing_outputs") setDismissedMissingKey(missingKey);
   }
 
@@ -302,6 +312,7 @@ export function SlideStudio({
   function openInspectorSection(section: InspectorSection) {
     setRequestedSection(section);
     if (window.matchMedia("(max-width: 1023px)").matches) setDrawerOpen(true);
+    else setSettingsRequest((count) => count + 1);
   }
 
   function applyDeckAction(result: DeckActionResult) {
@@ -465,6 +476,7 @@ export function SlideStudio({
     <>
       <EditorColumns
         fit
+        settingsRequest={settingsRequest}
         list={
           <SlideThumbnails
             slides={slides}
