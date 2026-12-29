@@ -465,18 +465,15 @@ class SlideDeckSpec(BaseModel):
     outline_hash: SkipJsonSchema[str | None] = None
 
 
-# Phải khớp với `shownElements` trong packages/design-system/src/components/elements/element-fit.ts.
+# Bố cục không vẽ khối chuyên môn; phải khớp với `shownElements` ở `element-fit.ts`.
 _HIDDEN_ELEMENT_LAYOUTS = frozenset({"title", "two_column", "visual_focus"})
-_DRAWN_ELEMENT_TYPES = frozenset(
-    {"theorem_box", "formula_legend", "step_derivation", "pitfall_alert"}
-)
 
 
 def visible_elements(slide: SlideSpec) -> list[SlideElement]:
-    """Các khối chuyên môn thật sự được vẽ trên slide (khớp với shownElements ở TypeScript)."""
+    """Các khối chuyên môn thật sự được vẽ trên slide (mọi loại hợp lệ; khớp shownElements ở TS)."""
     if slide.layout in _HIDDEN_ELEMENT_LAYOUTS or not slide.elements:
         return []
-    return [el for el in slide.elements if el.type in _DRAWN_ELEMENT_TYPES]
+    return list(slide.elements)
 
 
 def _element_text_parts(element: SlideElement) -> list[str | None]:
@@ -500,6 +497,81 @@ def _element_text_parts(element: SlideElement) -> list[str | None]:
         return parts
     if isinstance(element, PitfallAlertElement):
         return [element.title, element.mistake, element.fix]
+    if isinstance(element, CodeSpotlightElement):
+        return [element.filename, element.language, element.code, element.caption]
+    if isinstance(element, IoTraceElement):
+        return [
+            element.title,
+            element.input_label,
+            element.input,
+            element.output_label,
+            element.output,
+            element.note,
+        ]
+    if isinstance(element, FlowDiagramElement):
+        parts = [element.title]
+        for node in element.nodes:
+            parts.extend([node.label, node.sublabel])
+        for edge in element.edges:
+            parts.append(edge.label)
+        return parts
+    if isinstance(element, ComplexityChipsElement):
+        return [
+            element.time_complexity,
+            element.space_complexity,
+            *element.pros,
+            *element.tradeoffs,
+        ]
+    if isinstance(element, StatCardsElement):
+        parts = []
+        for item in element.items:
+            parts.extend([item.value, item.label, item.detail])
+        return parts
+    if isinstance(element, TimelineStripElement):
+        parts = [element.title]
+        for milestone in element.milestones:
+            parts.extend([milestone.period, milestone.title, milestone.description])
+        return parts
+    if isinstance(element, CauseEffectMatrixElement):
+        parts = [element.left_title, element.right_title]
+        for row in element.rows:
+            parts.extend([row.left, row.right])
+        return parts
+    if isinstance(element, SourceQuoteElement):
+        return [element.quote, element.attribution]
+    if isinstance(element, VocabCardElement):
+        parts = []
+        for item in element.items:
+            parts.extend([item.term, item.part_of_speech, item.ipa, item.meaning, item.example])
+        return parts
+    if isinstance(element, GrammarPatternElement):
+        parts = [element.title]
+        for slot in element.slots:
+            parts.extend([slot.text, slot.role])
+        parts.extend([element.example, element.note])
+        return parts
+    if isinstance(element, DialogueBubblesElement):
+        parts = [element.context]
+        for turn in element.turns:
+            parts.extend([turn.speaker, turn.text, turn.translation])
+        return parts
+    if isinstance(element, ErrorCorrectionPairElement):
+        parts = [element.title]
+        for pair in element.pairs:
+            parts.extend([pair.incorrect, pair.correct, pair.explanation])
+        return parts
+    if isinstance(element, ObjectiveListElement):
+        return [element.title, *(item.text for item in element.items)]
+    if isinstance(element, KeyTakeawaysElement):
+        return [element.title, *element.items]
+    if isinstance(element, MiniQuizElement):
+        answer_letter = chr(65 + element.correct_index)
+        return [
+            element.question,
+            *element.options,
+            f"Đáp án: {answer_letter}",
+            element.explanation,
+        ]
     return []
 
 
