@@ -464,21 +464,27 @@ export function SlideCanvas({
                       marginBottom: slide.bullets.length > 0 ? bodyPx(ELEMENT_SIZES.gap) : 0,
                     }}
                   >
-                    {elements.map((element, idx) => (
-                      <SlideTextScope key={idx} path={`elements.${slide.elements!.indexOf(element)}`}>
-                        <ElementRenderer
-                          element={element}
-                          theme={theme}
-                          bodyPx={bodyPx}
-                          bodyTextPx={bodyTextPx}
-                          contentWidth={contentWidth}
-                          showCitations={showCitations}
-                          revealAnswer={revealAnswer && answerRevealed(motion)}
-                          getStepProgress={motion?.getStepProgress}
-                          renderFormulaHtml={renderFormulaHtml}
-                        />
-                      </SlideTextScope>
-                    ))}
+                    {elements.map((element, idx) => {
+                      const index = slide.elements!.indexOf(element);
+                      return (
+                        <SlideTextScope key={idx} path={`elements.${index}`}>
+                          {/* Thẻ đánh dấu để màn soạn biết bấm vào khối nào, không chiếm chỗ khi dàn trang. */}
+                          <div data-slide-element={index} style={{ display: "contents" }}>
+                            <ElementRenderer
+                              element={element}
+                              theme={theme}
+                              bodyPx={bodyPx}
+                              bodyTextPx={bodyTextPx}
+                              contentWidth={contentWidth}
+                              showCitations={showCitations}
+                              revealAnswer={revealAnswer && answerRevealed(motion)}
+                              getStepProgress={motion?.getStepProgress}
+                              renderFormulaHtml={renderFormulaHtml}
+                            />
+                          </div>
+                        </SlideTextScope>
+                      );
+                    })}
                   </div>
                 )}
 
