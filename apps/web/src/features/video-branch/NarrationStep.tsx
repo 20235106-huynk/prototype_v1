@@ -1,6 +1,6 @@
 "use client";
 
-/** Bước Video: trình sửa video ba cột theo cảnh, xem trước, chỉnh lời đọc, tạo video và chia sẻ. */
+/** Màn hình Lời đọc: chỉnh từng cảnh, lời đọc, cách đọc và giọng, xem trước rồi mới sang Video. */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   DEFAULT_RENDER_OPTIONS,
@@ -10,31 +10,21 @@ import {
   type NarrationPreviewTrial,
   type Pronunciation,
   type RenderOptions,
-  type SlideSpec,
+  type VideoCustomization,
 } from "@lecture/design-system";
 import { useCostConfirm } from "@/features/cost-confirm/use-cost-confirm";
-import { isVersionConflict } from "@/features/create-lecture/use-draft";
 import type { LectureState } from "@/features/lecture-workspace/use-lecture";
 import { writingNarration } from "@/features/lecture-workspace/writing";
-import { uncheckedSlides } from "@/features/presenter/presenting";
 import { InspectorDrawer } from "@/features/slide-studio/InspectorDrawer";
-import { toSaveDeckPayload } from "@/features/slide-studio/save-payload";
 import {
   createPronunciation,
-  createVideo,
-  disableShare,
-  downloadVideo,
-  enableShare,
   getEstimate,
-  getLecture,
   listPronunciations,
   previewNarration,
-  saveDeck,
   updatePronunciation,
   writeNarration,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { saveFile } from "@/lib/download";
 import { renderFormulaHtml } from "@/lib/formula";
 import { useAction } from "@/lib/use-action";
 import { useFreshImages } from "@/lib/use-fresh-images";
@@ -47,32 +37,39 @@ import {
   resolveSelectedSlideId,
   shouldSyncSelectionFromPlayback,
 } from "./scene-plan";
+import { saveNarration, type SaveNarrationExtra } from "./save-narration";
 import { SceneList } from "./SceneList";
 import { SceneNarration } from "./SceneNarration";
 import { ScenePreview, type ScenePreviewHandle } from "./ScenePreview";
 import { SceneSettings } from "./SceneSettings";
 import type { NarrationDraft } from "./use-narration-draft";
 import { useSceneAudio } from "./use-scene-audio";
-import { VideoOptions } from "./VideoOptions";
-import { BuildVideoButton, VideoPanel } from "./VideoPanel";
-import { pendingNarration, revoicedSlides, videoIsCurrent } from "./video-plan";
+import { VoiceOptions } from "./VideoOptions";
+import { pendingNarration } from "./video-plan";
 
-export function SendStep({
+export function NarrationStep({
   state,
   lecture,
   draft,
+  options,
+  onOptionsChange,
+  initialSlideId,
   onEditSlide,
+  onOpenVideo,
 }: {
   state: LectureState;
   lecture: Lecture;
   draft: NarrationDraft;
-  onEditSlide?: (slideId: string) => void;
+  /** Giữ ở LectureWorkspace vì màn hình Video dùng chung. */
+  options: VideoCustomization;
+  onOptionsChange: (options: VideoCustomization) => void;
+  /** Cảnh cần mở sẵn; null thì mở cảnh đầu. */
+  initialSlideId: string | null;
+  onEditSlide: (slideId: string) => void;
+  onOpenVideo: () => void;
 }) {
   const { token, refreshUser } = useAuth();
   const renderImage = useFreshImages(state.refreshImages);
-  const [options, setOptions] = useState(
-    lecture.render_options?.video ?? DEFAULT_RENDER_OPTIONS.video
-  );
   const [trialAudio, setTrialAudio] = useState<{
     slideId: string;
     slideNumber: number;
@@ -80,11 +77,9 @@ export function SendStep({
     trialTerm?: string;
   } | null>(null);
   const [pronunciations, setPronunciations] = useState<Pronunciation[]>([]);
-  const [pronunciationVersion, setPronunciationVersion] = useState(0);
   const [audioExpired, setAudioExpired] = useState(false);
-  const [videoCost, setVideoCost] = useState<number | null>(null);
   const [selectedSlideId, setSelectedSlideId] = useState<string | null>(
-    lecture.deck?.slides[0]?.slide_id ?? null
+    initialSlideId ?? lecture.deck?.slides[0]?.slide_id ?? null
   );
   const [drawerOpen, setDrawerOpen] = useState(false);
   const drawerTriggerRef = useRef<HTMLButtonElement | null>(null);
@@ -95,7 +90,6 @@ export function SendStep({
 
   const deck = lecture.deck;
   const { voice, speech_rate } = options;
-  const latestVideoId = lecture.latest_video?.job_id;
 
   const sceneAudio = useSceneAudio({
     token,
@@ -114,35 +108,12 @@ export function SendStep({
         if (!ignore) setPronunciations(items);
       })
       .catch(() => {
-        // Không chặn màn hình Video nếu chưa tải được danh sách cách đọc.
+        // Không chặn màn hình Lời đọc nếu chưa tải được danh sách cách đọc.
       });
     return () => {
       ignore = true;
     };
   }, [token]);
-
-  // Đổi giọng, tốc độ, lưu slide hay lưu cách đọc đều làm đổi phí cập nhật video. Chờ một nhịp
-  // vì thanh kéo tốc độ đổi liên tục.
-  useEffect(() => {
-    let ignore = false;
-    const timer = setTimeout(() => {
-      getEstimate(token, lecture.id, { voice, speech_rate })
-        .then((estimate) => !ignore && setVideoCost(estimate.video_cost))
-        .catch(() => !ignore && setVideoCost(null));
-    }, 300);
-    return () => {
-      ignore = true;
-      clearTimeout(timer);
-    };
-  }, [
-    token,
-    lecture.id,
-    lecture.content_version,
-    latestVideoId,
-    voice,
-    speech_rate,
-    pronunciationVersion,
-  ]);
 
   const slides = useMemo(
     () => (deck ? applyEdits(deck.slides, draft.edits) : []),
@@ -156,6 +127,17 @@ export function SendStep({
       setSelectedSlideId(resolvedSelectedId);
     }
   }, [resolvedSelectedId, selectedSlideId]);
+
+  // Mở từ màn hình Video thì đưa cả khung xem trước và danh sách tới đúng cảnh, chỉ lúc mới vào.
+  const openedSlideIdRef = useRef(initialSlideId);
+  useEffect(() => {
+    const slideId = openedSlideIdRef.current;
+    if (!slideId) return;
+    previewHandleRef.current?.seekToScene(slideId);
+    document
+      .querySelector(`[data-scene-thumbnail="${CSS.escape(slideId)}"]`)
+      ?.parentElement?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, []);
 
   const previewDeck = useMemo(
     () =>
@@ -214,13 +196,6 @@ export function SendStep({
     lecture.stale_narration_slide_ids,
     unsavedNarrationIds
   );
-  const isCurrent = videoIsCurrent({
-    hasVideo: Boolean(lecture.latest_video),
-    outdated: lecture.video_outdated,
-    hasUnsavedNarration: dirty,
-    options,
-    builtOptions: lecture.render_options?.video ?? DEFAULT_RENDER_OPTIONS.video,
-  });
   const aiBusy = lecture.active_run !== null;
   const isWritingNarration = writingNarration(lecture);
   const allHidden = allSlidesHidden(slides);
@@ -231,53 +206,11 @@ export function SendStep({
   const selectedAudio = selectedSlide ? sceneAudio.audioBySlideId[selectedSlide.slide_id] : null;
   const selectedHasAudio = !selectedHasUnsaved && Boolean(selectedAudio?.audio_url);
 
-  const saveEdits = async (confirmedSlideId?: string) => {
-    const sent = draft.edits;
-    const nextSlides = applyEdits(deck.slides, sent);
-    const payload = toSaveDeckPayload(
-      { ...deck, slides: nextSlides },
-      lecture.content_version,
-      confirmedSlideId
-    );
-    try {
-      const result = await saveDeck(token, lecture.id, payload);
-      state.setLecture(result);
-      draft.saved(sent, result);
-    } catch (err) {
-      // Tải bản mới để hiện hai lựa chọn; chữ đang sửa vẫn nằm trong bản nháp.
-      if (isVersionConflict(err)) {
-        await state.reload();
-      }
-      throw err;
-    }
-  };
-
-  const saveSlideSetting = async (
-    slideId: string,
-    patch: Partial<Pick<SlideSpec, "pause_after_sec" | "hidden_from_video">>
-  ) => {
+  const saveSlideSetting = async (scene: NonNullable<SaveNarrationExtra["scene"]>) => {
     let savedOk = false;
     await run(async () => {
-      const sent = draft.edits;
-      const patchedSlides = deck.slides.map((slide) =>
-        slide.slide_id === slideId ? { ...slide, ...patch } : slide
-      );
-      const nextSlides = applyEdits(patchedSlides, sent);
-      const payload = toSaveDeckPayload(
-        { ...deck, slides: nextSlides },
-        lecture.content_version
-      );
-      try {
-        const result = await saveDeck(token, lecture.id, payload);
-        state.setLecture(result);
-        draft.saved(sent, result);
-        savedOk = true;
-      } catch (err) {
-        if (isVersionConflict(err)) {
-          await state.reload();
-        }
-        throw err;
-      }
+      await saveNarration(token, state, lecture, draft, { scene });
+      savedOk = true;
     });
     if (!savedOk) {
       throw new Error("save_slide_setting_failed");
@@ -286,10 +219,17 @@ export function SendStep({
 
   const saveFirst = async () => {
     if (!dirty) return;
-    await saveEdits();
+    await saveNarration(token, state, lecture, draft);
   };
 
-  const confirmNarration = (slideId: string) => run(() => saveEdits(slideId));
+  const confirmNarration = (slideId: string) =>
+    run(() => saveNarration(token, state, lecture, draft, { confirmedSlideId: slideId }));
+
+  const openVideo = () =>
+    run(async () => {
+      await saveFirst();
+      onOpenVideo();
+    });
 
   const writeScripts = (payload: NarrationPayload, shownCost?: number) =>
     run(async () => {
@@ -300,54 +240,6 @@ export function SendStep({
         quote: async () => (await getEstimate(token, lecture.id)).narration_cost,
         start: (expected_cost) =>
           writeNarration(token, lecture.id, { ...payload, expected_cost }),
-      });
-      await state.reload();
-      refreshUser();
-    });
-
-  // Lưu rồi mới hỏi phí, vì lời đọc vừa sửa cũng tính vào phí.
-  const build = () =>
-    run(async () => {
-      await saveFirst();
-      await runPaid({
-        title: lecture.latest_video?.video_url ? "Cập nhật video" : "Làm video",
-        quote: async () => {
-          const estimate = await getEstimate(token, lecture.id, options);
-          const revoiced = revoicedSlides(slides, estimate.video_update);
-          const unchecked = uncheckedSlides(deck);
-          const hasDetails = estimate.video_update !== null || unchecked.length > 0;
-          const details = hasDetails ? (
-            <div className="space-y-2 text-sm">
-              {estimate.video_update && (
-                <>
-                  {revoiced.length > 0 ? (
-                    <div>
-                      <p>Đọc lại giọng {revoiced.length} slide:</p>
-                      <ul className="mt-1 list-disc space-y-0.5 pl-5">
-                        {revoiced.map((slide) => (
-                          <li key={slide.slide_number}>
-                            Slide {slide.slide_number}: {slide.title}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ) : (
-                    <p>Không slide nào phải đọc lại giọng.</p>
-                  )}
-                  <p>Hình của cả video được dựng lại.</p>
-                </>
-              )}
-              {unchecked.length > 0 && (
-                <p className="text-fg-muted">
-                  Slide {unchecked.join(", ")} còn cần kiểm tra nội dung.
-                </p>
-              )}
-            </div>
-          ) : undefined;
-          return { cost: estimate.video_cost, details };
-        },
-        start: (expected_cost) =>
-          createVideo(token, lecture.id, { ...options, expected_cost }),
       });
       await state.reload();
       refreshUser();
@@ -429,7 +321,6 @@ export function SendStep({
         ? prev.map((item) => (item.id === savedEntry.id ? savedEntry : item))
         : [savedEntry, ...prev];
     });
-    setPronunciationVersion((version) => version + 1);
     sceneAudio.refresh();
     // Cách đọc đã lưu thành công; lỗi tải lại bài giảng không làm báo lỗi giả trong ô Cách đọc.
     try {
@@ -438,20 +329,6 @@ export function SendStep({
       // Bỏ qua lỗi tải lại nền.
     }
   };
-
-  const changeShare = (enabled: boolean) =>
-    run(async () => {
-      if (enabled) await enableShare(token, lecture.id);
-      else await disableShare(token, lecture.id);
-      await state.reload();
-    });
-
-  const download = () =>
-    run(async () => saveFile(await downloadVideo(token, lecture.id), `${lecture.title}.mp4`));
-
-  // Chỉ lấy URL, không ghi đè bài đang mở để khỏi đụng lượt lưu đang chạy.
-  const getFreshVideoUrl = async () =>
-    (await getLecture(token, lecture.id)).latest_video?.video_url ?? null;
 
   const handleSelectScene = (slideId: string) => {
     setSelectedSlideId(slideId);
@@ -467,10 +344,6 @@ export function SendStep({
   const narrationCost = state.estimate?.narration_cost ?? 0;
   const previewCost = state.estimate?.preview_cost ?? 0;
   const showCitations = slideRenderOptions.show_citations;
-  const hasVideo = Boolean(lecture.latest_video?.video_url);
-  const canBuild =
-    !allHidden && unready.length === 0 && !aiBusy && !busy && !conflicted && !isCurrent;
-
   return (
     <>
       <EditorColumns
@@ -493,39 +366,27 @@ export function SendStep({
         settings={
           <InspectorDrawer
             open={drawerOpen}
-            title="Chỉnh cảnh & video"
+            title="Chỉnh cảnh & giọng"
             triggerRef={drawerTriggerRef}
             onClose={() => setDrawerOpen(false)}
           >
             <div className="min-w-0 space-y-4">
-              {hasVideo && (
-                <VideoPanel
-                  videoId={latestVideoId ?? null}
-                  videoUrl={lecture.latest_video?.video_url ?? null}
-                  getFreshVideoUrl={getFreshVideoUrl}
-                  videoOutdated={lecture.video_outdated}
-                  videoCurrent={isCurrent}
-                  shareToken={lecture.share_token}
-                  onShareChange={changeShare}
-                  onDownload={download}
-                />
-              )}
               {selectedSlide && (
                 <SceneSettings
                   slide={selectedSlide}
                   disabled={busy || conflicted || isWritingNarration}
                   onPauseChange={(slideId, pause_after_sec) =>
-                    saveSlideSetting(slideId, { pause_after_sec })
+                    saveSlideSetting({ slideId, patch: { pause_after_sec } })
                   }
                   onVisibilityChange={(slideId, hidden_from_video) =>
-                    saveSlideSetting(slideId, { hidden_from_video })
+                    saveSlideSetting({ slideId, patch: { hidden_from_video } })
                   }
-                  onEditSlide={(slideId) => onEditSlide?.(slideId)}
+                  onEditSlide={onEditSlide}
                 />
               )}
               <div className="space-y-3">
-                <h3 className="text-sm font-semibold text-fg">Tùy chọn cả video</h3>
-                <VideoOptions options={options} onChange={setOptions} />
+                <h3 className="text-sm font-semibold text-fg">Giọng đọc cả bài</h3>
+                <VoiceOptions options={options} onChange={onOptionsChange} />
               </div>
             </div>
           </InspectorDrawer>
@@ -559,19 +420,8 @@ export function SendStep({
             className="lg:hidden"
             onClick={() => setDrawerOpen(true)}
           >
-            Chỉnh cảnh & video
+            Chỉnh cảnh & giọng
           </Button>
-          {hasVideo && (
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              className="lg:hidden"
-              onClick={() => setDrawerOpen(true)}
-            >
-              Xem video đã làm
-            </Button>
-          )}
           {aiWillWrite.length > 0 && (
             <Button
               type="button"
@@ -585,14 +435,16 @@ export function SendStep({
             </Button>
           )}
           <div className="ml-auto">
-            <BuildVideoButton
-              hasVideo={hasVideo}
-              cost={videoCost}
-              disabled={!canBuild}
+            <Button
+              type="button"
+              size="sm"
               // Còn slide cần viết lời đọc thì đó mới là việc chính tiếp theo.
-              primary={aiWillWrite.length === 0}
-              onClick={build}
-            />
+              variant={aiWillWrite.length === 0 ? "primary" : "secondary"}
+              disabled={busy || conflicted}
+              onClick={openVideo}
+            >
+              Tiếp tục đến Video
+            </Button>
           </div>
         </div>
         <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-fg-muted empty:hidden">

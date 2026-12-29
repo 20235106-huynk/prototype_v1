@@ -1,6 +1,6 @@
 "use client";
 
-/** Cột danh sách cảnh bên trái màn hình Video, kèm hình thu nhỏ, thời lượng và nhãn trạng thái. */
+/** Cột danh sách cảnh bên trái màn hình Lời đọc, kèm hình thu nhỏ, thời lượng và nhãn trạng thái. */
 import React from "react";
 import type { SceneAudio, SlideCanvasProps, SlideSpec } from "@lecture/design-system";
 import {

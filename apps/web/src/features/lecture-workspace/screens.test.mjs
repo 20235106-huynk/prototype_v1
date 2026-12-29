@@ -18,19 +18,21 @@ const slidesReady = {
   deck: { deck_title: "Bài 1", slides: [] },
 };
 
-test("danh sách ba màn hình đúng thứ tự và tên tiếng Việt", () => {
+test("danh sách bốn màn hình đúng thứ tự và tên tiếng Việt", () => {
   assert.deepEqual(
     SCREENS.map((tab) => tab.id),
-    ["materials", "slides", "video"],
+    ["materials", "slides", "narration", "video"],
   );
   assert.match(SCREENS[0].label, /Tài liệu/);
   assert.match(SCREENS[1].label, /Slide/);
-  assert.match(SCREENS[2].label, /Video/);
+  assert.match(SCREENS[2].label, /Lời đọc/);
+  assert.match(SCREENS[3].label, /Video/);
 });
 
 test("tạo đúng địa chỉ cho từng màn hình và mã hóa mã bài giảng", () => {
   assert.equal(screenPath("lec-1", "materials"), "/lectures/lec-1/materials");
   assert.equal(screenPath("lec-1", "slides"), "/lectures/lec-1/slides");
+  assert.equal(screenPath("lec-1", "narration"), "/lectures/lec-1/narration");
   assert.equal(screenPath("lec-1", "video"), "/lectures/lec-1/video");
   assert.equal(screenPath("a/b?c", "slides"), "/lectures/a%2Fb%3Fc/slides");
 });
@@ -38,6 +40,7 @@ test("tạo đúng địa chỉ cho từng màn hình và mã hóa mã bài gi�
 test("đọc đúng màn hình từ đường dẫn và bỏ qua đường dẫn lạ", () => {
   assert.equal(screenFromPathname("/lectures/lec-1/materials"), "materials");
   assert.equal(screenFromPathname("/lectures/lec-1/slides"), "slides");
+  assert.equal(screenFromPathname("/lectures/lec-1/narration"), "narration");
   assert.equal(screenFromPathname("/lectures/lec-1/video"), "video");
   // Có dấu gạch chéo cuối hoặc query/hash vẫn nhận đúng.
   assert.equal(screenFromPathname("/lectures/lec-1/slides/"), "slides");
@@ -75,7 +78,7 @@ test("link cũ ?step=outline luôn vào Slide, giá trị lạ rơi về mặc �
   assert.equal(defaultScreen(outlineReady, "unknown"), "slides");
 });
 
-test("điều kiện mở và lý do khóa theo bảng ba màn hình ở spec/11 mục 2", () => {
+test("điều kiện mở và lý do khóa theo bảng bốn màn hình ở spec/11 mục 2", () => {
   // Tài liệu luôn mở được, kể cả khi chưa lưu bài nháp.
   assert.deepEqual(screenAccess(null, "materials"), { allowed: true, reason: null });
   assert.deepEqual(screenAccess(undefined, "materials"), { allowed: true, reason: null });
@@ -89,12 +92,15 @@ test("điều kiện mở và lý do khóa theo bảng ba màn hình ở spec/11
   assert.deepEqual(screenAccess(outlineReady, "slides"), { allowed: true, reason: null });
   assert.deepEqual(screenAccess(slidesReady, "slides"), { allowed: true, reason: null });
 
-  // Video chỉ mở khi bài đã có slide (slides_ready).
+  // Lời đọc và Video chỉ mở khi bài đã có slide (slides_ready).
   for (const lockedLecture of [null, draft, outlineReady]) {
-    const video = screenAccess(lockedLecture, "video");
-    assert.equal(video.allowed, false);
-    assert.ok(video.reason && video.reason.trim().length > 0);
+    for (const screen of ["narration", "video"]) {
+      const access = screenAccess(lockedLecture, screen);
+      assert.equal(access.allowed, false);
+      assert.ok(access.reason && access.reason.trim().length > 0);
+    }
   }
+  assert.deepEqual(screenAccess(slidesReady, "narration"), { allowed: true, reason: null });
   assert.deepEqual(screenAccess(slidesReady, "video"), { allowed: true, reason: null });
 });
 

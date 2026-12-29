@@ -1,10 +1,14 @@
 "use client";
 
-/** Khung làm việc của một bài giảng: giữ bản nháp xuyên suốt ba màn hình và tiến độ đang chạy. */
+/** Khung làm việc của một bài giảng: giữ bản nháp xuyên suốt bốn màn hình và tiến độ đang chạy. */
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import React, { createContext, useEffect, useRef, useState } from "react";
-import type { Lecture } from "@lecture/design-system";
+import {
+  DEFAULT_RENDER_OPTIONS,
+  type Lecture,
+  type VideoCustomization,
+} from "@lecture/design-system";
 import { JobProgressPanel } from "@/features/job-progress/JobProgressPanel";
 import { cancelResult } from "@/features/job-progress/run-messages";
 import { OutlineStep } from "@/features/outline-review/OutlineStep";
@@ -12,8 +16,9 @@ import { useOutlineDraft } from "@/features/outline-review/use-outline-draft";
 import { SlideStep } from "@/features/slide-studio/SlideStep";
 import { useDeckDraft } from "@/features/slide-studio/use-deck-draft";
 import { LectureBar } from "@/features/top-bar/LectureBar";
-import { SendStep } from "@/features/video-branch/SendStep";
+import { NarrationStep } from "@/features/video-branch/NarrationStep";
 import { useNarrationDraft } from "@/features/video-branch/use-narration-draft";
+import { VideoStep } from "@/features/video-branch/VideoStep";
 import { cancelRun } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useAction } from "@/lib/use-action";
@@ -59,6 +64,12 @@ export function LectureWorkspace({
   const outlineDraft = useOutlineDraft(lecture);
   const deckDraft = useDeckDraft(state, screen === "slides" && view === "slides");
   const narrationDraft = useNarrationDraft(lecture);
+  /** Giọng và tùy chọn video vừa chọn, dùng chung cho Lời đọc và Video. null là theo lần làm trước. */
+  const [chosenOptions, setChosenOptions] = useState<VideoCustomization | null>(null);
+  const videoOptions =
+    chosenOptions ?? lecture?.render_options?.video ?? DEFAULT_RENDER_OPTIONS.video;
+  /** Cảnh cần mở sẵn khi sang màn hình Lời đọc. */
+  const [requestedSceneId, setRequestedSceneId] = useState<string | null>(null);
 
   /** Kết quả lần bấm Dừng gần nhất, ẩn đi khi có lần chạy khác. */
   const [stopped, setStopped] = useState<{ jobId: string; text: string } | null>(null);
@@ -104,9 +115,12 @@ export function LectureWorkspace({
 
   const activeRun = lecture.active_run;
   const allowedScreen = screen !== null && screenAccess(lecture, screen).allowed ? screen : null;
+  // Hai màn hình này vừa khít cửa sổ, trang không cuộn.
+  const fitted = allowedScreen === "narration" || allowedScreen === "video";
 
   const selectScreen = async (next: Screen) => {
     setPresentError(null);
+    setRequestedSceneId(null);
     if (screen === "slides" && next !== "slides") {
       await deckDraft.flush();
       skipNextFlushRef.current = true;
@@ -142,7 +156,7 @@ export function LectureWorkspace({
 
   return (
     <LectureWorkspaceContext.Provider value={{ lecture }}>
-      <div className={allowedScreen === "video" ? "flex flex-col lg:h-dvh" : undefined}>
+      <div className={fitted ? "flex flex-col lg:h-dvh" : undefined}>
         <LectureBar
           title={lecture.title}
           nav={
@@ -184,7 +198,7 @@ export function LectureWorkspace({
           }
         />
         <main
-          className={allowedScreen === "video" ? "lg:flex lg:min-h-0 lg:flex-1 lg:flex-col" : undefined}
+          className={fitted ? "lg:flex lg:min-h-0 lg:flex-1 lg:flex-col" : undefined}
         >
           <div className="shrink-0 space-y-3 px-4 pt-4 empty:hidden">
             {presentError && <Alert variant="danger">{presentError}</Alert>}
@@ -248,15 +262,32 @@ export function LectureWorkspace({
               onOpenOutline={() => void openOutlineFromSlides()}
             />
           )}
-          {allowedScreen === "video" && (
-            <SendStep
+          {allowedScreen === "narration" && (
+            <NarrationStep
               state={state}
               lecture={lecture}
               draft={narrationDraft}
+              options={videoOptions}
+              onOptionsChange={setChosenOptions}
+              initialSlideId={requestedSceneId}
               onEditSlide={(slideId) => {
                 setViewingOutline(false);
                 setRequestedSlideId(slideId);
                 router.push(screenPath(lecture.id, "slides"));
+              }}
+              onOpenVideo={() => router.push(screenPath(lecture.id, "video"))}
+            />
+          )}
+          {allowedScreen === "video" && (
+            <VideoStep
+              state={state}
+              lecture={lecture}
+              draft={narrationDraft}
+              options={videoOptions}
+              onOptionsChange={setChosenOptions}
+              onOpenNarration={(slideId) => {
+                setRequestedSceneId(slideId ?? null);
+                router.push(screenPath(lecture.id, "narration"));
               }}
             />
           )}

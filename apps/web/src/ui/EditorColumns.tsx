@@ -10,7 +10,7 @@ const STICKY_SIDE = "lg:sticky lg:top-[61px] lg:h-[calc(100dvh-61px)] lg:overflo
 const FITTED_SIDE = "lg:min-h-0 lg:overflow-y-auto";
 
 /**
- * Khung ba cột chung của màn hình Slide và Video: danh sách, nội dung, phần chỉnh.
+ * Khung ba cột chung của màn hình Slide và Lời đọc: danh sách, nội dung, phần chỉnh.
  * Mặc định trang cuộn theo cột giữa, hai cột bên đứng yên. `fit` thì từ cỡ lg khung lấp vừa phần
  * còn lại của cửa sổ và trang không cuộn (thẻ cha phải là cột flex có chiều cao cố định).
  * Màn hình hẹp thì xếp dọc.

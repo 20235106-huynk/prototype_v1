@@ -57,7 +57,8 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
 
   await test.step("sửa và duyệt dàn ý", async () => {
     await waitForRun(page, page.locator("#outline-title-0"), 2 * MINUTE);
-    await expect(step("3. Video")).toBeDisabled();
+    await expect(step("3. Lời đọc")).toBeDisabled();
+    await expect(step("4. Video")).toBeDisabled();
     await expect(page.getByText("Cần soạn slide trước")).toBeVisible();
     // Phần đầu 9 phút thì có 3 slide; AI giả lập đặt hình khoa học ở slide thứ hai.
     await page.locator("#outline-minutes-0").fill("9");
@@ -66,7 +67,8 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
     await page.getByRole("button", { name: /^Duyệt và soạn slide/ }).click();
     await waitForRun(page, slideButton(1), 3 * MINUTE);
     await expect(page).toHaveURL(new RegExp(`/lectures/${lectureId}/slides$`));
-    await expect(step("3. Video")).toBeEnabled();
+    await expect(step("3. Lời đọc")).toBeEnabled();
+    await expect(step("4. Video")).toBeEnabled();
     await shot(page, "slide-vua-soan");
     for (const theme of ["dark", "light"]) {
       await page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
@@ -358,8 +360,8 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
   });
 
   await test.step("viết lời đọc, xem trước, chỉnh cảnh và nghe thử", async () => {
-    await step("3. Video").click();
-    await expect(page).toHaveURL(new RegExp(`/lectures/${lectureId}/video$`));
+    await step("3. Lời đọc").click();
+    await expect(page).toHaveURL(new RegExp(`/lectures/${lectureId}/narration$`));
     await page.getByRole("button", { name: /^Viết lời đọc cho \d+ slide/ }).click();
     const written = page.getByText("Mọi slide đã có lời đọc.");
     await waitForRun(page, written, 3 * MINUTE);
@@ -483,9 +485,9 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
       await page.setViewportSize(desktopViewport);
     }
 
-    // Quay lại màn hình Video và chạy tiếp các bước phía sau như cũ.
-    await page.goto(`/lectures/${lectureId}/video`);
-    await expect(page).toHaveURL(new RegExp(`/lectures/${lectureId}/video$`));
+    // Quay lại màn hình Lời đọc và chạy tiếp các bước phía sau như cũ.
+    await page.goto(`/lectures/${lectureId}/narration`);
+    await expect(page).toHaveURL(new RegExp(`/lectures/${lectureId}/narration$`));
     await expect(sceneButton(1)).toBeVisible();
 
     // Đổi khoảng nghỉ ở cảnh 2 rồi tải lại trang vẫn còn.
@@ -499,7 +501,7 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
     expect((await savedPause).status()).toBe(200);
 
     await page.reload();
-    await expect(page).toHaveURL(new RegExp(`/lectures/${lectureId}/video$`));
+    await expect(page).toHaveURL(new RegExp(`/lectures/${lectureId}/narration$`));
     await sceneButton(2).click();
     await expect(page.getByLabel("Nghỉ sau khi đọc (giây)")).toHaveValue("1.5");
 
@@ -519,19 +521,19 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
     expect((await savedShow).status()).toBe(200);
     await expect(sceneButton(2)).not.toContainText("Đang ẩn");
 
-    // Chụp ảnh màn hình Video ở nền tối và nền sáng.
+    // Chụp ảnh màn hình Lời đọc ở nền tối và nền sáng.
     for (const theme of ["dark", "light"]) {
       await page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
       await page.waitForTimeout(500); // chờ hiệu ứng chuyển màu xong
-      await shot(page, `video-${theme}`);
+      await shot(page, `loi-doc-${theme}`);
     }
 
     // Màn hình hẹp 390px không kéo ngang và mở được ngăn kéo chỉnh cảnh.
     const desktop = page.viewportSize() ?? { width: 1440, height: 900 };
     try {
       await page.setViewportSize({ width: 390, height: 844 });
-      const openDrawer = page.getByRole("button", { name: "Chỉnh cảnh & video" });
-      const drawer = page.getByRole("dialog", { name: "Chỉnh cảnh & video" });
+      const openDrawer = page.getByRole("button", { name: "Chỉnh cảnh & giọng" });
+      const drawer = page.getByRole("dialog", { name: "Chỉnh cảnh & giọng" });
       await expect(openDrawer).toBeVisible();
       await expectNoSidewaysScroll(page);
       await openDrawer.click();
@@ -542,16 +544,19 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
       await page.setViewportSize(desktop);
     }
 
-    // Sửa slide này mở đúng slide 2 ở màn hình Slide rồi quay lại Video.
+    // Sửa slide này mở đúng slide 2 ở màn hình Slide rồi quay lại Lời đọc.
     await sceneButton(2).click();
     await page.getByRole("button", { name: "Sửa slide này" }).click();
     await expect(page).toHaveURL(new RegExp(`/lectures/${lectureId}/slides$`));
     await expect(slideButton(2)).toHaveAttribute("aria-current", "true");
-    await step("3. Video").click();
-    await expect(page).toHaveURL(new RegExp(`/lectures/${lectureId}/video$`));
+    await step("3. Lời đọc").click();
+    await expect(page).toHaveURL(new RegExp(`/lectures/${lectureId}/narration$`));
   });
 
   await test.step("làm video", async () => {
+    await page.getByRole("button", { name: "Tiếp tục đến Video" }).click();
+    await expect(page).toHaveURL(new RegExp(`/lectures/${lectureId}/video$`));
+    await expect(page.locator("[data-scene-preview]")).toBeVisible();
     await page.getByRole("button", { name: /^Làm video/ }).click();
     await shot(page, "hoi-phi-video");
     await page.getByRole("button", { name: /^Đồng ý, trừ/ }).click();

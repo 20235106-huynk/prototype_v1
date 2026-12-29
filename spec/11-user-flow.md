@@ -1,6 +1,6 @@
 # 11. Luồng Sử Dụng Của Giáo Viên
 
-> **Trạng thái** (2026-12-29): Đã có đủ ba màn hình ở mục 3, gồm trình sửa video theo cảnh và phần chỉnh cách đọc (`PR-FE-18`, `PR-FE-19`). Chưa ai nghe thử giọng thật với lời đọc viết theo chính tả chuẩn. Phần còn lại: backend đã chạy từ tạo bài, dàn ý, soạn và sửa slide, vẽ hình khoa học, tạo hình AI tới tải PowerPoint, viết lời đọc, dựng và cập nhật video. Link chia sẻ đã có API và trang xem cho học sinh (chưa thử trên điện thoại thật). Web mới có bản cơ bản của từng bước, hoàn thiện ở `PR-FE-10` → `PR-FE-17`. Mới kiểm thử với LLM giả; nghiệm thu với model thật ở `PR-AI-06`. Các thẻ nằm trong [10-implementation-tasks.md](10-implementation-tasks.md). Lý do chọn hướng này ghi ở [ADR 005](decisions/005-stepwise-lecture-flow.md).
+> **Trạng thái** (2026-12-29): Đã có đủ các màn hình ở mục 3, gồm trình sửa lời đọc theo cảnh và phần chỉnh cách đọc (`PR-FE-18`, `PR-FE-19`); màn hình Video cũ đã tách thành Lời đọc và Video. Chưa ai nghe thử giọng thật với lời đọc viết theo chính tả chuẩn. Phần còn lại: backend đã chạy từ tạo bài, dàn ý, soạn và sửa slide, vẽ hình khoa học, tạo hình AI tới tải PowerPoint, viết lời đọc, dựng và cập nhật video. Link chia sẻ đã có API và trang xem cho học sinh (chưa thử trên điện thoại thật). Web mới có bản cơ bản của từng bước, hoàn thiện ở `PR-FE-10` → `PR-FE-17`. Mới kiểm thử với LLM giả; nghiệm thu với model thật ở `PR-AI-06`. Các thẻ nằm trong [10-implementation-tasks.md](10-implementation-tasks.md). Lý do chọn hướng này ghi ở [ADR 005](decisions/005-stepwise-lecture-flow.md).
 >
 > Nếu tài liệu khác nói khác file này về luồng sử dụng thì theo file này.
 
@@ -21,13 +21,14 @@ Họ cần trước hết một bộ slide để đứng lớp. Một phần kh�
 
 ## 2. Toàn cảnh
 
-Mỗi bài giảng có ba màn hình, chuyển qua lại bằng ba thẻ ở đầu trang:
+Mỗi bài giảng có bốn màn hình, chuyển qua lại bằng bốn thẻ ở đầu trang:
 
 | Màn hình | Để làm gì | Mở được khi |
 | :--- | :--- | :--- |
 | **1. Tài liệu** | Tải tài liệu, chọn khoảng trang, nhập thông tin tiết dạy | Luôn mở được |
 | **2. Slide** | Duyệt dàn ý, soạn và sửa slide, đứng lớp, tải PowerPoint | Đã lưu bài nháp |
-| **3. Video** | Sửa lời đọc, chỉnh cách đọc, xem trước, tạo video, gửi link | Bài đã có slide (`slides_ready`) |
+| **3. Lời đọc** | Sửa lời đọc từng cảnh, chỉnh cách đọc, chọn giọng, xem trước | Bài đã có slide (`slides_ready`) |
+| **4. Video** | Chọn độ nét, hiệu ứng, phụ đề, làm video, tải về, gửi link | Bài đã có slide (`slides_ready`) |
 
 ```mermaid
 flowchart TD
@@ -38,25 +39,29 @@ flowchart TD
         B["Duyệt dàn ý\n(miễn phí trong hạn mức ngày)"] --> C["Sửa slide\n(soạn 10 credit, hình AI tính riêng)"]
         C --> D["Đứng lớp, tải PowerPoint\n(0 credit)"]
     end
-    subgraph S3["Màn hình 3: Video"]
-        E["Sửa lời đọc, chỉnh cách đọc, xem trước\n(miễn phí trong hạn mức ngày)"] --> F["Tạo video\n(15 credit, cập nhật tính phần đổi)"]
+    subgraph S3["Màn hình 3: Lời đọc"]
+        E["Sửa lời đọc, chỉnh cách đọc, xem trước\n(miễn phí trong hạn mức ngày)"]
+    end
+    subgraph S4["Màn hình 4: Video"]
+        F["Làm video\n(15 credit, cập nhật tính phần đổi)"]
         F --> G["Tải MP4, gửi link cho học sinh"]
     end
     A --> B
     A -. "Bỏ chọn duyệt dàn ý: thu 10 credit, soạn slide luôn" .-> C
     C --> E
+    E --> F
     D --> H["Thư viện bài giảng\nSửa tiếp hoặc nhân bản cho lớp khác"]
     G --> H
 ```
 
-**Quy tắc chung của ba màn hình**
+**Quy tắc chung của bốn màn hình**
 
 - Mỗi màn hình có địa chỉ riêng, nên tải lại trang hay bấm nút Quay lại của trình duyệt vẫn đúng chỗ. Mở bài từ thư viện thì vào màn hình Tài liệu nếu bài còn là bản nháp, các trường hợp khác vào màn hình Slide.
 - Màn hình chưa mở được thì thẻ bị khóa và nói rõ còn thiếu gì.
-- Màn hình Slide và Video dùng chung một khung: danh sách bên trái, nội dung ở giữa, phần chỉnh bên phải. Trên màn hình hẹp, cột phải thu thành ngăn kéo.
+- Màn hình Slide và Lời đọc dùng chung một khung: danh sách bên trái, nội dung ở giữa, phần chỉnh bên phải. Màn hình Video chỉ có hai cột: video và phần tùy chọn, chia sẻ. Trên màn hình hẹp, cột phải thu thành ngăn kéo.
 - Việc tốn credit luôn ghi số credit ngay trên nút.
 
-Tài liệu khác và các thẻ cũ còn gọi theo bước: bước 1 là màn hình Tài liệu; bước 2, 3 và 4A nằm trong màn hình Slide; bước 4B là màn hình Video.
+Tài liệu khác và các thẻ cũ còn gọi theo bước: bước 1 là màn hình Tài liệu; bước 2, 3 và 4A nằm trong màn hình Slide; bước 4B là hai màn hình Lời đọc và Video.
 
 ---
 
@@ -163,19 +168,20 @@ Khi trình chiếu trên web, học sinh thấy slide toàn màn hình, còn c�
 
 Trong file PowerPoint tải về, tiêu đề, chữ, danh sách ý, hộp code và ghi chú ở phần Notes đều là văn bản sửa trực tiếp được; riêng **công thức Toán và hình khoa học vẽ từ thông số** được nhúng thành **ảnh PNG sắc nét** (kèm mã gốc công thức trong phần Notes) để hiển thị chuẩn trên mọi máy tính phòng học mà không lỗi font (công thức dùng cú pháp chưa vẽ được, như `\begin{cases}`, thì hiện nguyên mã LaTeX dạng chữ). Lúc tải cần nói rõ: muốn sửa công thức, sửa thông số hình khoa học, hoặc định làm video sau đó thì nên sửa trên web, vì những gì sửa trong PowerPoint sẽ không quay về web.
 
-### Màn hình 3: Video
+### Màn hình 3: Lời đọc
 
 Giáo viên có thể làm video ngay sau khi có slide, hoặc vài tuần sau khi đã dạy. Mỗi slide là một **cảnh**. Người chưa từng dựng phim cũng dùng được, vì chỉ cần sửa chữ và bấm nghe.
 
 - **Trái**: danh sách cảnh, mỗi cảnh có hình thu nhỏ, thời lượng và nhãn nhắc nếu còn việc phải xem.
 - **Giữa**: khung xem trước có phụ đề; bên dưới là lời đọc của cảnh đang chọn, kèm nút **Nghe cảnh này** và **AI viết lại**.
-- **Phải**: phần chỉnh riêng cảnh này (nghỉ sau khi đọc, hiện trong video) và phần chỉnh cả video (giọng, tốc độ, hiệu ứng, phụ đề).
+- **Phải**: phần chỉnh riêng cảnh này (nghỉ sau khi đọc, hiện trong video) và giọng, tốc độ đọc của cả bài.
+- **Việc chính**: nút **Viết lời đọc** khi còn slide thiếu lời; đủ rồi thì là **Tiếp tục đến Video** (tự lưu chữ đang sửa).
 
-Các việc đi theo thứ tự:
+Từ lời đọc tới video gửi học sinh, các việc đi theo thứ tự (hai việc đầu ở màn hình Lời đọc, hai việc sau ở màn hình Video):
 
 1. AI viết lời đọc (`narration_script`) từ phần chữ và thông số hình khoa học trên bộ slide đã duyệt. Đây là lời giảng đầy đủ, còn ghi chú đứng lớp chỉ là vài gợi ý ngắn.
 2. Giáo viên sửa lời đọc, chọn giọng và tốc độ, chỉnh cách đọc của từ khó, rồi nghe thử từng cảnh. Đoạn đã nghe được giữ lại để dùng khi dựng video, và nghe lại cùng đoạn đó không tính thêm lượt. Viết lời đọc và nghe thử miễn phí trong hạn mức mỗi ngày của tài khoản; vượt hạn mức ngày vẫn chạy tiếp được với 1 credit.
-3. Giáo viên xem trước cả bài, rồi bấm **Tạo video**. Nút ghi sẵn số credit; xác nhận thì hệ thống mới đọc giọng và xuất MP4.
+3. Giáo viên sang màn hình Video, chọn độ nét, hiệu ứng, phụ đề rồi bấm **Làm video**. Nút ghi sẵn số credit; xác nhận thì hệ thống mới đọc giọng và xuất MP4.
 4. Giáo viên tải file MP4 hoặc tạo link chia sẻ. Học sinh mở link là xem được ngay trên điện thoại (kể cả trong trình duyệt của Zalo), không cần tài khoản hay khai thông tin; trình phát có sẵn **mục lục chuyển nhanh tới từng phần/slide** và nút chỉnh **tốc độ phát (`0.75x`–`1.5x`)** để tiện ôn bài. Giáo viên tắt link lúc nào cũng được. Link luôn mở video mới nhất, nên cập nhật video xong không phải gửi lại.
 
 #### Lời đọc, phụ đề và cách đọc
@@ -186,7 +192,7 @@ Lời đọc luôn viết theo **chính tả chuẩn**: `20%`, `CO₂`, `a² + b
 - Ở ô **Cách đọc**, giáo viên gõ cách đọc (ví dụ "thylakoid" đọc là "thai-la-cô-ít"), bấm **Nghe thử** để nghe câu chứa từ đó, rồi **Lưu**. Nghe thử được cả khi chưa lưu.
 - Cách đọc lưu theo **tài khoản** và dùng cho mọi bài của giáo viên đó. Giáo viên xem, sửa và xóa cả danh sách ở mục **Cách đọc của tôi**. Lưu và sửa danh sách không tốn credit; nghe thử tính vào hạn mức nghe thử trong ngày.
 - Mục viết hoa toàn bộ (như "ATP") chỉ khớp đúng chữ hoa. Các mục khác không phân biệt hoa thường. Mục nào cũng chỉ khớp trọn từ hoặc trọn cụm từ.
-- Để sau: tô sẵn các từ dễ đọc sai, gợi ý cách đọc và nhắc số từ chưa kiểm tra cạnh nút **Tạo video**.
+- Để sau: tô sẵn các từ dễ đọc sai, gợi ý cách đọc và nhắc số từ chưa kiểm tra cạnh nút **Làm video**.
 
 #### Xem trước và chỉnh cảnh
 
@@ -194,6 +200,14 @@ Lời đọc luôn viết theo **chính tả chuẩn**: `20%`, `CO₂`, `a² + b
 - **Nghỉ sau khi đọc** đặt khoảng lặng cuối mỗi cảnh (mặc định 0,6 giây), để học sinh kịp nhìn hình hoặc suy nghĩ câu hỏi.
 - **Hiện trong video**: tắt đi thì cảnh không có trong video và mục lục. Slide vẫn còn khi trình chiếu và trong PowerPoint.
 - Muốn đổi chữ, hình hoặc thứ tự thì bấm **Sửa slide này** để sang đúng slide đó ở màn hình Slide.
+
+### Màn hình 4: Video
+
+Tách riêng khỏi Lời đọc vì soạn lời và xuất video là hai việc làm ở hai lúc khác nhau; gộp chung thì màn hình quá chật.
+
+- **Bên trái**: chưa có video thì là khung xem trước theo tùy chọn đang chọn; có rồi thì phát video đã làm, kèm dòng nói video còn mới hay đã cũ.
+- **Bên phải**: link cho học sinh và nút tải (khi đã có video), độ nét, hiệu ứng, phụ đề, giọng đang chọn, rồi nút **Làm video** hoặc **Cập nhật video** ghi sẵn số credit. Video đang mới nhất thì ẩn nút này.
+- Còn slide thiếu lời đọc hoặc lời đọc đã cũ thì chưa làm video được; màn hình nói rõ còn mấy slide và có nút **Sang Lời đọc** mở đúng cảnh cần sửa.
 
 #### Cập nhật video khi slide đã đổi
 
@@ -328,7 +342,7 @@ Bản đầu chỉ báo kết quả trong danh sách bài giảng, chưa gửi e
 
 ## 7. Phạm vi bản đầu
 
-Bản đầu có đủ ba màn hình ở mục 3: nạp chương trình dạy (gồm cả `.xlsx`), tải tài liệu hoặc gộp nhiều ảnh chụp trang sách, chọn khoảng trang, 7 gói môn học mặc định bao phủ chương trình phổ thông, sửa và duyệt dàn ý, sửa slide với hình gốc, hình khoa học vẽ từ thông số, khung chờ hình và gỡ hình, đối chiếu nguồn, khôi phục hai cấp (cả bộ hoặc một slide), cảnh báo khi dàn ý/slide/lời đọc/video đã cũ, trình chiếu kèm ghi chú, tải PowerPoint (công thức và hình khoa học xuất PNG sắc nét), sửa video theo cảnh (lời đọc, cách đọc, khoảng nghỉ, ẩn slide, xem trước), làm video kèm mục lục phần và tốc độ phát trên trang học sinh, chia sẻ link và nhân bản bài.
+Bản đầu có đủ bốn màn hình ở mục 3: nạp chương trình dạy (gồm cả `.xlsx`), tải tài liệu hoặc gộp nhiều ảnh chụp trang sách, chọn khoảng trang, 7 gói môn học mặc định bao phủ chương trình phổ thông, sửa và duyệt dàn ý, sửa slide với hình gốc, hình khoa học vẽ từ thông số, khung chờ hình và gỡ hình, đối chiếu nguồn, khôi phục hai cấp (cả bộ hoặc một slide), cảnh báo khi dàn ý/slide/lời đọc/video đã cũ, trình chiếu kèm ghi chú, tải PowerPoint (công thức và hình khoa học xuất PNG sắc nét), sửa video theo cảnh (lời đọc, cách đọc, khoảng nghỉ, ẩn slide, xem trước), làm video kèm mục lục phần và tốc độ phát trên trang học sinh, chia sẻ link và nhân bản bài.
 
 Những thứ sau để lại cho sau, vì thiếu chúng giáo viên vẫn đi hết được luồng chính:
 
@@ -359,7 +373,7 @@ Mấy con số dưới đây là mức cấu hình ban đầu để triển khai
 | Trần số slide của một bài | Số slide theo nội dung; trần an toàn `MAX_DECK_SLIDES` = **60**. Phí soạn vẫn 10 credit, xem lại sau khi đo chi phí thật ở `PR-AI-06` |
 | Hạn của link chia sẻ | Link chia sẻ không hết hạn cho tới khi giáo viên tắt; URL file video ký bên dưới có hạn vài giờ và trang xem tự xin lại khi sắp hết hạn |
 
-Ngoài ra còn vài điều ta đang đoán về giáo viên. Trước khi làm các thẻ web từ `PR-FE-10`, nên mang bản vẽ màn hình đi hỏi 3–5 người, vì câu trả lời có thể giúp tinh chỉnh thêm ba màn hình:
+Ngoài ra còn vài điều ta đang đoán về giáo viên. Trước khi làm các thẻ web từ `PR-FE-10`, nên mang bản vẽ màn hình đi hỏi 3–5 người, vì câu trả lời có thể giúp tinh chỉnh thêm bốn màn hình:
 
 - Họ bắt đầu soạn từ tài liệu hay từ bài cũ?
 - Họ có thật sự đọc dàn ý trước khi duyệt không?

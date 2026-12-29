@@ -1,6 +1,6 @@
 "use client";
 
-/** Thanh trên cùng khi mở một bài giảng: tên bài, ba màn hình ở giữa, việc chính ở bên phải. */
+/** Thanh trên cùng khi mở một bài giảng: tên bài, bốn màn hình ở giữa, việc chính ở bên phải. */
 import Link from "next/link";
 import React from "react";
 import { AccountControls } from "./AccountControls";
@@ -43,7 +43,7 @@ export function LectureBar({
           )}
         </div>
         <div className="order-1 min-w-0 flex-1 basis-40 lg:order-none">{nav}</div>
-        {/* Màn hình hẹp: tài khoản ở hàng tên bài, việc chính ở hàng dưới cạnh ba màn hình. */}
+        {/* Màn hình hẹp: tài khoản ở hàng tên bài, việc chính ở hàng dưới cạnh bốn màn hình. */}
         <div className="contents whitespace-nowrap lg:flex lg:items-center lg:justify-end lg:gap-2">
           <AccountControls showPages />
           {actions && <div className="order-2 shrink-0 lg:order-none">{actions}</div>}
