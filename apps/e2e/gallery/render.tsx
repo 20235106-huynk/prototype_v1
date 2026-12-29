@@ -1,7 +1,7 @@
 /** Vẽ một slide thành HTML bằng đúng SlideCanvas của web và video. build.ts đóng gói file này. */
 import katex from "katex";
 import { renderToStaticMarkup } from "react-dom/server";
-import { SlideCanvas } from "../../../packages/design-system/src/components/SlideCanvas";
+import { SlideCanvas, type SlideMotionState } from "../../../packages/design-system/src/components/SlideCanvas";
 import type { SlideDeckSpec, SlideSpec } from "../../../packages/design-system/src/types/slide";
 
 export interface GallerySlide {
@@ -10,9 +10,17 @@ export interface GallerySlide {
   width?: number;
   showCitations?: boolean;
   revealAnswer?: boolean;
+  motion?: SlideMotionState;
 }
 
-export function renderSlide({ slide, deck, width = 1920, showCitations, revealAnswer }: GallerySlide): string {
+export function renderSlide({
+  slide,
+  deck,
+  width = 1920,
+  showCitations,
+  revealAnswer,
+  motion,
+}: GallerySlide): string {
   const fullSlide = {
     slide_id: "s1",
     slide_number: 1,
@@ -36,6 +44,7 @@ export function renderSlide({ slide, deck, width = 1920, showCitations, revealAn
       totalSlides={8}
       showCitations={showCitations}
       revealAnswer={revealAnswer}
+      motion={motion}
       width={width}
       height={(width * 9) / 16}
       renderFormulaHtml={(latex: string, inline?: boolean) =>
