@@ -1,7 +1,7 @@
 "use client";
 
-/** Màn hình Lời đọc: chỉnh từng cảnh, lời đọc, cách đọc và giọng, xem trước rồi mới sang Video. */
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+/** Màn hình Lời đọc: sửa và nghe từng câu, chỉnh cách đọc và giọng, rồi mới sang Video. */
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   DEFAULT_RENDER_OPTIONS,
   ResponsiveSlideViewport,
@@ -9,7 +9,7 @@ import {
   type NarrationPayload,
   type NarrationPreviewTrial,
   type Pronunciation,
-  type RenderOptions,
+  type SentenceAudio,
   type VideoCustomization,
 } from "@lecture/design-system";
 import { useCostConfirm } from "@/features/cost-confirm/use-cost-confirm";
@@ -19,6 +19,7 @@ import { InspectorDrawer } from "@/features/slide-studio/InspectorDrawer";
 import {
   createPronunciation,
   getEstimate,
+  getSceneAudio,
   listPronunciations,
   previewNarration,
   updatePronunciation,
@@ -29,25 +30,29 @@ import { renderFormulaHtml } from "@/lib/formula";
 import { useAction } from "@/lib/use-action";
 import { useFreshImages } from "@/lib/use-fresh-images";
 import { Alert, Button, EditorColumns } from "@/ui";
+import { FRAME_AREA, FRAME_SIZE } from "./frame-classes";
 import { applyEdits } from "./narration-draft";
+import { normalizeSentence, sentenceStates } from "./narration-sentences";
 import {
   allSlidesHidden,
-  buildPreviewDeck,
-  canSeekPreviewToSlide,
   formatSceneDuration,
   resolveSceneDuration,
   resolveSelectedSlideId,
-  shouldSyncSelectionFromPlayback,
 } from "./scene-plan";
 import { saveNarration, type SaveNarrationExtra } from "./save-narration";
 import { SceneList } from "./SceneList";
 import { SceneNarration } from "./SceneNarration";
-import { ScenePreview, type ScenePreviewHandle } from "./ScenePreview";
 import { SceneSettings } from "./SceneSettings";
+import { useClipPlayer } from "./use-clip-player";
 import type { NarrationDraft } from "./use-narration-draft";
 import { useSceneAudio } from "./use-scene-audio";
 import { VoiceOptions } from "./VideoOptions";
 import { pendingNarration } from "./video-plan";
+
+const NO_SENTENCES: readonly SentenceAudio[] = [];
+// Mã đoạn đang phát; câu lẻ thì dùng chính chữ của câu.
+const WHOLE_SCENE = "ca-canh";
+const TRIAL = "cach-doc";
 
 export function NarrationStep({
   state,
@@ -72,21 +77,15 @@ export function NarrationStep({
 }) {
   const { token, refreshUser } = useAuth();
   const renderImage = useFreshImages(state.refreshImages);
-  const [trialAudio, setTrialAudio] = useState<{
-    slideId: string;
-    slideNumber: number;
-    url: string;
-    trialTerm?: string;
-  } | null>(null);
   const [pronunciations, setPronunciations] = useState<Pronunciation[]>([]);
   const [audioExpired, setAudioExpired] = useState(false);
   const [selectedSlideId, setSelectedSlideId] = useState<string | null>(
     initialSlideId ?? lecture.deck?.slides[0]?.slide_id ?? null
   );
+  /** Câu đang chờ máy đọc. */
+  const [pendingText, setPendingText] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const drawerTriggerRef = useRef<HTMLButtonElement | null>(null);
-  const previewHandleRef = useRef<ScenePreviewHandle | null>(null);
-  const trialAudioRef = useRef<HTMLAudioElement | null>(null);
   const { busy, error, run } = useAction();
   const { runPaid, costDialog } = useCostConfirm();
 
@@ -101,6 +100,12 @@ export function NarrationStep({
     speechRate: speech_rate,
     enabled: Boolean(deck),
   });
+
+  const clip = useClipPlayer(() => {
+    setAudioExpired(true);
+    sceneAudio.refresh();
+  });
+  const stopClip = clip.stop;
 
   // Tải danh sách cách đọc dùng chung của tài khoản để ô Cách đọc tra trước.
   useEffect(() => {
@@ -124,60 +129,27 @@ export function NarrationStep({
   const unsavedNarrationIds = useMemo(() => Object.keys(draft.edits), [draft.edits]);
   const resolvedSelectedId = resolveSelectedSlideId(slides, selectedSlideId);
 
+  // Sang cảnh khác hoặc đổi giọng thì dừng câu đang phát.
+  useEffect(() => stopClip, [resolvedSelectedId, voice, speech_rate, stopClip]);
+
   useEffect(() => {
     if (resolvedSelectedId !== selectedSlideId) {
       setSelectedSlideId(resolvedSelectedId);
     }
   }, [resolvedSelectedId, selectedSlideId]);
 
-  // Mở từ màn hình Video thì đưa cả khung xem trước và danh sách tới đúng cảnh, chỉ lúc mới vào.
+  // Mở từ màn hình Video thì cuộn danh sách tới đúng cảnh, chỉ lúc mới vào.
   const openedSlideIdRef = useRef(initialSlideId);
   useEffect(() => {
     const slideId = openedSlideIdRef.current;
     if (!slideId) return;
-    previewHandleRef.current?.seekToScene(slideId);
     document
       .querySelector(`[data-scene-thumbnail="${CSS.escape(slideId)}"]`)
       ?.parentElement?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, []);
 
-  const previewDeck = useMemo(
-    () =>
-      deck
-        ? buildPreviewDeck(
-            { ...deck, slides },
-            sceneAudio.audioBySlideId,
-            speech_rate,
-            unsavedNarrationIds
-          )
-        : null,
-    [deck, slides, sceneAudio.audioBySlideId, speech_rate, unsavedNarrationIds]
-  );
-
   const slideRenderOptions = lecture.render_options?.slide ?? DEFAULT_RENDER_OPTIONS.slide;
-  const previewOptions = useMemo<RenderOptions>(
-    () => ({
-      slide: slideRenderOptions,
-      video: options,
-    }),
-    [slideRenderOptions, options]
-  );
-
-  const handleActiveSlideChange = useCallback((slideId: string) => {
-    const isEditing =
-      typeof document !== "undefined" &&
-      Boolean(document.activeElement?.closest("[data-scene-editing]"));
-    if (shouldSyncSelectionFromPlayback(isEditing)) {
-      setSelectedSlideId(slideId);
-    }
-  }, []);
-
-  const handleBeforePreviewPlay = useCallback(() => {
-    trialAudioRef.current?.pause();
-    sceneAudio.refreshIfStale();
-  }, [sceneAudio.refreshIfStale]);
-
-  if (!deck || !previewDeck) {
+  if (!deck) {
     return <p className="text-sm text-fg-muted">Bài này chưa có slide.</p>;
   }
 
@@ -207,6 +179,15 @@ export function NarrationStep({
   );
   const selectedAudio = selectedSlide ? sceneAudio.audioBySlideId[selectedSlide.slide_id] : null;
   const selectedHasAudio = !selectedHasUnsaved && Boolean(selectedAudio?.audio_url);
+
+  const savedSentences = selectedAudio?.sentences ?? NO_SENTENCES;
+  // Mọi câu đã có giọng thì nghe cả cảnh chỉ là nối lại, không tốn lượt.
+  const allVoiced =
+    selectedHasAudio ||
+    (selectedSlide !== null &&
+      sentenceStates(selectedSlide.narration_script, savedSentences).every(
+        (sentence) => sentence.audio !== null
+      ));
 
   const saveSlideSetting = async (scene: NonNullable<SaveNarrationExtra["scene"]>) => {
     let savedOk = false;
@@ -247,12 +228,68 @@ export function NarrationStep({
       refreshUser();
     });
 
+  const playSentence = (
+    text: string,
+    audio: Pick<SentenceAudio, "audio_url" | "start" | "end">
+  ) => {
+    if (!audio.audio_url) return;
+    setAudioExpired(false);
+    clip.play({
+      key: normalizeSentence(text),
+      url: audio.audio_url,
+      start: audio.start,
+      end: audio.end,
+    });
+  };
+
+  /** Tạo giọng cho một câu; `reread` là đọc lại dù câu đã có giọng. */
+  const readSentence = (slideId: string, text: string, reread: boolean) =>
+    run(async () => {
+      stopClip();
+      setPendingText(text);
+      try {
+        await saveFirst();
+        const script = slides.find((slide) => slide.slide_id === slideId)?.narration_script ?? "";
+        const voicePayload = { slide_id: slideId, voice, speech_rate };
+        const agreed = await runPaid({
+          title: reread ? "Đọc lại một câu" : "Tạo giọng cho một câu",
+          shownCost: state.estimate?.preview_cost,
+          quote: async () => (await getEstimate(token, lecture.id)).preview_cost,
+          start: async (expected_cost) => {
+            const result = await previewNarration(token, lecture.id, {
+              ...voicePayload,
+              expected_cost,
+              sentence: text,
+              reread,
+            });
+            playSentence(text, { audio_url: result.audio_url, start: null, end: null });
+          },
+        });
+        if (!agreed) return;
+        // Đủ giọng mọi câu thì nối luôn cả cảnh (không tốn lượt) để cảnh đủ giọng.
+        const others = sentenceStates(script, savedSentences).filter((item) => item.text !== text);
+        if (others.every((item) => item.audio !== null)) {
+          await previewNarration(token, lecture.id, { ...voicePayload, expected_cost: 0 }).catch(
+            () => undefined // Bấm Nghe cả cảnh sẽ nối lại và báo lỗi nếu có.
+          );
+        }
+        // Đọc lại làm video đã dựng thành bản cũ.
+        if (reread) await state.reload();
+      } finally {
+        setPendingText(null);
+        sceneAudio.refresh();
+        state.refreshEstimate();
+        refreshUser();
+      }
+    });
+
   const runPreview = async (slideId: string, trial?: NarrationPreviewTrial) => {
+    stopClip();
     await saveFirst();
     try {
       await runPaid({
         title: trial ? `Nghe thử từ "${trial.term}"` : "Nghe thử lời đọc",
-        shownCost: state.estimate?.preview_cost,
+        shownCost: !trial && allVoiced ? 0 : state.estimate?.preview_cost,
         quote: async () => (await getEstimate(token, lecture.id)).preview_cost,
         start: async (expected_cost) => {
           const result = await previewNarration(token, lecture.id, {
@@ -262,19 +299,17 @@ export function NarrationStep({
             expected_cost,
             ...(trial ? { trial } : {}),
           });
-          const slideNumber =
-            slides.find((item) => item.slide_id === slideId)?.slide_number ?? 1;
-          previewHandleRef.current?.pause();
-          setTrialAudio({
-            slideId,
-            slideNumber,
-            url: result.audio_url,
-            trialTerm: trial?.term,
-          });
           setAudioExpired(false);
-          if (!trial) {
-            sceneAudio.refresh();
+          if (trial) {
+            clip.play({ key: TRIAL, url: result.audio_url });
+            return;
           }
+          // Lấy mốc từng câu để tô câu đang đọc; không lấy được thì vẫn phát.
+          const cues = await getSceneAudio(token, lecture.id, { voice, speech_rate })
+            .then(({ scenes }) => scenes.find((item) => item.slide_id === slideId)?.captions)
+            .catch(() => null);
+          clip.play({ key: WHOLE_SCENE, url: result.audio_url, cues });
+          sceneAudio.refresh();
         },
       });
     } finally {
@@ -334,10 +369,6 @@ export function NarrationStep({
 
   const handleSelectScene = (slideId: string) => {
     setSelectedSlideId(slideId);
-    const slide = slides.find((item) => item.slide_id === slideId);
-    if (canSeekPreviewToSlide(slide)) {
-      previewHandleRef.current?.seekToScene(slideId);
-    }
   };
 
   const previewsLeft =
@@ -465,43 +496,26 @@ export function NarrationStep({
               Còn {unready.length} slide thiếu lời đọc hoặc lời đọc đã cũ nên chưa làm video được.
             </p>
           )}
-          {selectedSlide?.hidden_from_video && (
+          {!allHidden && selectedSlide?.hidden_from_video && (
             <p>
-              Cảnh {selectedSlide.slide_number} đang bị ẩn khỏi video nên không hiện trong khung
-              xem trước.
+              Cảnh {selectedSlide.slide_number} đang bị ẩn khỏi video.
             </p>
-          )}
-          {selectedSlide && !selectedSlide.hidden_from_video && !selectedHasAudio && (
-            <p className="hidden sm:block">Chưa có giọng đọc</p>
           )}
         </div>
 
-        {allHidden ? (
-          <Alert variant="warning" title="Tất cả slide đang bị ẩn khỏi video">
-            Bạn hãy bật lại &quot;Hiện trong video&quot; cho ít nhất một cảnh để xem trước và
-            tạo video.
-          </Alert>
-        ) : (
-          <ScenePreview
-            deck={previewDeck}
-            options={previewOptions}
-            handle={previewHandleRef}
-            onActiveSlideChange={handleActiveSlideChange}
-            onBeforePlay={handleBeforePreviewPlay}
-            renderPoster={(slideId) => {
-              const slide = slides.find((item) => item.slide_id === slideId);
-              return slide ? (
-                <ResponsiveSlideViewport
-                  slide={slide}
-                  deck={deck}
-                  totalSlides={slides.length}
-                  showCitations={showCitations}
-                  renderImage={renderImage}
-                  renderFormulaHtml={renderFormulaHtml}
-                />
-              ) : null;
-            }}
-          />
+        {selectedSlide && (
+          <div data-scene-preview="true" className={FRAME_AREA}>
+            <div className={`overflow-hidden rounded-xl border border-border bg-surface-muted ${FRAME_SIZE}`}>
+              <ResponsiveSlideViewport
+                slide={selectedSlide}
+                deck={deck}
+                totalSlides={slides.length}
+                showCitations={showCitations}
+                renderImage={renderImage}
+                renderFormulaHtml={renderFormulaHtml}
+              />
+            </div>
+          </div>
         )}
 
         {selectedSlide && (
@@ -515,8 +529,14 @@ export function NarrationStep({
               durationText={formatSceneDuration(
                 resolveSceneDuration(selectedSlide, selectedAudio, speech_rate, selectedHasUnsaved)
               )}
+              savedSentences={savedSentences}
+              playingText={clip.playing ? (clip.playing.text ?? clip.playing.key) : null}
+              scenePlaying={clip.playing?.key === WHOLE_SCENE}
+              trialPlaying={clip.playing?.key === TRIAL}
+              pendingText={pendingText}
               previewsLeft={previewsLeft}
               previewCost={previewCost}
+              scenePreviewCost={allVoiced ? 0 : previewCost}
               dirty={dirty}
               saving={busy}
               saveDisabled={conflicted || busy}
@@ -525,6 +545,9 @@ export function NarrationStep({
               confirmDisabled={busy || conflicted}
               onChange={draft.change}
               onPreview={preview}
+              onPlaySentence={(sentence) => playSentence(sentence.text, sentence)}
+              onStop={stopClip}
+              onReadSentence={readSentence}
               onRewrite={(slideId) => writeScripts({ overwrite_slide_ids: [slideId] })}
               onConfirm={confirmNarration}
               onSave={() => void run(saveFirst)}
@@ -535,31 +558,9 @@ export function NarrationStep({
           </fieldset>
         )}
 
-        {trialAudio && (
-          <div className="flex flex-col gap-2 rounded-xl border border-border bg-surface-elevated px-3 py-2 sm:flex-row sm:items-center">
-            <p className="text-xs font-medium text-fg-secondary">
-              {trialAudio.trialTerm
-                ? `Đang nghe thử từ "${trialAudio.trialTerm}" (cảnh ${trialAudio.slideNumber})`
-                : `Đang nghe thử cảnh ${trialAudio.slideNumber}`}
-            </p>
-            <audio
-              ref={trialAudioRef}
-              src={trialAudio.url}
-              controls
-              autoPlay
-              onPlay={() => previewHandleRef.current?.pause()}
-              onError={() => {
-                setTrialAudio(null);
-                setAudioExpired(true);
-              }}
-              className="h-9 w-full min-w-0 sm:flex-1"
-            />
-          </div>
-        )}
         {audioExpired && (
           <Alert variant="warning">
-            Đoạn nghe thử đã hết hạn. Bạn bấm Nghe cảnh này để nghe lại; lời đọc chưa đổi thì
-            không mất phí.
+            Đoạn nghe thử đã hết hạn. Bạn bấm nghe lại; lời đọc chưa đổi thì không mất phí.
           </Alert>
         )}
       </EditorColumns>

@@ -3,7 +3,6 @@
 import React, {
   useCallback,
   useEffect,
-  useImperativeHandle,
   useMemo,
   useRef,
   useState,
@@ -23,27 +22,18 @@ import {
   type SceneSegment,
 } from "@lecture/design-system/video/timeline";
 import { Button } from "@/ui";
+import { FRAME_AREA, FRAME_SIZE } from "./frame-classes";
 import { remapFrameForTimeline } from "./preview-frame";
 
 const ScenePreviewPlayer = dynamic(() => import("./ScenePreviewPlayer"), {
   ssr: false,
 });
 
-export interface ScenePreviewHandle {
-  seekToScene: (sceneIndexOrSlideId: number | string, play?: boolean) => void;
-  seekToFrame: (frame: number) => void;
-  play: () => void;
-  pause: () => void;
-  togglePlay: () => void;
-}
-
 export interface ScenePreviewProps {
   deck: SlideDeckSpec;
   options?: RenderOptions;
-  onActiveSlideChange?: (slideId: string, sceneIndex: number) => void;
   /** Gọi trước khi bắt đầu phát (ví dụ làm mới URL giọng đã quá hạn). */
   onBeforePlay?: () => void;
-  handle?: React.Ref<ScenePreviewHandle>;
   /**
    * Slide tĩnh, phủ lên khung khi đang dừng đúng đầu cảnh: lúc đó chữ trong video chưa bay vào
    * nên khung gần như trống.
@@ -58,32 +48,20 @@ function formatTime(seconds: number): string {
   return `${String(minutes).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
 }
 
-// Từ cỡ lg, khung 16:9 lấy trọn phần chiều cao còn trống mà không vượt chiều rộng cột.
-const FRAME_AREA =
-  "flex items-center justify-center lg:min-h-28 lg:flex-1 lg:[container-type:size]";
-// Màn hình hẹp: chừa khoảng 42rem cho các phần khác, nhưng không nhỏ hơn 18rem.
-const FRAME_SIZE =
-  "w-[max(18rem,min(100%,calc((100dvh-42rem)*16/9)))] lg:w-[min(100cqw,calc(100cqh*16/9))]";
-
 /**
  * Khung xem trước video bằng Remotion Player chạy phía trình duyệt.
  */
 export function ScenePreview({
   deck,
   options = DEFAULT_RENDER_OPTIONS,
-  onActiveSlideChange,
   onBeforePlay,
-  handle,
   renderPoster,
 }: ScenePreviewProps) {
   const playerRef = useRef<PlayerRef | null>(null);
   const activeSlideIdRef = useRef<string | null>(null);
-  const onActiveSlideChangeRef = useRef(onActiveSlideChange);
-  onActiveSlideChangeRef.current = onActiveSlideChange;
   const onBeforePlayRef = useRef(onBeforePlay);
   onBeforePlayRef.current = onBeforePlay;
   const isReadyRef = useRef(false);
-  const pendingSeekRef = useRef<{ target: number | string; play?: boolean } | null>(null);
   const [isReady, setIsReady] = useState(false);
   const [currentFrame, setCurrentFrame] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -106,19 +84,15 @@ export function ScenePreview({
   const width = resolution === "720p" ? 1280 : 1920;
   const height = resolution === "720p" ? 720 : 1080;
 
-  const notifyActiveSlide = useCallback(
+  const rememberActiveSlide = useCallback(
     (frame: number) => {
       const seg = findSceneAtFrame(segments, frame);
-      if (seg && seg.slideId !== activeSlideIdRef.current) {
-        activeSlideIdRef.current = seg.slideId;
-        onActiveSlideChangeRef.current?.(seg.slideId, seg.index);
-      }
+      if (seg) activeSlideIdRef.current = seg.slideId;
     },
     [segments]
   );
 
   // Giữ khung xem trước ở đúng cảnh đang xem khi thời lượng hoặc danh sách cảnh thay đổi.
-  // Không gọi notifyActiveSlide để việc đổi thời lượng hoặc ẩn cảnh không làm nhảy lựa chọn.
   useEffect(() => {
     const prevSegments = prevSegmentsRef.current;
     prevSegmentsRef.current = segments;
@@ -126,7 +100,6 @@ export function ScenePreview({
     if (totalFrames === 0) {
       activeSlideIdRef.current = null;
       isReadyRef.current = false;
-      pendingSeekRef.current = null;
       currentFrameRef.current = 0;
       setIsReady(false);
       setCurrentFrame(0);
@@ -158,21 +131,10 @@ export function ScenePreview({
       currentFrameRef.current = clamped;
       playerRef.current?.seekTo(clamped);
       setCurrentFrame(clamped);
-      notifyActiveSlide(clamped);
+      rememberActiveSlide(clamped);
     },
-    [totalFrames, notifyActiveSlide]
+    [totalFrames, rememberActiveSlide]
   );
-
-  const play = useCallback(() => {
-    if (!isReadyRef.current) return;
-    onBeforePlayRef.current?.();
-    playerRef.current?.play();
-  }, []);
-
-  const pause = useCallback(() => {
-    if (!isReadyRef.current) return;
-    playerRef.current?.pause();
-  }, []);
 
   const togglePlay = useCallback(() => {
     if (!isReadyRef.current) return;
@@ -182,59 +144,21 @@ export function ScenePreview({
     playerRef.current?.toggle();
   }, [isPlaying]);
 
-  const seekToScene = useCallback(
-    (sceneIndexOrSlideId: number | string, shouldPlay?: boolean) => {
-      if (!isReadyRef.current || !playerRef.current) {
-        pendingSeekRef.current = { target: sceneIndexOrSlideId, play: shouldPlay };
-        return;
-      }
-      const segment =
-        typeof sceneIndexOrSlideId === "number"
-          ? segments[sceneIndexOrSlideId]
-          : segments.find((s) => s.slideId === sceneIndexOrSlideId);
-      if (!segment) return;
-
-      seekToFrame(segment.from);
-      if (shouldPlay === true) {
-        onBeforePlayRef.current?.();
-        playerRef.current?.play();
-      }
-    },
-    [segments, seekToFrame]
-  );
-
   const handleReady = useCallback(() => {
     isReadyRef.current = true;
     setIsReady(true);
-    const pending = pendingSeekRef.current;
-    if (pending) {
-      pendingSeekRef.current = null;
-      seekToScene(pending.target, pending.play);
-    }
-  }, [seekToScene]);
-
-  useImperativeHandle(
-    handle,
-    () => ({
-      seekToScene,
-      seekToFrame,
-      play,
-      pause,
-      togglePlay,
-    }),
-    [seekToScene, seekToFrame, play, pause, togglePlay]
-  );
+  }, []);
 
   const handleFrameUpdate = useCallback(
     (frame: number) => {
       currentFrameRef.current = frame;
       setCurrentFrame(frame);
-      // Chỉ đồng bộ cảnh đang chọn khi video đang phát; khi tạm dừng Player có thể tự kẹp frame.
+      // Chỉ ghi nhớ cảnh khi đang phát; khi tạm dừng Player có thể tự kẹp frame.
       if (playerRef.current?.isPlaying()) {
-        notifyActiveSlide(frame);
+        rememberActiveSlide(frame);
       }
     },
-    [notifyActiveSlide]
+    [rememberActiveSlide]
   );
 
   const handlePlay = useCallback(() => {

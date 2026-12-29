@@ -372,27 +372,28 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
     await expect(sceneButton(1)).toBeVisible();
     await expect(sceneButton(2)).toBeVisible();
 
-    // Xem trước phát được ngay khi chưa có giọng đọc.
-    await expect(page.getByText("Chưa có giọng đọc")).toBeVisible();
-    const scrubber = page.getByLabel("Thanh tua video");
-    await page.getByRole("button", { name: "Phát", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Tạm dừng", exact: true })).toBeVisible();
-    await expect.poll(async () => Number(await scrubber.inputValue())).toBeGreaterThan(0);
-    await page.getByRole("button", { name: "Tạm dừng", exact: true }).click();
+    // Trang Lời đọc chỉ hiện slide đứng yên, không có trình phát và thanh tua.
+    await expect(page.locator("[data-scene-preview]")).toBeVisible();
+    await expect(page.getByLabel("Thanh tua video")).toHaveCount(0);
 
-    // Nghe thử cảnh 1: phát âm thanh thật và giữ nguyên kiểm tra audio.
+    // Nghe cả cảnh 1: nút đổi thành Dừng khi âm thanh đang phát.
     await sceneButton(1).click();
-    await page.getByRole("button", { name: /^Nghe cảnh này/ }).click();
-    // Remotion Player tự tạo sẵn các thẻ audio ẩn, nên chỉ tìm trình phát có nút điều khiển.
-    const audio = page.locator("audio[controls]");
-    await expect(audio).toBeVisible();
-    await expect
-      .poll(() => audio.evaluate((el: HTMLAudioElement) => el.duration || 0))
-      .toBeGreaterThan(1);
+    await page.getByRole("button", { name: /^Nghe cả cảnh/ }).click();
+    await expect(page.getByRole("button", { name: "Dừng", exact: true })).toBeVisible();
     await shot(page, "loi-doc");
 
+    // Nghe riêng câu 1, rồi cho đọc lại dù chữ không đổi.
+    await page.getByRole("button", { name: /^(Nghe|Dừng) câu 1$/ }).click();
+    const reread = page.waitForResponse(
+      (r) =>
+        r.url().endsWith("/narration/preview") &&
+        Boolean((r.request().postDataJSON() as { reread?: boolean } | null)?.reread)
+    );
+    await page.getByRole("button", { name: /^Đọc lại câu 1/ }).click();
+    expect((await reread).status()).toBe(200);
+
     // Chọn một từ có thật trong lời đọc cảnh 1, mở Cách đọc, nghe thử và lưu.
-    const narrationBox = page.locator('textarea[id^="scene-narration-"]');
+    const narrationBox = page.locator('textarea[id^="scene-narration-"]').first();
     const originalNarration = await narrationBox.inputValue();
     const wordMatch = originalNarration.match(/\p{L}{2,}/u);
     expect(wordMatch).not.toBeNull();
@@ -425,8 +426,7 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
     });
     await page.getByRole("button", { name: /^Nghe thử/ }).click();
     expect((await trialPreviewRes).status()).toBe(200);
-    await expect(audio).toBeVisible();
-    await expect(page.getByText(new RegExp(`Đang nghe thử.*${pickedTerm}`))).toBeVisible();
+    await expect(page.getByRole("button", { name: "Dừng", exact: true })).toBeVisible();
 
     const savePronunciationRes = page.waitForResponse(
       (r) =>

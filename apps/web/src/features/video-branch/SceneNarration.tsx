@@ -6,11 +6,13 @@ import type {
   NarrationPreviewTrial,
   NarrationSlide,
   Pronunciation,
+  SentenceAudio,
   SlideSpec,
 } from "@lecture/design-system";
 import { extractSelectedTerm } from "@/features/pronunciations/pronunciation-helpers";
 import { Alert, Badge, Button } from "@/ui";
 import { PronunciationInlinePanel } from "./PronunciationInlinePanel";
+import { SentenceList } from "./SentenceList";
 
 /** Còn từ chừng này lượt nghe thử miễn phí trở xuống thì mới nhắc. */
 const LOW_PREVIEWS = 5;
@@ -25,8 +27,16 @@ export interface SceneNarrationProps {
   symbolSlideIds: readonly string[];
   /** Thời lượng cảnh, ví dụ "~0:07" khi mới là ước tính. */
   durationText: string;
+  /** Các câu máy chủ đã lưu, kèm giọng nếu có. */
+  savedSentences: readonly SentenceAudio[];
+  playingText: string | null;
+  scenePlaying: boolean;
+  trialPlaying: boolean;
+  pendingText: string | null;
   previewsLeft: number;
   previewCost?: number;
+  /** Phí của nút Nghe cả cảnh; 0 khi mọi câu đã có giọng. */
+  scenePreviewCost?: number;
   dirty: boolean;
   saving: boolean;
   saveDisabled: boolean;
@@ -35,6 +45,9 @@ export interface SceneNarrationProps {
   confirmDisabled?: boolean;
   onChange: (slideId: string, narrationScript: string) => void;
   onPreview: (slideId: string) => void;
+  onPlaySentence: (sentence: SentenceAudio) => void;
+  onStop: () => void;
+  onReadSentence: (slideId: string, text: string, reread: boolean) => void;
   onRewrite: (slideId: string) => void;
   onConfirm: (slideId: string) => void;
   onSave: () => void;
@@ -54,8 +67,14 @@ export function SceneNarration({
   waitingSlideIds,
   symbolSlideIds,
   durationText,
+  savedSentences,
+  playingText,
+  scenePlaying,
+  trialPlaying,
+  pendingText,
   previewsLeft,
   previewCost = 0,
+  scenePreviewCost = 0,
   dirty,
   saving,
   saveDisabled,
@@ -64,6 +83,9 @@ export function SceneNarration({
   confirmDisabled = false,
   onChange,
   onPreview,
+  onPlaySentence,
+  onStop,
+  onReadSentence,
   onRewrite,
   onConfirm,
   onSave,
@@ -85,10 +107,11 @@ export function SceneNarration({
   }, [slide.slide_id]);
 
   const openPronunciation = () => {
-    const el = textareaRef.current;
-    const start = el?.selectionStart ?? 0;
-    const end = el?.selectionEnd ?? 0;
-    setInitialTerm(extractSelectedTerm(slide.narration_script, start, end));
+    // Ô vừa sửa có thể đã mất khi các câu được chia lại.
+    const el = textareaRef.current?.isConnected ? textareaRef.current : null;
+    setInitialTerm(
+      el ? extractSelectedTerm(el.value, el.selectionStart, el.selectionEnd) : ""
+    );
     setPanelOpenKey((key) => key + 1);
     setPronunciationOpen(true);
   };
@@ -106,29 +129,32 @@ export function SceneNarration({
         </Alert>
       )}
 
-      {/* Cả khung là một ô nhập: chữ ở trên, công cụ và nút nghe nằm ngay dưới chữ. */}
+      {/* Cả khung là một ô nhập: các câu ở trên, công cụ và nút nghe cả cảnh nằm ngay dưới. */}
       <div className="rounded-2xl border border-border bg-surface shadow-sm transition-colors focus-within:border-brand-text">
         <div className="flex flex-wrap items-center gap-2 px-4 pt-3">
-          <label
-            htmlFor={`scene-narration-${slide.slide_id}`}
-            className="text-xs font-medium text-fg-muted"
-          >
+          <p className="text-xs font-medium text-fg-muted">
             Cảnh {slide.slide_number}: {slide.title || "Chưa có tiêu đề"}
-          </label>
+          </p>
           {isOutdated && <Badge variant="warning">Lời đọc cần xem lại</Badge>}
           {hasSymbol && <Badge variant="warning">Lời đọc còn ký hiệu</Badge>}
         </div>
 
-        <textarea
-          ref={textareaRef}
-          id={`scene-narration-${slide.slide_id}`}
-          data-scene-editing="true"
-          rows={3}
-          value={slide.narration_script}
-          onChange={(e) => onChange(slide.slide_id, e.target.value)}
-          placeholder="Nhập lời đọc cho cảnh này..."
-          // Ô cao dần theo chữ; dài quá thì cuộn bên trong để khung xem trước không bị ép nhỏ.
-          className="block max-h-48 min-h-20 w-full resize-none overflow-y-auto bg-transparent px-4 py-2 text-base leading-relaxed text-fg outline-none [field-sizing:content] placeholder:text-fg-muted disabled:opacity-60"
+        <SentenceList
+          key={slide.slide_id}
+          slideId={slide.slide_id}
+          script={slide.narration_script}
+          saved={savedSentences}
+          playingText={playingText}
+          pendingText={pendingText}
+          readDisabled={previewDisabled}
+          previewCost={previewCost}
+          onChange={(script) => onChange(slide.slide_id, script)}
+          onPlay={onPlaySentence}
+          onStop={onStop}
+          onRead={(text, reread) => onReadSentence(slide.slide_id, text, reread)}
+          onFocusTextarea={(element) => {
+            textareaRef.current = element;
+          }}
         />
 
         <div className="flex flex-wrap items-center gap-x-1 gap-y-2 px-2 pb-2">
@@ -179,13 +205,19 @@ export function SceneNarration({
               type="button"
               variant="strong"
               size="sm"
-              disabled={previewDisabled || charCount === 0}
-              onClick={() => onPreview(slide.slide_id)}
+              disabled={!scenePlaying && (previewDisabled || charCount === 0)}
+              onClick={() => (scenePlaying ? onStop() : onPreview(slide.slide_id))}
             >
               <svg className="h-3 w-3" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
-                <path d="M2.5 1.2v9.6a.5.5 0 0 0 .77.42l7.4-4.8a.5.5 0 0 0 0-.84l-7.4-4.8a.5.5 0 0 0-.77.42Z" />
+                {scenePlaying ? (
+                  <path d="M2.5 1.5h2.5v9H2.5zM7 1.5h2.5v9H7z" />
+                ) : (
+                  <path d="M2.5 1.2v9.6a.5.5 0 0 0 .77.42l7.4-4.8a.5.5 0 0 0 0-.84l-7.4-4.8a.5.5 0 0 0-.77.42Z" />
+                )}
               </svg>
-              Nghe cảnh này{previewCost > 0 && ` (${previewCost} credit)`}
+              {scenePlaying
+                ? "Dừng"
+                : `Nghe cả cảnh${scenePreviewCost > 0 ? ` (${scenePreviewCost} credit)` : ""}`}
             </Button>
           </div>
         </div>
@@ -204,6 +236,8 @@ export function SceneNarration({
           pronunciations={pronunciations}
           previewCost={previewCost}
           previewDisabled={previewDisabled || !slide.narration_script.trim()}
+          playing={trialPlaying}
+          onStop={onStop}
           onPreview={(trial) => onPreviewTrial(slide.slide_id, trial)}
           onSave={onSavePronunciation}
           onClose={() => setPronunciationOpen(false)}

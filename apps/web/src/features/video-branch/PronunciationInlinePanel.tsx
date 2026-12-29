@@ -15,6 +15,9 @@ export interface PronunciationInlinePanelProps {
   pronunciations: readonly Pronunciation[];
   previewCost?: number;
   previewDisabled: boolean;
+  /** Đang phát đoạn nghe thử của ô này. */
+  playing: boolean;
+  onStop: () => void;
   onPreview: (trial: NarrationPreviewTrial) => Promise<void>;
   onSave: (input: {
     existingId: string | null;
@@ -29,6 +32,8 @@ export function PronunciationInlinePanel({
   pronunciations,
   previewCost = 0,
   previewDisabled,
+  playing,
+  onStop,
   onPreview,
   onSave,
   onClose,
@@ -123,7 +128,6 @@ export function PronunciationInlinePanel({
           <FieldLabel htmlFor="pronunciation-inline-term">Từ</FieldLabel>
           <Input
             id="pronunciation-inline-term"
-            data-scene-editing="true"
             value={term}
             onChange={(e) => handleTermChange(e.target.value)}
             placeholder="Ví dụ: CO₂, Python"
@@ -133,7 +137,6 @@ export function PronunciationInlinePanel({
           <FieldLabel htmlFor="pronunciation-inline-reading">Đọc là</FieldLabel>
           <Input
             id="pronunciation-inline-reading"
-            data-scene-editing="true"
             value={reading}
             onChange={(e) => handleReadingChange(e.target.value)}
             placeholder="Ví dụ: xê ô hai, pai thơn"
@@ -151,10 +154,10 @@ export function PronunciationInlinePanel({
           variant="secondary"
           size="sm"
           loading={previewing}
-          disabled={!validation.canPreview || previewDisabled || saving || previewing}
-          onClick={() => void handlePreview()}
+          disabled={!playing && (!validation.canPreview || previewDisabled || saving || previewing)}
+          onClick={() => (playing ? onStop() : void handlePreview())}
         >
-          Nghe thử{previewCost > 0 && ` (${previewCost} credit)`}
+          {playing ? "Dừng" : `Nghe thử${previewCost > 0 ? ` (${previewCost} credit)` : ""}`}
         </Button>
         <Button
           type="button"

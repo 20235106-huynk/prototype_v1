@@ -1,6 +1,6 @@
 # 11. Luồng Sử Dụng Của Giáo Viên
 
-> **Trạng thái** (2026-12-29): Đã có đủ các màn hình ở mục 3, gồm trình sửa lời đọc theo cảnh và phần chỉnh cách đọc (`PR-FE-18`, `PR-FE-19`); màn hình Video cũ đã tách thành Lời đọc và Video. Giọng theo từng câu đã có ở backend, màn hình Lời đọc chưa có phần này. Chưa ai nghe thử giọng thật với lời đọc viết theo chính tả chuẩn, cũng như chỗ nối giữa các câu. Phần còn lại: backend đã chạy từ tạo bài, dàn ý, soạn và sửa slide, vẽ hình khoa học, tạo hình AI tới tải PowerPoint, viết lời đọc, dựng và cập nhật video. Link chia sẻ đã có API và trang xem cho học sinh (chưa thử trên điện thoại thật). Web mới có bản cơ bản của từng bước, hoàn thiện ở `PR-FE-10` → `PR-FE-17`. Mới kiểm thử với LLM giả; nghiệm thu với model thật ở `PR-AI-06`. Các thẻ nằm trong [10-implementation-tasks.md](10-implementation-tasks.md). Lý do chọn hướng này ghi ở [ADR 005](decisions/005-stepwise-lecture-flow.md).
+> **Trạng thái** (2026-12-29): Đã có đủ các màn hình ở mục 3, gồm trình sửa lời đọc theo cảnh và phần chỉnh cách đọc (`PR-FE-18`, `PR-FE-19`); màn hình Video cũ đã tách thành Lời đọc và Video. Chưa ai nghe thử giọng thật với lời đọc viết theo chính tả chuẩn, cũng như chỗ nối giữa các câu. Phần còn lại: backend đã chạy từ tạo bài, dàn ý, soạn và sửa slide, vẽ hình khoa học, tạo hình AI tới tải PowerPoint, viết lời đọc, dựng và cập nhật video. Link chia sẻ đã có API và trang xem cho học sinh (chưa thử trên điện thoại thật). Web mới có bản cơ bản của từng bước, hoàn thiện ở `PR-FE-10` → `PR-FE-17`. Mới kiểm thử với LLM giả; nghiệm thu với model thật ở `PR-AI-06`. Các thẻ nằm trong [10-implementation-tasks.md](10-implementation-tasks.md). Lý do chọn hướng này ghi ở [ADR 005](decisions/005-stepwise-lecture-flow.md).
 >
 > Nếu tài liệu khác nói khác file này về luồng sử dụng thì theo file này.
 
@@ -27,7 +27,7 @@ Mỗi bài giảng có bốn màn hình, chuyển qua lại bằng bốn thẻ �
 | :--- | :--- | :--- |
 | **1. Tài liệu** | Tải tài liệu, chọn khoảng trang, nhập thông tin tiết dạy | Luôn mở được |
 | **2. Slide** | Duyệt dàn ý, soạn và sửa slide, đứng lớp, tải PowerPoint | Đã lưu bài nháp |
-| **3. Lời đọc** | Sửa lời đọc từng cảnh, chỉnh cách đọc, chọn giọng, xem trước | Bài đã có slide (`slides_ready`) |
+| **3. Lời đọc** | Sửa lời đọc từng cảnh, chỉnh cách đọc, chọn giọng, nghe từng câu | Bài đã có slide (`slides_ready`) |
 | **4. Video** | Chọn độ nét, hiệu ứng, phụ đề, làm video, tải về, gửi link | Bài đã có slide (`slides_ready`) |
 
 ```mermaid
@@ -40,7 +40,7 @@ flowchart TD
         C --> D["Đứng lớp, tải PowerPoint\n(0 credit)"]
     end
     subgraph S3["Màn hình 3: Lời đọc"]
-        E["Sửa lời đọc, chỉnh cách đọc, xem trước\n(miễn phí trong hạn mức ngày)"]
+        E["Sửa lời đọc, chỉnh cách đọc, nghe từng câu\n(miễn phí trong hạn mức ngày)"]
     end
     subgraph S4["Màn hình 4: Video"]
         F["Làm video\n(15 credit, cập nhật tính phần đổi)"]
@@ -173,7 +173,7 @@ Trong file PowerPoint tải về, tiêu đề, chữ, danh sách ý, hộp code 
 Giáo viên có thể làm video ngay sau khi có slide, hoặc vài tuần sau khi đã dạy. Mỗi slide là một **cảnh**. Người chưa từng dựng phim cũng dùng được, vì chỉ cần sửa chữ và bấm nghe.
 
 - **Trái**: danh sách cảnh, mỗi cảnh có hình thu nhỏ, thời lượng và nhãn nhắc nếu còn việc phải xem.
-- **Giữa**: khung xem trước có phụ đề; bên dưới là khung lời đọc của cảnh đang chọn, chia theo từng câu. Câu đã có giọng có vạch đậm, câu mới hoặc vừa sửa có vạch nhạt. Mỗi câu có nút nghe và nút **Đọc lại câu này**. Cuối khung là **Cách đọc**, **Cho AI viết lại**, số ký tự, thời lượng và nút **Nghe cả cảnh**. Số lượt nghe thử miễn phí chỉ hiện khi còn từ 5 lượt trở xuống.
+- **Giữa**: slide của cảnh đang chọn, đứng yên, không có nút phát hay thanh tua (xem trước cả video ở màn hình Video); bên dưới là khung lời đọc của cảnh đang chọn, chia theo từng câu. Câu đã có giọng có vạch đậm, câu mới hoặc vừa sửa có vạch nhạt. Mỗi câu có nút nghe và nút **Đọc lại câu này**. Cuối khung là **Cách đọc**, **Cho AI viết lại**, số ký tự, thời lượng và nút **Nghe cả cảnh**. Nghe cả cảnh thì câu đang đọc được tô nền; bấm lại để dừng. Số lượt nghe thử miễn phí chỉ hiện khi còn từ 5 lượt trở xuống.
 - **Phải**: phần chỉnh riêng cảnh này (nghỉ sau khi đọc, hiện trong video) và giọng, tốc độ đọc của cả bài.
 - **Việc chính**: nút **Viết lời đọc** khi còn slide thiếu lời; đủ rồi thì là **Tiếp tục đến Video** (tự lưu chữ đang sửa).
 
@@ -204,7 +204,7 @@ Lời đọc luôn viết theo **chính tả chuẩn**: `20%`, `CO₂`, `a² + b
 
 #### Xem trước và chỉnh cảnh
 
-- **Xem trước** chạy ngay trên trang, không xuất file và không tốn credit. Cảnh đã có giọng thì phát giọng thật. Cảnh chưa có thì chạy không tiếng theo thời lượng ước tính và ghi rõ "Chưa có giọng đọc"; hệ thống không tự đọc cả bài, để khỏi dùng hết lượt nghe thử của giáo viên.
+- **Xem trước** nằm ở màn hình Video, chạy ngay trên trang, không xuất file và không tốn credit. Cảnh đã có giọng thì phát giọng thật. Cảnh chưa có thì chạy không tiếng theo thời lượng ước tính và ghi rõ "Chưa có giọng đọc"; hệ thống không tự đọc cả bài, để khỏi dùng hết lượt nghe thử của giáo viên.
 - **Nghỉ sau khi đọc** đặt khoảng lặng cuối mỗi cảnh (mặc định 0,6 giây), để học sinh kịp nhìn hình hoặc suy nghĩ câu hỏi.
 - **Hiện trong video**: tắt đi thì cảnh không có trong video và mục lục. Slide vẫn còn khi trình chiếu và trong PowerPoint.
 - Muốn đổi chữ, hình hoặc thứ tự thì bấm **Sửa slide này** để sang đúng slide đó ở màn hình Slide.

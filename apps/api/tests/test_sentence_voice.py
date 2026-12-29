@@ -399,6 +399,13 @@ async def test_worker_without_times_still_serves_the_scene_and_single_sentences(
     assert worker.jobs[1:] == [[B], [C, A], [C], [A]]
 
 
+async def test_sentence_is_found_despite_line_breaks(teacher: Teacher, worker: FakeWorker):
+    """Câu ngắn ở dòng trên được ghép với dòng dưới; web gửi lại với một dấu cách."""
+    await teacher.write(f"Chào các em!\n{A}")
+    assert (await teacher.listen(f"Chào  các em! {A}")).status_code == 200
+    assert worker.jobs == [[f"Chào các em! {A}"]]
+
+
 async def test_sentence_no_longer_in_the_script_is_refused(teacher: Teacher, worker: FakeWorker):
     response = await teacher.listen(NEW_B)
     assert response.status_code == 409

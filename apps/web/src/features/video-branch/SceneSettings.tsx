@@ -84,7 +84,6 @@ export function SceneSettings({
           </FieldLabel>
           <Input
             id="scene-pause-after"
-            data-scene-editing="true"
             type="text"
             inputMode="decimal"
             placeholder="0.6"

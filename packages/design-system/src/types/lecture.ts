@@ -284,6 +284,10 @@ export interface NarrationPreviewPayload extends RunPayload {
   voice?: string;
   speech_rate?: number;
   trial?: NarrationPreviewTrial;
+  /** Chỉ nghe câu này; để trống là cả cảnh. Không gửi cùng trial. */
+  sentence?: string;
+  /** Tạo giọng mới cho câu dù đã có. */
+  reread?: boolean;
 }
 
 export interface NarrationPreview {
@@ -291,7 +295,6 @@ export interface NarrationPreview {
   audio_url: string;
 }
 
-/** Giọng đọc đã lưu của một slide, nếu khớp giọng, tốc độ và lời đọc hiện tại. */
 /** Một câu trong lời đọc; phát đoạn start–end của audio_url. Chưa có giọng thì cả ba là null. */
 export interface SentenceAudio {
   text: string;
@@ -300,6 +303,7 @@ export interface SentenceAudio {
   end: number | null;
 }
 
+/** Giọng đọc đã lưu của một slide, nếu khớp giọng, tốc độ và lời đọc hiện tại. */
 export interface SceneAudio {
   slide_id: string;
   audio_url: string | null;

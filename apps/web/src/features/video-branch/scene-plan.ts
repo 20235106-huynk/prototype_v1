@@ -188,18 +188,6 @@ export function resolveSelectedSlideId(
   return slides[0].slide_id;
 }
 
-/** Chỉ đồng bộ cảnh đang chọn theo khung phát khi giáo viên không đang gõ lời đọc. */
-export function shouldSyncSelectionFromPlayback(narrationFocused: boolean): boolean {
-  return !narrationFocused;
-}
-
-/** Chỉ nhảy khung xem trước khi slide còn hiển thị trong video. */
-export function canSeekPreviewToSlide(
-  slide: Pick<SlideSpec, "hidden_from_video"> | null | undefined
-): boolean {
-  return Boolean(slide && !slide.hidden_from_video);
-}
-
 /** Kiểm tra mọi slide trong bài đều đang bị ẩn khỏi video. */
 export function allSlidesHidden(
   slides: readonly Pick<SlideSpec, "hidden_from_video">[]

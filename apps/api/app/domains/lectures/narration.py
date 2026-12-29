@@ -573,6 +573,14 @@ async def preview(
         "speech_rate": speech_rate,
         "pronunciations": pronunciations,
     }
+    if sentence is not None:
+        # Bỏ qua khác biệt về khoảng trắng: web gộp xuống dòng khi hiện từng câu.
+        texts = {" ".join(text.split()): text for text in slide_sentences(slide, lecture.language)}
+        sentence = texts.get(" ".join(sentence.split()))
+        if sentence is None:
+            raise _conflict(
+                "sentence_not_found", "Câu này không còn trong lời đọc.", slide.slide_id
+            )
     take: Take | None = None
     if reread and sentence is not None:
         first_hash = audio_hash(sentence, **options)
@@ -586,10 +594,6 @@ async def preview(
     reading = Reading(_sentences_of(lecture.id, slide, target, **options))
     if sentence is not None:
         reading.sentences = [s for s in reading.sentences if s.text == sentence][:1]
-        if not reading.sentences:
-            raise _conflict(
-                "sentence_not_found", "Câu này không còn trong lời đọc.", slide.slide_id
-            )
         target = reading.sentences[0].base
     user = await db.get_one(User, user_id)
     # Trả kết nối về pool trước khi chờ kho file và TTS (có thể mất vài phút khi GPU khởi động nguội).
