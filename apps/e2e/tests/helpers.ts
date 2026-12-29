@@ -43,3 +43,33 @@ export async function expectNoSidewaysScroll(page: Page) {
   );
   expect(extra).toBeLessThanOrEqual(0);
 }
+
+/**
+ * AI giả lập chưa soạn khối chuyên môn, nên chèn một câu trắc nghiệm vào slide 2 lúc trang tải bài.
+ * Dữ liệu trên máy chủ không đổi. Trả hàm để thôi chèn.
+ */
+export async function addQuizToSlide2(page: Page, lectureId: string) {
+  const url = new RegExp(`/lectures/${lectureId}$`);
+  await page.route(url, async (route) => {
+    if (route.request().method() !== "GET" || route.request().resourceType() !== "fetch") {
+      return route.continue();
+    }
+    const response = await route.fetch();
+    if (!response.headers()["content-type"]?.includes("json")) return route.fulfill({ response });
+    const lecture = await response.json();
+    Object.assign(lecture.deck.slides[1], {
+      layout: "bullets",
+      elements: [
+        {
+          type: "mini_quiz",
+          question: "Đỉnh của parabol $y = x^2 - 2x - 3$ nằm ở đâu?",
+          options: ["$(0; -3)$", "$(1; -4)$", "$(2; -3)$"],
+          correct_index: 1,
+          explanation: "$x = -b / 2a = 1$",
+        },
+      ],
+    });
+    return route.fulfill({ response, json: lecture });
+  });
+  return () => page.unroute(url);
+}

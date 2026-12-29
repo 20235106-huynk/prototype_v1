@@ -47,6 +47,7 @@ from app.core.database import get_db
 from app.core.security import create_access_token, decode_token, hash_password
 from app.domains import cleanup
 from app.domains.auth.models import User, UserRole
+from app.domains.elements.models import VisualElement
 from app.domains.materials import isolated
 from app.main import app
 
@@ -201,6 +202,7 @@ async def committed_user(
         await session.commit()
     yield user
     async with real_sessions() as session:
-        # Giao dịch credit bị xóa theo nhờ ON DELETE CASCADE.
+        # Giao dịch credit bị xóa theo nhờ ON DELETE CASCADE. Hình trong kho thì không.
+        await session.execute(delete(VisualElement).where(VisualElement.created_by_id == user.id))
         await session.execute(delete(User).where(User.id == user.id))
         await session.commit()

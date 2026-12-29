@@ -5,9 +5,21 @@ from pathlib import Path
 from jinja2 import Template
 from PIL import Image, ImageDraw, ImageFont
 
-from app.media.slide_spec import SlideDeckSpec, SlideSpec, ThemeTokens, resolve_theme
+from app.media.element_outline import (
+    ElementOutline,
+    outline_element,
+    plain_inline_math,
+    plain_math,
+    split_inline_math,
+)
+from app.media.slide_spec import (
+    SlideDeckSpec,
+    SlideSpec,
+    ThemeTokens,
+    resolve_theme,
+    visible_elements,
+)
 
-# TODO(PR-DS-09): Thêm khối HTML hiển thị s.elements trong mẫu này.
 HTML_DECK_TEMPLATE = Template(
     """<!DOCTYPE html>
 <html lang="vi">
@@ -99,7 +111,44 @@ HTML_DECK_TEMPLATE = Template(
       margin: 20px 0;
       min-height: 0;
     }
-    .col { flex: 1; min-width: 0; }
+    .col { flex: 1; min-width: 0; max-height: 100%; overflow-y: auto; }
+    .element-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--primary);
+      border-radius: 12px;
+      padding: 14px 18px;
+      margin-bottom: 14px;
+    }
+    .element-title {
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--primary);
+      margin-bottom: 8px;
+    }
+    .element-line {
+      font-size: 1.02rem;
+      line-height: 1.45;
+      margin-bottom: 6px;
+    }
+    .element-label {
+      font-weight: 600;
+      color: var(--accent);
+    }
+    .inline-math {
+      font-family: {{ theme.mono_font_family | safe }};
+    }
+    .quiz-answer {
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+    }
+    .quiz-answer summary {
+      cursor: pointer;
+      color: var(--primary);
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
     .card {
       background: var(--surface);
       padding: 22px 24px;
@@ -224,6 +273,47 @@ HTML_DECK_TEMPLATE = Template(
                 <pre><code>{{ s.code_block }}</code></pre>
               </div>
             {% endif %}
+            {% for el in visible_outlines(s) %}
+              <div class="element-card">
+                {% if el.title %}<div class="element-title">{{ el.title }}</div>{% endif %}
+                {% for line in el.lines %}
+                  {% if line.kind == "formula" %}
+                    <div class="element-line">
+                      {% if line.label %}<span class="element-label">{{ line.label }}: </span>{% endif %}
+                      <div class="formula-box" data-latex="{{ line.text }}"><code>{{ line.text }}</code></div>
+                    </div>
+                  {% elif line.kind == "code" %}
+                    <div class="code-card">
+                      {% if line.label %}<div class="code-lang">{{ line.label }}</div>{% endif %}
+                      <pre><code>{{ line.text }}</code></pre>
+                    </div>
+                  {% else %}
+                    <div class="element-line">
+                      {% if line.label %}<span class="element-label">{{ line.label }}: </span>{% endif %}
+                      {% if line.inline_math %}
+                        {% for seg in split_inline_math(line.text) %}{% if seg.math %}<span class="inline-math" data-latex="{{ seg.text }}">{{ seg.text }}</span>{% else %}{{ seg.text }}{% endif %}{% endfor %}
+                      {% else %}
+                        {{ line.text }}
+                      {% endif %}
+                    </div>
+                  {% endif %}
+                {% endfor %}
+                {% if el.answer %}
+                  <details class="quiz-answer">
+                    <summary>Hiện đáp án</summary>
+                    {% for line in el.answer %}
+                      <div class="element-line">
+                        {% if line.inline_math %}
+                          {% for seg in split_inline_math(line.text) %}{% if seg.math %}<span class="inline-math" data-latex="{{ seg.text }}">{{ seg.text }}</span>{% else %}{{ seg.text }}{% endif %}{% endfor %}
+                        {% else %}
+                          {{ line.text }}
+                        {% endif %}
+                      </div>
+                    {% endfor %}
+                  </details>
+                {% endif %}
+              </div>
+            {% endfor %}
             {% if s.bullets %}
               <ul>{% for b in s.bullets %}<li>{{ b }}</li>{% endfor %}</ul>
             {% endif %}
@@ -266,6 +356,11 @@ HTML_DECK_TEMPLATE = Template(
       document.querySelectorAll(".formula-box[data-latex]").forEach((el) => {
         try {
           window.katex.render(el.dataset.latex, el, { displayMode: true, throwOnError: false });
+        } catch (_) {}
+      });
+      document.querySelectorAll(".inline-math[data-latex]").forEach((el) => {
+        try {
+          window.katex.render(el.dataset.latex, el, { displayMode: false, throwOnError: false });
         } catch (_) {}
       });
     }
@@ -347,6 +442,8 @@ class SlideRenderer:
             deck=deck,
             theme=resolved_theme,
             show_citations=show_citations,
+            visible_outlines=lambda s: [outline_element(el) for el in visible_elements(s)],
+            split_inline_math=split_inline_math,
         )
         return html.encode("utf-8")
 
@@ -453,8 +550,23 @@ class SlideRenderer:
                     cy += 24
                 y += box_h + 16
 
-            # TODO(PR-DS-09): Vẽ cả slide.elements (dạng chữ) lên ảnh PNG,
-            # để video dự phòng không thiếu.
+            outlines = [outline_element(el) for el in visible_elements(slide)]
+            if outlines:
+                max_y = 572 if slide.callout else 652
+                y = self._draw_elements(
+                    draw,
+                    outlines,
+                    margin_x,
+                    y,
+                    content_max_x,
+                    max_y,
+                    wrap_w,
+                    surface=surface,
+                    primary=primary,
+                    accent=accent,
+                    text_color=text_color,
+                )
+
             if slide.bullets and y < 540:
                 self._draw_bullets(
                     draw, slide.bullets, margin_x, y + 4, wrap_w, body_font, text_color, primary
@@ -462,7 +574,9 @@ class SlideRenderer:
 
             if generated_image_bytes is not None:
                 try:
-                    gen_img = Image.open(io.BytesIO(generated_image_bytes)).convert("RGB")
+                    gen_img = Image.open(io.BytesIO(generated_image_bytes))
+                    has_alpha = gen_img.has_transparency_data
+                    gen_img = gen_img.convert("RGBA" if has_alpha else "RGB")
                     gen_img.thumbnail((500, 380))
                     img_x = self.WIDTH - margin_x - gen_img.width
                     img_y = 175
@@ -475,7 +589,8 @@ class SlideRenderer:
                         outline=primary,
                         width=3,
                     )
-                    canvas.paste(gen_img, (img_x, img_y))
+                    mask = gen_img.getchannel("A") if has_alpha else None
+                    canvas.paste(gen_img, (img_x, img_y), mask)
                 except Exception:
                     pass
 
@@ -504,6 +619,79 @@ class SlideRenderer:
         out = io.BytesIO()
         canvas.save(out, format="PNG")
         return out.getvalue()
+
+    @staticmethod
+    def _draw_elements(
+        draw: ImageDraw.ImageDraw,
+        outlines: list[ElementOutline],
+        x: int,
+        y: int,
+        max_x: int,
+        max_y: int,
+        wrap_width: int,
+        *,
+        surface: tuple[int, int, int],
+        primary: tuple[int, int, int],
+        accent: tuple[int, int, int],
+        text_color: tuple[int, int, int],
+    ) -> int:
+        """Vẽ các khối chuyên môn dạng chữ trong khung surface, không đè callout và chân trang."""
+        title_font = _load_font(20, bold=True)
+        body_font = _load_font(19, bold=False)
+        mono_font = _load_font(17, mono=True)
+        line_w = max(16, wrap_width - 2)
+
+        for outline in outlines:
+            if y + 44 > max_y:
+                break
+            rows: list[tuple[str, bool, tuple[int, int, int]]] = []
+            # Ảnh PNG hiện cả đáp án vì video dự phòng không có bước lộ đáp án.
+            for line in (*outline.lines, *outline.answer):
+                if line.kind == "code":
+                    if line.label:
+                        rows.append((f"{line.label}:", False, accent))
+                    for cline in line.text.splitlines()[:4]:
+                        rows.append((cline[: line_w + 8], True, text_color))
+                else:
+                    content = (
+                        plain_math(line.text)
+                        if line.kind == "formula"
+                        else plain_inline_math(line.text, enabled=line.inline_math)
+                    )
+                    full = f"{line.label}: {content}" if line.label else content
+                    color = accent if line.kind == "formula" else text_color
+                    for wrapped in textwrap.wrap(full, width=line_w)[:3]:
+                        rows.append((wrapped, False, color))
+
+            title_h = 26 if outline.title else 0
+            avail_h = max_y - y - 20 - title_h
+            max_lines = max(0, avail_h // 24)
+            if not outline.title and max_lines == 0:
+                break
+            shown = rows[:max_lines]
+            box_h = 20 + title_h + len(shown) * 24
+            draw.rounded_rectangle(
+                [(x, y), (max_x, y + box_h)],
+                radius=12,
+                fill=surface,
+                outline=primary,
+                width=1,
+            )
+            cy = y + 10
+            if outline.title:
+                short_title = textwrap.shorten(outline.title, width=line_w, placeholder="...")
+                draw.text((x + 16, cy), short_title, fill=primary, font=title_font)
+                cy += title_h
+            for text, is_mono, color in shown:
+                draw.text(
+                    (x + 16, cy),
+                    text,
+                    fill=color,
+                    font=mono_font if is_mono else body_font,
+                )
+                cy += 24
+            y += box_h + 12
+        return y
 
     @staticmethod
     def _draw_bullets(

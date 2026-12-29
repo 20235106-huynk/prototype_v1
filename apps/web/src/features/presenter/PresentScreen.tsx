@@ -3,7 +3,7 @@
 /** Tải bài giảng rồi cho chọn trình chiếu hai màn hình hoặc một màn hình. */
 import Link from "next/link";
 import React, { useCallback, useEffect, useState } from "react";
-import type { Lecture } from "@lecture/design-system";
+import { shownElements, type Lecture } from "@lecture/design-system";
 import { getLecture } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { renderFormulaHtml } from "@/lib/formula";
@@ -11,7 +11,7 @@ import { replaceImageUrls } from "@/lib/media-urls";
 import { useAction } from "@/lib/use-action";
 import { useFreshImages } from "@/lib/use-fresh-images";
 import { Alert, Button, Card, CardContent } from "@/ui";
-import { indexAfterKey, uncheckedSlides } from "./presenting";
+import { indexAfterKey, isAnswerKey, uncheckedSlides } from "./presenting";
 import { PresenterView } from "./PresenterView";
 import { SlideStage } from "./SlideStage";
 import { useAudienceWindow } from "./use-audience-window";
@@ -21,7 +21,10 @@ type PresentMode = "choose" | "single" | "dual";
 export function PresentScreen({ lectureId }: { lectureId: string }) {
   const { token } = useAuth();
   const [lecture, setLecture] = useState<Lecture | null>(null);
-  const [slideIndex, setSlideIndex] = useState(0);
+  const [{ slideIndex, answerShown }, setSlideState] = useState({
+    slideIndex: 0,
+    answerShown: false,
+  });
   const [mode, setMode] = useState<PresentMode>("choose");
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [hasWarnedUnchecked, setHasWarnedUnchecked] = useState(false);
@@ -40,14 +43,36 @@ export function PresentScreen({ lectureId }: { lectureId: string }) {
   const renderImage = useFreshImages(refreshImages);
   const deck = lecture?.deck ?? null;
   const showCitations = lecture?.render_options?.slide.show_citations ?? true;
+  const currentSlide = deck?.slides[slideIndex];
+  const hasQuiz = currentSlide
+    ? shownElements(currentSlide).some((el) => el.type === "mini_quiz")
+    : false;
+
+  const changeSlideIndex = useCallback((next: number) => {
+    setSlideState((prev) =>
+      next === prev.slideIndex ? prev : { slideIndex: next, answerShown: false }
+    );
+  }, []);
+
+  const toggleAnswer = useCallback(() => {
+    setSlideState((prev) => {
+      const slide = deck?.slides[prev.slideIndex];
+      if (!slide || !shownElements(slide).some((el) => el.type === "mini_quiz")) {
+        return prev;
+      }
+      return { ...prev, answerShown: !prev.answerShown };
+    });
+  }, [deck]);
 
   const { isOpen: audienceOpen, blocked: audienceBlocked, openAudienceWindow } =
     useAudienceWindow({
       lectureId,
       deck,
       slideIndex,
+      answerShown,
       showCitations,
-      onSlideIndexChange: setSlideIndex,
+      onSlideIndexChange: changeSlideIndex,
+      onToggleAnswer: toggleAnswer,
     });
 
   useEffect(() => {
@@ -63,10 +88,17 @@ export function PresentScreen({ lectureId }: { lectureId: string }) {
     if (!deck || mode === "choose") return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.altKey || e.metaKey) return;
+      if (isAnswerKey(e.key)) {
+        if (hasQuiz) {
+          e.preventDefault();
+          toggleAnswer();
+        }
+        return;
+      }
       const next = indexAfterKey(e.key, slideIndex, deck.slides.length);
       if (next !== null) {
         e.preventDefault();
-        setSlideIndex(next);
+        changeSlideIndex(next);
       }
     };
     const handleKeyUp = (e: KeyboardEvent) => {
@@ -81,7 +113,7 @@ export function PresentScreen({ lectureId }: { lectureId: string }) {
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("keyup", handleKeyUp);
     };
-  }, [deck, mode, slideIndex]);
+  }, [deck, mode, slideIndex, hasQuiz, changeSlideIndex, toggleAnswer]);
 
   const enterFullscreen = () => {
     document.documentElement.requestFullscreen?.().catch(() => {});
@@ -143,14 +175,24 @@ export function PresentScreen({ lectureId }: { lectureId: string }) {
             </div>
           </div>
         )}
-        <div className="min-h-0 flex-1">
+        <div className="relative min-h-0 flex-1">
           <SlideStage
             deck={deck}
             slideIndex={slideIndex}
             showCitations={showCitations}
+            revealAnswer={answerShown}
             renderImage={renderImage}
             renderFormulaHtml={renderFormulaHtml}
           />
+          {hasQuiz && (
+            <button
+              type="button"
+              onClick={toggleAnswer}
+              className="absolute bottom-2 left-1/2 z-10 -translate-x-1/2 rounded-full border border-white/25 bg-black/75 px-3 py-1 text-xs font-medium text-white backdrop-blur-sm transition-colors hover:bg-black/90"
+            >
+              {answerShown ? "Ẩn đáp án" : "Hiện đáp án"}
+            </button>
+          )}
         </div>
       </main>
     );
@@ -204,7 +246,10 @@ export function PresentScreen({ lectureId }: { lectureId: string }) {
         <PresenterView
           deck={deck}
           slideIndex={slideIndex}
-          onSlideIndexChange={setSlideIndex}
+          onSlideIndexChange={changeSlideIndex}
+          hasQuiz={hasQuiz}
+          answerShown={answerShown}
+          onToggleAnswer={toggleAnswer}
           startedAt={startedAt ?? Date.now()}
           onResetTimer={resetTimer}
           durationMinutes={lecture.duration_minutes}

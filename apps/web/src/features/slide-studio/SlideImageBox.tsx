@@ -19,6 +19,7 @@ export function SlideImageBox({
   warnAiFigure = false,
   onHintChange,
   onCreate,
+  onOpenLibrary,
   onAttach,
   onRemove,
   onUpdateFigure,
@@ -41,6 +42,7 @@ export function SlideImageBox({
   warnAiFigure?: boolean;
   onHintChange: (text: string) => void;
   onCreate: () => void;
+  onOpenLibrary: () => void;
   onAttach: (file: File) => void;
   onRemove: () => void;
   onUpdateFigure: (figure: Figure) => Promise<void>;
@@ -48,7 +50,6 @@ export function SlideImageBox({
   const hasImage = Boolean(slide.image_url || slide.image_key || slide.figure);
   const canPlaceImage = layoutShowsImage(slide.layout);
 
-  // TODO(PR-LIB-06): Thêm nút mở ElementLibraryModal để chọn hình có sẵn của môn.
   return (
     <div className="space-y-2 rounded-xl border border-border bg-canvas-subtle p-3">
       <p className="text-xs font-medium">
@@ -89,32 +90,39 @@ export function SlideImageBox({
           onSave={onUpdateFigure}
         />
       )}
-      {(aiImages || hasImage) && (
-        <div className="flex flex-wrap items-center gap-2">
-          {aiImages && (
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              loading={creating}
-              disabled={disabled || aiDisabled || !canPlaceImage}
-              onClick={onCreate}
-            >
-              Tạo bằng AI{costPerImage !== null && ` (${costPerImage} credit)`}
-            </Button>
-          )}
-          {hasImage && (
-            <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={onRemove}>
-              Gỡ hình
-            </Button>
-          )}
-          {aiImages && warnAiFigure && (
-            <span className="text-xs text-fg-muted">
-              Hình AI có thể sai chi tiết, không nên dùng cho sơ đồ cần số liệu chính xác.
-            </span>
-          )}
-        </div>
-      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          disabled={disabled || !canPlaceImage}
+          onClick={onOpenLibrary}
+        >
+          Chọn từ thư viện (miễn phí)
+        </Button>
+        {aiImages && (
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            loading={creating}
+            disabled={disabled || aiDisabled || !canPlaceImage}
+            onClick={onCreate}
+          >
+            Tạo bằng AI{costPerImage !== null && ` (${costPerImage} credit)`}
+          </Button>
+        )}
+        {hasImage && (
+          <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={onRemove}>
+            Gỡ hình
+          </Button>
+        )}
+        {aiImages && warnAiFigure && (
+          <span className="text-xs text-fg-muted">
+            Hình AI có thể sai chi tiết, không nên dùng cho sơ đồ cần số liệu chính xác.
+          </span>
+        )}
+      </div>
       {aiImages && (
         <p className="text-xs text-fg-muted">
           Hình minh họa AI không có chữ và sẽ được lưu vào kho hình chung của môn học.

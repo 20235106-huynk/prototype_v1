@@ -9,7 +9,6 @@ from uuid import UUID
 
 from fastapi import UploadFile
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-from pydantic.json_schema import SkipJsonSchema
 
 from app.core.config import settings
 from app.domains.lectures.models import LectureJobStatus, LectureStatus, RunKind
@@ -73,11 +72,10 @@ class SubjectPackDraft(BaseModel):
     preferred_layouts: list[SlideLayout] = Field(min_length=1, max_length=8)
     critic_rubric: list[str] = Field(min_length=1, max_length=8)
     default_theme_name: SlideThemeName = "academic_dark"
-    # Khi sửa gói, trường nào không gửi thì giữ giá trị đang có. Ẩn khỏi JSON schema vì schema này
-    # nằm trong prompt của trợ lý AI, mà AI chưa được hướng dẫn chọn (PR-DS-09).
-    preferred_elements: SkipJsonSchema[list[str]] = Field(default_factory=list, max_length=19)
-    visual_style_prompt: SkipJsonSchema[str] = Field(default="", max_length=1000)
-    background_motif: SkipJsonSchema[BackgroundMotif] = "none"
+    # Khi sửa gói, trường nào không gửi thì giữ giá trị đang có.
+    preferred_elements: list[str] = Field(default_factory=list, max_length=19)
+    visual_style_prompt: str = Field(default="", max_length=1000)
+    background_motif: BackgroundMotif = "none"
     # None khi sửa gói nghĩa là giữ tiêu chuẩn đang có.
     standards: SubjectStandards | None = None
 
@@ -220,6 +218,7 @@ class SaveDeckRequest(BaseModel):
 class ImageRequestItem(BaseModel):
     slide_id: str = Field(max_length=64)
     image_prompt: str | None = Field(default=None, max_length=1000)  # gợi ý giáo viên đã sửa
+    kind: Literal["scene", "sticker"] = "scene"
 
 
 class CreateImagesRequest(BaseModel):
@@ -237,16 +236,21 @@ class CreateImagesRequest(BaseModel):
 
 
 class AttachImageForm(BaseModel):
-    """Gắn hình cho một slide: tải hình của giáo viên, hoặc chọn hình có sẵn trong tài liệu."""
+    """Gắn hình cho một slide: tải hình lên, chọn hình trong tài liệu, hoặc chọn từ kho."""
 
-    # TODO(PR-LIB-05): Thêm element_id để chọn hình từ kho.
     file: UploadFile | None = None
     material_image_id: UUID | None = None
+    element_id: UUID | None = None
 
     @model_validator(mode="after")
     def _exactly_one_source(self) -> "AttachImageForm":
-        if (self.file is None) == (self.material_image_id is None):
-            raise ValueError("Hãy chọn đúng một: tải hình lên hoặc chọn hình có sẵn.")
+        chosen = sum(
+            source is not None for source in (self.file, self.material_image_id, self.element_id)
+        )
+        if chosen != 1:
+            raise ValueError(
+                "Hãy chọn đúng một: tải hình lên, hình trong tài liệu hoặc hình từ kho."
+            )
         return self
 
 

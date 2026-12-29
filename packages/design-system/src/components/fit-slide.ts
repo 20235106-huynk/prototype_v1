@@ -264,7 +264,7 @@ export function fitSlide(slide: SlideSpec, options: SlideFitOptions): SlideFit {
 
   // Cỡ chữ (trước khi thu) của những phần thật sự được vẽ trong vùng nội dung.
   const textSizes: number[] = [];
-  let codeSize: number | undefined;
+  const codeSizes: number[] = [];
   if (slide.layout === "two_column") {
     if (slide.left_column?.length || slide.right_column?.length) textSizes.push(column.fontSize);
   } else if (slide.layout === "visual_focus") {
@@ -272,12 +272,16 @@ export function fitSlide(slide: SlideSpec, options: SlideFitOptions): SlideFit {
   } else if (slide.layout !== "title") {
     if (slide.bullets.length) textSizes.push(bullet.fontSize);
     if (slide.formula_latex) textSizes.push(formulaSize * KATEX_SCALE);
-    if (drawn.length) textSizes.push(...elementTextSizes(drawn, textWidth));
-    if (slide.code_block) codeSize = code.fontSize;
+    if (drawn.length) {
+      const sizes = elementTextSizes(drawn, textWidth);
+      textSizes.push(...sizes.text);
+      codeSizes.push(...sizes.code);
+    }
+    if (slide.code_block) codeSizes.push(code.fontSize);
   }
   const tooDense =
     textSizes.some((size) => size * bodyScale < MIN_TEXT_SIZE) ||
-    (codeSize !== undefined && codeSize * bodyScale < MIN_CODE_SIZE);
+    codeSizes.some((size) => size * bodyScale < MIN_CODE_SIZE);
 
   return {
     titleSize,

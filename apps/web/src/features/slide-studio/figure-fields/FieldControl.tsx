@@ -2,7 +2,7 @@
 
 /** Thành phần ô nhập dùng chung cho các form sửa hình: nhãn gắn với ô và lỗi ngay dưới ô. */
 import React, { useId } from "react";
-import { FieldLabel, Input, Select } from "@/ui";
+import { FieldLabel, Input, Select, Textarea } from "@/ui";
 
 export function FieldError({ id, error }: { id: string; error?: string }) {
   if (!error) return null;
@@ -66,7 +66,7 @@ export function SelectField<T extends string>({
   label: string;
   value: T;
   onChange: (value: T) => void;
-  options: { value: T; label: string }[];
+  options: readonly { value: T; label: string }[];
   error?: string;
   className?: string;
 }) {
@@ -88,6 +88,51 @@ export function SelectField<T extends string>({
           </option>
         ))}
       </Select>
+      <FieldError id={errorId} error={error} />
+    </div>
+  );
+}
+
+export function TextareaField({
+  label,
+  hint,
+  value,
+  onChange,
+  error,
+  placeholder,
+  rows = 2,
+  mono = false,
+  className = "",
+}: {
+  label: string;
+  hint?: string;
+  value: string;
+  onChange: (value: string) => void;
+  error?: string;
+  placeholder?: string;
+  rows?: number;
+  mono?: boolean;
+  className?: string;
+}) {
+  const id = useId();
+  const errorId = `${id}-err`;
+  return (
+    <div className={className}>
+      <FieldLabel htmlFor={id} hint={hint}>
+        {label}
+      </FieldLabel>
+      <Textarea
+        id={id}
+        rows={rows}
+        value={value}
+        placeholder={placeholder}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? errorId : undefined}
+        className={`${mono ? "font-mono text-xs" : ""} ${
+          error ? "border-danger focus:border-danger" : ""
+        }`.trim()}
+        onChange={(e) => onChange(e.target.value)}
+      />
       <FieldError id={errorId} error={error} />
     </div>
   );

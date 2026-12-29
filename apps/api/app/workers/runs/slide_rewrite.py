@@ -17,6 +17,7 @@ KEPT_FIELDS = (
     "slide_number",
     "image_key",
     "image_source",
+    "visual_element_id",
     "figure",
     "audio_key",
     "audio_hash",
