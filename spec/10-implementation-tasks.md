@@ -1,6 +1,6 @@
-# 10. Danh Sách Công Việc Chi Tiết Theo Thẻ Trello & Pull Request (83 Cards)
+# 10. Danh Sách Công Việc Chi Tiết Theo Thẻ Trello & Pull Request (90 Cards)
 
-Tài liệu này chia nhỏ toàn bộ lộ trình phát triển từ `prototype_v1` lên sản phẩm thực tế thành **84 thẻ Trello nguyên tử**. Track 0 (luồng sử dụng của giáo viên, theo [11-user-flow.md](11-user-flow.md)) được ưu tiên trước các phần mở rộng.
+Tài liệu này chia nhỏ toàn bộ lộ trình phát triển từ `prototype_v1` lên sản phẩm thực tế thành **90 thẻ Trello nguyên tử**. Track 0 (luồng sử dụng của giáo viên, theo [11-user-flow.md](11-user-flow.md)) được ưu tiên trước các phần mở rộng.
 **Nguyên tắc vàng**: **1 Thẻ Trello = 1 Nhánh Git = 1 Pull Request nhỏ** (80–300 dòng code, làm trong 1–2.5 giờ) để người review đọc hiểu toàn bộ diff bằng mắt trong **5–15 phút**.
 
 ---
@@ -36,6 +36,7 @@ Tạo 6 cột theo thứ tự từ trái sang phải:
 ### 4. Quy ước chống đụng nhánh Migration Alembic (`Single-Head Rule`)
 Dự án có **9 thẻ sinh file migration mới** nối tiếp `0002_custom_subject_packs.py`:
 `PR-CORE-02` (`0003`) → `PR-FLOW-01` (`0004`) → `PR-FLOW-12` (`0005`) → `PR-PIPE-10` (`0006`) → `PR-CORE-01` (`0007`) → `PR-DS-02` (`0008`) → `PR-PIPE-09` (`0009`) → `PR-PIPE-02` (`0010`) → `PR-LIB-02` (`0011`).
+- Số thật trong code đã lệch so với dãy trên: `main` đang dừng ở `0012_visual_elements.py`. `0013` dành cho `PR-PIPE-16`.
 - Trước khi merge bất kỳ PR nào có thư mục `apps/api/alembic/versions/`, bắt buộc `git pull --rebase origin main` và kiểm tra `uv run alembic heads` chỉ trả về **đúng 1 head duy nhất** (nếu nhánh khác vừa chiếm mã revision trước đó, cập nhật lại `revision` và `down_revision` nối tiếp).
 
 ### 5. Sơ đồ luồng phụ thuộc giữa 8 Track (Phân công song song 2–4 người)
@@ -44,8 +45,8 @@ Dự án có **9 thẻ sinh file migration mới** nối tiếp `0002_custom_sub
 flowchart LR
     T0["Track 0: PR-FLOW-01..13\n(Luồng sử dụng của giáo viên)"]
     T1["Track 1: PR-TEST-01..06 & PR-CORE-01..07\n(Test & Gia cố lõi Backend)"]
-    T2["Track 2: PR-PIPE-01..15\n(PDF 2 cột, hình gốc, hình khoa học, OCR nền, PPTX, Cache TTS)"]
-    T3["Track 3: PR-FE-01..17\n(Web UX & Trình sửa SlideStudio)"]
+    T2["Track 2: PR-PIPE-01..17\n(PDF 2 cột, hình gốc, hình khoa học, OCR nền, PPTX, Cache TTS)"]
+    T3["Track 3: PR-FE-01..19\n(Web UX & Trình sửa SlideStudio)"]
     T4["Track 4: PR-DS-01..09\n(Design System 3 tầng theo môn)"]
     T5["Track 5: PR-LIB-01..07\n(Kho Visual Element AI tái sử dụng)"]
     T6["Track 6: PR-AI-01..06\n(Model thật trên Runpod GPU)"]
@@ -87,7 +88,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 
 > **Cách gộp nhánh**: nhánh tích hợp `feat/user-flow` đã gộp vào `main`, nên mở PR thẳng vào `main`. **Trước khi làm các thẻ web `PR-FE-10` trở đi**: phỏng vấn 3–5 giáo viên theo mục 8 của [11-user-flow.md](11-user-flow.md).
 >
-> Phần web của luồng này là các thẻ `PR-FE-03`, `PR-FE-06`, `PR-FE-07` và `PR-FE-10` → `PR-FE-17` ở Track 3.
+> Phần web của luồng này là các thẻ `PR-FE-03`, `PR-FE-06`, `PR-FE-07` và `PR-FE-10` → `PR-FE-19` ở Track 3.
 
 ### `[PR-FLOW-01]` Tách bảng `lectures` khỏi `lecture_jobs` ✅
 - **Labels**: `backend`, `P0`, `Size-L` (2.5h · ~260 dòng)
@@ -619,7 +620,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 
 ---
 
-## Track 2: Nâng Cấp Pipeline Tài Liệu, Xuất File & Quản Lý Media (15 Thẻ)
+## Track 2: Nâng Cấp Pipeline Tài Liệu, Xuất File & Quản Lý Media (17 Thẻ)
 
 ### `[PR-PIPE-01]` Bộ định tuyến độ phức tạp trang PDF (`Page Complexity Router`) cho PDF 2 cột & Công thức
 - **Labels**: `backend`, `P1`, `Size-M` (2h · ~140 dòng)
@@ -943,7 +944,50 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 
 ---
 
-## Track 3: Hoàn Thiện Giao Diện Web & Trình Sửa `SlideStudio` (17 Thẻ)
+### `[PR-PIPE-16]` Danh sách cách đọc của giáo viên, thay ngay trước khi đọc giọng
+- **Labels**: `backend`, `P1`, `Size-L` (3h · ~300 dòng)
+- **Blocked by**: `PR-AI-04`
+- **Nhánh Git**: `feat/pr-pipe-16-pronunciations`
+- **Giải thích bối cảnh & Lý do**:
+  Hiện AI viết lời đọc theo kiểu phiên âm để máy đọc đúng, nên phụ đề cũng hiện phiên âm. Cần để lời đọc viết theo chính tả chuẩn, còn cách đọc là một danh sách riêng chỉ đưa cho máy đọc. Thiết kế ở [11, màn hình 3](11-user-flow.md).
+- **File chạm tới**:
+  - `apps/api/app/domains/pronunciations/` *(mới: bảng, API, thay chữ, tìm từ dễ đọc sai)* & `apps/api/app/domains/__init__.py`
+  - `apps/api/alembic/versions/0013_pronunciations.py` *(mới)*
+  - `apps/api/app/media/tts.py`, `apps/api/app/domains/lectures/narration.py`, `video_update.py` & `apps/api/app/workers/runs/video.py`
+  - `apps/api/app/domains/lectures/composer.py` (prompt `write_narration`)
+- **Checklist triển khai & Review PR**:
+  - [ ] Bảng cách đọc theo tài khoản, mỗi từ một dòng; dòng không có cách đọc nghĩa là giáo viên đã bấm **Đọc đúng rồi**. API xem, thêm, sửa, xóa, chỉ thấy danh sách của mình
+  - [ ] Thay trọn từ hoặc trọn cụm từ, ưu tiên cụm dài hơn; mục viết hoa toàn bộ chỉ khớp đúng chữ hoa
+  - [ ] Thay sau khi tách câu và ngay trước khi gọi TTS; `narration_script` và phụ đề giữ chữ chuẩn
+  - [ ] Dấu vết file giọng và `input_hash` tính từ chữ sau khi thay: đổi một từ chỉ đọc lại và tính phí các slide có từ đó
+  - [ ] Lần chạy `video` dùng danh sách chụp lúc bấm nút
+  - [ ] API trả các từ dễ đọc sai chưa kiểm tra của từng slide (chữ viết tắt, từ nước ngoài)
+  - [ ] Thử trên Colab xem máy đọc `20%`, `CO₂`, `a² + b² = c²` ra sao trước khi sửa prompt
+  - [ ] Đổi prompt `write_narration` sang chính tả chuẩn, không phiên âm, không LaTeX. Phần này tách PR riêng, chỉ gộp cùng lúc với `PR-FE-19` để giáo viên có chỗ chỉnh cách đọc
+  - [ ] Viết test: phụ đề không đổi khi có cách đọc; bài không có từ đó không bị báo video cũ; không đọc được danh sách của người khác
+
+---
+
+### `[PR-PIPE-17]` Khoảng nghỉ sau mỗi cảnh và ẩn slide khỏi video
+- **Labels**: `backend`, `design-system`, `P1`, `Size-M` (2h · ~180 dòng)
+- **Blocked by**: `PR-AI-04`
+- **Nhánh Git**: `feat/pr-pipe-17-scene-settings`
+- **Giải thích bối cảnh & Lý do**:
+  Trình sửa video cần hai chỉnh sửa đơn giản cho từng cảnh. Hiện khoảng nghỉ cố định 0,6 giây (`PAUSE_SEC`) và slide nào cũng vào video.
+- **File chạm tới**:
+  - `packages/design-system/src/types/slide.ts` & `apps/api/app/media/slide_spec.py`
+  - `apps/api/app/workers/runs/video.py`
+  - `apps/api/app/domains/lectures/video_update.py`, `pricing.py` & `lecture_view.py`
+- **Checklist triển khai & Review PR**:
+  - [ ] Thêm hai trường tùy chọn cho slide ở cả TypeScript và Python: khoảng nghỉ (mặc định 0,6 giây, có giới hạn trên) và ẩn khỏi video. AI không điền hai trường này
+  - [ ] Slide ẩn không vào MP4, không vào mục lục, không bị đọc giọng; vẫn có khi trình chiếu và trong PowerPoint
+  - [ ] Slide ẩn thiếu lời đọc hoặc có lời đọc cũ không chặn dựng video; ẩn hết slide thì từ chối và nói rõ lý do
+  - [ ] Chỉ đổi khoảng nghỉ hoặc ẩn slide: video bị báo cũ, phí cập nhật 2 credit, không đọc lại giọng, lời đọc không bị báo cũ
+  - [ ] Viết test: bài cũ không có hai trường này cho video như trước và không bị báo cũ sau khi nâng cấp
+
+---
+
+## Track 3: Hoàn Thiện Giao Diện Web & Trình Sửa `SlideStudio` (19 Thẻ)
 
 ### `[PR-FE-01]` Tự động làm mới JWT (`refresh_token`) ngầm trên trình duyệt khi hết hạn 60 phút
 - **Labels**: `frontend`, `P0`, `Size-M` (2h · ~140 dòng)
@@ -1256,6 +1300,52 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - [x] Vẫn thay được bằng hình của giáo viên hoặc hình AI
   - [x] Ở gói môn có `figure_kinds`, nút **Tạo bằng AI** kèm lời nhắc hình có thể sai chi tiết
   - [ ] Review PR: Một người không biết lập trình tự đổi được góc nghiêng và trị số điện trở
+
+---
+
+### `[PR-FE-18]` Khung ba màn hình: Tài liệu, Slide, Video
+- **Labels**: `frontend`, `testing`, `P1`, `Size-L` (3h · ~300 dòng)
+- **Blocked by**: `PR-FE-12`, `PR-FE-14`
+- **Nhánh Git**: `feat/pr-fe-18-three-screens`
+- **Giải thích bối cảnh & Lý do**:
+  Web đang chia bốn bước. Theo [11, mục 2](11-user-flow.md), mỗi bài giảng có ba màn hình, dàn ý được duyệt ngay trong màn hình Slide. Thẻ này sắp xếp lại phần đang có, chưa thêm tính năng cho video.
+- **File chạm tới**:
+  - `apps/web/src/app/(teacher)/(main)/lectures/[lectureId]/`
+  - `apps/web/src/features/lecture-workspace/` (`LectureWorkspace.tsx`, `StepNav.tsx`, `PrepareStep.tsx`)
+  - `apps/web/src/features/slide-studio/`
+  - `apps/e2e/`
+- **Checklist triển khai & Review PR**:
+  - [ ] Ba thẻ ở đầu trang, mỗi màn hình một địa chỉ; tải lại trang và nút Quay lại đúng chỗ; màn hình chưa mở được thì khóa và nói rõ còn thiếu gì
+  - [ ] Màn hình Tài liệu: hai cột, thanh dưới ghi chi phí, nút **Lập dàn ý** và **Tạo nhanh**
+  - [ ] Màn hình Slide: chưa có slide thì hiện dàn ý để duyệt; có slide rồi thì mở lại bằng nút **Xem dàn ý**
+  - [ ] Trình sửa slide ba cột: hình thu nhỏ bên trái (kéo đổi thứ tự, có cách làm bằng bàn phím), slide ở giữa, ô chỉnh theo phần đang chọn bên phải
+  - [ ] Màn hình Video tạm dùng lại `SendStep` hiện có
+  - [ ] Chuyển màn hình không làm mất chữ chưa lưu; màn hình hẹp thì cột phải thu thành ngăn kéo
+  - [ ] Sửa test trình duyệt theo luồng mới, chạy cả nền sáng và tối
+
+---
+
+### `[PR-FE-19]` Trình sửa video theo cảnh và chỉnh cách đọc
+- **Labels**: `frontend`, `P1`, `Size-L` (4h · ~450 dòng, nên tách hai PR: chỉnh cảnh trước, cách đọc sau)
+- **Blocked by**: `PR-FE-18`, `PR-PIPE-16`, `PR-PIPE-17`
+- **Nhánh Git**: `feat/pr-fe-19-video-editor`
+- **Giải thích bối cảnh & Lý do**:
+  Giáo viên cần xem trước, sửa lời đọc và chỉnh cách đọc trước khi trả credit tạo video, mà không phải biết dựng phim.
+- **File chạm tới**:
+  - `apps/web/src/features/video-branch/` (`SendStep.tsx`, `NarrationReview.tsx`, `VideoOptions.tsx`)
+  - `apps/web/src/lib/api/`
+  - `apps/renderer/src/LectureComposition.tsx` *(dùng chung cho khung xem trước)*
+  - `apps/e2e/`
+- **Checklist triển khai & Review PR**:
+  - [ ] Danh sách cảnh bên trái có thời lượng và nhãn nhắc; khung xem trước và lời đọc ở giữa; phần chỉnh cảnh và chỉnh cả video bên phải
+  - [ ] Xem trước ngay trên trang bằng Remotion Player, không tốn credit, không tự gọi đọc giọng; cảnh chưa có giọng chạy không tiếng và ghi "Chưa có giọng đọc"
+  - [ ] Tô từ dễ đọc sai; bấm vào hiện ô **Cách đọc** với **Nghe thử** (đọc câu chứa từ), **Lưu**, **Đọc đúng rồi**; từ không tô vẫn chọn được
+  - [ ] Nhắc "Còn N từ chưa kiểm tra cách đọc" cạnh nút **Tạo video**, không khóa nút
+  - [ ] Chỉnh khoảng nghỉ, ẩn slide khỏi video, nút **Sửa slide này** mở đúng slide ở màn hình Slide
+  - [ ] Trang **Cách đọc của tôi**: xem, sửa, xóa
+  - [ ] Giữ đủ các việc của `PR-FE-14`: lời đọc cũ, phí cập nhật, tải MP4, link chia sẻ
+  - [ ] Thêm test trình duyệt: sửa cách đọc rồi tạo video, phụ đề xem trước vẫn là chữ chuẩn
+  - [ ] Review PR: Một giáo viên chưa từng dựng phim tự sửa được một từ đọc sai và tạo video
 
 ---
 
@@ -1814,3 +1904,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 ### Sprint 6 — Vận hành Kho Visual Element AI Tái sử dụng & Đưa lên Production (13 Thẻ)
 - **Kho Visual Element (`pgvector`)**: `PR-LIB-02` → `PR-LIB-03` → `PR-LIB-04` → `PR-LIB-05` → `PR-LIB-06` → `PR-LIB-07`
 - **Hoàn thiện & Go-Live**: `PR-PIPE-09` → `PR-FE-09` → `PR-AI-04` → `PR-AI-05` → `PR-OPS-04` → `PR-OPS-05` → `PR-OPS-06`
+
+### Sau Sprint 6 — Ba màn hình & trình sửa video (4 Thẻ)
+- Làm `PR-AI-04` trước, rồi `PR-FE-18` song song với `PR-PIPE-16` và `PR-PIPE-17`, cuối cùng là `PR-FE-19`.
+- **Điều kiện kết thúc**: giáo viên đi trọn ba màn hình, sửa được một từ đọc sai trước khi tạo video, và phụ đề vẫn hiện chữ chuẩn

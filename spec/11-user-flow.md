@@ -1,6 +1,6 @@
 # 11. Luồng Sử Dụng Của Giáo Viên
 
-> **Trạng thái** (2026-12-23): Backend đã chạy từ tạo bài, dàn ý, soạn và sửa slide, vẽ hình khoa học, tạo hình AI tới tải PowerPoint, viết lời đọc, dựng và cập nhật video. Link chia sẻ đã có API và trang xem cho học sinh (chưa thử trên điện thoại thật). Web mới có bản cơ bản của từng bước, hoàn thiện ở `PR-FE-10` → `PR-FE-17`. Mới kiểm thử với LLM giả; nghiệm thu với model thật ở `PR-AI-06`. Các thẻ nằm trong [10-implementation-tasks.md](10-implementation-tasks.md). Lý do chọn hướng này ghi ở [ADR 005](decisions/005-stepwise-lecture-flow.md).
+> **Trạng thái** (2026-12-29): Bố cục ba màn hình, danh sách cách đọc và trình sửa video ở mục 3 là **thiết kế đã chốt nhưng chưa có trong code**; web hiện vẫn chia bốn bước. Các thẻ làm phần này: `PR-FE-18`, `PR-PIPE-16`, `PR-PIPE-17`, `PR-FE-19`. Phần còn lại: backend đã chạy từ tạo bài, dàn ý, soạn và sửa slide, vẽ hình khoa học, tạo hình AI tới tải PowerPoint, viết lời đọc, dựng và cập nhật video. Link chia sẻ đã có API và trang xem cho học sinh (chưa thử trên điện thoại thật). Web mới có bản cơ bản của từng bước, hoàn thiện ở `PR-FE-10` → `PR-FE-17`. Mới kiểm thử với LLM giả; nghiệm thu với model thật ở `PR-AI-06`. Các thẻ nằm trong [10-implementation-tasks.md](10-implementation-tasks.md). Lý do chọn hướng này ghi ở [ADR 005](decisions/005-stepwise-lecture-flow.md).
 >
 > Nếu tài liệu khác nói khác file này về luồng sử dụng thì theo file này.
 
@@ -21,23 +21,46 @@ Họ cần trước hết một bộ slide để đứng lớp. Một phần kh�
 
 ## 2. Toàn cảnh
 
+Mỗi bài giảng có ba màn hình, chuyển qua lại bằng ba thẻ ở đầu trang:
+
+| Màn hình | Để làm gì | Mở được khi |
+| :--- | :--- | :--- |
+| **1. Tài liệu** | Tải tài liệu, chọn khoảng trang, nhập thông tin tiết dạy | Luôn mở được |
+| **2. Slide** | Duyệt dàn ý, soạn và sửa slide, đứng lớp, tải PowerPoint | Đã lưu bài nháp |
+| **3. Video** | Sửa lời đọc, chỉnh cách đọc, xem trước, tạo video, gửi link | Bài đã có slide (`slides_ready`) |
+
 ```mermaid
 flowchart TD
-    A["1. Chuẩn bị\nLớp, bài, số phút, tài liệu, khoảng trang\n(0 credit, tự lưu bản nháp)"] --> B["2. Duyệt dàn ý\nPhần, số phút, mục tiêu, trang nguồn\n(miễn phí trong hạn mức ngày)"]
+    subgraph S1["Màn hình 1: Tài liệu"]
+        A["Tài liệu, khoảng trang, lớp, bài, số phút\n(0 credit, tự lưu bản nháp)"]
+    end
+    subgraph S2["Màn hình 2: Slide"]
+        B["Duyệt dàn ý\n(miễn phí trong hạn mức ngày)"] --> C["Sửa slide\n(soạn 10 credit, hình AI tính riêng)"]
+        C --> D["Đứng lớp, tải PowerPoint\n(0 credit)"]
+    end
+    subgraph S3["Màn hình 3: Video"]
+        E["Sửa lời đọc, chỉnh cách đọc, xem trước\n(miễn phí trong hạn mức ngày)"] --> F["Tạo video\n(15 credit, cập nhật tính phần đổi)"]
+        F --> G["Tải MP4, gửi link cho học sinh"]
+    end
+    A --> B
     A -. "Tạo nhanh: thu 10 credit, bỏ qua bước duyệt" .-> C
-    B --> C["3. Sửa slide\nNội dung, hình, đối chiếu nguồn\n(10 credit, hình AI tính riêng)"]
-
-    C --> D["4A. Đứng lớp\nTrình chiếu + ghi chú, tải PowerPoint\n(0 credit)"]
-    C --> E["4B. Gửi học sinh\nDuyệt lời đọc, nghe thử\n(miễn phí trong hạn mức ngày)"]
-    E --> F["Dựng video\n(15 credit, cập nhật tính phần đổi)"]
-    F --> G["Gửi link cho học sinh"]
+    C --> E
     D --> H["Thư viện bài giảng\nSửa tiếp hoặc nhân bản cho lớp khác"]
     G --> H
 ```
 
+**Quy tắc chung của ba màn hình**
+
+- Mỗi màn hình có địa chỉ riêng, nên tải lại trang hay bấm nút Quay lại của trình duyệt vẫn đúng chỗ. Mở bài từ thư viện thì vào màn hình Tài liệu nếu bài còn là bản nháp, các trường hợp khác vào màn hình Slide.
+- Màn hình chưa mở được thì thẻ bị khóa và nói rõ còn thiếu gì.
+- Màn hình Slide và Video dùng chung một khung: danh sách bên trái, nội dung ở giữa, phần chỉnh bên phải. Trên màn hình hẹp, cột phải thu thành ngăn kéo.
+- Việc tốn credit luôn ghi số credit ngay trên nút.
+
+Tài liệu khác và các thẻ cũ còn gọi theo bước: bước 1 là màn hình Tài liệu; bước 2, 3 và 4A nằm trong màn hình Slide; bước 4B là màn hình Video.
+
 ---
 
-## 3. Từng bước
+## 3. Từng màn hình
 
 ### Làm một lần đầu năm: nạp chương trình dạy
 
@@ -49,13 +72,15 @@ Từ đó, mỗi lần tạo bài chỉ cần chọn chương trình và chọn 
 
 Chương trình ở chế độ riêng tư. Quản trị viên có thể mở một bản đã duyệt cho mọi người dùng chung. Cách chương trình kết hợp với gói môn học được mô tả ở [05, mục 3.3](05-document-and-lecture-pipeline.md).
 
-### Bước 1 — Chuẩn bị
+### Màn hình 1: Tài liệu
+
+Một trang, hai cột: tài liệu và khoảng trang bên trái, thông tin tiết dạy bên phải. Thanh dưới cùng ghi chi phí và có hai nút **Lập dàn ý**, **Tạo nhanh**.
 
 Giáo viên tải tài liệu mới hoặc chọn học liệu cũ, chọn khoảng trang cần dạy, rồi chọn bài từ chương trình đã nạp hoặc tự nhập lớp, tên bài và thời lượng. Với **ảnh chụp trang sách bằng điện thoại**, giáo viên có thể chọn nhiều ảnh một lượt (tối đa 30 ảnh, tổng dung lượng không quá 25 MB); hệ thống tự gom theo thứ tự thành một học liệu nhiều trang để không phải ghép PDF bên ngoài.
 
 Tiếp theo, giáo viên chọn một trong **7 gói môn học mặc định** (Tổng quát; Toán – Lý – Hóa – Kỹ thuật; Sinh học – Địa lý – KHTN; CNTT & Lập trình; Ngữ văn – Lịch sử; Kinh tế – Xã hội – Pháp luật – Quản trị; Ngoại ngữ — hoặc bản riêng đã tùy chỉnh), ghi thêm yêu cầu cần đạt nếu muốn, và chọn có chừa chỗ cho hình minh họa hay không. Màu slide, độ chi tiết và ngôn ngữ nằm trong phần "Tùy chỉnh thêm", đóng sẵn. Giọng đọc và độ phân giải để tới lúc làm video mới hỏi.
 
-Bài nháp (`draft`) được tạo và tự lưu sớm ngay cả khi chưa chọn xong học liệu hoặc khi file PDF scan dài đang chờ đọc OCR ở nền (`processing`), nên giáo viên đóng trang rồi mở lại vẫn thấy nguyên thông tin đã nhập và tiến độ đọc tài liệu. Lúc này chưa trừ credit nào. Giáo viên vẫn đổi được học liệu và khoảng trang ở bước Chuẩn bị; học liệu có thể là file mới tải lên hoặc chọn lại từ 50 tài liệu mới nhất đã tải; nếu đổi sau khi đã có dàn ý hoặc slide thì nội dung cũ vẫn giữ nguyên kèm thông báo cần cập nhật bước sau.
+Bài nháp (`draft`) được tạo và tự lưu sớm ngay cả khi chưa chọn xong học liệu hoặc khi file PDF scan dài đang chờ đọc OCR ở nền (`processing`), nên giáo viên đóng trang rồi mở lại vẫn thấy nguyên thông tin đã nhập và tiến độ đọc tài liệu. Lúc này chưa trừ credit nào. Giáo viên vẫn đổi được học liệu và khoảng trang ở màn hình này; học liệu có thể là file mới tải lên hoặc chọn lại từ 50 tài liệu mới nhất đã tải; nếu đổi sau khi đã có dàn ý hoặc slide thì nội dung cũ vẫn giữ nguyên kèm thông báo cần cập nhật phần sau.
 
 **Chọn khoảng trang.** Bài cần dạy thường nằm giữa sách. Vì vậy giới hạn 30 trang tính trên khoảng giáo viên chọn, không phải 30 trang đầu file. PDF dài hơn giới hạn thì phải chọn trang rồi hệ thống mới đọc. Số in trên sách hay lệch với số trang của file, nên màn hình hiện ảnh trang đầu và trang cuối để giáo viên nhìn cho chắc. Cùng một file có thể dùng cho nhiều bài với các khoảng khác nhau; khi đọc nối thêm khoảng trang mới, hệ thống giữ tiêu đề mục liền trước để trang đầu khoảng mới không mất ngữ cảnh chương mục. Với PPTX là khoảng slide, với bộ ảnh chụp là khoảng ảnh. DOCX, TXT và MD không có trang nên được đọc cả file.
 
@@ -63,23 +88,35 @@ Bài nháp (`draft`) được tạo và tự lưu sớm ngay cả khi chưa ch�
 
 **Số slide.** Không định trước. AI xây bài như giáo viên soạn tay: viết vài slide, nhìn lại, viết tiếp tới khi từng phần đã đủ giải thích, ví dụ và câu hỏi, cuối cùng đọc lại cả bài để tinh chỉnh. Vì vậy số slide theo độ dài và độ khó của bài. Số phút chỉ dùng để nhắc AI vừa sức và cảnh báo khi phần giảng có nhiều hơn khoảng một slide mỗi phút. Giáo viên muốn đúng một số slide thì tự nhập, lúc đó AI soạn theo số này. `MAX_DECK_SLIDES` (ban đầu 60) chỉ là trần an toàn để chặn chi phí bất thường.
 
-Khi bấm **Tiếp tục đến dàn ý**, hệ thống lưu thông tin và **bắt đầu đề xuất dàn ý ngay** khi tài liệu đã sẵn sàng (không bắt sang màn hình kế tiếp bấm thêm lần nữa). Ai muốn tự chia mục từ đầu không dùng AI có thể chọn **Tự viết dàn ý**.
+Khi bấm **Lập dàn ý**, hệ thống lưu thông tin, chuyển sang màn hình Slide và **bắt đầu đề xuất dàn ý ngay** khi tài liệu đã sẵn sàng (không bắt bấm thêm lần nữa). Ai muốn tự chia mục từ đầu không dùng AI có thể chọn **Tự viết dàn ý**.
 
-### Bước 2 — Duyệt dàn ý
+### Màn hình 2: Slide
+
+Khi bài chưa có slide, màn hình này hiện dàn ý để duyệt. Soạn xong thì chuyển thành trình sửa slide, còn dàn ý mở lại bằng nút **Xem dàn ý**.
+
+#### Duyệt dàn ý
 
 AI đề xuất dàn ý theo khung tiết dạy của môn, thường là mở đầu, kiến thức mới, luyện tập rồi vận dụng, còn nội dung thì lấy từ tài liệu. Mỗi phần có tên, loại hoạt động, số phút, mục tiêu và trang nguồn. Giáo viên sửa, thêm, bớt, đổi thứ tự tùy ý (hoặc tự lập dàn ý từ trống). Hệ thống cộng tổng số phút và nhắc khi lệch với thời lượng tiết. Ưng ý thì bấm **Duyệt và soạn slide**; số credit sẽ trừ ghi ngay trên nút.
 
 Khi có dàn ý, bài chuyển sang `outline_ready`. Chưa ưng thì có thể nhờ AI đề xuất lại: miễn phí trong hạn mức mỗi ngày của tài khoản, hết lượt miễn phí trong ngày vẫn chạy tiếp được với 1 credit mỗi lần (có hỏi xác nhận trước). Dàn ý cũ chỉ bị thay khi AI đã chạy xong.
 
-Ai vội có thể bấm **Tạo nhanh** ngay từ bước 1. Hệ thống hiện hộp xác nhận chi phí **trước** khi chạy (bấm hủy thì giữ nguyên màn hình, không tạo lần chạy). Khi đồng ý, hệ thống **thu luôn 10 credit ngay từ đầu** và chạy liền một mạch lên dàn ý rồi soạn slide trong cùng một lần chạy; nếu gặp lỗi ở bất kỳ chặng nào thì hoàn đủ 10 credit. Tạo nhanh dừng ở slide, không tự làm video.
+Ai vội có thể bấm **Tạo nhanh** ngay từ màn hình Tài liệu. Hệ thống hiện hộp xác nhận chi phí **trước** khi chạy (bấm hủy thì giữ nguyên màn hình, không tạo lần chạy). Khi đồng ý, hệ thống **thu luôn 10 credit ngay từ đầu** và chạy liền một mạch lên dàn ý rồi soạn slide trong cùng một lần chạy; nếu gặp lỗi ở bất kỳ chặng nào thì hoàn đủ 10 credit. Tạo nhanh dừng ở slide, không tự làm video.
 
-Giáo viên cũng có thể quay lại sửa bước 1 hoặc sửa dàn ý khi đã có slide:
-- Nếu sửa thông tin tiết dạy hoặc khoảng trang ở bước 1 rồi lưu lại, bước 2 hiện nhắc **"Thông tin tiết dạy đã đổi, dàn ý có thể cần cập nhật"** (`outline_outdated`).
-- Nếu sửa và lưu dàn ý mới ở bước 2 mà chưa bấm soạn lại slide, bộ slide cũ vẫn còn đó và vẫn dạy được, nhưng màn hình Slide hiện rõ cảnh báo **"Dàn ý đã thay đổi nhưng chưa cập nhật vào slide"** (`slides_outdated`) để giáo viên không mang nhầm bản cũ đi dạy. Khi họ bấm **Duyệt và soạn slide**, hệ thống cảnh báo cả bộ slide sẽ được thay, tính phí lại từ đầu và cất bộ cũ để khôi phục.
+Giáo viên cũng có thể quay lại sửa màn hình Tài liệu hoặc sửa dàn ý khi đã có slide:
+- Nếu sửa thông tin tiết dạy hoặc khoảng trang ở màn hình Tài liệu rồi lưu lại, màn hình Slide hiện nhắc **"Thông tin tiết dạy đã đổi, dàn ý có thể cần cập nhật"** (`outline_outdated`).
+- Nếu sửa và lưu dàn ý mới mà chưa bấm soạn lại slide, bộ slide cũ vẫn còn đó và vẫn dạy được, nhưng màn hình Slide hiện rõ cảnh báo **"Dàn ý đã thay đổi nhưng chưa cập nhật vào slide"** (`slides_outdated`) để giáo viên không mang nhầm bản cũ đi dạy. Khi họ bấm **Duyệt và soạn slide**, hệ thống cảnh báo cả bộ slide sẽ được thay, tính phí lại từ đầu và cất bộ cũ để khôi phục.
 
-### Bước 3 — Sửa slide
+#### Sửa slide
 
-AI viết nội dung slide và ghi chú đứng lớp (`speaker_notes`), gắn những hình đã có sẵn, rồi đối chiếu với tài liệu. Xong bước này bài ở trạng thái `slides_ready`, nghĩa là mang đi dạy được.
+Trình sửa có ba cột:
+
+- **Trái**: hình thu nhỏ của các slide; bấm để chọn, kéo để đổi thứ tự.
+- **Giữa**: slide đang chọn, phía trên là các nút thêm slide, đổi bố cục, thêm khối, thêm hình và AI soạn lại.
+- **Phải**: ô chỉnh của phần đang chọn trên slide, kèm trang nguồn và ghi chú đứng lớp. Chưa chọn phần nào thì hiện các ô chung của slide.
+
+Bản đầu sửa chữ bằng ô ở cột phải; gõ thẳng lên slide để làm sau.
+
+AI viết nội dung slide và ghi chú đứng lớp (`speaker_notes`), gắn những hình đã có sẵn, rồi đối chiếu với tài liệu. Soạn xong, bài ở trạng thái `slides_ready`, nghĩa là mang đi dạy được.
 
 Giáo viên sửa chữ, thêm, xóa hoặc đổi thứ tự slide (tối đa `MAX_DECK_SLIDES` slide mỗi bài), thêm hoặc gỡ hình, mở đoạn gốc ra so, hoặc nhờ AI soạn lại riêng một slide. Mọi thay đổi được tự lưu. Lưu không tốn credit và không kéo theo việc xuất file. Khi đang tạo hình AI hoặc nhờ AI soạn lại một slide lẻ, hệ thống **chỉ khóa đúng những slide đang xử lý**, các slide còn lại vẫn gõ sửa bình thường.
 
@@ -118,20 +155,45 @@ Bố cục **Mở đầu** (`title`) và **Hai cột** (`two_column`) không có
 
 Chưa thêm hình cũng không sao. Khung xám chỉ dành cho người soạn, học sinh không bao giờ thấy. Khi trình chiếu và trong video, khung được ẩn và chữ tự dàn lại; riêng slide dùng bố cục ưu tiên hình lớn (`visual_focus`) mà không có hình sẽ tự dàn các ô giải thích thành thẻ nội dung cân đối để trang chiếu không bị trống. Trong file PowerPoint, khung chờ là ô giữ chỗ hình sẵn có của phần mềm: bấm vào là chèn được, còn lúc chiếu thì không hiện.
 
-### Bước 4A — Đứng lớp
+#### Đứng lớp
+
+Nút **Đứng lớp** và **Tải PowerPoint** nằm ở đầu màn hình Slide.
 
 Khi trình chiếu trên web, học sinh thấy slide toàn màn hình, còn cửa sổ của giáo viên thấy thêm ghi chú, đồng hồ và slide kế tiếp (chế độ một màn hình phản chiếu thì không bao giờ hiện ghi chú). Slide có câu hỏi trắc nghiệm thì đáp án được giấu cho tới khi giáo viên bấm **Hiện đáp án** (hoặc phím `A`); chuyển sang slide khác thì đáp án tự giấu lại. Phòng học không có mạng thì tải file PowerPoint về. Cả hai cách đều miễn phí và luôn dùng nội dung mới nhất.
 
 Trong file PowerPoint tải về, tiêu đề, chữ, danh sách ý, hộp code và ghi chú ở phần Notes đều là văn bản sửa trực tiếp được; riêng **công thức Toán và hình khoa học vẽ từ thông số** được nhúng thành **ảnh PNG sắc nét** (kèm mã gốc công thức trong phần Notes) để hiển thị chuẩn trên mọi máy tính phòng học mà không lỗi font (công thức dùng cú pháp chưa vẽ được, như `\begin{cases}`, thì hiện nguyên mã LaTeX dạng chữ). Lúc tải cần nói rõ: muốn sửa công thức, sửa thông số hình khoa học, hoặc định làm video sau đó thì nên sửa trên web, vì những gì sửa trong PowerPoint sẽ không quay về web.
 
-### Bước 4B — Gửi học sinh
+### Màn hình 3: Video
 
-Giáo viên có thể làm video ngay sau bước 3, hoặc vài tuần sau khi đã dạy.
+Giáo viên có thể làm video ngay sau khi có slide, hoặc vài tuần sau khi đã dạy. Mỗi slide là một **cảnh**. Người chưa từng dựng phim cũng dùng được, vì chỉ cần sửa chữ và bấm nghe.
+
+- **Trái**: danh sách cảnh, mỗi cảnh có hình thu nhỏ, thời lượng và nhãn nhắc nếu còn việc phải xem.
+- **Giữa**: khung xem trước có phụ đề; bên dưới là lời đọc của cảnh đang chọn, kèm nút **Nghe cảnh này** và **AI viết lại**.
+- **Phải**: phần chỉnh riêng cảnh này (nghỉ sau khi đọc, hiện trong video) và phần chỉnh cả video (giọng, tốc độ, hiệu ứng, phụ đề).
+
+Các việc đi theo thứ tự:
 
 1. AI viết lời đọc (`narration_script`) từ phần chữ và thông số hình khoa học trên bộ slide đã duyệt. Đây là lời giảng đầy đủ, còn ghi chú đứng lớp chỉ là vài gợi ý ngắn.
-2. Giáo viên sửa lời đọc, chọn giọng và tốc độ, rồi nghe thử từng slide. Đoạn đã nghe được giữ lại để dùng khi dựng video, và nghe lại cùng đoạn đó không tính thêm lượt. Viết lời đọc và nghe thử miễn phí trong hạn mức mỗi ngày của tài khoản; vượt hạn mức ngày vẫn chạy tiếp được với 1 credit.
-3. Hệ thống báo chi phí. Giáo viên xác nhận thì mới đọc giọng và xuất MP4.
+2. Giáo viên sửa lời đọc, chọn giọng và tốc độ, chỉnh cách đọc của từ khó, rồi nghe thử từng cảnh. Đoạn đã nghe được giữ lại để dùng khi dựng video, và nghe lại cùng đoạn đó không tính thêm lượt. Viết lời đọc và nghe thử miễn phí trong hạn mức mỗi ngày của tài khoản; vượt hạn mức ngày vẫn chạy tiếp được với 1 credit.
+3. Giáo viên xem trước cả bài, rồi bấm **Tạo video**. Nút ghi sẵn số credit; xác nhận thì hệ thống mới đọc giọng và xuất MP4.
 4. Giáo viên tải file MP4 hoặc tạo link chia sẻ. Học sinh mở link là xem được ngay trên điện thoại (kể cả trong trình duyệt của Zalo), không cần tài khoản hay khai thông tin; trình phát có sẵn **mục lục chuyển nhanh tới từng phần/slide** và nút chỉnh **tốc độ phát (`0.75x`–`1.5x`)** để tiện ôn bài. Giáo viên tắt link lúc nào cũng được. Link luôn mở video mới nhất, nên cập nhật video xong không phải gửi lại.
+
+#### Lời đọc, phụ đề và cách đọc
+
+Lời đọc luôn viết theo **chính tả chuẩn**: `20%`, `CO₂`, `a² + b² = c²`, "Python". AI không viết phiên âm vào lời đọc, và phụ đề hiện đúng phần chữ chuẩn này. Từ nào máy đọc sai hoặc khó đọc thì giáo viên chỉnh ở **Cách đọc**, phần này chỉ đưa cho máy đọc.
+
+- Hệ thống tô các từ dễ đọc sai, như chữ viết tắt và từ nước ngoài. Từ không được tô vẫn chọn được để chỉnh.
+- Bấm vào từ thì hiện ô **Cách đọc**. Giáo viên gõ cách đọc (ví dụ "thylakoid" đọc là "thai-la-cô-ít"), bấm **Nghe thử** để nghe câu chứa từ đó, rồi **Lưu**. Máy vốn đã đọc đúng thì bấm **Đọc đúng rồi** để bỏ tô.
+- Cách đọc lưu theo **tài khoản** và dùng cho mọi bài của giáo viên đó. Giáo viên xem, sửa và xóa cả danh sách ở mục **Cách đọc của tôi**. Lưu và sửa danh sách không tốn credit; nghe thử tính vào hạn mức nghe thử trong ngày.
+- Mục viết hoa toàn bộ (như "ATP") chỉ khớp đúng chữ hoa. Các mục khác không phân biệt hoa thường. Mục nào cũng chỉ khớp trọn từ hoặc trọn cụm từ.
+- Còn từ chưa xem thì cạnh nút **Tạo video** hiện nhắc, ví dụ "Còn 3 từ chưa kiểm tra cách đọc". Đây chỉ là lời nhắc, không khóa nút.
+
+#### Xem trước và chỉnh cảnh
+
+- **Xem trước** chạy ngay trên trang, không xuất file và không tốn credit. Cảnh đã có giọng thì phát giọng thật. Cảnh chưa có thì chạy không tiếng theo thời lượng ước tính và ghi rõ "Chưa có giọng đọc"; hệ thống không tự đọc cả bài, để khỏi dùng hết lượt nghe thử của giáo viên.
+- **Nghỉ sau khi đọc** đặt khoảng lặng cuối mỗi cảnh (mặc định 0,6 giây), để học sinh kịp nhìn hình hoặc suy nghĩ câu hỏi.
+- **Hiện trong video**: tắt đi thì cảnh không có trong video và mục lục. Slide vẫn còn khi trình chiếu và trong PowerPoint.
+- Muốn đổi chữ, hình hoặc thứ tự thì bấm **Sửa slide này** để sang đúng slide đó ở màn hình Slide.
 
 #### Cập nhật video khi slide đã đổi
 
@@ -146,11 +208,14 @@ Video làm ra từ slide, nên slide đổi thì hệ thống tự tính xem ph�
 | Đổi thứ tự hoặc xóa slide | Giữ | Giữ | Dựng lại |
 | Thêm slide | Viết mới slide đó | Đọc mới slide đó | Dựng lại |
 | Đổi giọng hoặc tốc độ | Giữ | Đọc lại tất cả | Dựng lại |
+| Đổi cách đọc của một từ | Giữ | Đọc lại các slide có từ đó | Dựng lại |
+| Đổi khoảng nghỉ, hoặc ẩn slide khỏi video | Giữ | Giữ | Dựng lại |
+| Cho slide đang ẩn hiện lại | Xem lại nếu thiếu hoặc đã cũ | Đọc nếu chưa có giọng khớp | Dựng lại |
 | Chỉ sửa ghi chú đứng lớp | Giữ | Giữ | Không cần |
 
 Khi giáo viên bấm **Cập nhật video**, hệ thống liệt kê các slide bị ảnh hưởng, việc sẽ làm và số credit. AI viết lại lời đọc cho những slide có nội dung thay đổi (miễn phí trong hạn mức ngày). Nếu lời đọc trên slide đó từng được giáo viên sửa tay (`narration_edited`) thì AI không tự ghi đè; giao diện báo rõ số slide đang chờ giáo viên chọn một trong ba cách: *Cho AI viết lại*, *Tự sửa*, hoặc bấm *Vẫn khớp* (cập nhật dấu vết ngay, không phải đọc lại giọng). Duyệt xong các slide này thì xác nhận dựng.
 
-Còn slide nào thiếu lời đọc hoặc có lời đọc cũ chưa xử lý thì chưa dựng được video. Nhờ vậy, video không bao giờ giảng theo số liệu hay hình vẽ cũ của slide.
+Còn slide nào thiếu lời đọc hoặc có lời đọc cũ chưa xử lý thì chưa dựng được video, trừ slide đã ẩn khỏi video. Phải còn ít nhất một slide hiện trong video. Nhờ vậy, video không bao giờ giảng theo số liệu hay hình vẽ cũ của slide.
 
 Hệ thống cũng không tự dựng lại mỗi khi slide đổi. Giáo viên thường sửa nhiều chỗ liền nhau, mà mỗi lần dựng đều tốn credit. File MP4 vẫn được ghép lại cả bài; cái tiết kiệm được là không phải viết và đọc lại những slide không đổi.
 
@@ -173,10 +238,10 @@ stateDiagram-v2
     [*] --> draft: Tạo bài nháp (kể cả khi chưa chọn xong học liệu)
     draft --> outline_ready: Có dàn ý (AI đề xuất hoặc tự viết)
     outline_ready --> slides_ready: Soạn slide xong
-    slides_ready --> slides_ready: Sửa bước 1, dàn ý, slide hoặc làm video
+    slides_ready --> slides_ready: Sửa tài liệu, dàn ý, slide hoặc làm video
 ```
 
-Trạng thái ghi lại mốc xa nhất mà bài đã tới và không lùi. Bài đã có slide thì dù quay lại sửa bước 1 hay sửa dàn ý vẫn mang `slides_ready`, kèm cờ `outline_outdated` hoặc `slides_outdated` khi bước trước đã đổi mà bước sau chưa cập nhật theo.
+Trạng thái ghi lại mốc xa nhất mà bài đã tới và không lùi. Bài đã có slide thì dù quay lại sửa màn hình Tài liệu hay sửa dàn ý vẫn mang `slides_ready`, kèm cờ `outline_outdated` hoặc `slides_outdated` khi bước trước đã đổi mà bước sau chưa cập nhật theo.
 
 Lỗi và video đều không phải trạng thái của bài. Lần chạy lỗi thì bài đứng yên ở trạng thái cũ. Muốn biết bài có video chưa thì tìm lần chạy `video` thành công gần nhất.
 
@@ -187,7 +252,7 @@ Lỗi và video đều không phải trạng thái của bài. Lần chạy lỗ
 | `slide_rewrite` | Soạn lại một slide | `slides_ready` | Đúng slide đó trong `lectures.deck_json` |
 | `image` | Tạo hình AI cho một hoặc nhiều khung chờ | `slides_ready` | Hình của các slide đã chọn + bảng `visual_elements` |
 | `narration` | Viết lời đọc cho slide còn thiếu hoặc đã cũ | `slides_ready` | `narration_script` của các slide đó |
-| `video` | Đọc giọng, dựng MP4 | Mọi slide có lời đọc và không lời đọc nào cũ | `lecture_jobs.video_key` |
+| `video` | Đọc giọng, dựng MP4 | Mọi slide hiện trong video đều có lời đọc và không lời đọc nào cũ | `lecture_jobs.video_key` |
 
 Nghe thử không tạo dòng trong `lecture_jobs` để không khóa bài giảng. Cách đếm lượt miễn phí trong ngày ở mục 8: dàn ý, lời đọc và tách bảng tính cả lần đang chạy, nghe thử chỉ tính khi đọc mới thành công.
 
@@ -198,16 +263,17 @@ Nghe thử không tạo dòng trong `lecture_jobs` để không khóa bài giả
    - Đang chạy `outline` hoặc `slides`: khóa sửa toàn bộ nội dung bài giảng (`409`).
    - Đang chạy `narration`: chỉ khóa sửa trường `narration_script`.
    - Đang chạy `slide_rewrite` hoặc `image`: **chỉ khóa các slide nằm trong `target_slide_ids`**; giáo viên vẫn sửa và lưu bình thường các slide khác (máy chủ từ chối `409` chỉ khi bản lưu thay đổi nội dung của slide đang khóa, và luôn giữ media mới của slide đó).
-   - Đang chạy `video`: sửa tay toàn bài bình thường, vì video dùng bản chụp `deck_snapshot` từ lúc bấm nút. Các nút gọi AI khác trên bài đó vẫn tạm khóa theo quy tắc 1 và nói rõ lý do.
+   - Đang chạy `video`: sửa tay toàn bài bình thường, vì video dùng bản chụp `deck_snapshot` và danh sách cách đọc chụp từ lúc bấm nút. Các nút gọi AI khác trên bài đó vẫn tạm khóa theo quy tắc 1 và nói rõ lý do.
 3. **Kết quả cũ chỉ bị thay khi lần chạy mới thành công, và khôi phục tách hai cấp.** Lỗi hoặc bị dừng thì dàn ý, slide và video cũ còn nguyên. Khi `slides` thành công, cả bộ slide cũ chuyển sang `lectures.deck_previous_json` trong cùng giao dịch. Khi `slide_rewrite` thành công, bản cũ của riêng slide đó chuyển sang `previous_slide` ngay trong phần tử slide đó, không ghi đè `deck_previous_json`.
 4. **Hai tab không ghi đè nhau.** Mỗi lần lưu gửi kèm `content_version`. Số này đã cũ thì máy chủ trả `409` và giáo viên được mời tải bản mới mà không mất chữ đang gõ trên màn hình.
 5. **Phát hiện dàn ý cũ và slide cũ.** Dàn ý lưu kèm `outline_source_hash` (tính từ thông tin tiết dạy, mục tiêu, học liệu và khoảng trang; không gồm chương trình dạy, để sửa hay xóa chương trình không làm bài đã soạn thành cũ); khi khác đi thì trả `outline_outdated = true`. Bộ slide lưu kèm `slides_source_hash` (tính từ `outline_json`); khi giáo viên lưu dàn ý mới mà chưa soạn lại slide thì trả `slides_outdated = true`.
-6. **Phát hiện lời đọc cũ.** Mỗi lời đọc lưu kèm `narration_source_hash`, tính từ phần chữ nhìn thấy và thông số `figure` của slide lúc viết (cùng dấu hiệu đổi hoặc gỡ hình trên bố cục `visual_focus`, `image_split`), không gồm ghi chú đứng lớp, màu slide và thứ tự trang. Dấu vết khác đi thì slide hiện "Lời đọc cần xem lại" và chưa dựng được video cho tới khi được viết lại, sửa tay hoặc xác nhận "Vẫn khớp".
-7. **Phát hiện video cũ.** `input_hash` tính từ phần nhìn thấy, hình, lời đọc, giọng và tùy chọn video. Khác đi thì hiện "Video đang là bản cũ". Chỉ sửa ghi chú đứng lớp thì video không bị coi là cũ. Hệ thống không tự dựng lại.
+6. **Phát hiện lời đọc cũ.** Mỗi lời đọc lưu kèm `narration_source_hash`, tính từ phần chữ nhìn thấy và thông số `figure` của slide lúc viết (cùng dấu hiệu đổi hoặc gỡ hình trên bố cục `visual_focus`, `image_split`), không gồm ghi chú đứng lớp, màu slide, thứ tự trang, khoảng nghỉ, việc ẩn khỏi video và cách đọc. Dấu vết khác đi thì slide hiện "Lời đọc cần xem lại" và chưa dựng được video cho tới khi được viết lại, sửa tay hoặc xác nhận "Vẫn khớp".
+7. **Phát hiện video cũ.** `input_hash` tính từ phần nhìn thấy, hình, lời đọc sau khi thay cách đọc, giọng, khoảng nghỉ, các slide bị ẩn và tùy chọn video. Vì vậy sửa cách đọc một từ chỉ làm cũ những video có dùng từ đó. Khác đi thì hiện "Video đang là bản cũ". Chỉ sửa ghi chú đứng lớp thì video không bị coi là cũ. Hệ thống không tự dựng lại.
 8. **Mỗi slide có `slide_id` cố định**, sắp xếp lại cũng không đổi. Hình, âm thanh, bản lưu `previous_slide` và mọi phép so sánh cũ/mới đều dựa vào mã này thay vì số thứ tự. Slide giáo viên tự thêm mới có `grounding_status = "manual"`.
 9. **Mọi lần trừ credit đều có khóa dòng và tự hoàn khi lỗi.** Các lần chạy trên bài giảng đi qua `start_run` (`lecture_jobs`), kể cả lần chạy `outline` hay `narration` khi vượt hạn mức miễn phí ngày. Hai thao tác ngoài `lecture_jobs` khi vượt hạn mức ngày cũng đi qua cùng khóa dòng của `CreditService`: tách bảng chương trình thu ngay khi tạo, kèm `idempotency_key` để lỗi hệ thống thì hoàn đúng một lần; nghe thử chỉ thu sau khi đọc mới thành công và đã lưu được âm thanh, nên lỗi thì chưa thu gì và không có bước hoàn.
 10. **Lỗi tạm thời thì tự chạy lại đúng một lần.** Mất kết nối, hết giờ chờ một lệnh gọi, hoặc dịch vụ AI, GPU, kho file trả `429`, `502`, `503`, `504` thì lần chạy về `queued`, chờ khoảng 10 giây rồi tự chạy lại, không trừ thêm credit và dùng tiếp phần đã lưu. Lượt chạy lại cũng lỗi thì mới đặt `failed` và hoàn tiền. Lỗi khác, quá giờ cả lần chạy, bị dừng, hoặc lỗi khi đã dùng quá nửa thời hạn (15 phút) thì không chạy lại. Chi tiết ở [07](07-technical-challenges-and-solutions.md), mục 6.
 11. **Lần chạy dừng được.** Khi dừng, trạng thái là `cancelled` và nội dung cũ giữ nguyên; nếu đang dựng video ở `renderer` thì gửi tín hiệu hủy để giải phóng CPU ngay. Cách hoàn credit ở mục 5.
+12. **Cách đọc chỉ thay ngay trước khi đọc giọng.** Lời đọc lưu trong bài và phụ đề luôn giữ chữ chuẩn. Dấu vết của file giọng tính từ chữ sau khi thay, nên đổi cách đọc chỉ làm đọc lại đúng các slide có từ đó.
 
 ---
 
@@ -225,12 +291,13 @@ Nghe thử không tạo dòng trong `lecture_jobs` để không khóa bài giả
 | AI soạn lại một slide (`slide_rewrite`) | 1 | Lưu bản cũ vào `previous_slide` của riêng slide đó |
 | Lưu, khôi phục, trình chiếu, tải PowerPoint, nhân bản | 0 | |
 | Viết lời đọc (`narration`), nghe thử (`preview`) | 0 | Miễn phí trong hạn mức ngày của tài khoản; vượt hạn mức ngày: **1 credit/lần** |
+| Lưu cách đọc, xem trước video trên trang | 0 | Nghe thử cách đọc tính như nghe thử |
 | Dựng video lần đầu | 15 | |
-| Cập nhật video | 2 + 1 mỗi slide phải đọc lại giọng, tối đa 15 | So với video thành công gần nhất |
+| Cập nhật video | 2 + 1 mỗi slide phải đọc lại giọng, tối đa 15 | So với video thành công gần nhất. Đổi cách đọc tính theo số slide có từ đó; chỉ đổi khoảng nghỉ hoặc ẩn slide thì 2 credit |
 
 Lấy một tiết 45 phút với 13 slide làm ví dụ. Bỏ ra 10 credit là có bài để dạy. Tạo thêm 3 hình AI thì thành 16. Làm cả video thì thành 31. Sau này sửa chữ ở 2 slide rồi cập nhật video sẽ tốn 2 + 2 = 4 credit.
 
-Giáo viên thấy tổng dự kiến ngay từ bước 1, và thấy số tiền chính xác trên nút trước khi bị trừ (kể cả khi chạm ngưỡng chuyển sang 1 credit cho lượt vượt hạn mức ngày). Lần chạy lỗi do hệ thống thì được hoàn đúng số tiền đã thu, tối đa một lần; lỗi tạm thời thì tự chạy lại một lần trước, vẫn lỗi mới hoàn (mục 4.2, quy tắc 10). Nếu giáo viên tự bấm **Dừng**: lần chạy còn nằm trong hàng đợi hoặc đang chờ tự chạy lại (`queued`, kể cả khi lượt đầu đã làm được một phần), hoặc lần chạy `video` chưa phát sinh đọc giọng mới và vẫn đang xếp hàng chờ tới lượt ở dịch vụ `renderer`, sẽ được hoàn đủ; đã bắt đầu xử lý thì không hoàn. Số tiền hoàn chỉ chốt khi máy chủ xử lý lệnh dừng, nên hộp xác nhận nút **Dừng** chỉ ghi điều kiện hoàn; dừng xong màn hình báo số credit thực nhận lại. Xóa chương trình đang tách cũng theo cách này: còn trong hàng đợi thì được hoàn credit và trả lại lượt miễn phí, worker đã bắt đầu tách thì không.
+Giáo viên thấy tổng dự kiến ngay từ màn hình Tài liệu, và thấy số tiền chính xác trên nút trước khi bị trừ (kể cả khi chạm ngưỡng chuyển sang 1 credit cho lượt vượt hạn mức ngày). Lần chạy lỗi do hệ thống thì được hoàn đúng số tiền đã thu, tối đa một lần; lỗi tạm thời thì tự chạy lại một lần trước, vẫn lỗi mới hoàn (mục 4.2, quy tắc 10). Nếu giáo viên tự bấm **Dừng**: lần chạy còn nằm trong hàng đợi hoặc đang chờ tự chạy lại (`queued`, kể cả khi lượt đầu đã làm được một phần), hoặc lần chạy `video` chưa phát sinh đọc giọng mới và vẫn đang xếp hàng chờ tới lượt ở dịch vụ `renderer`, sẽ được hoàn đủ; đã bắt đầu xử lý thì không hoàn. Số tiền hoàn chỉ chốt khi máy chủ xử lý lệnh dừng, nên hộp xác nhận nút **Dừng** chỉ ghi điều kiện hoàn; dừng xong màn hình báo số credit thực nhận lại. Xóa chương trình đang tách cũng theo cách này: còn trong hàng đợi thì được hoàn credit và trả lại lượt miễn phí, worker đã bắt đầu tách thì không.
 
 ---
 
@@ -261,13 +328,15 @@ Bản đầu chỉ báo kết quả trong danh sách bài giảng, chưa gửi e
 
 ## 7. Phạm vi bản đầu
 
-Bản đầu có đủ các bước ở mục 3: nạp chương trình dạy (gồm cả `.xlsx`), tải tài liệu hoặc gộp nhiều ảnh chụp trang sách, chọn khoảng trang, 7 gói môn học mặc định bao phủ chương trình phổ thông, duyệt hoặc tự viết dàn ý, sửa slide với hình gốc, hình khoa học vẽ từ thông số, khung chờ hình và gỡ hình, đối chiếu nguồn, khôi phục hai cấp (cả bộ hoặc một slide), cảnh báo khi dàn ý/slide/lời đọc/video đã cũ, trình chiếu kèm ghi chú, tải PowerPoint (công thức và hình khoa học xuất PNG sắc nét), làm video kèm mục lục phần và tốc độ phát trên trang học sinh, chia sẻ link và nhân bản bài.
+Bản đầu có đủ ba màn hình ở mục 3: nạp chương trình dạy (gồm cả `.xlsx`), tải tài liệu hoặc gộp nhiều ảnh chụp trang sách, chọn khoảng trang, 7 gói môn học mặc định bao phủ chương trình phổ thông, duyệt hoặc tự viết dàn ý, sửa slide với hình gốc, hình khoa học vẽ từ thông số, khung chờ hình và gỡ hình, đối chiếu nguồn, khôi phục hai cấp (cả bộ hoặc một slide), cảnh báo khi dàn ý/slide/lời đọc/video đã cũ, trình chiếu kèm ghi chú, tải PowerPoint (công thức và hình khoa học xuất PNG sắc nét), sửa video theo cảnh (lời đọc, cách đọc, khoảng nghỉ, ẩn slide, xem trước), làm video kèm mục lục phần và tốc độ phát trên trang học sinh, chia sẻ link và nhân bản bài.
 
 Những thứ sau để lại cho sau, vì thiếu chúng giáo viên vẫn đi hết được luồng chính:
 
 - Tạo gói môn học hoàn toàn mới bằng AI. Phần đã có trong code vẫn giữ, nhưng đặt ở chỗ phụ. Việc chọn từ 7 gói mặc định và sửa tiêu chuẩn thành bản riêng thì thuộc bản đầu.
 - Kho Visual Element và `SlideElement` theo môn ([spec/04](04-subject-design-and-element-library.md)).
-- Tùy chỉnh hiệu ứng video chi tiết.
+- Gõ sửa chữ thẳng trên slide.
+- Dựng phim nhiều lớp: cắt ghép MP4, kéo mốc phụ đề, nhạc nền, chèn video ngoài, tùy chỉnh hiệu ứng chi tiết. Ai cần thì tải MP4 về sửa bằng phần mềm khác.
+- Cùng một từ nhưng đọc khác nhau tùy bài hoặc tùy câu.
 - Nâng cấp file PowerPoint cũ mà giữ nguyên bố cục. Hiện chỉ lấy chữ, ghi chú và hình làm học liệu.
 - Đưa bản sửa trong PowerPoint trở lại web, hoặc xuất công thức Toán thành đối tượng công thức sửa trực tiếp trong PowerPoint (bản đầu xuất ảnh PNG sắc nét kèm mã gốc ở Notes).
 - Ghép nhiều tài liệu khác loại (ví dụ vừa PDF vừa Word) vào cùng một bài. Bản đầu mỗi bài gắn một học liệu (riêng nhiều ảnh chụp trang sách được gộp thành một học liệu nhiều trang ngay lúc tải lên).
@@ -290,10 +359,11 @@ Mấy con số dưới đây là mức cấu hình ban đầu để triển khai
 | Trần số slide của một bài | Số slide theo nội dung; trần an toàn `MAX_DECK_SLIDES` = **60**. Phí soạn vẫn 10 credit, xem lại sau khi đo chi phí thật ở `PR-AI-06` |
 | Hạn của link chia sẻ | Link chia sẻ không hết hạn cho tới khi giáo viên tắt; URL file video ký bên dưới có hạn vài giờ và trang xem tự xin lại khi sắp hết hạn |
 
-Ngoài ra còn vài điều ta đang đoán về giáo viên. Trước khi làm các thẻ web từ `PR-FE-10`, nên mang bản vẽ màn hình đi hỏi 3–5 người, vì câu trả lời có thể giúp tinh chỉnh thêm bước 1 và bước 2:
+Ngoài ra còn vài điều ta đang đoán về giáo viên. Trước khi làm các thẻ web từ `PR-FE-10`, nên mang bản vẽ màn hình đi hỏi 3–5 người, vì câu trả lời có thể giúp tinh chỉnh thêm ba màn hình:
 
 - Họ bắt đầu soạn từ tài liệu hay từ bài cũ?
 - Họ có thật sự đọc dàn ý trước khi duyệt không?
 - Vào lớp, họ mang file PowerPoint hay mở web?
 - Họ gửi video cho học sinh qua kênh nào?
+- Họ có tự chỉnh cách đọc không, và có hiểu các từ được tô để làm gì không?
 - Chương trình dạy của họ đang ở dạng file nào (Excel, Word hay PDF), và họ có sẵn lòng nạp vào không?
