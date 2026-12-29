@@ -64,6 +64,12 @@ export interface SlideTrustInfo {
   teacher_reviewed: boolean;
 }
 
+export interface SlideCaption {
+  text: string;
+  start: number;
+  end: number;
+}
+
 export interface SlideSpec extends SlideTrustInfo {
   /** Mã cố định, sắp xếp lại không đổi. */
   slide_id: string;
@@ -94,7 +100,7 @@ export interface SlideSpec extends SlideTrustInfo {
   image_url?: string | null;
   audio_key?: string | null;
   audio_hash?: string | null;
-  // TODO(PR-AI-04): Thêm captions?: Array<{ text; start; end }> để phụ đề khớp giọng đọc.
+  captions?: SlideCaption[] | null;
   audio_url?: string | null;
   speaker_notes: string;
   /** Lời đọc cho video. Rỗng cho tới lần chạy "narration". */

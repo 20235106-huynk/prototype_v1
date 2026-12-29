@@ -2,6 +2,7 @@ export * from "./SlideBackdropMotif";
 export * from "./SlideCanvas";
 export * from "./element-motion";
 export * from "./fit-slide";
+export * from "./subtitles";
 export * from "./text-metrics";
 export * from "./elements/inline-math";
 export * from "./elements/inline-math-fit";

@@ -398,6 +398,12 @@ def keep_valid_elements(raw: Any) -> list[Any]:
     return kept[:MAX_SLIDE_ELEMENTS]
 
 
+class Caption(BaseModel):
+    text: str
+    start: float
+    end: float
+
+
 class SlideSpec(BaseModel):
     # Mã cố định, sắp xếp lại không đổi. Hình, âm thanh và so sánh cũ/mới dựa vào mã này.
     slide_id: str = Field(default_factory=lambda: str(uuid4()), max_length=64)
@@ -434,7 +440,8 @@ class SlideSpec(BaseModel):
     # Dấu vết của slide lúc viết lời đọc (narration_source_hash trong lectures/source.py).
     narration_source_hash: str | None = None
     narration_edited: bool = False  # giáo viên đã sửa tay, AI không được tự ghi đè
-    # TODO(PR-AI-04): Thêm captions (danh sách {text, start, end}, không bắt buộc) cho phụ đề.
+    # Mốc phụ đề theo từng câu, chỉ gắn lúc dựng video; ẩn khỏi JSON schema của LLM.
+    captions: SkipJsonSchema[list[Caption] | None] = None
     # Ba thông tin độ tin cậy tách nhau, để cái này không che cái kia.
     # Mặc định needs_review: chưa kiểm tra thì không được coi là đạt.
     grounding_status: GroundingStatus = "needs_review"

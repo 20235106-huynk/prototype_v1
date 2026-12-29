@@ -45,8 +45,15 @@ jobs:
               assert alpha.getpixel((4, 4)) < 32 and alpha.getpixel((256, 256)) > 224, alpha.getextrema()
           - image: lecture-tts-worker
             context: infra/runpod/tts_worker
-            # Trọng số có sẵn trong image nên đọc thử được một câu bằng CPU.
-            smoke: "import torch, handler; out = handler.handler({'input': {'text': 'Xin chào các em.', 'speed': 1.2}}); assert out.get('sample_rate') == 48000, out"
+            # Trọng số có sẵn trong image nên đọc thử bằng CPU được: job kiểu cũ và job từng câu.
+            smoke: |
+              import torch, handler
+              out = handler.handler({'input': {'text': 'Xin chào các em.', 'speed': 1.2}})
+              assert out.get('sample_rate') == 48000 and 'segments' not in out, out.get('error')
+              sentences = ['Hôm nay chúng ta học về quang hợp.', 'Cây xanh cần ánh sáng mặt trời.']
+              out = handler.handler({'input': {'sentences': sentences, 'speed': 1.2}})
+              first, second = out['segments']
+              assert 0 <= first['start'] < first['end'] < second['start'] < second['end'], out['segments']
     env:
       # Tag theo commit của nhánh, không phải commit merge tạm của PR.
       COMMIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}

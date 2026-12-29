@@ -36,8 +36,8 @@ logger = logging.getLogger(__name__)
 
 # Khoảng lặng sau lời đọc của mỗi slide.
 PAUSE_SEC = 0.6
-# URL có hạn chỉ dùng lúc dựng, không lưu.
-_TEMPORARY_URLS = {"slides": {"__all__": {"image_url", "audio_url"}}}
+# URL có hạn và mốc phụ đề chỉ dùng lúc dựng, không lưu.
+_TEMPORARY_URLS = {"slides": {"__all__": {"image_url", "audio_url", "captions"}}}
 
 
 async def load_slide_images(
@@ -109,7 +109,7 @@ async def voice_all_slides(
                 speech_rate=options.speech_rate,
                 before_tts=mark_once,
             )
-        # TODO(PR-AI-04): Lưu thêm captions (mốc thời gian từng cụm từ) do TTS trả về.
+        slide.captions = spoken.captions
         # Tối thiểu 2 giây, như renderer, để mốc chapters khớp với video.
         slide.estimated_duration_sec = max(2.0, round(spoken.duration_sec + PAUSE_SEC, 2))
         return spoken.data, spoken.ext

@@ -14,41 +14,13 @@ import {
   DEFAULT_RENDER_OPTIONS,
   SlideCanvas,
   elementMotion,
+  subtitleAt,
+  subtitleCues,
   type RenderOptions,
   type SlideDeckSpec,
   type SlideMotionState,
   type SlideSpec,
 } from "@lecture/design-system";
-
-// TODO(PR-AI-04): Chỉ còn là phương án dự phòng khi slide không có captions.
-function splitSubtitleChunks(script: string, maxChars = 95): string[] {
-  const cleaned = (script || "").trim();
-  if (!cleaned) return [];
-  const sentences = cleaned
-    .split(/(?<=[.!?…。])\s+/)
-    .map((s) => s.trim())
-    .filter(Boolean);
-
-  const chunks: string[] = [];
-  for (const sentence of sentences) {
-    if (sentence.length <= maxChars) {
-      chunks.push(sentence);
-    } else {
-      const words = sentence.split(/\s+/);
-      let current = "";
-      for (const w of words) {
-        if ((current + " " + w).trim().length > maxChars && current) {
-          chunks.push(current.trim());
-          current = w;
-        } else {
-          current = (current + " " + w).trim();
-        }
-      }
-      if (current) chunks.push(current);
-    }
-  }
-  return chunks;
-}
 
 function SlideScene({
   slide,
@@ -101,18 +73,17 @@ function SlideScene({
     };
   }
 
-  const subtitleChunks = React.useMemo(
-    () => (options.video.include_subtitles ? splitSubtitleChunks(slide.narration_script) : []),
-    [options.video.include_subtitles, slide.narration_script]
+  const cues = React.useMemo(
+    () =>
+      options.video.include_subtitles
+        ? subtitleCues(slide, durationFrames / fps)
+        : [],
+    [options.video.include_subtitles, slide, durationFrames, fps]
   );
 
-  // TODO(PR-AI-04): Có slide.captions thì chọn câu theo currentTime = frame / fps.
-  let activeSubtitle: string | null = null;
-  if (subtitleChunks.length > 0 && durationFrames > 0) {
-    const progressRatio = Math.min(0.999, Math.max(0, frame / durationFrames));
-    const idx = Math.floor(progressRatio * subtitleChunks.length);
-    activeSubtitle = subtitleChunks[idx] ?? null;
-  }
+  const activeSubtitle = options.video.include_subtitles
+    ? subtitleAt(cues, frame / fps)
+    : null;
 
   const renderFormulaHtml = React.useCallback((latex: string, inline = false) => {
     try {

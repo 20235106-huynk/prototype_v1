@@ -10,6 +10,7 @@ from uuid import UUID
 
 from botocore.exceptions import ClientError
 from fastapi import HTTPException, status
+from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -26,7 +27,7 @@ from app.domains.lectures.pricing import (
     free_previews_left,
 )
 from app.domains.lectures.source import narration_source_hash
-from app.media.slide_spec import SlideDeckSpec, SlideSpec
+from app.media.slide_spec import Caption, SlideDeckSpec, SlideSpec
 from app.media.tts import TTSService, audio_duration_sec
 from app.media.tts_normalizer import normalize_for_tts
 
@@ -35,6 +36,7 @@ logger = logging.getLogger(__name__)
 MIME_TYPES = {"wav": "audio/wav", "mp3": "audio/mpeg"}
 # Thời gian tối đa để kiểm tra và lưu một đoạn nghe thử trong lúc giữ khóa dòng user.
 SAVE_PREVIEW_TIMEOUT_SEC = 30
+_CAPTIONS_LIST = TypeAdapter(list[Caption])
 
 
 def is_stale(slide: SlideSpec) -> bool:
@@ -78,6 +80,45 @@ class Voice:
     data: bytes
     ext: str
     duration_sec: float
+    captions: list[Caption] | None = None
+
+
+async def _stored_captions(
+    storage: StorageProvider, base: str, audio_data: bytes
+) -> list[Caption] | None:
+    """Đọc file phụ đề đi kèm âm thanh. Thiếu, hỏng, sai mã hay kho lỗi thì trả None."""
+    key = f"{base}.captions.json"
+    try:
+        raw_bytes = await storage.download_bytes(key)
+    except FileNotFoundError:
+        return None
+    except ClientError as error:
+        if not is_missing_key(error):
+            logger.warning("Could not load captions %s", key, exc_info=True)
+        return None
+    except Exception:
+        logger.warning("Could not load captions %s", key, exc_info=True)
+        return None
+
+    try:
+        payload = json.loads(raw_bytes.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        logger.warning("Stored captions %s is not valid JSON", key)
+        return None
+
+    if not isinstance(payload, dict):
+        logger.warning("Stored captions %s is not a JSON object", key)
+        return None
+    expected_sha = hashlib.sha256(audio_data).hexdigest()
+    if payload.get("audio_sha256") != expected_sha:
+        logger.warning("Stored captions %s does not match audio sha256", key)
+        return None
+    try:
+        captions = _CAPTIONS_LIST.validate_python(payload.get("captions"))
+    except ValidationError:
+        logger.warning("Stored captions %s failed validation", key)
+        return None
+    return captions or None
 
 
 async def _stored_voice(storage: StorageProvider, base: str) -> Voice | None:
@@ -92,9 +133,12 @@ async def _stored_voice(storage: StorageProvider, base: str) -> Voice | None:
                 continue
             raise
         try:
-            return Voice(data, ext, await audio_duration_sec(data))
+            duration_sec = await audio_duration_sec(data)
         except RuntimeError:
             logger.warning("Stored narration %s.%s is unreadable", base, ext, exc_info=True)
+            continue
+        captions = await _stored_captions(storage, base, data)
+        return Voice(data, ext, duration_sec, captions)
     return None
 
 
@@ -110,17 +154,31 @@ def _audio_base(
 
 async def _read_aloud(slide: SlideSpec, *, voice: str, language: str, speech_rate: float) -> Voice:
     """Gọi TTS. Âm thanh hỏng thì ném lỗi ở đây, trước khi ai kịp lưu nó."""
-    data, ext = await TTSService().synthesize(
+    speech = await TTSService().synthesize(
         text=slide.narration_script,
         voice=voice,
         language=language,
         speech_rate=speech_rate,
         fallback_duration_sec=slide.estimated_duration_sec,
     )
-    return Voice(data, ext, await audio_duration_sec(data))
+    return Voice(speech.data, speech.ext, await audio_duration_sec(speech.data), speech.captions)
 
 
 async def _save_voice(storage: StorageProvider, base: str, spoken: Voice) -> str:
+    if spoken.captions:
+        captions_key = f"{base}.captions.json"
+        payload = {
+            "audio_sha256": hashlib.sha256(spoken.data).hexdigest(),
+            "captions": [caption.model_dump(mode="json") for caption in spoken.captions],
+        }
+        try:
+            await storage.upload_bytes(
+                captions_key,
+                json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+                content_type="application/json",
+            )
+        except Exception:
+            logger.warning("Could not save captions %s", captions_key, exc_info=True)
     return await storage.upload_bytes(
         f"{base}.{spoken.ext}",
         spoken.data,
