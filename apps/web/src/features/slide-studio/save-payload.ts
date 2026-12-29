@@ -6,10 +6,15 @@ import type {
   SlideSpec,
 } from "@lecture/design-system";
 import { isNewSlide } from "./deck-actions.ts";
+import { elementProblems } from "./element-form.ts";
 
 const nonEmpty = (lines: string[]) => lines.filter((line) => line.trim());
 
 function toSlideInput(slide: SlideSpec): SlideInput {
+  const elements =
+    slide.elements && elementProblems(slide.elements).length > 0
+      ? undefined
+      : slide.elements;
   return {
     slide_id: isNewSlide(slide.slide_id) ? null : slide.slide_id,
     layout: slide.layout,
@@ -25,7 +30,7 @@ function toSlideInput(slide: SlideSpec): SlideInput {
     callout: slide.callout,
     image_prompt: slide.image_prompt,
     image_hint: slide.image_hint,
-    elements: slide.elements,
+    elements,
     speaker_notes: slide.speaker_notes,
     // Máy chủ coi lời chỉ có khoảng trắng là đã có lời đọc, video sẽ im lặng ở slide đó.
     narration_script: slide.narration_script.trim() ? slide.narration_script : "",

@@ -232,7 +232,11 @@ export interface SaveDeckPayload {
 
 /** POST /lectures/{id}/images */
 export interface CreateImagesPayload {
-  slides: { slide_id: string; image_prompt?: string | null }[];
+  slides: {
+    slide_id: string;
+    image_prompt?: string | null;
+    kind?: "scene" | "sticker";
+  }[];
 }
 
 /** PUT /lectures/{id}/slides/{slide_id}/figure */
@@ -245,6 +249,7 @@ export interface UpdateFigurePayload {
 export interface AttachImagePayload {
   file?: File;
   material_image_id?: string;
+  element_id?: string;
 }
 
 /** Phần chung của các lệnh AI có phí thay đổi được: dàn ý, lời đọc, nghe thử, video. */

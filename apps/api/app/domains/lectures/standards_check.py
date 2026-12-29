@@ -11,7 +11,22 @@ from typing import Any, Literal, Self
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
 from app.media.figures import FigureKind
-from app.media.slide_spec import SlideDeckSpec, SlideSpec, visible_text
+from app.media.slide_spec import (
+    CodeSpotlightElement,
+    FormulaLegendElement,
+    IoTraceElement,
+    KeyTakeawaysElement,
+    MiniQuizElement,
+    ObjectiveListElement,
+    PitfallAlertElement,
+    SlideDeckSpec,
+    SlideElement,
+    SlideSpec,
+    StepDerivationElement,
+    TheoremBoxElement,
+    visible_elements,
+    visible_text,
+)
 
 AI_QUESTION_ISSUE = "Câu hỏi do AI đặt, không có trong tài liệu"
 
@@ -126,16 +141,46 @@ def find_missing_inputs(standards: SubjectStandards, material_text: str) -> list
     return _missing(standards.required_inputs, material_text, signals)
 
 
+# Công thức nội tuyến $...$ theo quy ước spec/04 mục 2 (giá tiền "$5" không khớp).
+_INLINE_MATH = re.compile(r"(?<!\\)\$(?!\s)([^$\n]*?[^\s\\])\$(?!\d)")
+
+
+def _element_has_formula(element: SlideElement) -> bool:
+    if isinstance(element, FormulaLegendElement):
+        return bool(element.formula_latex)
+    if isinstance(element, TheoremBoxElement):
+        if element.formula_latex:
+            return True
+        texts: list[str | None] = [element.hypothesis, element.conclusion]
+    elif isinstance(element, StepDerivationElement):
+        if any(step.is_latex for step in element.steps):
+            return True
+        texts = [t for step in element.steps for t in (step.expression, step.note)]
+    elif isinstance(element, PitfallAlertElement):
+        texts = [element.mistake, element.fix]
+    elif isinstance(element, ObjectiveListElement):
+        texts = [item.text for item in element.items]
+    elif isinstance(element, KeyTakeawaysElement):
+        texts = list(element.items)
+    elif isinstance(element, MiniQuizElement):
+        texts = [element.question, *element.options, element.explanation]
+    else:
+        return False
+    return any(bool(t and _INLINE_MATH.search(t)) for t in texts)
+
+
 def find_missing_outputs(standards: SubjectStandards, deck: SlideDeckSpec) -> list[str]:
     """Sau khi soạn: trả danh sách thứ bộ slide phải có mà đang thiếu."""
-    # TODO(PR-DS-09): Tính cả công thức và code nằm trong slide.elements, để không báo thiếu oan.
     text = "\n".join(visible_text(slide) for slide in deck.slides)
+    shown = [element for slide in deck.slides for element in visible_elements(slide)]
     signals: set[Signal] = set()
-    if any(s.formula_latex for s in deck.slides):
+    if any(s.formula_latex for s in deck.slides) or any(_element_has_formula(e) for e in shown):
         signals.add("formula")
-    if any(s.code_block for s in deck.slides):
+    if any(s.code_block for s in deck.slides) or any(
+        isinstance(e, CodeSpotlightElement) for e in shown
+    ):
         signals.add("code")
-    if "?" in text:
+    if "?" in text or any(isinstance(e, MiniQuizElement) for e in shown):
         signals.add("question")
     if any(s.image_key or s.figure or s.image_prompt for s in deck.slides):
         signals.add("image")
@@ -150,7 +195,14 @@ def _strip_punctuation(text: str) -> str:
 def _questions(slide: SlideSpec) -> list[str]:
     """Các câu hỏi trong chữ trên slide, đã bỏ dấu câu và nhãn kiểu "Câu hỏi 1:"."""
     # "?" trong code và công thức không phải câu hỏi.
-    text = visible_text(slide.model_copy(update={"code_block": None, "formula_latex": None}))
+    non_code_elements = [
+        e for e in slide.elements if not isinstance(e, (CodeSpotlightElement, IoTraceElement))
+    ]
+    text = visible_text(
+        slide.model_copy(
+            update={"code_block": None, "formula_latex": None, "elements": non_code_elements}
+        )
+    )
     questions = []
     for sentence in re.split(r"(?<=[.!?…])\s+|\n", text):
         sentence = sentence.rstrip(" \"'”’»)]")

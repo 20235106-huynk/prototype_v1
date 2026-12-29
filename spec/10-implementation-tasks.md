@@ -1348,10 +1348,10 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `packages/design-system/src/components/elements/CsElements.tsx` *(mới)*
   - `packages/design-system/src/components/elements/ElementRenderer.tsx`
 - **Checklist triển khai & Review PR**:
-  - [ ] Hiện thực `CodeSpotlight` (thanh tiêu đề cửa sổ kiểu IDE + badge ngôn ngữ + cột số dòng + làm sáng các dòng trong `highlight_lines`, làm mờ nhẹ các dòng còn lại)
-  - [ ] Hiện thực `IoTrace` (2 khung song song `Input` → `Output` font monospace)
-  - [ ] Hiện thực `FlowDiagram` (vẽ 3–5 nút kiến trúc nối mũi tên SVG có nhãn trên cạnh, tự căn đều ngang/dọc)
-  - [ ] Hiện thực `ComplexityChips` (huy hiệu `Time: O(...)`, `Space: O(...)` kèm thẻ *Ưu điểm vs Đánh đổi*)
+  - [x] Hiện thực `CodeSpotlight` (thanh tiêu đề cửa sổ kiểu IDE + badge ngôn ngữ + cột số dòng + làm sáng các dòng trong `highlight_lines`, làm mờ nhẹ các dòng còn lại)
+  - [x] Hiện thực `IoTrace` (2 khung song song `Input` → `Output` font monospace)
+  - [x] Hiện thực `FlowDiagram` (vẽ 3–5 nút kiến trúc nối mũi tên SVG có nhãn trên cạnh, tự căn đều ngang/dọc)
+  - [x] Hiện thực `ComplexityChips` (huy hiệu `Time: O(...)`, `Space: O(...)` kèm thẻ *Ưu điểm vs Đánh đổi*)
   - [ ] Review PR: Thử với đoạn code Python 14 dòng và sơ đồ 5 bước có chữ tiếng Việt dài xem có bị cắt chữ ở nút cuối không
 
 ---
@@ -1366,9 +1366,9 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `packages/design-system/src/components/elements/HumanitiesElements.tsx` *(mới)*
   - `packages/design-system/src/components/elements/ElementRenderer.tsx`
 - **Checklist triển khai & Review PR**:
-  - [ ] Hiện thực `StatCards` (lưới 2–3 thẻ con số lớn nổi bật kèm mô tả ngắn và nguồn trích dẫn)
-  - [ ] Hiện thực `TimelineStrip` (trục thời gian ngang cho 3–5 mốc giai đoạn/sự kiện)
-  - [ ] Hiện thực `CauseEffectMatrix` (2 cột đối xứng có mũi tên nhân quả ở giữa) và `SourceQuote` (khung trích dẫn nguyên văn có dấu ngoặc kép lớn & mã `sec_XX`)
+  - [x] Hiện thực `StatCards` (lưới 2–3 thẻ con số lớn nổi bật kèm mô tả ngắn và nguồn trích dẫn)
+  - [x] Hiện thực `TimelineStrip` (trục thời gian ngang cho 3–5 mốc giai đoạn/sự kiện)
+  - [x] Hiện thực `CauseEffectMatrix` (2 cột đối xứng có mũi tên nhân quả ở giữa) và `SourceQuote` (khung trích dẫn nguyên văn có dấu ngoặc kép lớn & mã `sec_XX`)
   - [ ] Review PR: Kiểm tra độ tương phản chữ đặc biệt trên hai bảng màu sáng `modern_light` và `minimal_slate` (mặc định của nhóm môn này)
 
 ---
@@ -1383,9 +1383,9 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `packages/design-system/src/components/elements/LanguageAndGeneralElements.tsx` *(mới)*
   - `packages/design-system/src/components/elements/ElementRenderer.tsx`
 - **Checklist triển khai & Review PR**:
-  - [ ] Hiện thực `VocabCard` (từ vựng + từ loại + phiên âm `/IPA/` + nghĩa + câu ví dụ) và `GrammarPattern` (các viên thuốc màu ghép thành công thức câu `[S] + [V] + ...`)
-  - [ ] Hiện thực `DialogueBubbles` (bong bóng hội thoại 2 vai A/B căn trái/phải) và `ErrorCorrectionPair` (câu Sai gạch đỏ ✗ đặt cạnh câu Đúng tô xanh ✓)
-  - [ ] Hiện thực 3 khối dùng chung: `ObjectiveList` (mục tiêu đầu bài gắn nhãn bậc Bloom), `KeyTakeaways` (thẻ tóm tắt ghi nhớ cuối chương có dấu tích `✓`) và `MiniQuiz` (câu hỏi trắc nghiệm 3–4 đáp án A/B/C/D tô sáng đáp án đúng khi `revealAnswer = true`); câu chữ của 3 khối này vẽ công thức `$...$` bằng hàm chung của DS-04
+  - [x] Hiện thực `VocabCard` (từ vựng + từ loại + phiên âm `/IPA/` + nghĩa + câu ví dụ) và `GrammarPattern` (các viên thuốc màu ghép thành công thức câu `[S] + [V] + ...`)
+  - [x] Hiện thực `DialogueBubbles` (bong bóng hội thoại 2 vai A/B căn trái/phải) và `ErrorCorrectionPair` (câu Sai gạch đỏ ✗ đặt cạnh câu Đúng tô xanh ✓)
+  - [x] Hiện thực 3 khối dùng chung: `ObjectiveList` (mục tiêu đầu bài gắn nhãn bậc Bloom), `KeyTakeaways` (thẻ tóm tắt ghi nhớ cuối chương có dấu tích `✓`) và `MiniQuiz` (câu hỏi trắc nghiệm 3–4 đáp án A/B/C/D tô sáng đáp án đúng khi `revealAnswer = true`); câu chữ của 3 khối này vẽ công thức `$...$` bằng hàm chung của DS-04
   - [ ] Review PR: Kiểm tra font chữ hiển thị đầy đủ các ký tự phiên âm quốc tế IPA (`/ˈʃedjuːl/`, `/θ/`, `/ð/`) và đủ 19 case trong `ElementRenderer.tsx`
 
 ---
@@ -1401,9 +1401,9 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `packages/design-system/src/components/elements/*`
   - `apps/renderer/src/LectureComposition.tsx`
 - **Checklist triển khai & Review PR**:
-  - [ ] Mở rộng `SlideMotionState` thêm `progressRatio` (`0..1`) và `getStepProgress(stepIndex, totalSteps)` (mặc định bằng `1` trên trình duyệt Web để lúc gõ sửa luôn thấy đầy đủ mọi phần tử!)
-  - [ ] Bên `LectureComposition.tsx` (chế độ `animation_style === "smooth"`): cho từng bước của `StepDerivation`, từng mốc của `TimelineStrip` và từng lượt thoại của `DialogueBubbles` hiện tuần tự theo thời lượng slide
-  - [ ] Với `MiniQuiz`: giữ ẩn đáp án đúng trong 70% thời lượng đầu của slide và tự bật `revealAnswer = true` ở 30% thời lượng cuối khi thầy/cô chốt đáp án
+  - [x] Mở rộng `SlideMotionState` thêm `progressRatio` (`0..1`) và `getStepProgress(stepIndex, totalSteps)` (mặc định bằng `1` trên trình duyệt Web để lúc gõ sửa luôn thấy đầy đủ mọi phần tử!)
+  - [x] Bên `LectureComposition.tsx` (chế độ `animation_style === "smooth"`): cho từng bước của `StepDerivation`, từng mốc của `TimelineStrip` và từng lượt thoại của `DialogueBubbles` hiện tuần tự theo thời lượng slide
+  - [x] Với `MiniQuiz`: giữ ẩn đáp án đúng trong 70% thời lượng đầu của slide và tự bật `revealAnswer = true` ở 30% thời lượng cuối khi thầy/cô chốt đáp án
   - [ ] Review PR: Đảm bảo khi giáo viên chọn `animation_style === "none"`, mọi phần tử hiển thị tức thì 100% không có hiệu ứng thừa
 
 ---
@@ -1419,13 +1419,13 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/api/app/media/slide_renderer.py`
   - `apps/web/src/features/slide-studio/SlideStudio.tsx`
 - **Checklist triển khai & Review PR**:
-  - [ ] Đưa danh sách `pack.preferred_elements` kèm ví dụ JSON ngắn gọn và quy ước công thức (`spec/04` mục 2) vào prompt soạn chương của `LectureComposer` (và cập nhật Mock Mode sinh thử ít nhất 1 `SlideElement` mẫu đúng môn học để dễ test local)
-  - [ ] Thêm `elements` vào `SlideDraft` với cùng bộ lọc `keep_valid_elements` (một khối sai chỉ mất khối đó); mã `source_section_id` AI bịa thì bỏ; `bloom_level` lạ ở một mục tiêu thì bỏ riêng nhãn đó
-  - [ ] Ô bắt buộc của khối để trống khi giáo viên sửa: chỉ rõ ô nào, không để cả lần lưu bị `422` với câu lỗi chung
-  - [ ] Cập nhật `PackAssistantService` để khi giáo viên tạo môn mới, LLM tự chọn luôn `preferred_elements`, `background_motif` và `visual_style_prompt` phù hợp
-  - [ ] Trong `SlideStudio.tsx`, hiển thị khung chỉnh sửa các trường văn bản của `activeSlide.elements` (và nút xóa/thêm nhanh element mẫu)
-  - [ ] Bổ sung khối render HTML/text tương ứng trong `slide_renderer.py` để bản trình chiếu HTML5 độc lập cũng hiển thị đầy đủ dữ liệu trong `elements`, kể cả công thức `$...$`
-  - [ ] File PowerPoint (`pptx_exporter.py`) có đủ nội dung của `elements`; bước kiểm tra tiêu chuẩn đầu ra (`standards_check.py`) nhận công thức và code nằm trong khối
+  - [x] Đưa danh sách `pack.preferred_elements` kèm ví dụ JSON ngắn gọn và quy ước công thức (`spec/04` mục 2) vào prompt soạn chương của `LectureComposer` (và cập nhật Mock Mode sinh thử ít nhất 1 `SlideElement` mẫu đúng môn học để dễ test local)
+  - [x] Thêm `elements` vào `SlideDraft` với cùng bộ lọc `keep_valid_elements` (một khối sai chỉ mất khối đó); mã `source_section_id` AI bịa thì bỏ; `bloom_level` lạ ở một mục tiêu thì bỏ riêng nhãn đó
+  - [x] Ô bắt buộc của khối để trống khi giáo viên sửa: chỉ rõ ô nào, không để cả lần lưu bị `422` với câu lỗi chung
+  - [x] Cập nhật `PackAssistantService` để khi giáo viên tạo môn mới, LLM tự chọn luôn `preferred_elements`, `background_motif` và `visual_style_prompt` phù hợp
+  - [x] Trong `SlideStudio.tsx`, hiển thị khung chỉnh sửa các trường văn bản của `activeSlide.elements` (và nút xóa/thêm nhanh element mẫu)
+  - [x] Bổ sung khối render HTML/text tương ứng trong `slide_renderer.py` để bản trình chiếu HTML5 độc lập cũng hiển thị đầy đủ dữ liệu trong `elements`, kể cả công thức `$...$`
+  - [x] File PowerPoint (`pptx_exporter.py`) có đủ nội dung của `elements`; bước kiểm tra tiêu chuẩn đầu ra (`standards_check.py`) nhận công thức và code nằm trong khối
   - [ ] Review PR: Tạo thử 1 bài môn Toán và 1 bài môn Ngoại ngữ ở chế độ Mock, kiểm tra cả Web Studio, HTML5, PowerPoint lẫn MP4 đều lên đúng khối chuyên môn
 
 ---
@@ -1536,9 +1536,9 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/web/src/features/slide-studio/SlideStudio.tsx`
   - `apps/web/src/lib/api.ts`
 - **Checklist triển khai & Review PR**:
-  - [ ] Tạo `ElementLibraryModal.tsx` có thanh tìm kiếm `q`, bộ lọc theo môn học (mặc định chọn sẵn môn của bài giảng hiện tại + kho dùng chung) và lọc theo loại (`Sticker tách nền`, `Nhân vật`, `Cảnh minh họa`)
-  - [ ] Hiển thị lưới ảnh trên nền caro mờ để giáo viên nhận biết rõ các ảnh PNG đã tách nền trong suốt, kèm huy hiệu `✓ Đã duyệt` cho hình `verified` và nhãn `Miễn phí (0 credit)`
-  - [ ] Thêm tab/khung nhỏ *"Chưa thấy hình cần tìm? Nhập mô tả để tạo bằng AI (2 credits)"* ngay trong modal, gọi `POST /lectures/{id}/images` cho slide đang chọn
+  - [x] Tạo `ElementLibraryModal.tsx` có thanh tìm kiếm `q`, bộ lọc theo môn học (mặc định chọn sẵn môn của bài giảng hiện tại + kho dùng chung) và lọc theo loại (`Sticker tách nền`, `Nhân vật`, `Cảnh minh họa`)
+  - [x] Hiển thị lưới ảnh trên nền caro mờ để giáo viên nhận biết rõ các ảnh PNG đã tách nền trong suốt, kèm huy hiệu `✓ Đã duyệt` cho hình `verified` và nhãn `Miễn phí (0 credit)`
+  - [x] Thêm tab/khung nhỏ *"Chưa thấy hình cần tìm? Nhập mô tả để tạo bằng AI (2 credits)"* ngay trong modal, gọi `POST /lectures/{id}/images` cho slide đang chọn
   - [ ] Review PR: Đính kèm ảnh chụp modal trên cả giao diện Sáng và Tối, kiểm tra chọn hình từ kho cập nhật khung 16:9 ngay lập tức không trừ credit
 
 ---
