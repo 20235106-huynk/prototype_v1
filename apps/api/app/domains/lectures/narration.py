@@ -31,7 +31,13 @@ from app.domains.lectures.pricing import (
 from app.domains.lectures.schemas import SceneAudio
 from app.domains.lectures.source import narration_source_hash, rewritten_spoken_sentences
 from app.domains.pronunciations.service import load_user_pronunciations
-from app.domains.pronunciations.text import PronunciationEntry, make_pronunciation_rewriter
+from app.domains.pronunciations.text import (
+    PronunciationEntry,
+    contains_term,
+    make_pronunciation_rewriter,
+    override_pronunciations,
+)
+from app.media.captions import split_sentences
 from app.media.slide_spec import Caption, SlideDeckSpec, SlideSpec
 from app.media.tts import TTSService, audio_duration_sec
 from app.media.tts_normalizer import normalize_for_tts
@@ -385,6 +391,14 @@ async def voice_slide(
     return spoken
 
 
+def first_sentence_with_term(script: str, term: str) -> str | None:
+    """Câu đầu tiên (tách đúng theo cách gửi TTS) có chứa `term`, hoặc None nếu không khớp."""
+    for sentence in split_sentences(script):
+        if contains_term(sentence, term):
+            return sentence
+    return None
+
+
 async def preview(
     db: AsyncSession,
     lecture: Lecture,
@@ -394,6 +408,7 @@ async def preview(
     speech_rate: float,
     expected_cost: int | None,
     before_tts: Callable[[], Awaitable[None]],
+    trial: PronunciationEntry | None = None,
 ) -> str:
     """Nghe thử một slide, trả URL âm thanh. Đoạn đã có thì luôn miễn phí. Có commit.
 
@@ -401,6 +416,8 @@ async def preview(
     """
     storage, user_id = get_private_storage(), lecture.user_id
     pronunciations = await load_user_pronunciations(db, user_id)
+    if trial is not None:
+        pronunciations = override_pronunciations(pronunciations, trial)
     options: dict[str, Any] = {
         "voice": voice,
         "language": lecture.language,

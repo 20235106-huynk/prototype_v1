@@ -13,6 +13,8 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from app.core.config import settings
 from app.domains.lectures.models import LectureJobStatus, LectureStatus, RunKind
 from app.domains.lectures.standards_check import SubjectStandards
+from app.domains.pronunciations.schemas import MAX_READING_LENGTH, MAX_TERM_LENGTH
+from app.domains.pronunciations.text import normalize_reading, normalize_term
 from app.media.figures import Figure
 from app.media.slide_spec import (
     MAX_PAUSE_SEC,
@@ -282,10 +284,36 @@ class NarrationRequest(RunRequest):
     overwrite_slide_ids: list[str] = Field(default_factory=list)
 
 
+class NarrationPreviewTrial(BaseModel):
+    """Cách đọc chưa lưu để nghe thử câu đầu tiên chứa từ đó."""
+
+    term: str
+    reading: str
+
+    @field_validator("term")
+    @classmethod
+    def validate_term(cls, value: str) -> str:
+        cleaned = normalize_term(value)
+        if not 1 <= len(cleaned) <= MAX_TERM_LENGTH:
+            raise ValueError(f"Từ cần có độ dài từ 1 đến {MAX_TERM_LENGTH} ký tự.")
+        return cleaned
+
+    @field_validator("reading")
+    @classmethod
+    def validate_reading(cls, value: str) -> str:
+        cleaned = normalize_reading(value)
+        if cleaned is None:
+            raise ValueError("Cách đọc không được để trống.")
+        if len(cleaned) > MAX_READING_LENGTH:
+            raise ValueError(f"Cách đọc không được vượt quá {MAX_READING_LENGTH} ký tự.")
+        return cleaned
+
+
 class NarrationPreviewRequest(RunRequest):
     slide_id: str = Field(max_length=64)
     voice: str = Field(default="vi-female-1", max_length=64)
     speech_rate: float = Field(default=1.0, ge=0.75, le=1.35)
+    trial: NarrationPreviewTrial | None = None
 
 
 class NarrationPreviewResponse(BaseModel):
@@ -406,6 +434,7 @@ class ConflictDetail(BaseModel):
         "cost_changed",  # phí thật khác số giáo viên đã đồng ý
         "material_in_use",  # tài liệu còn bài giảng dùng nên chưa xóa được
         "curriculum_unavailable",  # bài trong chương trình không còn gắn được nữa
+        "term_not_found",  # lời đọc của slide không chứa từ cần nghe thử
     ]
     message: str
     slide_ids: list[str] | None = None

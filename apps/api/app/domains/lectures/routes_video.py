@@ -13,7 +13,12 @@ from app.domains.lectures.access import get_owned_lecture, get_viewable_lecture
 from app.domains.lectures.deck_editing import deck_of, find_slide
 from app.domains.lectures.lecture_view import latest_video_run
 from app.domains.lectures.models import Lecture, RunKind
-from app.domains.lectures.narration import list_scene_audio, preview, slides_to_narrate
+from app.domains.lectures.narration import (
+    first_sentence_with_term,
+    list_scene_audio,
+    preview,
+    slides_to_narrate,
+)
 from app.domains.lectures.runs import conflict, start_run
 from app.domains.lectures.schemas import (
     CreateVideoRequest,
@@ -24,6 +29,7 @@ from app.domains.lectures.schemas import (
     RunAccepted,
     SceneAudioResponse,
 )
+from app.domains.pronunciations.text import PronunciationEntry
 
 router = APIRouter(prefix="/lectures", tags=["Lectures: video"])
 
@@ -64,15 +70,31 @@ async def preview_narration(
     slide = find_slide(deck_of(lecture), body.slide_id)
     if not slide.narration_script:
         raise conflict("narration_not_ready", "Slide này chưa có lời đọc.", [slide.slide_id])
+    if body.trial is not None:
+        sentence = first_sentence_with_term(slide.narration_script, body.trial.term)
+        if sentence is None:
+            raise conflict(
+                "term_not_found",
+                f'Lời đọc của slide này không chứa từ "{body.trial.term}".',
+                [slide.slide_id],
+            )
+        target_slide = slide.model_copy(update={"narration_script": sentence})
+        trial_entry: PronunciationEntry | None = PronunciationEntry(
+            term=body.trial.term, reading=body.trial.reading
+        )
+    else:
+        target_slide = slide
+        trial_entry = None
     # Nghe lại đoạn đã lưu không tốn gì, nên chỉ lượt đọc mới tính vào giới hạn mỗi phút.
     url = await preview(
         db,
         lecture,
-        slide,
+        target_slide,
         voice=body.voice,
         speech_rate=body.speech_rate,
         expected_cost=body.expected_cost,
         before_tts=partial(limit_ai_run, request),
+        trial=trial_entry,
     )
     return NarrationPreviewResponse(slide_id=body.slide_id, audio_url=url)
 
