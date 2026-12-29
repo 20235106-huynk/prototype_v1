@@ -87,6 +87,10 @@ def _audio_url(lecture_id: Any, *, voice: str | None = VOICE, speech_rate: float
     return f"{LECTURES}/{lecture_id}/narration/audio{query}"
 
 
+def _unvoiced(text: str) -> dict[str, Any]:
+    return {"text": text, "audio_url": None, "start": None, "end": None}
+
+
 def _s3_error(code: str, operation: str = "HeadObject") -> ClientError:
     return ClientError({"Error": {"Code": code}}, operation)
 
@@ -201,6 +205,7 @@ async def test_returns_all_slides_in_order_including_hidden_and_missing(
         "audio_url": None,
         "duration_sec": None,
         "captions": None,
+        "sentences": [_unvoiced("Slide chưa có giọng.")],
     }
 
     # s3: lời đọc rỗng
@@ -209,6 +214,7 @@ async def test_returns_all_slides_in_order_including_hidden_and_missing(
         "audio_url": None,
         "duration_sec": None,
         "captions": None,
+        "sentences": [],
     }
 
     # s4: slide ẩn vẫn trả đúng giọng đã lưu (không có phụ đề -> captions là None)
@@ -281,6 +287,7 @@ async def test_changing_voice_rate_or_pronunciation_returns_null(
         "audio_url": None,
         "duration_sec": None,
         "captions": None,
+        "sentences": [_unvoiced("Phân tử DNA lưu giữ thông tin di truyền.")],
     }
 
     # Đổi speech_rate -> null
@@ -310,6 +317,7 @@ async def test_changing_voice_rate_or_pronunciation_returns_null(
         "audio_url": None,
         "duration_sec": None,
         "captions": None,
+        "sentences": [_unvoiced("Phân tử DNA lưu giữ thông tin di truyền.")],
     }
 
 
@@ -474,6 +482,7 @@ async def test_orphan_metadata_without_audio_file_returns_null(
             "audio_url": None,
             "duration_sec": None,
             "captions": None,
+            "sentences": [_unvoiced("Âm thanh bị xóa mất.")],
         }
     ]
 

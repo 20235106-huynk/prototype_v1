@@ -10,8 +10,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.domains.lectures.models import Lecture, LectureJob
-from app.domains.lectures.narration import audio_hash, is_stale
+from app.domains.lectures.narration import is_stale
 from app.domains.lectures.schemas import VideoCustomization, VideoUpdatePlan
+from app.domains.lectures.source import scene_audio_hash
 from app.domains.pronunciations.service import load_user_pronunciations
 from app.domains.pronunciations.text import PronunciationEntry
 from app.media.slide_spec import SlideDeckSpec, video_slides
@@ -66,8 +67,8 @@ async def plan_video_update(
         slide.slide_id
         for slide in video_slides(deck)
         if voiced.get(slide.slide_id)
-        != audio_hash(
-            slide.narration_script,
+        != scene_audio_hash(
+            slide,
             voice=video.voice,
             language=lecture.language,
             speech_rate=video.speech_rate,

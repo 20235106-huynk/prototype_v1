@@ -169,8 +169,15 @@ async def test_audio_is_kept_without_times(runpod_job: dict[str, Any], extra: di
     assert await TTSService().synthesize(text=SCRIPT) == Speech(WAV, "wav", None)
 
 
-async def test_mock_voice_has_no_captions():
-    assert (await TTSService().synthesize(text=SCRIPT)).captions is None
+async def test_mock_voice_splits_its_time_between_sentences():
+    """Chế độ giả lập cũng có mốc, để thử được phần nghe từng câu trên máy lập trình."""
+    captions = (await TTSService().synthesize(text=SCRIPT, fallback_duration_sec=6.0)).captions
+
+    assert [caption.text for caption in captions] == [LIGHT, FAST]
+    assert captions[0].start == 0.0
+    assert captions[0].end == captions[1].start
+    assert captions[1].end == pytest.approx(6.0)
+    assert (await TTSService().synthesize(text=LIGHT)).captions is None
 
 
 # --- Lưu cạnh âm thanh ---
@@ -214,7 +221,10 @@ async def test_captions_are_saved_before_the_audio(
     first = await voice_slide(uuid4(), slide, **VOICE)
 
     base = slide.audio_key.removesuffix(".wav")
-    assert saved == [f"{base}.captions.json", f"{base}.wav"]
+    # Bản cả slide lưu sau cùng, sau bản của từng câu.
+    assert saved[-2:] == [f"{base}.captions.json", f"{base}.wav"]
+    for key in (key for key in saved if key.endswith(".wav")):
+        assert saved.index(key.replace(".wav", ".captions.json")) < saved.index(key)
     assert first.captions == CAPTIONS
     stored = json.loads(_captions_file(slide).read_text())
     assert stored["audio_sha256"] == hashlib.sha256(WAV).hexdigest()

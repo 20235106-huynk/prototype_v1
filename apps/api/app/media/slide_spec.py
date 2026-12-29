@@ -435,6 +435,9 @@ class SlideSpec(BaseModel):
     image_url: str | None = None
     audio_key: str | None = None
     audio_hash: str | None = None
+    # Số lần giáo viên cho đọc lại từng câu mà không đổi chữ: dấu vết của câu → số lần.
+    # Máy chủ giữ, web không gửi lên.
+    voice_takes: SkipJsonSchema[dict[str, int]] = Field(default_factory=dict)
     audio_url: str | None = None
     speaker_notes: str = ""
     # Lời đọc cho video. Để trống cho tới lần chạy "narration".

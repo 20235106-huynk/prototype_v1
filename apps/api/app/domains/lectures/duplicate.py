@@ -79,4 +79,5 @@ async def _copy_slides(deck: SlideDeckSpec, lecture_id: UUID) -> None:
     for slide, narration_fresh in zip(deck.slides, fresh, strict=True):
         slide.previous_slide = None
         slide.audio_key = slide.audio_hash = slide.audio_url = None
+        slide.voice_takes = {}
         slide.narration_source_hash = narration_source_hash(slide) if narration_fresh else None

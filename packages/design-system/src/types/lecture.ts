@@ -94,7 +94,8 @@ export interface ConflictDetail {
     | "cost_changed"
     | "material_in_use"
     | "curriculum_unavailable"
-    | "term_not_found";
+    | "term_not_found"
+    | "sentence_not_found";
   message: string;
   slide_ids?: string[] | null;
 }
@@ -291,11 +292,20 @@ export interface NarrationPreview {
 }
 
 /** Giọng đọc đã lưu của một slide, nếu khớp giọng, tốc độ và lời đọc hiện tại. */
+/** Một câu trong lời đọc; phát đoạn start–end của audio_url. Chưa có giọng thì cả ba là null. */
+export interface SentenceAudio {
+  text: string;
+  audio_url: string | null;
+  start: number | null;
+  end: number | null;
+}
+
 export interface SceneAudio {
   slide_id: string;
   audio_url: string | null;
   duration_sec: number | null;
   captions: SlideCaption[] | null;
+  sentences: SentenceAudio[];
 }
 
 /** GET /lectures/{id}/narration/audio */

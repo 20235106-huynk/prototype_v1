@@ -3,7 +3,7 @@ import io
 import math
 import struct
 import wave
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import NamedTuple
 
 import httpx
@@ -13,6 +13,7 @@ from app.core.runpod import RunpodQueueClient
 from app.media.captions import pair_captions, sentences_for_tts
 from app.media.ffmpeg import run_ffmpeg
 from app.media.slide_spec import Caption
+from app.media.tts_normalizer import normalize_for_tts
 
 
 class Speech(NamedTuple):
@@ -62,14 +63,22 @@ class TTSService:
         speech_rate: float = 1.0,
         fallback_duration_sec: float = 4.0,
         rewrite: Callable[[str], str] | None = None,
+        sentences: Sequence[str] | None = None,
     ) -> Speech:
+        """Đọc `text`. Có `sentences` thì đọc đúng các câu đó, không tách lại từ `text`."""
         rate = max(0.75, min(1.35, speech_rate))
+        if sentences is None:
+            pairs = sentences_for_tts(text, language, rewrite=rewrite)
+        else:
+            spoken_sentences = [normalize_for_tts(raw, language) for raw in sentences]
+            if rewrite is not None:
+                spoken_sentences = [rewrite(spoken) for spoken in spoken_sentences]
+            pairs = list(zip(sentences, spoken_sentences, strict=True))
         if settings.TTS_MOCK_MODE:
             duration = max(2.0, min(12.0, fallback_duration_sec / rate))
-            return Speech(self._build_mock_wav(duration_sec=duration), "wav")
+            return self._mock_speech([raw for raw, _ in pairs], duration)
 
         chosen_voice = voice or settings.TTS_DEFAULT_VOICE
-        pairs = sentences_for_tts(text, language, rewrite=rewrite)
         spoken_text = " ".join(spoken for _, spoken in pairs)
         if settings.TTS_PROVIDER == "runpod_queue":
             return await self._via_runpod_queue(
@@ -149,6 +158,20 @@ class TTSService:
             content_type = resp.headers.get("content-type", "")
             ext = "mp3" if "mpeg" in content_type or "mp3" in content_type else "wav"
             return Speech(resp.content, ext)
+
+    def _mock_speech(self, sentences: list[str], duration_sec: float) -> Speech:
+        """Tiếng giả lập. Nhiều câu thì chia thời gian theo độ dài chữ, có mốc như giọng thật."""
+        data = self._build_mock_wav(duration_sec=duration_sec)
+        if len(sentences) < 2:
+            return Speech(data, "wav")
+        total = sum(len(sentence) for sentence in sentences)
+        captions: list[Caption] = []
+        start = 0.0
+        for sentence in sentences:
+            end = min(duration_sec, start + duration_sec * len(sentence) / total)
+            captions.append(Caption(text=sentence, start=start, end=end))
+            start = end
+        return Speech(data, "wav", captions)
 
     @staticmethod
     def _build_mock_wav(duration_sec: float = 4.0, sample_rate: int = 22050) -> bytes:
