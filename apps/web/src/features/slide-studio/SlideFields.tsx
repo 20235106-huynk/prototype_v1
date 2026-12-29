@@ -1,52 +1,71 @@
 "use client";
 
 /**
- * Mục Chung ở cột phải: mức nhận thức, màu của cả bộ slide và chữ bị ẩn theo bố cục.
+ * Phần chung ở cột phải: màu bộ slide, phần đang bị bố cục ẩn, nguồn và mục nâng cao.
  * Chữ trên slide được sửa ngay tại chỗ (SlideTextEditing).
  */
-import React from "react";
+import React, { useEffect, useState } from "react";
 import {
   BLOOM_LEVEL_META,
+  SLIDE_ELEMENT_META,
   SLIDE_THEME_LIST,
   type BloomLevel,
   type SlideSpec,
   type SlideThemeName,
 } from "@lecture/design-system";
-import { FieldLabel, Input, Select, Textarea } from "@/ui";
-import { getHiddenTextGroups } from "./inspector";
+import { Button, FieldLabel, Input, Select, Textarea } from "@/ui";
+import { getHiddenParts, getHiddenTextGroups } from "./inspector";
+import type { SlideTarget } from "./slide-target";
+import { SlideSources } from "./SlideSources";
 
 export function SlideFields({
+  lectureId,
   slide,
   themeName,
   themeDisabled = false,
+  sourcesOpenRequest = 0,
   onChange,
   onThemeChange,
+  onSelectTarget,
 }: {
+  lectureId: string;
   slide: SlideSpec;
   themeName: SlideThemeName;
   themeDisabled?: boolean;
+  /** Tăng mỗi khi bấm "Xem nguồn" trên thông báo để mở mục Nguồn. */
+  sourcesOpenRequest?: number;
   onChange: (patch: Partial<SlideSpec>) => void;
   onThemeChange: (theme: SlideThemeName) => void;
+  onSelectTarget: (target: SlideTarget) => void;
 }): React.JSX.Element {
-  const hidden = getHiddenTextGroups(slide);
+  const hiddenText = getHiddenTextGroups(slide);
+  const hiddenParts = getHiddenParts(slide);
+  const hasSources =
+    slide.grounding_status === "needs_review" ||
+    (slide.source_section_ids?.length ?? 0) > 0 ||
+    (slide.source_citations?.length ?? 0) > 0;
+  const needsReviewUnchecked =
+    slide.grounding_status === "needs_review" && !slide.teacher_reviewed;
+
+  const [sourcesOpen, setSourcesOpen] = useState(needsReviewUnchecked);
+
+  useEffect(() => {
+    setSourcesOpen(needsReviewUnchecked);
+  }, [slide.slide_id]);
+
+  useEffect(() => {
+    if (needsReviewUnchecked) setSourcesOpen(true);
+  }, [needsReviewUnchecked]);
+
+  useEffect(() => {
+    if (sourcesOpenRequest > 0) setSourcesOpen(true);
+  }, [sourcesOpenRequest]);
+
+  const hiddenElements = hiddenParts.includes("elements") ? (slide.elements ?? []) : [];
+  const hiddenImage = hiddenParts.includes("image");
 
   return (
     <>
-      <div>
-        <FieldLabel htmlFor="slide-bloom">Mức nhận thức</FieldLabel>
-        <Select
-          id="slide-bloom"
-          value={slide.bloom_level || "understand"}
-          onChange={(e) => onChange({ bloom_level: e.target.value as BloomLevel })}
-        >
-          {Object.entries(BLOOM_LEVEL_META).map(([key, meta]) => (
-            <option key={key} value={key}>
-              {meta.label}
-            </option>
-          ))}
-        </Select>
-      </div>
-
       <div>
         <FieldLabel htmlFor="slide-deck-theme">Màu của cả bộ slide</FieldLabel>
         <Select
@@ -63,21 +82,43 @@ export function SlideFields({
         </Select>
       </div>
 
-      {hidden.length > 0 && (
+      {hiddenParts.length > 0 && (
         <div className="space-y-3 rounded-xl border border-border bg-canvas-subtle p-3">
-          <p className="text-xs text-warning">Bố cục này không hiện hết phần chữ dưới đây.</p>
-          {hidden.includes("bullets") && (
+          <p className="text-xs text-warning">Bố cục này chưa hiện phần dưới đây.</p>
+          {hiddenText.includes("bullets") && (
             <div>
               <FieldLabel htmlFor="slide-hidden-bullets">Các ý (mỗi dòng 1 ý)</FieldLabel>
               <Textarea
                 id="slide-hidden-bullets"
                 rows={4}
-                value={slide.bullets.join("\n")}
+                value={(slide.bullets ?? []).join("\n")}
                 onChange={(e) => onChange({ bullets: e.target.value.split("\n") })}
               />
             </div>
           )}
-          {hidden.includes("formula") && (
+          {hiddenText.includes("columns") && (
+            <>
+              <div>
+                <FieldLabel htmlFor="slide-hidden-left-column">Cột trái (mỗi dòng 1 ý)</FieldLabel>
+                <Textarea
+                  id="slide-hidden-left-column"
+                  rows={3}
+                  value={(slide.left_column ?? []).join("\n")}
+                  onChange={(e) => onChange({ left_column: e.target.value.split("\n") })}
+                />
+              </div>
+              <div>
+                <FieldLabel htmlFor="slide-hidden-right-column">Cột phải (mỗi dòng 1 ý)</FieldLabel>
+                <Textarea
+                  id="slide-hidden-right-column"
+                  rows={3}
+                  value={(slide.right_column ?? []).join("\n")}
+                  onChange={(e) => onChange({ right_column: e.target.value.split("\n") })}
+                />
+              </div>
+            </>
+          )}
+          {hiddenText.includes("formula") && (
             <div>
               <FieldLabel htmlFor="slide-hidden-formula">Công thức (LaTeX)</FieldLabel>
               <Input
@@ -88,7 +129,7 @@ export function SlideFields({
               />
             </div>
           )}
-          {hidden.includes("code") && (
+          {hiddenText.includes("code") && (
             <div>
               <FieldLabel htmlFor="slide-hidden-code">Đoạn mã</FieldLabel>
               <Textarea
@@ -100,8 +141,80 @@ export function SlideFields({
               />
             </div>
           )}
+          {(hiddenImage || hiddenElements.length > 0) && (
+            <div className="flex flex-wrap gap-1.5">
+              {hiddenImage && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => onSelectTarget({ kind: "image" })}
+                >
+                  Hình ảnh
+                </Button>
+              )}
+              {hiddenElements.map((element, index) => (
+                <Button
+                  key={`${index}-${element.type}`}
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => onSelectTarget({ kind: "element", index })}
+                >
+                  {SLIDE_ELEMENT_META[element.type]?.label ?? element.type}
+                </Button>
+              ))}
+            </div>
+          )}
         </div>
       )}
+
+      {hasSources && (
+        <details
+          open={sourcesOpen}
+          onToggle={(event) => setSourcesOpen(event.currentTarget.open)}
+          className="rounded-xl border border-border bg-surface p-3"
+        >
+          <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-semibold text-fg">
+            <span className="inline-flex items-center gap-1.5">
+              Nguồn
+              {needsReviewUnchecked && (
+                <span
+                  className="inline-block h-2 w-2 rounded-full bg-warning"
+                  aria-hidden="true"
+                />
+              )}
+            </span>
+          </summary>
+          <div className="mt-3">
+            <SlideSources
+              lectureId={lectureId}
+              slide={slide}
+              onMarkReviewed={() => onChange({ teacher_reviewed: true })}
+            />
+          </div>
+        </details>
+      )}
+
+      <details className="rounded-xl border border-border bg-surface p-3">
+        <summary className="cursor-pointer list-none text-xs font-semibold text-fg">
+          Nâng cao
+        </summary>
+        <div className="mt-3">
+          <FieldLabel htmlFor="slide-bloom">Mức nhận thức</FieldLabel>
+          <Select
+            id="slide-bloom"
+            value={slide.bloom_level || "understand"}
+            onChange={(e) => onChange({ bloom_level: e.target.value as BloomLevel })}
+          >
+            {Object.entries(BLOOM_LEVEL_META).map(([key, meta]) => (
+              <option key={key} value={key}>
+                {meta.label}
+              </option>
+            ))}
+          </Select>
+        </div>
+      </details>
     </>
   );
 }

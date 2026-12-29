@@ -386,6 +386,7 @@ export function LectureWorkspace({
               draft={deckDraft}
               initialSlideId={requestedSlideId}
               onInitialSlideHandled={() => setRequestedSlideId(null)}
+              onSelectSlide={setRequestedSlideId}
               onOpenOutline={() => void openOutlineFromSlides()}
               onDownload={pptx.download}
               downloadBusy={pptx.busy}

@@ -31,6 +31,7 @@ export function SlideStep({
   draft,
   initialSlideId,
   onInitialSlideHandled,
+  onSelectSlide,
   onOpenOutline,
   onDownload,
   downloadBusy = false,
@@ -40,6 +41,7 @@ export function SlideStep({
   draft: DeckDraftState;
   initialSlideId?: string | null;
   onInitialSlideHandled?: () => void;
+  onSelectSlide?: (slideId: string) => void;
   onOpenOutline: () => void;
   onDownload: () => void;
   downloadBusy?: boolean;
@@ -89,16 +91,23 @@ export function SlideStep({
     }
   };
 
+  const handleUndo = async () => {
+    const slideId = await draft.undo();
+    if (slideId) onSelectSlide?.(slideId);
+  };
+
   return (
     <SlideStudio
       lectureId={lecture.id}
       subjectPack={lecture.subject_pack}
+      suggestedElements={subjectPack?.preferred_elements ?? []}
       packs={packs}
       deck={deck}
       initialSlideId={initialSlideId}
       onInitialSlideHandled={onInitialSlideHandled}
       onOpenOutline={onOpenOutline}
       onDeckChange={draft.change}
+      onUndo={() => void handleUndo()}
       renderImage={renderImage}
       showCitations={lecture.render_options?.slide.show_citations ?? true}
       estimate={state.estimate}

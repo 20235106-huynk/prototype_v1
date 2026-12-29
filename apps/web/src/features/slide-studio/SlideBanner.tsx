@@ -3,6 +3,7 @@
 /** Một thanh thông báo gọn phía trên slide, chữ và nút nằm cùng hàng khi đủ rộng. */
 import React from "react";
 import { Button } from "@/ui";
+import { HIDDEN_PART_LABELS, type HiddenPart } from "./inspector";
 import type { ResolvedSlideBanner } from "./slide-banner";
 
 type BannerTone = "info" | "warning" | "danger";
@@ -17,13 +18,16 @@ export interface SlideBannerProps {
   banner: ResolvedSlideBanner | null;
   saveError: string | null;
   actionError: string | null;
+  hiddenParts: readonly HiddenPart[];
+  canRevertLayout: boolean;
   missingOutputs: readonly string[];
   deckLocked: boolean;
   currentLocked: boolean;
   onKeepMine: () => void;
   onDiscardConflicted: () => void;
   onSave: () => void;
-  onOpenHiddenText: () => void;
+  onRevertLayout: () => void;
+  onOpenHiddenParts: () => void;
   onOpenSources: () => void;
   onMarkReviewed: () => void;
   onOpenOutline: () => void;
@@ -40,13 +44,16 @@ export function SlideBanner({
   banner,
   saveError,
   actionError,
+  hiddenParts,
+  canRevertLayout,
   missingOutputs,
   deckLocked,
   currentLocked,
   onKeepMine,
   onDiscardConflicted,
   onSave,
-  onOpenHiddenText,
+  onRevertLayout,
+  onOpenHiddenParts,
   onOpenSources,
   onMarkReviewed,
   onOpenOutline,
@@ -94,14 +101,23 @@ export function SlideBanner({
     case "slide_locked":
       text = "AI đang xử lý slide này.";
       break;
-    case "hidden_text":
-      text = "Bố cục này không hiện hết chữ của slide.";
+    case "hidden_parts": {
+      const labels = hiddenParts.map((part) => HIDDEN_PART_LABELS[part]).join(", ");
+      text = `Bố cục này chưa hiện: ${labels}.`;
       actions = (
-        <Button type="button" size="sm" variant="secondary" onClick={onOpenHiddenText}>
-          Xem phần bị ẩn
-        </Button>
+        <>
+          {canRevertLayout && (
+            <Button type="button" size="sm" variant="secondary" onClick={onRevertLayout}>
+              Quay lại bố cục cũ
+            </Button>
+          )}
+          <Button type="button" size="sm" variant="secondary" onClick={onOpenHiddenParts}>
+            Xem phần bị ẩn
+          </Button>
+        </>
       );
       break;
+    }
     case "needs_review":
       text = "Slide này cần kiểm tra với tài liệu.";
       actions = (

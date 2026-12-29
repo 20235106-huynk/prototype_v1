@@ -13,19 +13,21 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import {
   SlideTextEditorContext,
   type SlideSpec,
   type SlideTextEditorProps,
 } from "@lecture/design-system";
 import { getLatexBraceWarning } from "@/lib/formula";
-import { FieldLabel, Textarea } from "@/ui";
+import { Button, FieldLabel, Textarea } from "@/ui";
 import { FORMULA_SYMBOLS, insertSymbol, type FormulaSymbol } from "./formula-symbols";
 import {
   addToList,
   emptyRule,
   joinLineUp,
   listOf,
+  moveLineDown,
   moveLineUp,
   readText,
   removeFromList,
@@ -46,7 +48,7 @@ interface EditingApi {
   formulaPath: string | null;
   openFormula: (path: string) => void;
   onFocus: (path: string) => void;
-  onBlur: (path: string, host: HTMLElement) => void;
+  onBlur: (path: string, host: HTMLElement, relatedTarget: EventTarget | null) => void;
   onInput: (path: string, text: string) => void;
   /** Thay một dòng bằng nhiều dòng rồi đặt con trỏ ở đầu dòng cuối. */
   onLines: (path: string, lines: string[], caret: number) => boolean;
@@ -262,7 +264,7 @@ function PlainText({ path, value, kind, children }: SlideTextEditorProps) {
       }}
       onBlur={(event) => {
         setEditing(false);
-        api.onBlur(path, event.currentTarget);
+        api.onBlur(path, event.currentTarget, event.relatedTarget);
       }}
       onCompositionStart={() => {
         composingRef.current = true;
@@ -289,6 +291,8 @@ export function SlideTextEditing({
   onChange,
   focus,
   onFocusHandled,
+  toolsSlot,
+  onActiveChange,
   children,
 }: {
   slide: SlideSpec;
@@ -296,14 +300,26 @@ export function SlideTextEditing({
   /** Đoạn chữ cần mở ngay, dùng khi vừa thêm từ cột phải. */
   focus: TextFocus | null;
   onFocusHandled: () => void;
+  /** Chỗ đặt nhóm nút thao tác dòng phía trên slide. */
+  toolsSlot: HTMLElement | null;
+  /** Báo đoạn chữ đang gõ hoặc công thức đang mở, null khi không còn. */
+  onActiveChange: (path: string | null) => void;
   children: React.ReactNode;
 }): React.JSX.Element {
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const toolbarRef = useRef<HTMLDivElement | null>(null);
   const slideRef = useRef(slide);
   slideRef.current = slide;
+  const onActiveChangeRef = useRef(onActiveChange);
+  onActiveChangeRef.current = onActiveChange;
   const pendingRef = useRef<TextFocus | null>(null);
   const [activePath, setActivePath] = useState<string | null>(null);
   const [formulaPath, setFormulaPath] = useState<string | null>(null);
+
+  const reportedActive = formulaPath ?? activePath;
+  useEffect(() => {
+    onActiveChangeRef.current(reportedActive);
+  }, [reportedActive]);
 
   const findText = useCallback(
     (path: string) =>
@@ -377,6 +393,18 @@ export function SlideTextEditing({
     );
   };
 
+  const cleanEmptyOnLeave = (path: string, host: HTMLElement) => {
+    const current = slideRef.current;
+    if (hostText(host).trim()) return;
+    const rule = emptyRule(current, path);
+    if (rule === "keep") host.textContent = readText(current, path);
+    else if (rule === "clear") change(writeText(current, path, ""));
+    else {
+      // Chờ con trỏ sang chỗ mới rồi mới bỏ dòng, chỉ gọi onChange một lần.
+      setTimeout(() => removeEmptyLine(path, current), 0);
+    }
+  };
+
   const api: EditingApi = {
     slide,
     formulaPath,
@@ -385,17 +413,12 @@ export function SlideTextEditing({
       setFormulaPath(null);
       setActivePath(path);
     },
-    onBlur: (path, host) => {
+    onBlur: (path, host, relatedTarget) => {
+      const inToolbar =
+        relatedTarget instanceof Node && Boolean(toolbarRef.current?.contains(relatedTarget));
+      if (inToolbar) return;
       setActivePath((current) => (current === path ? null : current));
-      const current = slideRef.current;
-      if (hostText(host).trim()) return;
-      const rule = emptyRule(current, path);
-      if (rule === "keep") host.textContent = readText(current, path);
-      else if (rule === "clear") change(writeText(current, path, ""));
-      else {
-        // Chờ con trỏ sang chỗ mới rồi mới bỏ dòng, chỉ gọi onChange một lần.
-        setTimeout(() => removeEmptyLine(path, current), 0);
-      }
+      cleanEmptyOnLeave(path, host);
     },
     onInput: (path, text) => {
       const current = slideRef.current;
@@ -436,33 +459,124 @@ export function SlideTextEditing({
       <SlideTextEditorContext.Provider value={SlideTextField}>
         <EditingContext.Provider value={api}>{children}</EditingContext.Provider>
       </SlideTextEditorContext.Provider>
-      {activeLine && activeLine.index < activeLine.count && activePath && (
-        <LineToolbar
-          key={activePath}
-          slide={slide}
-          path={activePath}
-          findText={findText}
-          onAdd={() => {
-            const added = addToList(slideRef.current, activePath);
-            if (added) change(added.slide, { path: added.path, caret: "all" });
-          }}
-          onMoveUp={() => {
-            const list = listOf(slideRef.current, activePath);
-            if (!list) return;
-            const field = activePath.slice(`${list.path}.${list.index}`.length);
-            change(moveLineUp(slideRef.current, activePath), {
-              path: `${list.path}.${list.index - 1}${field}`,
-              caret: readText(slideRef.current, activePath).length,
-            });
-          }}
-          onRemove={() => {
-            const host = findText(activePath);
-            const next = removeFromList(slideRef.current, activePath);
-            host?.blur();
-            change(next);
-          }}
-        />
-      )}
+      {activeLine &&
+        activeLine.index < activeLine.count &&
+        activePath &&
+        toolsSlot &&
+        createPortal(
+          <div
+            ref={toolbarRef}
+            role="toolbar"
+            aria-label={`Thao tác với ${textLabel(slide, activePath).toLowerCase()}`}
+            // Giữ con trỏ trong ô chữ khi bấm nút.
+            onMouseDown={(event) => event.preventDefault()}
+            onBlur={(event) => {
+              const next = event.relatedTarget;
+              if (next instanceof Node) {
+                if (toolbarRef.current?.contains(next)) return;
+                if (findText(activePath)?.contains(next)) return;
+              }
+              setActivePath((current) => (current === activePath ? null : current));
+              const host = findText(activePath);
+              if (host?.isContentEditable) cleanEmptyOnLeave(activePath, host);
+            }}
+            className="flex flex-wrap items-center gap-2"
+          >
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              disabled={!activeLine.canAdd}
+              onClick={() => {
+                const added = addToList(slideRef.current, activePath);
+                if (added) {
+                  setActivePath(added.path);
+                  change(added.slide, { path: added.path, caret: "all" });
+                }
+              }}
+            >
+              {activePath.startsWith("elements.") ? "Thêm mục" : "Thêm ý"}
+            </Button>
+            <div className="inline-flex">
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                aria-label="Đưa lên"
+                title="Đưa lên"
+                disabled={!activeLine.canMoveUp}
+                onClick={() => {
+                  const list = listOf(slideRef.current, activePath);
+                  if (!list || !list.canMoveUp) return;
+                  const field = activePath.slice(`${list.path}.${list.index}`.length);
+                  const nextPath = `${list.path}.${list.index - 1}${field}`;
+                  setActivePath(nextPath);
+                  change(moveLineUp(slideRef.current, activePath), {
+                    path: nextPath,
+                    caret: readText(slideRef.current, activePath).length,
+                  });
+                }}
+                className="rounded-r-none px-2"
+              >
+                <svg className="h-4 w-4" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path
+                    d="M8 13V3M4 7l4-4 4 4"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                aria-label="Đưa xuống"
+                title="Đưa xuống"
+                disabled={!activeLine.canMoveDown}
+                onClick={() => {
+                  const list = listOf(slideRef.current, activePath);
+                  if (!list || !list.canMoveDown) return;
+                  const field = activePath.slice(`${list.path}.${list.index}`.length);
+                  const nextPath = `${list.path}.${list.index + 1}${field}`;
+                  setActivePath(nextPath);
+                  change(moveLineDown(slideRef.current, activePath), {
+                    path: nextPath,
+                    caret: readText(slideRef.current, activePath).length,
+                  });
+                }}
+                className="-ml-px rounded-l-none px-2"
+              >
+                <svg className="h-4 w-4" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path
+                    d="M8 3v10M4 9l4 4 4-4"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </Button>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              disabled={!activeLine.canRemove}
+              onClick={() => {
+                const host = findText(activePath);
+                const next = removeFromList(slideRef.current, activePath);
+                setActivePath(null);
+                host?.blur();
+                change(next);
+              }}
+            >
+              Xóa
+            </Button>
+          </div>,
+          toolsSlot
+        )}
       {formulaPath && (
         <FormulaPanel
           key={formulaPath}
@@ -485,8 +599,6 @@ interface AnchorBox {
   bottom: number;
   /** Vị trí dọc cho khung công thức, tự lật lên trên khi phía dưới thiếu chỗ. */
   formulaTop: number;
-  /** Chỗ đặt ngay bên phải đoạn chữ, null khi không đủ rộng. */
-  beside: number | null;
 }
 
 /** Đo chỗ của một đoạn chữ so với khung slide, đo lại khi slide hoặc cửa sổ đổi kích thước. */
@@ -507,7 +619,6 @@ function useAnchorBox(getAnchor: () => HTMLElement | null, dependency: unknown) 
       const width = boxRef.current?.offsetWidth ?? 0;
       const height = boxRef.current?.offsetHeight ?? 0;
       const left = Math.max(0, Math.min(rect.left - frame.left, frame.width - width));
-      const right = rect.right - frame.left + 12;
       const top = rect.top - frame.top;
       const bottom = rect.bottom - frame.top;
       const fitsBelow = bottom + 8 + height <= frame.height;
@@ -517,7 +628,6 @@ function useAnchorBox(getAnchor: () => HTMLElement | null, dependency: unknown) 
         top,
         bottom,
         formulaTop: !fitsBelow && fitsAbove ? top - 8 - height : bottom + 8,
-        beside: right + width <= frame.width ? right : null,
       };
       setBox((prev) =>
         prev && (Object.keys(next) as (keyof AnchorBox)[]).every((key) => prev[key] === next[key])
@@ -532,77 +642,6 @@ function useAnchorBox(getAnchor: () => HTMLElement | null, dependency: unknown) 
   }, [dependency]);
 
   return { boxRef, box };
-}
-
-function LineToolbar({
-  slide,
-  path,
-  findText,
-  onAdd,
-  onMoveUp,
-  onRemove,
-}: {
-  slide: SlideSpec;
-  path: string;
-  findText: (path: string) => HTMLElement | null;
-  onAdd: () => void;
-  onMoveUp: () => void;
-  onRemove: () => void;
-}) {
-  const { boxRef, box } = useAnchorBox(() => findText(path), slide);
-  const list = listOf(slide, path);
-  if (!list) return null;
-  const actions = [
-    { label: "Thêm", icon: "M8 3v10M3 8h10", onClick: onAdd, disabled: !list.canAdd },
-    ...(list.canMoveUp
-      ? [{ label: "Đưa lên", icon: "M8 13V3M4 7l4-4 4 4", onClick: onMoveUp, disabled: false }]
-      : []),
-    {
-      label: "Xóa",
-      icon: "M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5",
-      onClick: onRemove,
-      disabled: !list.canRemove,
-    },
-  ];
-
-  return (
-    <div
-      ref={boxRef}
-      role="toolbar"
-      aria-label={`Thao tác với ${textLabel(slide, path).toLowerCase()}`}
-      // Giữ con trỏ trong ô chữ khi bấm nút.
-      onMouseDown={(event) => event.preventDefault()}
-      className="absolute z-20 flex gap-0.5 rounded-lg border border-border bg-surface p-0.5 shadow-elevated"
-      style={{
-        // Đứng cạnh dòng đang gõ để không che dòng khác; dòng dài quá thì nằm phía trên.
-        left: box?.beside ?? box?.left ?? 0,
-        top: !box ? 0 : box.beside === null ? box.top - 44 : (box.top + box.bottom) / 2 - 18,
-        visibility: box ? "visible" : "hidden",
-      }}
-    >
-      {actions.map((action) => (
-        <button
-          key={action.label}
-          type="button"
-          aria-label={action.label}
-          title={action.label}
-          disabled={action.disabled}
-          onClick={action.onClick}
-          className="flex h-8 w-9 cursor-pointer items-center justify-center rounded-md text-fg-secondary hover:bg-surface-muted hover:text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-text disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          <svg className="h-4 w-4" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-            <path
-              d={action.icon}
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </button>
-      ))}
-    </div>
-  );
 }
 
 function FormulaPanel({

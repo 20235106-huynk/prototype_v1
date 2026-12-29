@@ -1,7 +1,7 @@
 "use client";
 
 /** Xem trước và sửa từng slide. Lưu không tốn credit và không tạo lại video. */
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   fitSlide,
   ResponsiveSlideViewport,
@@ -11,11 +11,12 @@ import {
   type LectureEstimate,
   type SlideCanvasProps,
   type SlideDeckSpec,
+  type SlideElementType,
   type SlideLayout,
   type SlideSpec,
 } from "@lecture/design-system";
 import { renderFormulaHtml } from "@/lib/formula";
-import { ActionMenu, type ActionMenuItem, Button, EditorColumns } from "@/ui";
+import { ActionMenu, type ActionMenuItem, Button, EditorColumns, Toast } from "@/ui";
 import {
   addSlide,
   duplicateSlide,
@@ -25,39 +26,42 @@ import {
   removeSlide,
   type DeckActionResult,
 } from "./deck-actions";
+import { HIDDEN_ELEMENT_LAYOUTS, MAX_SLIDE_ELEMENTS, newElement } from "./element-form";
 import { ElementLibraryModal } from "./ElementLibraryModal";
-import { ElementsEditor } from "./ElementsEditor";
-import { GroundingPanel } from "./GroundingPanel";
+import { ElementPanel } from "./ElementPanel";
+import { ElementPicker } from "./ElementPicker";
 import { emptyFrames, withHint } from "./image-requests";
 import { ImageBatchDialog } from "./ImageBatchDialog";
 import {
   ADDABLE_PART_LABELS,
   getAddableParts,
-  getHiddenTextGroups,
-  getInspectorSections,
-  resolveInspectorSection,
+  getHiddenParts,
   type AddablePart,
-  type InspectorSection,
 } from "./inspector";
 import { InspectorDrawer } from "./InspectorDrawer";
+import { canRevertLayout, switchSlideLayout, type LayoutChange } from "./layout-switch";
+import { LayoutMenu } from "./LayoutMenu";
 import { resolveSlideBanner, type SlideBannerKind } from "./slide-banner";
 import { SlideBanner } from "./SlideBanner";
 import { SlideFields } from "./SlideFields";
 import { SlideImageBox } from "./SlideImageBox";
 import { SlideNotes } from "./SlideNotes";
+import { resolveTarget, targetOfText, type SlideTarget } from "./slide-target";
+import { addPart } from "./slide-text";
 import { SlideTextEditing, type TextFocus } from "./SlideTextEditing";
 import { SlideThumbnails } from "./SlideThumbnails";
-import { addPart } from "./slide-text";
 
 export function SlideStudio({
   lectureId,
   subjectPack,
+  suggestedElements = [],
   packs,
   deck,
   initialSlideId = null,
   onInitialSlideHandled,
   onOpenOutline,
   onDeckChange,
+  onUndo,
   renderImage,
   showCitations,
   estimate,
@@ -93,12 +97,14 @@ export function SlideStudio({
 }: {
   lectureId: string;
   subjectPack: string;
+  suggestedElements?: readonly string[];
   packs: readonly { id: string; name: string }[];
   deck: SlideDeckSpec;
   initialSlideId?: string | null;
   onInitialSlideHandled?: () => void;
   onOpenOutline: () => void;
   onDeckChange: (next: SlideDeckSpec) => void;
+  onUndo: () => void;
   renderImage?: SlideCanvasProps["renderImage"];
   showCitations: boolean;
   estimate: LectureEstimate | null;
@@ -141,17 +147,31 @@ export function SlideStudio({
   const slides = deck.slides;
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [batchDialogOpen, setBatchDialogOpen] = useState(false);
-  const [requestedSection, setRequestedSection] = useState<InspectorSection>("content");
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [requestedTarget, setRequestedTarget] = useState<SlideTarget>({ kind: "slide" });
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [textFocus, setTextFocus] = useState<TextFocus | null>(null);
+  const [toolsSlot, setToolsSlot] = useState<HTMLDivElement | null>(null);
+  const [lastLayoutChange, setLastLayoutChange] = useState<LayoutChange | null>(null);
+  const [deletedToast, setDeletedToast] = useState<{
+    slideId: string;
+    elementsJson: string;
+  } | null>(null);
   const [dismissedOutdated, setDismissedOutdated] = useState(false);
   const [dismissedMissingKey, setDismissedMissingKey] = useState<string | null>(null);
   const [dismissedError, setDismissedError] = useState<string | null>(null);
+  const [dismissedHiddenKey, setDismissedHiddenKey] = useState<string | null>(null);
   /** Tăng lên mỗi lần cần mở cột phải. */
   const [settingsRequest, setSettingsRequest] = useState(0);
+  /** Tăng lên mỗi lần bấm "Xem nguồn" trên thông báo. */
+  const [sourcesOpenRequest, setSourcesOpenRequest] = useState(0);
   const [isNarrow, setIsNarrow] = useState(false);
   const clearTextFocus = useCallback(() => setTextFocus(null), []);
+  const handleActiveTextChange = useCallback((path: string | null) => {
+    if (path !== null) setRequestedTarget(targetOfText(path));
+  }, []);
   const drawerTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const previewRef = useRef<HTMLDivElement | null>(null);
   const onInitialSlideHandledRef = useRef(onInitialSlideHandled);
   onInitialSlideHandledRef.current = onInitialSlideHandled;
   // Nhớ cả slide_id và vị trí để không nhảy slide khi nơi khác thêm/xóa phía trước.
@@ -188,6 +208,7 @@ export function SlideStudio({
       onInitialSlideHandledRef.current?.();
     }
   }, [initialSlideId, slides]);
+
   const foundIdx =
     selection.id !== null ? slides.findIndex((s) => s.slide_id === selection.id) : -1;
   const safeIdx =
@@ -195,8 +216,19 @@ export function SlideStudio({
       ? foundIdx
       : Math.min(Math.max(selection.idx, 0), Math.max(slides.length - 1, 0));
   const slide = slides[safeIdx];
-  const sections = slide ? getInspectorSections(slide) : [];
-  const activeSection = slide ? resolveInspectorSection(slide, requestedSection) : "content";
+  const slideId = slide?.slide_id ?? null;
+  const target: SlideTarget = slide ? resolveTarget(slide, requestedTarget) : { kind: "slide" };
+
+  // Sang slide khác thì quay về phần chung.
+  useEffect(() => {
+    setRequestedTarget({ kind: "slide" });
+  }, [slideId]);
+
+  useEffect(() => {
+    if (requestedTarget.kind === "element" && target.kind === "slide") {
+      setRequestedTarget({ kind: "slide" });
+    }
+  }, [requestedTarget, target]);
 
   useEffect(() => {
     if (!slide) return;
@@ -208,24 +240,71 @@ export function SlideStudio({
     }
   }, [slide, selection, safeIdx]);
 
+  // Đặt dấu đang chọn lên khối và hình sau mỗi lần vẽ, vì nội dung slide do design-system vẽ.
+  useLayoutEffect(() => {
+    const root = previewRef.current;
+    if (!root) return;
+    root.querySelectorAll<HTMLElement>("[data-slide-element]").forEach((el) => {
+      const selected =
+        target.kind === "element" && el.dataset.slideElement === String(target.index);
+      if (selected) el.dataset.selected = "";
+      else delete el.dataset.selected;
+    });
+    root.querySelectorAll<HTMLElement>("[data-slide-image]").forEach((el) => {
+      if (target.kind === "image") el.dataset.selected = "";
+      else delete el.dataset.selected;
+    });
+  });
+
+  // Phím Escape khi không gõ thì bỏ chọn hình/khối về phần chung.
   useEffect(() => {
-    if (!slide) return;
-    if (activeSection !== requestedSection) {
-      setRequestedSection(activeSection);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
+      if (libraryOpen || batchDialogOpen || pickerOpen || drawerOpen) return;
+      const active = document.activeElement;
+      if (active instanceof HTMLElement) {
+        const tag = active.tagName;
+        if (
+          tag === "INPUT" ||
+          tag === "TEXTAREA" ||
+          tag === "SELECT" ||
+          active.isContentEditable
+        ) {
+          return;
+        }
+      }
+      setRequestedTarget((current) => (current.kind === "slide" ? current : { kind: "slide" }));
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [libraryOpen, batchDialogOpen, pickerOpen, drawerOpen]);
+
+  // Ẩn Toast hoàn tác xóa khối nếu slide đổi sang slide khác hoặc danh sách khối thay đổi.
+  const currentElementsJson = slide ? JSON.stringify(slide.elements ?? []) : "";
+  const showDeletedToast =
+    deletedToast !== null &&
+    slide !== undefined &&
+    deletedToast.slideId === slide.slide_id &&
+    deletedToast.elementsJson === currentElementsJson;
+
+  useEffect(() => {
+    if (deletedToast && !showDeletedToast) {
+      setDeletedToast(null);
     }
-  }, [slide, activeSection, requestedSection]);
+  }, [deletedToast, showDeletedToast]);
 
   if (!slide) return null;
   const currentLocked = isSlideLocked(slide.slide_id);
   const isUnsavedNew = isNewSlide(slide.slide_id);
-  const hasInspectorAttention = sections.some((section) => section.attention);
   // Chưa tải xong estimate thì vẫn hiện, để ô đang gõ không biến mất.
   const aiImages = estimate?.image_generation_enabled !== false;
   const atMaxSlides =
     estimate !== null && slides.length >= estimate.max_deck_slides;
   const needsReviewUnchecked =
     slide.grounding_status === "needs_review" && !slide.teacher_reviewed;
-  const hiddenText = getHiddenTextGroups(slide).length > 0;
+  const hiddenParts = getHiddenParts(slide);
+  const hasInspectorAttention = hiddenParts.length > 0 || needsReviewUnchecked;
+  const canRevert = canRevertLayout(slide, lastLayoutChange);
   // Xét cả bản chiếu lẫn bản video có phụ đề. Khung chờ hình chỉ hiện khi soạn nên không tính.
   const tooDense = [false, true].some(
     (reserveSubtitleSpace) =>
@@ -238,19 +317,23 @@ export function SlideStudio({
   );
 
   const missingKey = missingOutputs.join("\0");
+  const hiddenKey = `${slide.slide_id}:${hiddenParts.join(",")}`;
   const dismissed = new Set<SlideBannerKind>();
   if (dismissedOutdated) dismissed.add("slides_outdated");
   if (dismissedMissingKey !== null && dismissedMissingKey === missingKey) {
     dismissed.add("missing_outputs");
   }
   if (actionError !== null && dismissedError === actionError) dismissed.add("action_error");
+  if (dismissedHiddenKey !== null && dismissedHiddenKey === hiddenKey) {
+    dismissed.add("hidden_parts");
+  }
   const banner = resolveSlideBanner({
     hasConflict,
     saveError,
     actionError,
     deckLocked: locked,
     slideLocked: currentLocked,
-    hiddenText,
+    hiddenParts: hiddenParts.length > 0,
     needsReview: needsReviewUnchecked,
     tooDense,
     slidesOutdated,
@@ -260,6 +343,7 @@ export function SlideStudio({
 
   function dismissBanner() {
     if (banner?.kind === "action_error") setDismissedError(actionError);
+    else if (banner?.kind === "hidden_parts") setDismissedHiddenKey(hiddenKey);
     else if (banner?.kind === "slides_outdated") setDismissedOutdated(true);
     else if (banner?.kind === "missing_outputs") setDismissedMissingKey(missingKey);
   }
@@ -293,8 +377,13 @@ export function SlideStudio({
     }
   }
 
+  function changeDeck(next: SlideDeckSpec) {
+    setDeletedToast(null);
+    onDeckChange(next);
+  }
+
   function updateSlide(patch: Partial<SlideSpec>) {
-    onDeckChange({
+    changeDeck({
       ...deck,
       slides: slides.map((s, idx) => (idx === safeIdx ? { ...s, ...patch } : s)),
     });
@@ -309,14 +398,47 @@ export function SlideStudio({
     setTextFocus({ path: added.path, caret: "all" });
   }
 
-  function openInspectorSection(section: InspectorSection) {
-    setRequestedSection(section);
+  function openInspectorTarget(next: SlideTarget) {
+    setRequestedTarget(next);
     if (window.matchMedia("(max-width: 1023px)").matches) setDrawerOpen(true);
     else setSettingsRequest((count) => count + 1);
   }
 
+  function handleSwitchLayout(layout: SlideLayout) {
+    if (layout === slide.layout) return;
+    const change = switchSlideLayout(slide, layout);
+    setLastLayoutChange(change);
+    updateSlide(change.after);
+  }
+
+  function handleRevertLayout() {
+    if (!lastLayoutChange || !canRevert) return;
+    updateSlide(lastLayoutChange.before);
+    setLastLayoutChange(null);
+  }
+
+  function handleAddElement(type: SlideElementType) {
+    const nextElements = [...(slide.elements ?? []), newElement(type)];
+    updateSlide({ elements: nextElements });
+    setPickerOpen(false);
+    openInspectorTarget({ kind: "element", index: nextElements.length - 1 });
+  }
+
+  function handleRemoveElement(index: number) {
+    const nextElements = (slide.elements ?? []).filter((_, i) => i !== index);
+    setRequestedTarget({ kind: "slide" });
+    setDeletedToast({
+      slideId: slide.slide_id,
+      elementsJson: JSON.stringify(nextElements),
+    });
+    onDeckChange({
+      ...deck,
+      slides: slides.map((s, idx) => (idx === safeIdx ? { ...s, elements: nextElements } : s)),
+    });
+  }
+
   function applyDeckAction(result: DeckActionResult) {
-    onDeckChange(result.deck);
+    changeDeck(result.deck);
     setSelection({
       id: result.deck.slides[result.index]?.slide_id ?? null,
       idx: result.index,
@@ -379,7 +501,8 @@ export function SlideStudio({
     },
   ];
 
-  const hasElementsSection = sections.some((section) => section.id === "elements");
+  const elementsHidden = HIDDEN_ELEMENT_LAYOUTS.has(slide.layout);
+  const atMaxElements = (slide.elements?.length ?? 0) >= MAX_SLIDE_ELEMENTS;
   const addMenuItems: ActionMenuItem[] = [
     ...getAddableParts(slide).map((part) => ({
       label: ADDABLE_PART_LABELS[part],
@@ -389,27 +512,19 @@ export function SlideStudio({
     {
       label: "Hình ảnh",
       disabled: currentLocked,
-      onSelect: () => openInspectorSection("image"),
+      onSelect: () => openInspectorTarget({ kind: "image" }),
     },
-    ...(hasElementsSection
+    ...(!elementsHidden
       ? [
           {
             label: "Khối chuyên môn",
-            disabled: currentLocked,
-            onSelect: () => openInspectorSection("elements"),
+            hint: atMaxElements ? `Đã đủ ${MAX_SLIDE_ELEMENTS} khối.` : undefined,
+            disabled: currentLocked || atMaxElements,
+            onSelect: () => setPickerOpen(true),
           },
         ]
       : []),
   ];
-
-  const layoutMenuItems: ActionMenuItem[] = (
-    Object.entries(SLIDE_LAYOUT_META) as [SlideLayout, { label: string }][]
-  ).map(([key, meta]) => ({
-    label: meta.label,
-    checked: slide.layout === key,
-    disabled: currentLocked,
-    onSelect: () => updateSlide({ layout: key }),
-  }));
 
   const canBatchImages = aiImages && emptyFrames(slides, isSlideLocked).length >= 2;
   const moreMenuItems: ActionMenuItem[] = [
@@ -450,13 +565,32 @@ export function SlideStudio({
   ];
 
   const preview = (
-    // Bấm vào hình thì mở mục Hình ảnh ở cột phải; bàn phím dùng thẳng mục đó.
     <div
-      className="[&_[data-slide-image]]:cursor-pointer"
+      ref={previewRef}
+      className={[
+        "[&_[data-slide-image]]:cursor-pointer [&_[data-slide-image]]:rounded-[6px] [&_[data-slide-image]]:outline-[#0ea5e9] [&_[data-slide-image]]:outline-offset-[6px]",
+        "[&_[data-slide-image]:not([data-selected]):hover]:outline-3 [&_[data-slide-image]:not([data-selected]):hover]:outline-dashed",
+        "[&_[data-slide-image][data-selected]]:outline-4 [&_[data-slide-image][data-selected]]:outline-solid",
+        "[&_[data-slide-element]>*]:cursor-pointer [&_[data-slide-element]>*]:rounded-[6px] [&_[data-slide-element]>*]:outline-[#0ea5e9] [&_[data-slide-element]>*]:outline-offset-[6px]",
+        "[&_[data-slide-element]:not([data-selected])>*:hover]:outline-3 [&_[data-slide-element]:not([data-selected])>*:hover]:outline-dashed",
+        "[&_[data-slide-element][data-selected]>*]:outline-4 [&_[data-slide-element][data-selected]>*]:outline-solid",
+      ].join(" ")}
       onClick={(event) => {
-        if ((event.target as HTMLElement).closest("[data-slide-image]")) {
-          openInspectorSection("image");
+        const node = event.target as HTMLElement;
+        if (node.closest("[data-slide-image]")) {
+          openInspectorTarget({ kind: "image" });
+          return;
         }
+        const elementHost = node.closest<HTMLElement>("[data-slide-element]");
+        if (elementHost) {
+          const index = Number(elementHost.dataset.slideElement);
+          if (Number.isInteger(index)) {
+            setRequestedTarget({ kind: "element", index });
+          }
+          return;
+        }
+        if (node.closest("[data-slide-text]")) return;
+        setRequestedTarget({ kind: "slide" });
       }}
     >
       <ResponsiveSlideViewport
@@ -499,44 +633,35 @@ export function SlideStudio({
             open={drawerOpen}
             title="Chỉnh sửa slide"
             triggerRef={drawerTriggerRef}
-            escapeDisabled={libraryOpen}
+            escapeDisabled={libraryOpen || pickerOpen}
             onClose={() => setDrawerOpen(false)}
           >
             <div className="min-w-0 space-y-3.5">
-              <div
-                role="tablist"
-                aria-label="Phần chỉnh sửa slide"
-                className="-mt-1 flex flex-wrap gap-x-3 border-b border-border"
-              >
-                {sections.map((section) => {
-                  const isActive = section.id === activeSection;
-                  return (
-                    <button
-                      key={section.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={isActive}
-                      onClick={() => setRequestedSection(section.id)}
-                      className={`-mb-px inline-flex cursor-pointer items-center gap-1.5 border-b-2 py-2 text-[13px] ${
-                        isActive
-                          ? "border-brand-text font-semibold text-fg"
-                          : "border-transparent font-medium text-fg-muted hover:text-fg"
-                      }`}
-                    >
-                      <span>{section.label}</span>
-                      {section.attention && (
-                        <>
-                          <span
-                            className="inline-block h-2 w-2 rounded-full bg-warning"
-                            aria-hidden="true"
-                          />
-                          <span className="sr-only"> (cần chú ý)</span>
-                        </>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
+              {target.kind !== "slide" && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setRequestedTarget({ kind: "slide" })}
+                  className="-ml-2"
+                >
+                  <svg
+                    className="h-3.5 w-3.5 shrink-0"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M10 3.5 5.5 8 10 12.5"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                  Về phần chung của slide
+                </Button>
+              )}
 
               {currentLocked && !locked && (
                 <p className="text-xs text-fg-muted">
@@ -545,83 +670,64 @@ export function SlideStudio({
               )}
 
               <fieldset disabled={currentLocked} className="min-w-0 space-y-3.5">
-                {activeSection === "content" && (
+                {target.kind === "slide" && (
                   <SlideFields
+                    lectureId={lectureId}
                     slide={slide}
                     themeName={deck.theme.name}
                     themeDisabled={locked}
+                    sourcesOpenRequest={sourcesOpenRequest}
                     onChange={updateSlide}
                     onThemeChange={(name) =>
-                      onDeckChange({ ...deck, theme: resolveSlideTheme(name) })
+                      changeDeck({ ...deck, theme: resolveSlideTheme(name) })
                     }
+                    onSelectTarget={setRequestedTarget}
                   />
                 )}
 
-                {activeSection === "image" && (
-                  <SlideImageBox
-                    slide={slide}
-                    costPerImage={estimate?.image_cost_per_slide ?? null}
-                    aiImages={aiImages}
-                    disabled={busy || currentLocked || isUnsavedNew}
-                    hintDisabled={currentLocked}
-                    aiDisabled={aiBusy || isUnsavedNew}
-                    creating={creatingImages}
-                    unsavedNew={isUnsavedNew}
-                    warnAiFigure={warnAiFigure}
-                    onHintChange={(text) =>
-                      onDeckChange({
-                        ...deck,
-                        slides: slides.map((s, idx) =>
-                          idx === safeIdx ? withHint(s, text) : s
+                {target.kind === "image" && (
+                  <>
+                    <h3 className="text-sm font-semibold text-fg">Hình ảnh</h3>
+                    <SlideImageBox
+                      slide={slide}
+                      costPerImage={estimate?.image_cost_per_slide ?? null}
+                      aiImages={aiImages}
+                      disabled={busy || currentLocked || isUnsavedNew}
+                      hintDisabled={currentLocked}
+                      aiDisabled={aiBusy || isUnsavedNew}
+                      creating={creatingImages}
+                      unsavedNew={isUnsavedNew}
+                      warnAiFigure={warnAiFigure}
+                      onHintChange={(text) =>
+                        changeDeck({
+                          ...deck,
+                          slides: slides.map((s, idx) =>
+                            idx === safeIdx ? withHint(s, text) : s
+                          ),
+                        })
+                      }
+                      onCreate={() => onCreateImages([slide.slide_id])}
+                      onOpenLibrary={() => setLibraryOpen(true)}
+                      onAttach={(file) => onAttachImage(slide.slide_id, file)}
+                      onRemove={confirmRemoveImage}
+                      onUpdateFigure={(figure) => onUpdateFigure(slide.slide_id, figure)}
+                    />
+                  </>
+                )}
+
+                {target.kind === "element" && (
+                  <ElementPanel
+                    elements={slide.elements ?? []}
+                    index={target.index}
+                    onChange={(nextElement) =>
+                      updateSlide({
+                        elements: (slide.elements ?? []).map((el, i) =>
+                          i === target.index ? nextElement : el
                         ),
                       })
                     }
-                    onCreate={() => onCreateImages([slide.slide_id])}
-                    onOpenLibrary={() => setLibraryOpen(true)}
-                    onAttach={(file) => onAttachImage(slide.slide_id, file)}
-                    onRemove={confirmRemoveImage}
-                    onUpdateFigure={(figure) => onUpdateFigure(slide.slide_id, figure)}
+                    onRemove={() => handleRemoveElement(target.index)}
                   />
-                )}
-
-                {activeSection === "elements" && (
-                  <ElementsEditor
-                    layout={slide.layout}
-                    elements={slide.elements ?? []}
-                    onChange={(elements) => updateSlide({ elements })}
-                  />
-                )}
-
-                {activeSection === "sources" && (
-                  <div className="space-y-3">
-                    <GroundingPanel
-                      key={`${slide.slide_id}:${(slide.source_section_ids ?? []).join(",")}`}
-                      lectureId={lectureId}
-                      slideId={slide.slide_id}
-                      trust={slide}
-                      onMarkReviewed={() => updateSlide({ teacher_reviewed: true })}
-                    />
-                    {slide.grounding_status === "needs_review" && slide.teacher_reviewed && (
-                      <p className="text-xs text-fg-muted">
-                        Bạn đã xác nhận kiểm tra slide này.
-                      </p>
-                    )}
-                    {slide.grounding_status === "grounded" && (
-                      <p className="text-xs text-fg-muted">
-                        Nội dung slide đã được đối chiếu với tài liệu nguồn.
-                      </p>
-                    )}
-                    {(slide.source_citations?.length ?? 0) > 0 && (
-                      <div className="space-y-1.5 rounded-xl border border-border bg-canvas-subtle p-3">
-                        <p className="text-xs font-medium text-fg">Trích dẫn nguồn</p>
-                        <ul className="list-disc space-y-1 pl-4 text-xs text-fg-muted">
-                          {slide.source_citations.map((citation, idx) => (
-                            <li key={`${citation}-${idx}`}>{citation}</li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-                  </div>
                 )}
               </fieldset>
             </div>
@@ -632,14 +738,20 @@ export function SlideStudio({
           banner={banner}
           saveError={saveError}
           actionError={actionError}
+          hiddenParts={hiddenParts}
+          canRevertLayout={canRevert}
           missingOutputs={missingOutputs}
           deckLocked={locked}
           currentLocked={currentLocked}
           onKeepMine={onKeepMine}
           onDiscardConflicted={onDiscardConflicted}
           onSave={onSave}
-          onOpenHiddenText={() => openInspectorSection("content")}
-          onOpenSources={() => openInspectorSection("sources")}
+          onRevertLayout={handleRevertLayout}
+          onOpenHiddenParts={() => openInspectorTarget({ kind: "slide" })}
+          onOpenSources={() => {
+            setSourcesOpenRequest((count) => count + 1);
+            openInspectorTarget({ kind: "slide" });
+          }}
           onMarkReviewed={() => updateSlide({ teacher_reviewed: true })}
           onOpenOutline={onOpenOutline}
           onDismiss={dismissBanner}
@@ -649,11 +761,18 @@ export function SlideStudio({
           <div
             role="group"
             aria-label="Công cụ sửa slide"
-            className="flex flex-wrap items-center gap-2"
+            className="group flex min-h-8 flex-wrap items-center gap-2"
           >
-            <ActionMenu label="Thêm" items={addMenuItems} />
-            <ActionMenu label="Bố cục" items={layoutMenuItems} />
-            <ActionMenu label="Khác" align="right" items={moreMenuItems} />
+            <div className="flex flex-wrap items-center gap-2 group-has-[[role=toolbar]]:hidden">
+              <ActionMenu label="Thêm" items={addMenuItems} />
+              <LayoutMenu
+                value={slide.layout}
+                disabled={currentLocked}
+                onSelect={handleSwitchLayout}
+              />
+              <ActionMenu label="Khác" align="right" items={moreMenuItems} />
+            </div>
+            <div ref={setToolsSlot} className="contents" />
           </div>
           <span
             role="status"
@@ -683,6 +802,8 @@ export function SlideStudio({
                 onChange={updateSlide}
                 focus={textFocus}
                 onFocusHandled={clearTextFocus}
+                toolsSlot={toolsSlot}
+                onActiveChange={handleActiveTextChange}
               >
                 {preview}
               </SlideTextEditing>
@@ -715,6 +836,13 @@ export function SlideStudio({
           onChange={(speaker_notes) => updateSlide({ speaker_notes })}
         />
       </EditorColumns>
+
+      <ElementPicker
+        open={pickerOpen}
+        suggested={suggestedElements}
+        onPick={handleAddElement}
+        onClose={() => setPickerOpen(false)}
+      />
 
       <ImageBatchDialog
         open={batchDialogOpen}
@@ -750,6 +878,18 @@ export function SlideStudio({
         }}
         onClose={() => setLibraryOpen(false)}
       />
+
+      {showDeletedToast && (
+        <Toast
+          message="Đã xóa khối"
+          actionLabel="Hoàn tác"
+          onAction={() => {
+            setDeletedToast(null);
+            onUndo();
+          }}
+          onClose={() => setDeletedToast(null)}
+        />
+      )}
     </>
   );
 }

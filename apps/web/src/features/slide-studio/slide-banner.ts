@@ -6,7 +6,7 @@ export type SlideBannerKind =
   | "action_error"
   | "deck_locked"
   | "slide_locked"
-  | "hidden_text"
+  | "hidden_parts"
   | "needs_review"
   | "too_dense"
   | "slides_outdated"
@@ -18,7 +18,7 @@ export interface SlideBannerState {
   actionError: string | null;
   deckLocked: boolean;
   slideLocked: boolean;
-  hiddenText: boolean;
+  hiddenParts: boolean;
   needsReview: boolean;
   tooDense: boolean;
   slidesOutdated: boolean;
@@ -33,6 +33,7 @@ export interface ResolvedSlideBanner {
 
 const DISMISSIBLE = new Set<SlideBannerKind>([
   "action_error",
+  "hidden_parts",
   "slides_outdated",
   "missing_outputs",
 ]);
@@ -44,7 +45,7 @@ export function resolveSlideBanner(state: SlideBannerState): ResolvedSlideBanner
     ["action_error", Boolean(state.actionError)],
     ["deck_locked", state.deckLocked],
     ["slide_locked", state.slideLocked],
-    ["hidden_text", state.hiddenText],
+    ["hidden_parts", state.hiddenParts],
     ["needs_review", state.needsReview],
     ["too_dense", state.tooDense],
     ["slides_outdated", state.slidesOutdated],

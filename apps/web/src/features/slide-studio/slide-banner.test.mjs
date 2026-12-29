@@ -10,7 +10,7 @@ const calm = {
   actionError: null,
   deckLocked: false,
   slideLocked: false,
-  hiddenText: false,
+  hiddenParts: false,
   needsReview: false,
   tooDense: false,
   slidesOutdated: false,
@@ -26,7 +26,7 @@ const ORDER = [
   ["action_error", { actionError: "Hết credit" }],
   ["deck_locked", { deckLocked: true }],
   ["slide_locked", { slideLocked: true }],
-  ["hidden_text", { hiddenText: true }],
+  ["hidden_parts", { hiddenParts: true }],
   ["needs_review", { needsReview: true }],
   ["too_dense", { tooDense: true }],
   ["slides_outdated", { slidesOutdated: true }],
@@ -43,10 +43,10 @@ test("mỗi lúc chỉ một thông báo, việc gấp hơn đứng trước", (
   });
 });
 
-test("chỉ lỗi thao tác và hai thông báo về cả bộ slide đóng được, đóng rồi thì tới thông báo sau", () => {
+test("lỗi thao tác, phần bị ẩn và hai thông báo về cả bộ slide đóng được, đóng rồi thì tới thông báo sau", () => {
   for (const [name, fields] of ORDER) {
     const banner = resolveSlideBanner({ ...calm, ...fields });
-    assert.equal(banner.dismissible, ["action_error", "slides_outdated", "missing_outputs"].includes(name), name);
+    assert.equal(banner.dismissible, ["action_error", "hidden_parts", "slides_outdated", "missing_outputs"].includes(name), name);
     const closed = { ...fields, dismissed: new Set([name]) };
     assert.equal(kind(closed), banner.dismissible ? null : name);
   }
