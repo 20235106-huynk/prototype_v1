@@ -2,24 +2,90 @@
 
 /** Cột hình thu nhỏ bên trái (dải ngang trên màn hình hẹp), hỗ trợ kéo thả và bàn phím. */
 import React, { useLayoutEffect, useRef, useState } from "react";
-import type { SlideSpec } from "@lecture/design-system";
+import {
+  ResponsiveSlideViewport,
+  type SlideCanvasProps,
+  type SlideDeckSpec,
+  type SlideSpec,
+} from "@lecture/design-system";
 
 type FocusControl = "select" | "up" | "down";
 
+type SlideThumbnailDeck = Pick<
+  SlideDeckSpec,
+  "deck_title" | "pedagogical_framework" | "theme" | "background_motif"
+>;
+
+interface SlideThumbnailPreviewProps {
+  slide: SlideSpec;
+  deck: SlideThumbnailDeck;
+  totalSlides: number;
+  showCitations: boolean;
+  renderImage?: SlideCanvasProps["renderImage"];
+  renderFormulaHtml?: SlideCanvasProps["renderFormulaHtml"];
+}
+
+/** Chỉ vẽ lại hình thu nhỏ khi dữ liệu hiển thị của chính slide đó thay đổi. */
+function areThumbnailPreviewPropsEqual(
+  prev: SlideThumbnailPreviewProps,
+  next: SlideThumbnailPreviewProps,
+): boolean {
+  return (
+    prev.slide === next.slide &&
+    prev.deck.theme === next.deck.theme &&
+    prev.deck.deck_title === next.deck.deck_title &&
+    prev.deck.pedagogical_framework === next.deck.pedagogical_framework &&
+    prev.deck.background_motif === next.deck.background_motif &&
+    prev.totalSlides === next.totalSlides &&
+    prev.showCitations === next.showCitations &&
+    prev.renderImage === next.renderImage &&
+    prev.renderFormulaHtml === next.renderFormulaHtml
+  );
+}
+
+const SlideThumbnailPreview = React.memo(function SlideThumbnailPreview({
+  slide,
+  deck,
+  totalSlides,
+  showCitations,
+  renderImage,
+  renderFormulaHtml,
+}: SlideThumbnailPreviewProps): React.JSX.Element {
+  return (
+    <ResponsiveSlideViewport
+      slide={slide}
+      deck={deck}
+      totalSlides={totalSlides}
+      showCitations={showCitations}
+      renderImage={renderImage}
+      renderFormulaHtml={renderFormulaHtml}
+      className="border border-border/70"
+    />
+  );
+}, areThumbnailPreviewPropsEqual);
+
 export interface SlideThumbnailsProps {
   slides: SlideSpec[];
+  deck: SlideThumbnailDeck;
   selectedIndex: number;
   locked: boolean;
   isSlideLocked: (slideId: string) => boolean;
+  showCitations: boolean;
+  renderImage?: SlideCanvasProps["renderImage"];
+  renderFormulaHtml?: SlideCanvasProps["renderFormulaHtml"];
   onSelect: (slideId: string, index: number) => void;
   onMoveTo: (fromIndex: number, toIndex: number) => void;
 }
 
 export function SlideThumbnails({
   slides,
+  deck,
   selectedIndex,
   locked,
   isSlideLocked,
+  showCitations,
+  renderImage,
+  renderFormulaHtml,
   onSelect,
   onMoveTo,
 }: SlideThumbnailsProps): React.JSX.Element {
@@ -144,27 +210,44 @@ export function SlideThumbnails({
                 dragIndex === idx ? "opacity-60" : ""
               }`}
             >
-              <button
-                ref={setControlRef(s.slide_id, "select")}
-                type="button"
-                aria-current={isSelected ? "true" : undefined}
-                onClick={() => onSelect(s.slide_id, idx)}
-                onKeyDown={(e) => handleKeyDown(e, idx)}
-                className="min-w-0 flex-1 cursor-pointer rounded-t-xl px-2.5 py-2 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-              >
-                <span
-                  className={`block truncate text-xs font-semibold ${
-                    isSelected ? "text-brand-text" : "text-fg"
-                  }`}
+              <div className="relative flex flex-1 flex-col">
+                <div
+                  data-slide-thumbnail={s.slide_id}
+                  aria-hidden="true"
+                  inert
+                  className="pointer-events-none select-none p-1.5 pb-0"
                 >
-                  Slide {s.slide_number}
-                  {slideLocked && " · đang xử lý"}
-                  {needsReview && " · cần kiểm tra"}
-                </span>
-                <span className="mt-0.5 block truncate text-[11px] text-fg-muted">
-                  {s.title || "Chưa có tiêu đề"}
-                </span>
-              </button>
+                  <SlideThumbnailPreview
+                    slide={s}
+                    deck={deck}
+                    totalSlides={slides.length}
+                    showCitations={showCitations}
+                    renderImage={renderImage}
+                    renderFormulaHtml={renderFormulaHtml}
+                  />
+                </div>
+                <button
+                  ref={setControlRef(s.slide_id, "select")}
+                  type="button"
+                  aria-current={isSelected ? "true" : undefined}
+                  onClick={() => onSelect(s.slide_id, idx)}
+                  onKeyDown={(e) => handleKeyDown(e, idx)}
+                  className="min-w-0 flex-1 cursor-pointer rounded-t-xl px-2.5 py-2 text-left before:absolute before:inset-0 before:content-[''] focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                >
+                  <span
+                    className={`block truncate text-xs font-semibold ${
+                      isSelected ? "text-brand-text" : "text-fg"
+                    }`}
+                  >
+                    Slide {s.slide_number}
+                    {slideLocked && " · đang xử lý"}
+                    {needsReview && " · cần kiểm tra"}
+                  </span>
+                  <span className="mt-0.5 block truncate text-[11px] text-fg-muted">
+                    {s.title || "Chưa có tiêu đề"}
+                  </span>
+                </button>
+              </div>
               <div className="flex items-center justify-end gap-1 border-t border-border/60 px-1.5 py-1">
                 <button
                   ref={setControlRef(s.slide_id, "up")}
