@@ -26,10 +26,14 @@ export function OutlineStep({
   state,
   lecture,
   draft,
+  onBackToSlides,
+  onSlidesStarted,
 }: {
   state: LectureState;
   lecture: Lecture;
   draft: OutlineDraft;
+  onBackToSlides?: () => void;
+  onSlidesStarted?: () => void;
 }) {
   const { token, refreshUser } = useAuth();
   const { sections } = draft;
@@ -83,11 +87,19 @@ export function OutlineStep({
       await createSlides(token, lecture.id);
       await state.reload();
       refreshUser();
+      onSlidesStarted?.();
     });
   };
 
   return (
     <div className="space-y-3">
+      {lecture.deck && onBackToSlides && (
+        <div className="flex justify-end">
+          <Button type="button" variant="secondary" size="sm" onClick={onBackToSlides}>
+            Quay lại slide
+          </Button>
+        </div>
+      )}
       {error && <Alert variant="danger">{error}</Alert>}
       {lecture.outline_outdated && (
         <Alert variant="warning">

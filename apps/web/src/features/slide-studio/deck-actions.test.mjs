@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { addSlide, duplicateSlide, isNewSlide, moveSlide, removeSlide } from "./deck-actions.ts";
+import * as deckActions from "./deck-actions.ts";
 import { toSaveDeckPayload } from "./save-payload.ts";
 
 const slide = (id, number, fields = {}) => ({
@@ -118,4 +119,72 @@ test("lúc lưu, slide mới gửi mã trống để máy chủ cấp", () => {
     payload.slides.map((s) => s.slide_id),
     ["s1", null, "s2", "s3"]
   );
+});
+
+test("moveSlideTo kéo slide tới vị trí bất kỳ (tiến và lùi) và đánh lại số trang", () => {
+  const four = {
+    ...deck(),
+    slides: [slide("s1", 1), slide("s2", 2), slide("s3", 3), slide("s4", 4)],
+  };
+
+  const forward = deckActions.moveSlideTo(four, 0, 2);
+  assert.deepEqual(ids(forward), ["s2", "s3", "s1", "s4"]);
+  assert.deepEqual(numbers(forward), [1, 2, 3, 4]);
+  assert.equal(forward.index, 2);
+
+  const backward = deckActions.moveSlideTo(four, 3, 1);
+  assert.deepEqual(ids(backward), ["s1", "s4", "s2", "s3"]);
+  assert.deepEqual(numbers(backward), [1, 2, 3, 4]);
+  assert.equal(backward.index, 1);
+
+  const toStart = deckActions.moveSlideTo(four, 3, 0);
+  assert.deepEqual(ids(toStart), ["s4", "s1", "s2", "s3"]);
+  assert.equal(toStart.index, 0);
+
+  const toEnd = deckActions.moveSlideTo(four, 0, 3);
+  assert.deepEqual(ids(toEnd), ["s2", "s3", "s4", "s1"]);
+  assert.equal(toEnd.index, 3);
+});
+
+test("moveSlideTo giữ nguyên khi cùng vị trí, ngoài phạm vi hoặc bộ 1 slide", () => {
+  const source = deck();
+  const same = deckActions.moveSlideTo(source, 1, 1);
+  assert.deepEqual(ids(same), ["s1", "s2", "s3"]);
+  assert.equal(same.index, 1);
+
+  for (const [from, to] of [
+    [-1, 1],
+    [3, 1],
+    [1, -1],
+    [1, 3],
+    [0.5, 2],
+    [0, Number.NaN],
+  ]) {
+    const res = deckActions.moveSlideTo(source, from, to);
+    assert.deepEqual(ids(res), ["s1", "s2", "s3"], `${from}->${to}`);
+    assert.equal(res.index, from, `${from}->${to}`);
+  }
+
+  const only = { ...deck(), slides: [slide("s1", 1)] };
+  const stay = deckActions.moveSlideTo(only, 0, 0);
+  assert.deepEqual(ids(stay), ["s1"]);
+  assert.equal(stay.index, 0);
+});
+
+test("moveSlideTo không sửa tham số và giữ nguyên trường cũ của slide", () => {
+  const source = {
+    ...deck(),
+    slides: [
+      slide("s1", 1, { figure: { kind: "graph" }, previous_slide: { title: "Bản cũ" } }),
+      slide("s2", 2, { elements: [{ type: "key_takeaways", items: ["Ý"] }] }),
+      slide("s3", 3),
+    ],
+  };
+  const before = JSON.stringify(source);
+
+  const moved = deckActions.moveSlideTo(source, 0, 2);
+  assert.equal(JSON.stringify(source), before);
+  assert.deepEqual(moved.deck.slides[2].figure, { kind: "graph" });
+  assert.deepEqual(moved.deck.slides[2].previous_slide, { title: "Bản cũ" });
+  assert.deepEqual(moved.deck.slides[0].elements, [{ type: "key_takeaways", items: ["Ý"] }]);
 });

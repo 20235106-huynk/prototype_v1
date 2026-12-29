@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import React, { useEffect, useState } from "react";
 import type { Lecture, Material } from "@lecture/design-system";
 import { useCostConfirm } from "@/features/cost-confirm/use-cost-confirm";
+import { screenPath } from "@/features/lecture-workspace/screens";
 import { usePacks } from "@/features/subject-packs/use-packs";
 import { ApiError, getEstimate, proposeOutline, quickCreate } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -35,7 +36,7 @@ export function NewLecture() {
   /** ID tài liệu vừa đọc lỗi khi giáo viên bấm bước tiếp: nhắc bấm Đọc lại phía trên. */
   const [failedMaterialId, setFailedMaterialId] = useState<string | null>(null);
 
-  const open = (lecture: Lecture) => router.push(`/lectures/${lecture.id}`);
+  const open = (lecture: Lecture) => router.push(screenPath(lecture.id, "slides"));
 
   /**
    * Lưu bài và đọc nốt các trang đã chọn. Trả null thì dừng lại, trong bốn trường hợp:
@@ -99,8 +100,8 @@ export function NewLecture() {
   const submitManual = (resumed = false) =>
     run(async () => {
       const lecture = await prepare("manual", resumed);
-      // Mở thẳng bước Dàn ý để giáo viên tự viết ngay, thay vì quay lại bước Chuẩn bị.
-      if (lecture) router.push(`/lectures/${lecture.id}?step=outline`);
+      // Mở thẳng màn hình Slide (hiện dàn ý khi chưa có slide) để giáo viên tự viết ngay.
+      if (lecture) router.push(screenPath(lecture.id, "slides"));
     });
 
   const submitQuick = (resumed = false) =>

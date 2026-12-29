@@ -1,8 +1,9 @@
 "use client";
 
-/** Bước Chuẩn bị của một bài đã tạo: xem và sửa thông tin tiết dạy. */
+/** Màn hình Tài liệu của một bài đã tạo: tài liệu, khoảng trang, thông tin tiết dạy và nút đi tiếp. */
 import React, { useEffect, useRef, useState } from "react";
-import type { Lecture, Material } from "@lecture/design-system";
+import type { Lecture, LectureEstimate, Material } from "@lecture/design-system";
+import { useCostConfirm } from "@/features/cost-confirm/use-cost-confirm";
 import { CurriculumPicker } from "@/features/create-lecture/CurriculumPicker";
 import { findMaterial } from "@/features/create-lecture/find-material";
 import { LessonFields } from "@/features/create-lecture/LessonFields";
@@ -22,24 +23,40 @@ import { isVersionConflict } from "@/features/create-lecture/use-draft";
 import { useMaterialUpload } from "@/features/create-lecture/use-material-upload";
 import { useRememberedPages } from "@/features/create-lecture/use-remembered-pages";
 import { usePacks } from "@/features/subject-packs/use-packs";
-import { errorMessage, updateLecture } from "@/lib/api";
+import {
+  ApiError,
+  errorMessage,
+  getEstimate,
+  proposeOutline,
+  quickCreate,
+  updateLecture,
+} from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useAction } from "@/lib/use-action";
 import { Alert, Button, Card, CardContent } from "@/ui";
+import type { SlideView } from "./screens";
 import type { LectureState } from "./use-lecture";
 import type { LessonDraftState } from "./use-lesson-draft";
 import { writingWholeLecture } from "./writing";
+
+function outlineCostText(estimate: LectureEstimate): string {
+  const left = estimate.daily_free_remaining.outline_runs;
+  if (left > 0) return `còn ${left} lượt miễn phí hôm nay`;
+  return `${estimate.outline_cost} credit`;
+}
 
 export function PrepareStep({
   state,
   lecture,
   draft,
+  onOpenSlides,
 }: {
   state: LectureState;
   lecture: Lecture;
   draft: LessonDraftState;
+  onOpenSlides?: (view: SlideView) => void;
 }) {
-  const { token } = useAuth();
+  const { token, refreshUser } = useAuth();
   const { packs } = usePacks();
   const { values } = draft;
   const [material, setMaterial] = useState<Material | null>(null);
@@ -57,6 +74,7 @@ export function PrepareStep({
   /** Giáo viên đã chọn tài liệu hoặc khoảng trang khác mà chưa lưu: kết quả tải từ máy chủ không được đè lên. */
   const sourceChosen = useRef(false);
   const { busy, error, run } = useAction();
+  const { runPaid, costDialog } = useCostConfirm();
   const locked = writingWholeLecture(lecture);
 
   useEffect(() => {
@@ -144,8 +162,9 @@ export function PrepareStep({
    * Gọi đọc trang trước rồi mới đổi nguồn. Máy chủ còn đang đọc nền thì vẫn lưu nguồn ngay, để rời
    * trang không mất lựa chọn; dàn ý không chạy được cho tới khi đọc xong.
    */
-  const saveSource = async (source: Material, contentVersion: number) => {
-    setMaterial(await readChosenPages(token, source, pages));
+  const saveSource = async (source: Material, contentVersion: number): Promise<Material> => {
+    const read = await readChosenPages(token, source, pages);
+    setMaterial(read);
     // Đổi sang tài liệu không chia trang thì máy chủ tự xóa khoảng trang cũ.
     const range = paged
       ? { source_page_start: pages.pageStart, source_page_end: pages.pageEnd }
@@ -157,52 +176,127 @@ export function PrepareStep({
     });
     sourceChosen.current = false;
     state.setLecture(updated);
+    return read;
   };
 
-  const save = () =>
-    run(async () => {
-      try {
+  const persistLessonAndSource = async (options?: {
+    alwaysSaveLesson?: boolean;
+    requireReady?: boolean;
+  }) => {
+    const alwaysSaveLesson = options?.alwaysSaveLesson ?? false;
+    const requireReady = options?.requireReady ?? false;
+    try {
+      let saved = lecture;
+      if (alwaysSaveLesson || draft.edited || sourceChosen.current) {
         const result = await saveLesson(
           token,
           { ...lecture, content_version: draft.version },
           lessonToPayload(values)
         );
-        const saved = result.lecture;
+        saved = result.lecture;
         setLostItemId(result.lostItemId);
         state.setLecture(saved);
-        const rangeChanged =
-          paged &&
-          (pages.pageStart !== saved.source_page_start ||
-            pages.pageEnd !== saved.source_page_end);
-        const sourceChanged =
-          material !== null && (material.id !== saved.material_id || rangeChanged);
-        const needSource = material !== null && (sourceChanged || hasUnreadPages(material, pages));
-        if (!needSource) {
-          sourceChosen.current = false;
-          draft.saved();
-          return;
-        }
-        // Giữ bản nháp với mốc mới để nếu lưu nguồn lỗi thì không mất phần đang chọn.
-        draft.rebase(saved);
-        await saveSource(material, saved.content_version).catch(async (err) => {
-          if (isVersionConflict(err)) await state.reload();
-          throw new Error(
-            `Đã lưu thông tin tiết dạy, nhưng chưa lưu được tài liệu và khoảng trang: ${errorMessage(err)}`
-          );
-        });
-        draft.saved();
-      } catch (err) {
-        // Tải bản mới để hiện hai lựa chọn; phần đang sửa vẫn nằm trong bản nháp.
-        if (isVersionConflict(err)) {
-          await state.reload();
-        }
-        throw err;
       }
+      const rangeChanged =
+        paged &&
+        (pages.pageStart !== saved.source_page_start ||
+          pages.pageEnd !== saved.source_page_end);
+      const sourceChanged =
+        material !== null && (material.id !== saved.material_id || rangeChanged);
+      const needSource = material !== null && (sourceChanged || hasUnreadPages(material, pages));
+      if (!needSource) {
+        sourceChosen.current = false;
+        if (draft.edited) draft.saved();
+        return;
+      }
+      // Giữ bản nháp với mốc mới để nếu lưu nguồn lỗi thì không mất phần đang chọn.
+      if (draft.edited) draft.rebase(saved);
+      const read = await saveSource(material, saved.content_version).catch(async (err) => {
+        if (isVersionConflict(err)) await state.reload();
+        throw new Error(
+          `Đã lưu thông tin tiết dạy, nhưng chưa lưu được tài liệu và khoảng trang: ${errorMessage(err)}`
+        );
+      });
+      if (draft.edited) draft.saved();
+      if (requireReady && read.indexing_status === "processing") {
+        throw new Error(
+          "Tài liệu đang được đọc các trang bạn chọn. Bạn đợi đọc xong rồi bấm lại."
+        );
+      }
+      if (requireReady && read.indexing_status === "failed") {
+        throw new Error(
+          "Chưa đọc được tài liệu. Bạn bấm Đọc lại ở phần tài liệu rồi thử lại."
+        );
+      }
+    } catch (err) {
+      // Tải bản mới để hiện hai lựa chọn; phần đang sửa vẫn nằm trong bản nháp.
+      if (isVersionConflict(err)) {
+        await state.reload();
+      }
+      throw err;
+    }
+  };
+
+  const save = () => run(() => persistLessonAndSource({ alwaysSaveLesson: true }));
+
+  const startManualOutline = () =>
+    run(async () => {
+      if (draft.edited || sourceChosen.current) {
+        await persistLessonAndSource();
+      }
+      onOpenSlides?.("outline");
     });
+
+  const startOutline = () =>
+    run(async () => {
+      await persistLessonAndSource({ requireReady: true });
+      const agreed = await runPaid({
+        title: "Hết lượt đề xuất dàn ý miễn phí hôm nay",
+        quote: async () => (await getEstimate(token, lecture.id)).outline_cost,
+        start: async (expected_cost) => {
+          try {
+            await proposeOutline(token, lecture.id, { expected_cost });
+          } catch (err) {
+            if (!(err instanceof ApiError && err.status === 501)) throw err;
+          }
+        },
+      });
+      if (!agreed) return;
+      refreshUser();
+      await state.reload();
+      onOpenSlides?.("outline");
+    });
+
+  const startQuickCreate = () => {
+    const warning = "Cả bộ slide hiện tại sẽ được thay và tính phí lại. Bạn đồng ý?";
+    if (lecture.deck && !window.confirm(warning)) return;
+    run(async () => {
+      await persistLessonAndSource({ requireReady: true });
+      const agreed = await runPaid({
+        title: "Tạo nhanh: tự lên dàn ý và soạn slide",
+        quote: async () => (await getEstimate(token, lecture.id)).slides_cost,
+        start: () => quickCreate(token, lecture.id),
+      });
+      if (!agreed) return;
+      refreshUser();
+      await state.reload();
+      onOpenSlides?.("slides");
+    });
+  };
+
+  const aiDisabled =
+    material === null ||
+    material.indexing_status === "processing" ||
+    material.indexing_status === "failed" ||
+    rangeProblem !== null ||
+    draft.conflicted ||
+    lecture.active_run !== null ||
+    busy ||
+    uploading;
 
   return (
     <Card>
-      <CardContent className="space-y-4">
+      <CardContent className="space-y-5">
         {error && <Alert variant="danger">{error}</Alert>}
         {uploadError && <Alert variant="danger">{uploadError}</Alert>}
         {draft.conflicted && (
@@ -243,52 +337,91 @@ export function PrepareStep({
           </Alert>
         )}
         <MissingInputs items={lecture.missing_inputs} />
-        {state.estimate && (
-          <p className="text-sm text-fg-secondary">
-            Chi phí dự kiến: soạn slide {state.estimate.slides_cost} credit, làm thêm video{" "}
-            {state.estimate.video_cost} credit.
-          </p>
-        )}
-        <fieldset disabled={locked || busy} className="space-y-4">
-          <MaterialSource
-            label="Đổi tài liệu"
-            material={material}
-            uploading={uploading}
-            onFilesChange={upload}
-            onCancelUpload={uploader.cancel}
-            onChoose={chooseMaterial}
-            onMaterialUpdate={updateMaterial}
-          />
-          {paged && <PageRangePicker material={material} pages={pages} onChange={changePages} />}
-          <CurriculumPicker
-            values={values}
-            onChange={draft.change}
-            material={material}
-            pages={pages}
-            onPagesChange={changePages}
-            onLessonChange={setLesson}
-            lostItemId={lostItemId}
-          />
-          <LessonFields values={values} packs={packs} onChange={draft.change} />
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              loading={busy || uploading}
-              disabled={draft.conflicted || rangeProblem !== null}
-              onClick={save}
-            >
-              Lưu thông tin
-            </Button>
-            {draft.edited && !draft.conflicted && (
-              <Button type="button" variant="ghost" onClick={discard}>
-                Bỏ thay đổi chưa lưu
+
+        <fieldset disabled={locked || busy} className="space-y-6">
+          <div className="grid gap-6 lg:grid-cols-2">
+            <div className="space-y-4">
+              <MaterialSource
+                label="Đổi tài liệu"
+                material={material}
+                uploading={uploading}
+                onFilesChange={upload}
+                onCancelUpload={uploader.cancel}
+                onChoose={chooseMaterial}
+                onMaterialUpdate={updateMaterial}
+              />
+              {paged && (
+                <PageRangePicker material={material} pages={pages} onChange={changePages} />
+              )}
+            </div>
+            <div className="space-y-4">
+              <CurriculumPicker
+                values={values}
+                onChange={draft.change}
+                material={material}
+                pages={pages}
+                onPagesChange={changePages}
+                onLessonChange={setLesson}
+                lostItemId={lostItemId}
+              />
+              <LessonFields values={values} packs={packs} onChange={draft.change} />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-4">
+            <div className="text-sm text-fg-secondary">
+              {state.estimate ? (
+                <span>
+                  Chi phí dự kiến: lập dàn ý ({outlineCostText(state.estimate)}), soạn slide{" "}
+                  {state.estimate.slides_cost} credit, làm video {state.estimate.video_cost} credit.
+                </span>
+              ) : (
+                <span>Chi phí sẽ được xác nhận trước khi trừ credit.</span>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                loading={busy || uploading}
+                disabled={draft.conflicted || rangeProblem !== null}
+                onClick={save}
+              >
+                Lưu thông tin
               </Button>
-            )}
+              {draft.edited && !draft.conflicted && (
+                <Button type="button" variant="ghost" onClick={discard}>
+                  Bỏ thay đổi chưa lưu
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={draft.conflicted || rangeProblem !== null || busy || uploading}
+                onClick={startManualOutline}
+              >
+                Tự viết dàn ý
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={aiDisabled}
+                onClick={startQuickCreate}
+              >
+                {state.estimate ? `Tạo nhanh (${state.estimate.slides_cost} credit)` : "Tạo nhanh"}
+              </Button>
+              <Button type="button" loading={busy} disabled={aiDisabled} onClick={startOutline}>
+                Lập dàn ý
+              </Button>
+            </div>
           </div>
         </fieldset>
+
         {locked && (
           <p className="text-sm text-fg-muted">Hệ thống đang soạn, bạn chờ xong rồi sửa tiếp.</p>
         )}
+        {costDialog}
       </CardContent>
     </Card>
   );

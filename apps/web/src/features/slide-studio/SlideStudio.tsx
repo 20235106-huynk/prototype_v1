@@ -1,7 +1,7 @@
 "use client";
 
 /** Xem trước và sửa từng slide. Lưu không tốn credit và không tạo lại video. */
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   fitSlide,
   ResponsiveSlideViewport,
@@ -22,15 +22,24 @@ import {
   duplicateSlide,
   isNewSlide,
   moveSlide,
+  moveSlideTo,
   removeSlide,
   type DeckActionResult,
 } from "./deck-actions";
 import { ElementLibraryModal } from "./ElementLibraryModal";
+import { ElementsEditor } from "./ElementsEditor";
 import { GroundingPanel } from "./GroundingPanel";
 import { withHint } from "./image-requests";
 import { ImageBatchPanel } from "./ImageBatchPanel";
+import {
+  getInspectorSections,
+  resolveInspectorSection,
+  type InspectorSection,
+} from "./inspector";
+import { InspectorDrawer } from "./InspectorDrawer";
 import { SlideFields } from "./SlideFields";
 import { SlideImageBox } from "./SlideImageBox";
+import { SlideThumbnails } from "./SlideThumbnails";
 
 export function SlideStudio({
   lectureId,
@@ -109,6 +118,9 @@ export function SlideStudio({
 }) {
   const slides = deck.slides;
   const [libraryOpen, setLibraryOpen] = useState(false);
+  const [requestedSection, setRequestedSection] = useState<InspectorSection>("content");
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const drawerTriggerRef = useRef<HTMLButtonElement | null>(null);
   // Nhớ cả slide_id và vị trí để không nhảy slide khi nơi khác thêm/xóa phía trước.
   const [selection, setSelection] = useState<{ id: string | null; idx: number }>({
     id: slides[0]?.slide_id ?? null,
@@ -121,6 +133,8 @@ export function SlideStudio({
       ? foundIdx
       : Math.min(Math.max(selection.idx, 0), Math.max(slides.length - 1, 0));
   const slide = slides[safeIdx];
+  const sections = slide ? getInspectorSections(slide) : [];
+  const activeSection = slide ? resolveInspectorSection(slide, requestedSection) : "content";
 
   useEffect(() => {
     if (!slide) return;
@@ -129,9 +143,17 @@ export function SlideStudio({
     }
   }, [slide, selection.id, selection.idx, safeIdx]);
 
+  useEffect(() => {
+    if (!slide) return;
+    if (activeSection !== requestedSection) {
+      setRequestedSection(activeSection);
+    }
+  }, [slide, activeSection, requestedSection]);
+
   if (!slide) return null;
   const currentLocked = isSlideLocked(slide.slide_id);
   const isUnsavedNew = isNewSlide(slide.slide_id);
+  const hasInspectorAttention = sections.some((section) => section.attention);
   // Chưa tải xong estimate thì vẫn hiện, để ô đang gõ không biến mất.
   const aiImages = estimate?.image_generation_enabled !== false;
   const atMaxSlides =
@@ -263,142 +285,71 @@ export function SlideStudio({
         </div>
         {saveError && <Alert variant="danger">Chưa lưu được: {saveError}</Alert>}
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          {slides.map((s, idx) => (
-            <Button
-              key={s.slide_id}
-              type="button"
-              size="sm"
-              variant={idx === safeIdx ? "primary" : "secondary"}
-              onClick={() => setSelection({ id: s.slide_id, idx })}
-            >
-              Slide {s.slide_number}
-              {isSlideLocked(s.slide_id) && " · đang xử lý"}
-              {s.grounding_status === "needs_review" && !s.teacher_reviewed && " · cần kiểm tra"}
-            </Button>
-          ))}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            disabled={locked || atMaxSlides}
-            onClick={() => applyDeckAction(addSlide(deck, safeIdx))}
-          >
-            Thêm slide sau
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            title="Bản sao không kèm hình"
-            disabled={locked || atMaxSlides || needsReviewUnchecked}
-            onClick={() => applyDeckAction(duplicateSlide(deck, safeIdx))}
-          >
-            Nhân bản
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            disabled={locked || safeIdx === 0}
-            onClick={() => applyDeckAction(moveSlide(deck, safeIdx, -1))}
-          >
-            Chuyển trái
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            disabled={locked || safeIdx === slides.length - 1}
-            onClick={() => applyDeckAction(moveSlide(deck, safeIdx, 1))}
-          >
-            Chuyển phải
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            disabled={locked || slides.length <= 1 || currentLocked}
-            onClick={confirmRemoveSlide}
-          >
-            Xóa slide
-          </Button>
-          <span className="text-xs text-fg-muted">Bản sao không kèm hình.</span>
-        </div>
-        {atMaxSlides && estimate && (
-          <p className="text-xs text-fg-muted">Bài đã đủ {estimate.max_deck_slides} slide.</p>
-        )}
-        {needsReviewUnchecked && (
-          <p className="text-xs text-fg-muted">
-            Bấm Tôi đã kiểm tra trước khi nhân bản slide này.
-          </p>
-        )}
-
-        <fieldset disabled={currentLocked} className="grid gap-6 lg:grid-cols-12">
-          <div className="space-y-3 lg:col-span-7">
-            <p className="text-xs text-fg-muted">{SLIDE_LAYOUT_META[slide.layout]?.label}</p>
-            <ResponsiveSlideViewport
-              slide={slide}
-              deck={deck}
-              totalSlides={slides.length}
-              showCitations={showCitations}
-              showImagePlaceholder
-              renderImage={renderImage}
-              renderFormulaHtml={renderFormulaHtml}
-              className="border border-border shadow-elevated"
-            />
-            {tooDense && (
-              <Alert variant="warning" title="Slide nhiều chữ quá">
-                Chữ đã phải thu nhỏ nên học sinh cuối lớp khó đọc. Bạn nên rút gọn hoặc tách bớt ý
-                sang slide khác.
-              </Alert>
-            )}
-            <SlideImageBox
-              slide={slide}
-              costPerImage={estimate?.image_cost_per_slide ?? null}
-              aiImages={aiImages}
-              disabled={busy || currentLocked || isUnsavedNew}
-              hintDisabled={currentLocked}
-              aiDisabled={aiBusy || isUnsavedNew}
-              creating={creatingImages}
-              unsavedNew={isUnsavedNew}
-              warnAiFigure={warnAiFigure}
-              onHintChange={(text) =>
-                onDeckChange({
-                  ...deck,
-                  slides: slides.map((s, idx) => (idx === safeIdx ? withHint(s, text) : s)),
-                })
-              }
-              onCreate={() => onCreateImages([slide.slide_id])}
-              onOpenLibrary={() => setLibraryOpen(true)}
-              onAttach={(file) => onAttachImage(slide.slide_id, file)}
-              onRemove={() => onRemoveImage(slide.slide_id)}
-              onUpdateFigure={(figure) => onUpdateFigure(slide.slide_id, figure)}
+        <div className="grid gap-4 lg:grid-cols-12">
+          <div className="min-w-0 lg:col-span-2">
+            <SlideThumbnails
+              slides={slides}
+              selectedIndex={safeIdx}
+              locked={locked}
+              isSlideLocked={isSlideLocked}
+              onSelect={(id, idx) => setSelection({ id, idx })}
+              onMoveTo={(from, to) => applyDeckAction(moveSlideTo(deck, from, to))}
             />
           </div>
 
-          <div className="space-y-3.5 lg:col-span-5">
-            {currentLocked && !locked && (
-              <p className="text-xs text-fg-muted">
-                Slide này đang được AI xử lý. Bạn vẫn có thể chuyển sang slide khác để sửa.
-              </p>
-            )}
-            <GroundingPanel
-              key={`${slide.slide_id}:${slide.source_section_ids.join(",")}`}
-              lectureId={lectureId}
-              slideId={slide.slide_id}
-              trust={slide}
-              onMarkReviewed={() => updateSlide({ teacher_reviewed: true })}
-            />
-            <div className="flex flex-wrap gap-2">
+          <div className="min-w-0 space-y-3 lg:col-span-6">
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                disabled={locked || atMaxSlides}
+                onClick={() => applyDeckAction(addSlide(deck, safeIdx))}
+              >
+                Thêm slide sau
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                title="Bản sao không kèm hình"
+                disabled={locked || atMaxSlides || needsReviewUnchecked}
+                onClick={() => applyDeckAction(duplicateSlide(deck, safeIdx))}
+              >
+                Nhân bản
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={locked || safeIdx === 0}
+                onClick={() => applyDeckAction(moveSlide(deck, safeIdx, -1))}
+              >
+                Chuyển trái
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={locked || safeIdx === slides.length - 1}
+                onClick={() => applyDeckAction(moveSlide(deck, safeIdx, 1))}
+              >
+                Chuyển phải
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={locked || slides.length <= 1 || currentLocked}
+                onClick={confirmRemoveSlide}
+              >
+                Xóa slide
+              </Button>
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={aiBusy || busy || isUnsavedNew}
+                disabled={currentLocked || aiBusy || busy || isUnsavedNew}
                 onClick={() => onRewrite(slide.slide_id)}
               >
                 AI soạn lại slide này
@@ -415,10 +366,178 @@ export function SlideStudio({
                   Khôi phục slide này
                 </Button>
               )}
+              <span className="text-xs text-fg-muted">Bản sao không kèm hình.</span>
             </div>
-            <SlideFields slide={slide} onChange={updateSlide} />
+            {atMaxSlides && estimate && (
+              <p className="text-xs text-fg-muted">Bài đã đủ {estimate.max_deck_slides} slide.</p>
+            )}
+            {needsReviewUnchecked && (
+              <p className="text-xs text-fg-muted">
+                Bấm Tôi đã kiểm tra trước khi nhân bản slide này.
+              </p>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs text-fg-muted">{SLIDE_LAYOUT_META[slide.layout]?.label}</p>
+              <Button
+                ref={drawerTriggerRef}
+                type="button"
+                size="sm"
+                variant="secondary"
+                className="lg:hidden"
+                onClick={() => setDrawerOpen(true)}
+              >
+                Chỉnh sửa slide
+                {hasInspectorAttention && (
+                  <span
+                    className="inline-block h-2 w-2 rounded-full bg-warning"
+                    aria-hidden="true"
+                  />
+                )}
+              </Button>
+            </div>
+
+            <ResponsiveSlideViewport
+              slide={slide}
+              deck={deck}
+              totalSlides={slides.length}
+              showCitations={showCitations}
+              showImagePlaceholder
+              renderImage={renderImage}
+              renderFormulaHtml={renderFormulaHtml}
+              className="border border-border shadow-elevated"
+            />
+            {tooDense && (
+              <Alert variant="warning" title="Slide nhiều chữ quá">
+                Chữ đã phải thu nhỏ nên học sinh cuối lớp khó đọc. Bạn nên rút gọn hoặc tách bớt ý
+                sang slide khác.
+              </Alert>
+            )}
           </div>
-        </fieldset>
+
+          <div className="min-w-0 lg:col-span-4">
+            <InspectorDrawer
+              open={drawerOpen}
+              title="Chỉnh sửa slide"
+              triggerRef={drawerTriggerRef}
+              escapeDisabled={libraryOpen}
+              onClose={() => setDrawerOpen(false)}
+            >
+              <div className="min-w-0 space-y-3.5">
+                <div
+                  role="tablist"
+                  aria-label="Phần chỉnh sửa slide"
+                  className="flex flex-wrap gap-1.5 border-b border-border pb-2.5"
+                >
+                  {sections.map((section) => {
+                    const isActive = section.id === activeSection;
+                    return (
+                      <Button
+                        key={section.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={isActive}
+                        size="sm"
+                        variant={isActive ? "primary" : "secondary"}
+                        onClick={() => setRequestedSection(section.id)}
+                      >
+                        <span>{section.label}</span>
+                        {section.attention && (
+                          <>
+                            <span
+                              className="inline-block h-2 w-2 rounded-full bg-warning"
+                              aria-hidden="true"
+                            />
+                            <span className="sr-only"> (cần chú ý)</span>
+                          </>
+                        )}
+                      </Button>
+                    );
+                  })}
+                </div>
+
+                {currentLocked && !locked && (
+                  <p className="text-xs text-fg-muted">
+                    Slide này đang được AI xử lý. Bạn vẫn có thể chuyển sang slide khác để sửa.
+                  </p>
+                )}
+
+                <fieldset disabled={currentLocked} className="min-w-0 space-y-3.5">
+                  {activeSection === "content" && (
+                    <SlideFields slide={slide} onChange={updateSlide} showElements={false} />
+                  )}
+
+                  {activeSection === "image" && (
+                    <SlideImageBox
+                      slide={slide}
+                      costPerImage={estimate?.image_cost_per_slide ?? null}
+                      aiImages={aiImages}
+                      disabled={busy || currentLocked || isUnsavedNew}
+                      hintDisabled={currentLocked}
+                      aiDisabled={aiBusy || isUnsavedNew}
+                      creating={creatingImages}
+                      unsavedNew={isUnsavedNew}
+                      warnAiFigure={warnAiFigure}
+                      onHintChange={(text) =>
+                        onDeckChange({
+                          ...deck,
+                          slides: slides.map((s, idx) =>
+                            idx === safeIdx ? withHint(s, text) : s
+                          ),
+                        })
+                      }
+                      onCreate={() => onCreateImages([slide.slide_id])}
+                      onOpenLibrary={() => setLibraryOpen(true)}
+                      onAttach={(file) => onAttachImage(slide.slide_id, file)}
+                      onRemove={() => onRemoveImage(slide.slide_id)}
+                      onUpdateFigure={(figure) => onUpdateFigure(slide.slide_id, figure)}
+                    />
+                  )}
+
+                  {activeSection === "elements" && (
+                    <ElementsEditor
+                      layout={slide.layout}
+                      elements={slide.elements ?? []}
+                      onChange={(elements) => updateSlide({ elements })}
+                    />
+                  )}
+
+                  {activeSection === "sources" && (
+                    <div className="space-y-3">
+                      <GroundingPanel
+                        key={`${slide.slide_id}:${(slide.source_section_ids ?? []).join(",")}`}
+                        lectureId={lectureId}
+                        slideId={slide.slide_id}
+                        trust={slide}
+                        onMarkReviewed={() => updateSlide({ teacher_reviewed: true })}
+                      />
+                      {slide.grounding_status === "needs_review" && slide.teacher_reviewed && (
+                        <p className="text-xs text-fg-muted">
+                          Bạn đã xác nhận kiểm tra slide này.
+                        </p>
+                      )}
+                      {slide.grounding_status === "grounded" && (
+                        <p className="text-xs text-fg-muted">
+                          Nội dung slide đã được đối chiếu với tài liệu nguồn.
+                        </p>
+                      )}
+                      {(slide.source_citations?.length ?? 0) > 0 && (
+                        <div className="space-y-1.5 rounded-xl border border-border bg-canvas-subtle p-3">
+                          <p className="text-xs font-medium text-fg">Trích dẫn nguồn</p>
+                          <ul className="list-disc space-y-1 pl-4 text-xs text-fg-muted">
+                            {slide.source_citations.map((citation, idx) => (
+                              <li key={`${citation}-${idx}`}>{citation}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </fieldset>
+              </div>
+            </InspectorDrawer>
+          </div>
+        </div>
 
         {aiImages && (
           <ImageBatchPanel

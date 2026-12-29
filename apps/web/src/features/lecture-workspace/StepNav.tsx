@@ -1,41 +1,37 @@
-/** Bốn bước của một bài giảng. Bước chưa tới thì khóa và ghi lý do. */
+/** Ba màn hình của một bài giảng. Màn hình chưa mở được thì khóa và ghi rõ lý do. */
 import React from "react";
-import type { LectureStatus } from "@lecture/design-system";
+import type { Lecture } from "@lecture/design-system";
 import { Button } from "@/ui";
-import type { Step } from "./default-step";
-
-const STEPS: { id: Step; label: string; needsSlides: boolean }[] = [
-  { id: "prepare", label: "1. Chuẩn bị", needsSlides: false },
-  { id: "outline", label: "2. Dàn ý", needsSlides: false },
-  { id: "slides", label: "3. Slide", needsSlides: true },
-  { id: "send", label: "4. Gửi học sinh", needsSlides: true },
-];
+import { SCREENS, screenAccess, type Screen } from "./screens";
 
 export function StepNav({
-  status,
+  lecture,
   current,
   onSelect,
 }: {
-  status: LectureStatus;
-  current: Step;
-  onSelect: (step: Step) => void;
+  lecture: Pick<Lecture, "status">;
+  current: Screen | null;
+  onSelect: (screen: Screen) => void;
 }) {
   return (
     <nav className="flex flex-wrap items-start gap-2">
-      {STEPS.map((step) => {
-        const locked = step.needsSlides && status !== "slides_ready";
+      {SCREENS.map((tab) => {
+        const access = screenAccess(lecture, tab.id);
+        const active = tab.id === current;
         return (
-          <div key={step.id} className="space-y-1">
+          <div key={tab.id} className="space-y-1">
             <Button
               type="button"
-              variant={step.id === current ? "primary" : "secondary"}
-              aria-current={step.id === current ? "step" : undefined}
-              disabled={locked}
-              onClick={() => onSelect(step.id)}
+              variant={active ? "primary" : "secondary"}
+              aria-current={active ? "page" : undefined}
+              disabled={!access.allowed}
+              onClick={() => onSelect(tab.id)}
             >
-              {step.label}
+              {tab.label}
             </Button>
-            {locked && <p className="text-xs text-fg-muted">Cần soạn slide trước</p>}
+            {!access.allowed && access.reason && (
+              <p className="text-xs text-fg-muted">{access.reason}</p>
+            )}
           </div>
         );
       })}
