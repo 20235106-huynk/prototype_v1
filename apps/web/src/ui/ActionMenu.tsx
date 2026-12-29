@@ -72,7 +72,11 @@ export function ActionMenu({
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
-        className={compact ? "h-7 w-7 p-0!" : undefined}
+        className={
+          compact
+            ? "relative h-7 w-7 p-0! max-lg:after:absolute max-lg:after:-inset-2 max-lg:after:content-['']"
+            : undefined
+        }
         onClick={() => setOpen((value) => !value)}
       >
         {compact ? (

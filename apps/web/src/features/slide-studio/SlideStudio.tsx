@@ -166,8 +166,10 @@ export function SlideStudio({
   /** Tăng lên mỗi lần bấm "Xem nguồn" trên thông báo. */
   const [sourcesOpenRequest, setSourcesOpenRequest] = useState(0);
   const [isNarrow, setIsNarrow] = useState(false);
+  const [activeTextPath, setActiveTextPath] = useState<string | null>(null);
   const clearTextFocus = useCallback(() => setTextFocus(null), []);
   const handleActiveTextChange = useCallback((path: string | null) => {
+    setActiveTextPath(path);
     if (path !== null) setRequestedTarget(targetOfText(path));
   }, []);
   const drawerTriggerRef = useRef<HTMLButtonElement | null>(null);
@@ -223,6 +225,7 @@ export function SlideStudio({
   useEffect(() => {
     setRequestedTarget({ kind: "slide" });
     setSourcesOpenRequest(0);
+    setActiveTextPath(null);
   }, [slideId]);
 
   useEffect(() => {
@@ -296,6 +299,7 @@ export function SlideStudio({
 
   if (!slide) return null;
   const currentLocked = isSlideLocked(slide.slide_id);
+  const trayOpen = isNarrow && !currentLocked && activeTextPath !== null;
   const isUnsavedNew = isNewSlide(slide.slide_id);
   // Chưa tải xong estimate thì vẫn hiện, để ô đang gõ không biến mất.
   const aiImages = estimate?.image_generation_enabled !== false;
@@ -758,13 +762,15 @@ export function SlideStudio({
           onDismiss={dismissBanner}
         />
 
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 max-lg:justify-end">
           <div
             role="group"
             aria-label="Công cụ sửa slide"
-            className="group flex min-h-8 flex-wrap items-center gap-2"
+            className={`group flex min-h-8 flex-wrap items-center gap-2 max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-20 max-lg:border-t max-lg:border-border max-lg:bg-surface max-lg:px-3 max-lg:pt-2 max-lg:pb-[max(0.5rem,env(safe-area-inset-bottom))] ${
+              trayOpen ? "max-lg:hidden" : ""
+            }`}
           >
-            <div className="flex flex-wrap items-center gap-2 group-has-[[role=toolbar]]:hidden">
+            <div className="flex flex-wrap items-center gap-2 group-has-[[role=toolbar]]:hidden max-lg:grid max-lg:w-full max-lg:grid-cols-3 max-lg:gap-2 max-lg:[&_button]:min-h-11 max-lg:[&_button]:w-full">
               <ActionMenu label="Thêm" items={addMenuItems} />
               <LayoutMenu
                 value={slide.layout}
@@ -803,8 +809,10 @@ export function SlideStudio({
                 onChange={updateSlide}
                 focus={textFocus}
                 onFocusHandled={clearTextFocus}
-                toolsSlot={toolsSlot}
+                toolsSlot={isNarrow ? null : toolsSlot}
                 onActiveChange={handleActiveTextChange}
+                tray={isNarrow}
+                trayBlocked={drawerOpen}
               >
                 {preview}
               </SlideTextEditing>
@@ -831,11 +839,13 @@ export function SlideStudio({
           </Button>
         </div>
 
-        <SlideNotes
-          value={slide.speaker_notes ?? ""}
-          disabled={currentLocked}
-          onChange={(speaker_notes) => updateSlide({ speaker_notes })}
-        />
+        <div className="max-lg:pb-[calc(4.25rem+env(safe-area-inset-bottom))]">
+          <SlideNotes
+            value={slide.speaker_notes ?? ""}
+            disabled={currentLocked}
+            onChange={(speaker_notes) => updateSlide({ speaker_notes })}
+          />
+        </div>
       </EditorColumns>
 
       <ElementPicker

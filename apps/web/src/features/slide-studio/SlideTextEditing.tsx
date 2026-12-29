@@ -3,6 +3,7 @@
 /**
  * Sửa chữ ngay trên slide: bấm vào chữ là gõ được. Enter thêm ý mới, Backspace ở đầu dòng nối
  * lên dòng trên. Công thức mở một ô nhập nhỏ bên dưới, slide vẽ lại theo từng phím gõ.
+ * Ở chế độ khay (màn hình hẹp), bấm chữ hoặc công thức sẽ mở khay cố định ở đáy màn hình.
  */
 import React, {
   createContext,
@@ -18,10 +19,10 @@ import {
   SlideTextEditorContext,
   type SlideSpec,
   type SlideTextEditorProps,
+  type SlideTextKind,
 } from "@lecture/design-system";
-import { getLatexBraceWarning } from "@/lib/formula";
-import { Button, FieldLabel, Textarea } from "@/ui";
-import { FORMULA_SYMBOLS, insertSymbol, type FormulaSymbol } from "./formula-symbols";
+import { FormulaFields } from "./FormulaFields";
+import { LineTools } from "./LineTools";
 import {
   addToList,
   emptyRule,
@@ -35,6 +36,8 @@ import {
   textLabel,
   writeText,
 } from "./slide-text";
+import { BULLET_PREFIX } from "./text-tray";
+import { TextTray } from "./TextTray";
 
 /** Chỗ cần đặt con trỏ sau khi slide đổi; "all" là chọn hết chữ để gõ đè. */
 export interface TextFocus {
@@ -42,9 +45,20 @@ export interface TextFocus {
   caret: number | "all";
 }
 
+interface TraySession {
+  path: string;
+  kind: SlideTextKind;
+  caret: number | "all";
+  focusKey: number;
+}
+
 interface EditingApi {
   slide: SlideSpec;
-  /** Vị trí công thức đang mở ô nhập. */
+  tray: boolean;
+  /** Vị trí đang mở trong khay dưới đáy. */
+  trayPath: string | null;
+  openTray: (path: string, kind: SlideTextKind) => void;
+  /** Vị trí công thức đang mở ô nhập trên máy tính. */
   formulaPath: string | null;
   openFormula: (path: string) => void;
   onFocus: (path: string) => void;
@@ -115,20 +129,38 @@ function placeCaret(host: HTMLElement, caret: number | "all") {
   selection?.addRange(range);
 }
 
+/** Kiểm tra đường dẫn chữ còn tồn tại trên slide (ví dụ sau khi hoàn tác). */
+function pathExists(slide: SlideSpec, path: string): boolean {
+  if (path.startsWith("elements.")) {
+    const parts = path.split(".");
+    if (!slide.elements?.[Number(parts[1])]) return false;
+    if (parts.length >= 4) {
+      const list = listOf(slide, path);
+      if (list && list.index >= list.count) return false;
+    }
+    return true;
+  }
+  const list = listOf(slide, path);
+  if (list && list.index >= list.count) return false;
+  return true;
+}
+
 function SlideTextField(props: SlideTextEditorProps) {
   return props.kind === "formula" ? <FormulaText {...props} /> : <PlainText {...props} />;
 }
 
 function FormulaText({ path, block, children }: SlideTextEditorProps) {
   const api = useContext(EditingContext)!;
-  const open = () => api.openFormula(path);
+  const active = api.tray ? api.trayPath === path : api.formulaPath === path;
+  const open = () => (api.tray ? api.openTray(path, "formula") : api.openFormula(path));
   return (
     <span
       role="button"
       tabIndex={0}
       data-slide-text={path}
+      data-slide-text-kind="formula"
       aria-label={`Sửa ${textLabel(api.slide, path).toLowerCase()}`}
-      aria-expanded={api.formulaPath === path}
+      aria-expanded={active}
       onClick={open}
       onKeyDown={(event) => {
         if (event.key !== "Enter" && event.key !== " ") return;
@@ -137,7 +169,7 @@ function FormulaText({ path, block, children }: SlideTextEditorProps) {
       }}
       className={`${MARK} cursor-pointer focus-visible:outline-4 focus-visible:outline-solid ${
         block ? "block" : ""
-      } ${api.formulaPath === path ? "outline-4 outline-solid" : ""}`}
+      } ${active ? "outline-4 outline-solid" : ""}`}
     >
       {children}
     </span>
@@ -151,7 +183,7 @@ function PlainText({ path, value, kind, children }: SlideTextEditorProps) {
   const [editing, setEditing] = useState(false);
   // Chữ có công thức hay nhãn mặc định được vẽ khác chữ gốc: bấm vào mới đổi sang chữ gốc.
   const drawn = children !== undefined && children !== value;
-  const showHost = editing || !drawn;
+  const showHost = !api.tray && (editing || !drawn);
   const label = textLabel(api.slide, path);
 
   const startRef = useRef(false);
@@ -170,6 +202,34 @@ function PlainText({ path, value, kind, children }: SlideTextEditorProps) {
     placeCaret(hostRef.current, value.length);
   });
 
+  if (api.tray) {
+    const active = api.trayPath === path;
+    const open = () => api.openTray(path, kind);
+    return (
+      <span
+        key="tray"
+        role="button"
+        tabIndex={0}
+        data-slide-text={path}
+        data-slide-text-kind={kind}
+        data-placeholder={label}
+        aria-label={`Sửa ${label.toLowerCase()}`}
+        aria-expanded={active}
+        onClick={open}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter" && event.key !== " ") return;
+          event.preventDefault();
+          open();
+        }}
+        className={`${TEXT_CLASS} focus-visible:outline-4 focus-visible:outline-solid empty:before:opacity-50 empty:before:content-[attr(data-placeholder)] ${
+          active ? "outline-4 outline-solid" : ""
+        }`}
+      >
+        {children ?? value}
+      </span>
+    );
+  }
+
   if (!showHost) {
     const start = () => {
       startRef.current = true;
@@ -182,6 +242,7 @@ function PlainText({ path, value, kind, children }: SlideTextEditorProps) {
         role="button"
         tabIndex={0}
         data-slide-text={path}
+        data-slide-text-kind={kind}
         aria-label={`Sửa ${label.toLowerCase()}`}
         onClick={start}
         onKeyDown={(event) => {
@@ -228,7 +289,7 @@ function PlainText({ path, value, kind, children }: SlideTextEditorProps) {
     const lines = event.clipboardData
       .getData("text/plain")
       .split(/\r?\n/)
-      .map((line) => line.replace(/^\s*[•▸*-]\s+/, "").trim())
+      .map((line) => line.replace(BULLET_PREFIX, "").trim())
       .filter(Boolean);
     if (lines.length < 2) return;
     event.preventDefault();
@@ -257,6 +318,7 @@ function PlainText({ path, value, kind, children }: SlideTextEditorProps) {
       contentEditable="plaintext-only"
       spellCheck={false}
       data-slide-text={path}
+      data-slide-text-kind={kind}
       data-placeholder={label}
       onFocus={() => {
         setEditing(true);
@@ -293,6 +355,8 @@ export function SlideTextEditing({
   onFocusHandled,
   toolsSlot,
   onActiveChange,
+  tray = false,
+  trayBlocked = false,
   children,
 }: {
   slide: SlideSpec;
@@ -304,6 +368,10 @@ export function SlideTextEditing({
   toolsSlot: HTMLElement | null;
   /** Báo đoạn chữ đang gõ hoặc công thức đang mở, null khi không còn. */
   onActiveChange: (path: string | null) => void;
+  /** Dùng khay sửa chữ ở đáy màn hình thay vì gõ thẳng trên slide. */
+  tray?: boolean;
+  /** Đóng khay khi một ngăn kéo khác (như Chỉnh sửa slide) đang mở. */
+  trayBlocked?: boolean;
   children: React.ReactNode;
 }): React.JSX.Element {
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -315,8 +383,17 @@ export function SlideTextEditing({
   const pendingRef = useRef<TextFocus | null>(null);
   const [activePath, setActivePath] = useState<string | null>(null);
   const [formulaPath, setFormulaPath] = useState<string | null>(null);
+  const [traySession, setTraySession] = useState<TraySession | null>(null);
+  const trayDraftRef = useRef("");
+  const focusKeyRef = useRef(0);
+  const prevTrayRef = useRef(tray);
 
-  const reportedActive = formulaPath ?? activePath;
+  const validTraySession =
+    tray && traySession && pathExists(slide, traySession.path) ? traySession : null;
+
+  const reportedActive = tray
+    ? (validTraySession?.path ?? null)
+    : (formulaPath ?? activePath);
   useEffect(() => {
     onActiveChangeRef.current(reportedActive);
   }, [reportedActive]);
@@ -325,6 +402,17 @@ export function SlideTextEditing({
     (path: string) =>
       rootRef.current?.querySelector<HTMLElement>(`[data-slide-text="${path}"]`) ?? null,
     []
+  );
+
+  const kindOfPath = useCallback(
+    (path: string): SlideTextKind => {
+      const attr = findText(path)?.dataset.slideTextKind;
+      if (attr === "formula" || attr === "multiline" || attr === "text") return attr;
+      if (path === "formula_latex") return "formula";
+      if (path === "code_block") return "multiline";
+      return "text";
+    },
+    [findText]
   );
 
   const openText = useCallback(
@@ -337,9 +425,76 @@ export function SlideTextEditing({
     [findText]
   );
 
-  // Đặt con trỏ sau khi các ô đã nhận chữ mới.
+  const change = useCallback(
+    (next: SlideSpec, pending: TextFocus | null = null) => {
+      pendingRef.current = pending;
+      slideRef.current = next;
+      onChange(next);
+    },
+    [onChange]
+  );
+
+  /** Đóng khay (hoặc chuyển sang đoạn chữ khác), áp dụng emptyRule và dồn số thứ tự nếu cần. */
+  const closeOrSwitchTray = useCallback(
+    (nextTarget?: { path: string; kind: SlideTextKind; caret?: number | "all" }) => {
+      const currentSession = traySession;
+      let nextSlide = slideRef.current;
+      let resolvedPath = nextTarget?.path ?? null;
+
+      if (currentSession) {
+        if (nextTarget && nextTarget.path === currentSession.path) {
+          setTraySession({
+            ...currentSession,
+            caret: nextTarget.caret ?? readText(nextSlide, currentSession.path).length,
+            focusKey: ++focusKeyRef.current,
+          });
+          return;
+        }
+        if (pathExists(nextSlide, currentSession.path) && !trayDraftRef.current.trim()) {
+          const rule = emptyRule(nextSlide, currentSession.path);
+          if (rule === "clear") {
+            nextSlide = writeText(nextSlide, currentSession.path, "");
+          } else if (rule === "remove") {
+            const removed = listOf(nextSlide, currentSession.path);
+            if (removed && removed.canRemove && removed.index < removed.count) {
+              if (resolvedPath) {
+                const nextList = listOf(nextSlide, resolvedPath);
+                if (nextList && nextList.path === removed.path && nextList.index > removed.index) {
+                  const suffix = resolvedPath.slice(`${nextList.path}.${nextList.index}`.length);
+                  resolvedPath = `${nextList.path}.${nextList.index - 1}${suffix}`;
+                }
+              }
+              nextSlide = removeFromList(nextSlide, currentSession.path);
+            }
+          }
+        }
+        if (nextSlide !== slideRef.current) {
+          change(nextSlide);
+        }
+      }
+
+      if (nextTarget && resolvedPath) {
+        const text = readText(nextSlide, resolvedPath);
+        trayDraftRef.current = text;
+        setTraySession({
+          path: resolvedPath,
+          kind: nextTarget.kind,
+          caret: nextTarget.caret ?? text.length,
+          focusKey: ++focusKeyRef.current,
+        });
+      } else {
+        setTraySession(null);
+      }
+    },
+    [traySession, change]
+  );
+
+  const closeOrSwitchRef = useRef(closeOrSwitchTray);
+  closeOrSwitchRef.current = closeOrSwitchTray;
+
+  // Đặt con trỏ sau khi các ô đã nhận chữ mới (chế độ máy tính).
   useLayoutEffect(() => {
-    if (!pendingRef.current) return;
+    if (tray || !pendingRef.current) return;
     const pending = pendingRef.current;
     pendingRef.current = null;
     openText(pending);
@@ -347,21 +502,130 @@ export function SlideTextEditing({
 
   useEffect(() => {
     if (!focus) return;
-    openText(focus);
+    if (tray) {
+      closeOrSwitchRef.current({
+        path: focus.path,
+        kind: kindOfPath(focus.path),
+        caret: focus.caret,
+      });
+    } else {
+      openText(focus);
+    }
     onFocusHandled();
-  }, [focus, openText, onFocusHandled]);
+  }, [focus, tray, kindOfPath, openText, onFocusHandled]);
 
-  // Sang slide khác thì đóng ô công thức của slide cũ.
+  // Sang slide khác thì đóng ô công thức và khay của slide cũ.
   useEffect(() => {
     setFormulaPath(null);
     setActivePath(null);
+    setTraySession(null);
   }, [slide.slide_id]);
 
-  const change = (next: SlideSpec, pending: TextFocus | null = null) => {
-    pendingRef.current = pending;
-    slideRef.current = next;
-    onChange(next);
-  };
+  // Dòng đang mở trong khay bị hoàn tác mất thì đóng khay.
+  useEffect(() => {
+    if (traySession && !pathExists(slide, traySession.path)) {
+      setTraySession(null);
+    }
+  }, [slide, traySession]);
+
+  // Ngăn kéo Chỉnh sửa slide mở thì đóng khay.
+  useEffect(() => {
+    if (trayBlocked && traySession) {
+      closeOrSwitchRef.current();
+    }
+  }, [trayBlocked, traySession]);
+
+  // Đổi giữa chế độ máy tính và khay (xoay máy) lúc đang gõ không làm mất chữ.
+  useEffect(() => {
+    if (prevTrayRef.current === tray) return;
+    prevTrayRef.current = tray;
+    if (tray) {
+      if (formulaPath) {
+        const text = readText(slideRef.current, formulaPath);
+        trayDraftRef.current = text;
+        setTraySession({
+          path: formulaPath,
+          kind: "formula",
+          caret: text.length,
+          focusKey: ++focusKeyRef.current,
+        });
+        setFormulaPath(null);
+      } else if (activePath) {
+        const text = readText(slideRef.current, activePath);
+        trayDraftRef.current = text;
+        setTraySession({
+          path: activePath,
+          kind: kindOfPath(activePath),
+          caret: text.length,
+          focusKey: ++focusKeyRef.current,
+        });
+        setActivePath(null);
+      }
+    } else if (traySession) {
+      if (traySession.kind === "formula") {
+        setFormulaPath(traySession.path);
+      } else {
+        pendingRef.current = {
+          path: traySession.path,
+          caret: trayDraftRef.current.length,
+        };
+      }
+      setTraySession(null);
+    }
+  }, [tray, formulaPath, activePath, traySession, kindOfPath]);
+
+  // Chạm ra ngoài khay và ngoài đoạn chữ khác thì đóng khay, không nuốt cú chạm.
+  useEffect(() => {
+    if (!validTraySession) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (!target) return;
+      if (target.closest("[data-text-tray]") || target.closest("[data-slide-text]")) return;
+      closeOrSwitchRef.current();
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [validTraySession]);
+
+  const scrollTargetIntoView = useCallback(
+    (path: string) => {
+      if (typeof window === "undefined") return;
+      window.requestAnimationFrame(() => {
+        const target = findText(path);
+        if (!target) return;
+        const trayEl = document.querySelector<HTMLElement>("[data-text-tray]");
+        const vv = window.visualViewport;
+        const visibleTop = (vv?.offsetTop ?? 0) + 16;
+        const trayTop = trayEl
+          ? trayEl.getBoundingClientRect().top
+          : (vv?.height ?? window.innerHeight) * 0.5;
+        const rect = target.getBoundingClientRect();
+        if (rect.bottom > trayTop - 16 || rect.top < visibleTop) {
+          const available = Math.max(0, trayTop - visibleTop);
+          const desiredTop = visibleTop + Math.max(0, (available - rect.height) / 2);
+          const delta = rect.top - desiredTop;
+          if (Math.abs(delta) > 8) {
+            window.scrollBy({ top: delta, behavior: "smooth" });
+          }
+        }
+      });
+    },
+    [findText]
+  );
+
+  // Mở khay hoặc chuyển đoạn chữ thì cuộn đoạn chữ vào vùng nhìn thấy phía trên khay.
+  useEffect(() => {
+    if (!validTraySession) return;
+    scrollTargetIntoView(validTraySession.path);
+  }, [validTraySession, scrollTargetIntoView]);
+
+  const handleTrayDraftChange = useCallback((text: string) => {
+    trayDraftRef.current = text;
+  }, []);
+
+  const handleTrayViewportChange = useCallback(() => {
+    if (validTraySession) scrollTargetIntoView(validTraySession.path);
+  }, [validTraySession, scrollTargetIntoView]);
 
   const removeEmptyLine = (path: string, before: SlideSpec) => {
     const current = slideRef.current;
@@ -405,8 +669,18 @@ export function SlideTextEditing({
     }
   };
 
+  const applyInput = (path: string, text: string) => {
+    const current = slideRef.current;
+    // Ô vừa bị xóa hết chữ thường sắp được gõ lại, nên chờ rời ô mới bỏ nó khỏi slide.
+    if (!text && (path.startsWith("elements.") || !listOf(current, path))) return;
+    change(writeText(current, path, text));
+  };
+
   const api: EditingApi = {
     slide,
+    tray,
+    trayPath: validTraySession?.path ?? null,
+    openTray: (path, kind) => closeOrSwitchTray({ path, kind }),
     formulaPath,
     openFormula: setFormulaPath,
     onFocus: (path) => {
@@ -420,12 +694,7 @@ export function SlideTextEditing({
       setActivePath((current) => (current === path ? null : current));
       cleanEmptyOnLeave(path, host);
     },
-    onInput: (path, text) => {
-      const current = slideRef.current;
-      // Ô vừa bị xóa hết chữ thường sắp được gõ lại, nên chờ rời ô mới bỏ nó khỏi slide.
-      if (!text && (path.startsWith("elements.") || !listOf(current, path))) return;
-      change(writeText(current, path, text));
-    },
+    onInput: applyInput,
     onLines: (path, lines, caret) => {
       const next = replaceLine(slideRef.current, path, lines);
       const list = listOf(slideRef.current, path);
@@ -446,6 +715,7 @@ export function SlideTextEditing({
 
   // Hoàn tác có thể bỏ mất dòng đang gõ, khi đó thanh nút cũng ẩn theo.
   const activeLine = activePath ? listOf(slide, activePath) : null;
+  const trayLine = validTraySession ? listOf(slide, validTraySession.path) : null;
 
   const closeFormula = (path: string, text: string) => {
     setFormulaPath(null);
@@ -454,12 +724,67 @@ export function SlideTextEditing({
     }
   };
 
+  const addLineFrom = (path: string, inTray: boolean) => {
+    const added = addToList(slideRef.current, path);
+    if (!added) return;
+    if (inTray && validTraySession) {
+      const text = readText(added.slide, added.path);
+      trayDraftRef.current = text;
+      setTraySession({
+        path: added.path,
+        kind: validTraySession.kind,
+        caret: text ? "all" : 0,
+        focusKey: ++focusKeyRef.current,
+      });
+      change(added.slide);
+    } else {
+      setActivePath(added.path);
+      change(added.slide, { path: added.path, caret: "all" });
+    }
+  };
+
+  const moveLineFrom = (path: string, delta: -1 | 1, inTray: boolean) => {
+    const list = listOf(slideRef.current, path);
+    if (!list || (delta === -1 ? !list.canMoveUp : !list.canMoveDown)) return;
+    const field = path.slice(`${list.path}.${list.index}`.length);
+    const nextPath = `${list.path}.${list.index + delta}${field}`;
+    const nextSlide =
+      delta === -1 ? moveLineUp(slideRef.current, path) : moveLineDown(slideRef.current, path);
+    const caret = readText(nextSlide, nextPath).length;
+    if (inTray && validTraySession) {
+      trayDraftRef.current = readText(nextSlide, nextPath);
+      setTraySession({
+        path: nextPath,
+        kind: validTraySession.kind,
+        caret,
+        focusKey: ++focusKeyRef.current,
+      });
+      change(nextSlide);
+    } else {
+      setActivePath(nextPath);
+      change(nextSlide, { path: nextPath, caret });
+    }
+  };
+
+  const removeLineFrom = (path: string, inTray: boolean) => {
+    const next = removeFromList(slideRef.current, path);
+    if (inTray) {
+      setTraySession(null);
+    } else {
+      const host = findText(path);
+      setActivePath(null);
+      host?.blur();
+    }
+    change(next);
+  };
+
   return (
     <div ref={rootRef} className="relative">
       <SlideTextEditorContext.Provider value={SlideTextField}>
         <EditingContext.Provider value={api}>{children}</EditingContext.Provider>
       </SlideTextEditorContext.Provider>
-      {activeLine &&
+      {!tray &&
+        activeLine &&
         activeLine.index < activeLine.count &&
         activePath &&
         toolsSlot &&
@@ -482,102 +807,18 @@ export function SlideTextEditing({
             }}
             className="flex flex-wrap items-center gap-2"
           >
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              disabled={!activeLine.canAdd}
-              onClick={() => {
-                const added = addToList(slideRef.current, activePath);
-                if (added) {
-                  setActivePath(added.path);
-                  change(added.slide, { path: added.path, caret: "all" });
-                }
-              }}
-            >
-              {activePath.startsWith("elements.") ? "Thêm mục" : "Thêm ý"}
-            </Button>
-            <div className="inline-flex">
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                aria-label="Đưa lên"
-                title="Đưa lên"
-                disabled={!activeLine.canMoveUp}
-                onClick={() => {
-                  const list = listOf(slideRef.current, activePath);
-                  if (!list || !list.canMoveUp) return;
-                  const field = activePath.slice(`${list.path}.${list.index}`.length);
-                  const nextPath = `${list.path}.${list.index - 1}${field}`;
-                  setActivePath(nextPath);
-                  change(moveLineUp(slideRef.current, activePath), {
-                    path: nextPath,
-                    caret: readText(slideRef.current, activePath).length,
-                  });
-                }}
-                className="rounded-r-none px-2"
-              >
-                <svg className="h-4 w-4" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                  <path
-                    d="M8 13V3M4 7l4-4 4 4"
-                    stroke="currentColor"
-                    strokeWidth="1.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                aria-label="Đưa xuống"
-                title="Đưa xuống"
-                disabled={!activeLine.canMoveDown}
-                onClick={() => {
-                  const list = listOf(slideRef.current, activePath);
-                  if (!list || !list.canMoveDown) return;
-                  const field = activePath.slice(`${list.path}.${list.index}`.length);
-                  const nextPath = `${list.path}.${list.index + 1}${field}`;
-                  setActivePath(nextPath);
-                  change(moveLineDown(slideRef.current, activePath), {
-                    path: nextPath,
-                    caret: readText(slideRef.current, activePath).length,
-                  });
-                }}
-                className="-ml-px rounded-l-none px-2"
-              >
-                <svg className="h-4 w-4" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                  <path
-                    d="M8 3v10M4 9l4 4 4-4"
-                    stroke="currentColor"
-                    strokeWidth="1.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              </Button>
-            </div>
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              disabled={!activeLine.canRemove}
-              onClick={() => {
-                const host = findText(activePath);
-                const next = removeFromList(slideRef.current, activePath);
-                setActivePath(null);
-                host?.blur();
-                change(next);
-              }}
-            >
-              Xóa
-            </Button>
+            <LineTools
+              path={activePath}
+              line={activeLine}
+              onAdd={() => addLineFrom(activePath, false)}
+              onMoveUp={() => moveLineFrom(activePath, -1, false)}
+              onMoveDown={() => moveLineFrom(activePath, 1, false)}
+              onRemove={() => removeLineFrom(activePath, false)}
+            />
           </div>,
           toolsSlot
         )}
-      {formulaPath && (
+      {!tray && formulaPath && (
         <FormulaPanel
           key={formulaPath}
           label={textLabel(slide, formulaPath)}
@@ -587,6 +828,62 @@ export function SlideTextEditing({
             if (text.trim()) change(writeText(slideRef.current, formulaPath, text));
           }}
           onClose={(text) => closeFormula(formulaPath, text)}
+        />
+      )}
+      {validTraySession && (
+        <TextTray
+          path={validTraySession.path}
+          label={textLabel(slide, validTraySession.path)}
+          kind={validTraySession.kind}
+          value={readText(slide, validTraySession.path)}
+          caret={validTraySession.caret}
+          focusKey={validTraySession.focusKey}
+          line={trayLine}
+          onDraftChange={handleTrayDraftChange}
+          onInput={(text) => {
+            if (validTraySession.kind === "formula") {
+              if (text.trim()) change(writeText(slideRef.current, validTraySession.path, text));
+            } else {
+              applyInput(validTraySession.path, text);
+            }
+          }}
+          onSplit={(lines) => {
+            const path = validTraySession.path;
+            const next = replaceLine(slideRef.current, path, lines);
+            const list = listOf(slideRef.current, path);
+            if (!next || !list) return false;
+            const target = `${list.path}.${list.index + lines.length - 1}`;
+            const targetText = readText(next, target);
+            const filled = !lines[lines.length - 1] && Boolean(targetText);
+            trayDraftRef.current = targetText;
+            setTraySession({
+              path: target,
+              kind: validTraySession.kind,
+              caret: filled ? "all" : targetText.length,
+              focusKey: ++focusKeyRef.current,
+            });
+            change(next);
+            return true;
+          }}
+          onJoinUp={(text) => {
+            const joined = joinLineUp(slideRef.current, validTraySession.path, text);
+            if (!joined) return false;
+            trayDraftRef.current = readText(joined.slide, joined.path);
+            setTraySession({
+              path: joined.path,
+              kind: validTraySession.kind,
+              caret: joined.caret,
+              focusKey: ++focusKeyRef.current,
+            });
+            change(joined.slide);
+            return true;
+          }}
+          onAddLine={() => addLineFrom(validTraySession.path, true)}
+          onMoveUp={() => moveLineFrom(validTraySession.path, -1, true)}
+          onMoveDown={() => moveLineFrom(validTraySession.path, 1, true)}
+          onRemoveLine={() => removeLineFrom(validTraySession.path, true)}
+          onDone={() => closeOrSwitchTray()}
+          onViewportChange={handleTrayViewportChange}
         />
       )}
     </div>
@@ -660,8 +957,6 @@ function FormulaPanel({
   const [text, setText] = useState(initial);
   const { boxRef, box } = useAnchorBox(() => anchor, text);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
-  const pendingCaretRef = useRef<number | null>(null);
-  const warning = getLatexBraceWarning(text);
 
   // Ô còn ẩn thì trình duyệt không cho đặt con trỏ, nên chờ đo xong chỗ.
   const shown = box !== null;
@@ -670,24 +965,6 @@ function FormulaPanel({
     inputRef.current?.focus();
     inputRef.current?.select();
   }, [shown]);
-
-  useLayoutEffect(() => {
-    if (pendingCaretRef.current === null || !inputRef.current) return;
-    const caret = pendingCaretRef.current;
-    pendingCaretRef.current = null;
-    inputRef.current.focus();
-    inputRef.current.setSelectionRange(caret, caret);
-  }, [text]);
-
-  const applySymbol = (symbol: FormulaSymbol) => {
-    const input = inputRef.current;
-    const start = input?.selectionStart ?? text.length;
-    const end = input?.selectionEnd ?? text.length;
-    const next = insertSymbol(text, start, end, symbol);
-    pendingCaretRef.current = next.caret;
-    setText(next.text);
-    onChange(next.text);
-  };
 
   return (
     <div
@@ -712,41 +989,15 @@ function FormulaPanel({
         }
       }}
     >
-      <FieldLabel htmlFor="slide-formula">{label} (LaTeX)</FieldLabel>
-      <div className="mb-2 grid grid-cols-10 gap-1">
-        {FORMULA_SYMBOLS.map((symbol) => (
-          <button
-            key={symbol.name}
-            type="button"
-            aria-label={symbol.name}
-            title={symbol.name}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => applySymbol(symbol)}
-            className="flex h-8 cursor-pointer items-center justify-center rounded-md border border-border bg-surface-muted font-mono text-xs text-fg hover:bg-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-text"
-          >
-            {symbol.label}
-          </button>
-        ))}
-      </div>
-      <Textarea
-        id="slide-formula"
-        ref={inputRef}
-        rows={2}
-        className="font-mono text-xs"
-        spellCheck={false}
+      <FormulaFields
+        label={label}
         value={text}
-        aria-invalid={Boolean(warning)}
-        aria-describedby={warning ? "slide-formula-warning" : undefined}
-        onChange={(event) => {
-          setText(event.target.value);
-          onChange(event.target.value);
+        inputRef={inputRef}
+        onChange={(next) => {
+          setText(next);
+          onChange(next);
         }}
       />
-      {warning && (
-        <p id="slide-formula-warning" role="status" className="mt-1.5 text-xs text-warning">
-          {warning}
-        </p>
-      )}
     </div>
   );
 }

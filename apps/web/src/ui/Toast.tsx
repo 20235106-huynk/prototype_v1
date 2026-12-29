@@ -64,7 +64,7 @@ export function Toast({
           setFocused(false);
         }
       }}
-      className="fixed bottom-4 left-1/2 z-40 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-xl bg-fg px-4 py-2.5 text-sm text-surface shadow-floating"
+      className="fixed bottom-4 left-1/2 z-40 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-xl bg-fg px-4 py-2.5 text-sm text-surface shadow-floating max-lg:bottom-20"
     >
       <span className="min-w-0 truncate">{message}</span>
       <button
