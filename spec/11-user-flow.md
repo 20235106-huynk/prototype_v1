@@ -1,6 +1,6 @@
 # 11. Luồng Sử Dụng Của Giáo Viên
 
-> **Trạng thái** (2026-12-29): Đã có đủ các màn hình ở mục 3, gồm trình sửa lời đọc theo cảnh và phần chỉnh cách đọc (`PR-FE-18`, `PR-FE-19`); màn hình Video cũ đã tách thành Lời đọc và Video. Chưa ai nghe thử giọng thật với lời đọc viết theo chính tả chuẩn. Phần còn lại: backend đã chạy từ tạo bài, dàn ý, soạn và sửa slide, vẽ hình khoa học, tạo hình AI tới tải PowerPoint, viết lời đọc, dựng và cập nhật video. Link chia sẻ đã có API và trang xem cho học sinh (chưa thử trên điện thoại thật). Web mới có bản cơ bản của từng bước, hoàn thiện ở `PR-FE-10` → `PR-FE-17`. Mới kiểm thử với LLM giả; nghiệm thu với model thật ở `PR-AI-06`. Các thẻ nằm trong [10-implementation-tasks.md](10-implementation-tasks.md). Lý do chọn hướng này ghi ở [ADR 005](decisions/005-stepwise-lecture-flow.md).
+> **Trạng thái** (2026-12-29): Đã có đủ các màn hình ở mục 3, gồm trình sửa lời đọc theo cảnh và phần chỉnh cách đọc (`PR-FE-18`, `PR-FE-19`); màn hình Video cũ đã tách thành Lời đọc và Video. Giọng theo từng câu đã có ở backend, màn hình Lời đọc chưa có phần này. Chưa ai nghe thử giọng thật với lời đọc viết theo chính tả chuẩn, cũng như chỗ nối giữa các câu. Phần còn lại: backend đã chạy từ tạo bài, dàn ý, soạn và sửa slide, vẽ hình khoa học, tạo hình AI tới tải PowerPoint, viết lời đọc, dựng và cập nhật video. Link chia sẻ đã có API và trang xem cho học sinh (chưa thử trên điện thoại thật). Web mới có bản cơ bản của từng bước, hoàn thiện ở `PR-FE-10` → `PR-FE-17`. Mới kiểm thử với LLM giả; nghiệm thu với model thật ở `PR-AI-06`. Các thẻ nằm trong [10-implementation-tasks.md](10-implementation-tasks.md). Lý do chọn hướng này ghi ở [ADR 005](decisions/005-stepwise-lecture-flow.md).
 >
 > Nếu tài liệu khác nói khác file này về luồng sử dụng thì theo file này.
 
@@ -173,16 +173,24 @@ Trong file PowerPoint tải về, tiêu đề, chữ, danh sách ý, hộp code 
 Giáo viên có thể làm video ngay sau khi có slide, hoặc vài tuần sau khi đã dạy. Mỗi slide là một **cảnh**. Người chưa từng dựng phim cũng dùng được, vì chỉ cần sửa chữ và bấm nghe.
 
 - **Trái**: danh sách cảnh, mỗi cảnh có hình thu nhỏ, thời lượng và nhãn nhắc nếu còn việc phải xem.
-- **Giữa**: khung xem trước có phụ đề; bên dưới là ô lời đọc của cảnh đang chọn. Ô này gộp chữ và công cụ trong một khung: **Cách đọc** và **Cho AI viết lại** ở góc trái dưới; số ký tự, thời lượng và nút **Nghe cảnh này** ở góc phải dưới. Số lượt nghe thử miễn phí chỉ hiện khi còn từ 5 lượt trở xuống.
+- **Giữa**: khung xem trước có phụ đề; bên dưới là khung lời đọc của cảnh đang chọn, chia theo từng câu. Câu đã có giọng có vạch đậm, câu mới hoặc vừa sửa có vạch nhạt. Mỗi câu có nút nghe và nút **Đọc lại câu này**. Cuối khung là **Cách đọc**, **Cho AI viết lại**, số ký tự, thời lượng và nút **Nghe cả cảnh**. Số lượt nghe thử miễn phí chỉ hiện khi còn từ 5 lượt trở xuống.
 - **Phải**: phần chỉnh riêng cảnh này (nghỉ sau khi đọc, hiện trong video) và giọng, tốc độ đọc của cả bài.
 - **Việc chính**: nút **Viết lời đọc** khi còn slide thiếu lời; đủ rồi thì là **Tiếp tục đến Video** (tự lưu chữ đang sửa).
 
 Từ lời đọc tới video gửi học sinh, các việc đi theo thứ tự (hai việc đầu ở màn hình Lời đọc, hai việc sau ở màn hình Video):
 
 1. AI viết lời đọc (`narration_script`) từ phần chữ và thông số hình khoa học trên bộ slide đã duyệt. Đây là lời giảng đầy đủ, còn ghi chú đứng lớp chỉ là vài gợi ý ngắn.
-2. Giáo viên sửa lời đọc, chọn giọng và tốc độ, chỉnh cách đọc của từ khó, rồi nghe thử từng cảnh. Đoạn đã nghe được giữ lại để dùng khi dựng video, và nghe lại cùng đoạn đó không tính thêm lượt. Viết lời đọc và nghe thử miễn phí trong hạn mức mỗi ngày của tài khoản; vượt hạn mức ngày vẫn chạy tiếp được với 1 credit.
+2. Giáo viên sửa lời đọc, chọn giọng và tốc độ, chỉnh cách đọc của từ khó, rồi nghe thử từng câu hoặc cả cảnh. Câu đã nghe được giữ lại và video dùng đúng câu đó; nghe lại không tính thêm lượt. Viết lời đọc và nghe thử miễn phí trong hạn mức mỗi ngày của tài khoản; vượt hạn mức ngày vẫn chạy tiếp được với 1 credit.
 3. Giáo viên sang màn hình Video, chọn độ nét, hiệu ứng, phụ đề rồi bấm **Làm video**. Nút ghi sẵn số credit; xác nhận thì hệ thống mới đọc giọng và xuất MP4.
 4. Giáo viên tải file MP4 hoặc tạo link chia sẻ. Học sinh mở link là xem được ngay trên điện thoại (kể cả trong trình duyệt của Zalo), không cần tài khoản hay khai thông tin; trình phát có sẵn **mục lục chuyển nhanh tới từng phần/slide** và nút chỉnh **tốc độ phát (`0.75x`–`1.5x`)** để tiện ôn bài. Giáo viên tắt link lúc nào cũng được. Link luôn mở video mới nhất, nên cập nhật video xong không phải gửi lại.
+
+#### Giọng đọc theo từng câu
+
+- Giọng được lưu theo **từng câu**. Sửa một câu thì chỉ câu đó cần đọc lại, các câu khác trong cảnh giữ nguyên. Câu dưới 30 ký tự được ghép với câu bên cạnh, vì máy dễ đọc sai câu quá ngắn.
+- **Nghe cả cảnh** chỉ đọc những câu chưa có giọng rồi nối với các câu đã có.
+- **Đọc lại câu này** tạo giọng mới dù chữ không đổi, dùng khi câu nghe chưa ổn. Bản mới thay bản cũ ở slide này, và video đã dựng thành bản cũ.
+- Mỗi lần bấm mà phải đọc mới tính **một lượt nghe thử**, dù là một câu hay cả cảnh. Nghe lại câu đã có, hoặc nối các câu đã có thành cả cảnh, không tính lượt.
+- Câu đọc lại có thể lệch nhẹ về âm lượng hoặc ngữ điệu so với các câu bên cạnh, nên giáo viên nên nghe lại cả cảnh.
 
 #### Lời đọc, phụ đề và cách đọc
 
@@ -287,7 +295,8 @@ Nghe thử không tạo dòng trong `lecture_jobs` để không khóa bài giả
 9. **Mọi lần trừ credit đều có khóa dòng và tự hoàn khi lỗi.** Các lần chạy trên bài giảng đi qua `start_run` (`lecture_jobs`), kể cả lần chạy `outline` hay `narration` khi vượt hạn mức miễn phí ngày. Hai thao tác ngoài `lecture_jobs` khi vượt hạn mức ngày cũng đi qua cùng khóa dòng của `CreditService`: tách bảng chương trình thu ngay khi tạo, kèm `idempotency_key` để lỗi hệ thống thì hoàn đúng một lần; nghe thử chỉ thu sau khi đọc mới thành công và đã lưu được âm thanh, nên lỗi thì chưa thu gì và không có bước hoàn.
 10. **Lỗi tạm thời thì tự chạy lại đúng một lần.** Mất kết nối, hết giờ chờ một lệnh gọi, hoặc dịch vụ AI, GPU, kho file trả `429`, `502`, `503`, `504` thì lần chạy về `queued`, chờ khoảng 10 giây rồi tự chạy lại, không trừ thêm credit và dùng tiếp phần đã lưu. Lượt chạy lại cũng lỗi thì mới đặt `failed` và hoàn tiền. Lỗi khác, quá giờ cả lần chạy, bị dừng, hoặc lỗi khi đã dùng quá nửa thời hạn (15 phút) thì không chạy lại. Chi tiết ở [07](07-technical-challenges-and-solutions.md), mục 6.
 11. **Lần chạy dừng được.** Khi dừng, trạng thái là `cancelled` và nội dung cũ giữ nguyên; nếu đang dựng video ở `renderer` thì gửi tín hiệu hủy để giải phóng CPU ngay. Cách hoàn credit ở mục 5.
-12. **Cách đọc chỉ thay ngay trước khi đọc giọng.** Lời đọc lưu trong bài và phụ đề luôn giữ chữ chuẩn. Dấu vết của file giọng tính từ chữ sau khi thay, nên đổi cách đọc chỉ làm đọc lại đúng các slide có từ đó.
+12. **Giọng lưu theo câu, và video dùng đúng bản giáo viên đã nghe.** Mỗi câu có dấu vết riêng (chữ sau khi thay cách đọc, giọng, tốc độ). Số lần đọc lại từng câu nằm ở `voice_takes` của slide, do máy chủ giữ; nó nằm trong dấu vết của cả cảnh và của video, nên đọc lại một câu làm video cũ đi và slide đó tính là phải đọc lại giọng. Đọc lại không tăng `content_version`.
+13. **Cách đọc chỉ thay ngay trước khi đọc giọng.** Lời đọc lưu trong bài và phụ đề luôn giữ chữ chuẩn. Dấu vết của file giọng tính từ chữ sau khi thay, nên đổi cách đọc chỉ làm đọc lại đúng các slide có từ đó.
 
 ---
 
@@ -304,10 +313,10 @@ Nghe thử không tạo dòng trong `lecture_jobs` để không khóa bài giả
 | Hình AI (`image`) | 2 mỗi hình | Chỉ trừ khi giáo viên bấm tạo; hình nào lỗi hoàn hình đó; hình tạo ra lưu vào kho chung của môn |
 | AI soạn lại một slide (`slide_rewrite`) | 1 | Lưu bản cũ vào `previous_slide` của riêng slide đó |
 | Lưu, khôi phục, trình chiếu, tải PowerPoint, nhân bản | 0 | |
-| Viết lời đọc (`narration`), nghe thử (`preview`) | 0 | Miễn phí trong hạn mức ngày của tài khoản; vượt hạn mức ngày: **1 credit/lần** |
+| Viết lời đọc (`narration`), nghe thử (`preview`) | 0 | Miễn phí trong hạn mức ngày của tài khoản; vượt hạn mức ngày: **1 credit/lần**. Mỗi lần bấm nghe mà phải đọc mới là một lượt, dù một câu hay cả cảnh |
 | Lưu cách đọc, xem trước video trên trang | 0 | Nghe thử cách đọc tính như nghe thử |
 | Dựng video lần đầu | 15 | |
-| Cập nhật video | 2 + 1 mỗi slide phải đọc lại giọng, tối đa 15 | So với video thành công gần nhất. Đổi cách đọc tính theo số slide có từ đó; chỉ đổi khoảng nghỉ hoặc ẩn slide thì 2 credit |
+| Cập nhật video | 2 + 1 mỗi slide phải đọc lại giọng, tối đa 15 | So với video thành công gần nhất. Đổi cách đọc tính theo số slide có từ đó; đọc lại một câu tính như đọc lại slide đó; chỉ đổi khoảng nghỉ hoặc ẩn slide thì 2 credit |
 
 Lấy một tiết 45 phút với 13 slide làm ví dụ. Bỏ ra 10 credit là có bài để dạy. Tạo thêm 3 hình AI thì thành 16. Làm cả video thì thành 31. Sau này sửa chữ ở 2 slide rồi cập nhật video sẽ tốn 2 + 2 = 4 credit.
 

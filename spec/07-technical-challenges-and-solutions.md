@@ -68,6 +68,10 @@ Thay vì chỉ dùng `response_format={"type": "json_object"}` rồi cắt thẻ
 3. **Backend ghép mốc với câu gốc** thành `captions: [{"text", "start", "end"}]`. Phụ đề vì vậy hiện đúng chữ của giáo viên, không phải chữ đã chuẩn hóa để đọc.
 4. **`captions` được lưu cạnh file âm thanh**, vì lần dựng sau lấy lại âm thanh theo `audio_hash` mà không gọi TTS. Không đổi cách tính `audio_hash`: phí cập nhật video dựa vào mã này, đổi là giáo viên bị tính lại tiền cho slide không sửa.
 5. **[LectureComposition.tsx](../packages/design-system/src/video/LectureComposition.tsx)** chọn câu theo `currentTime = frame / fps`. Câu dài hơn một dòng phụ đề thì chia theo độ dài chữ, trong khoảng thời gian của chính câu đó.
+6. **Giọng lưu theo từng câu.** Dựa vào `segments`, backend cắt âm thanh thành từng câu và lưu ở `audio/{hash của câu}`, cạnh bản cả slide. Lần sau chỉ gửi các câu còn thiếu, rồi nối với câu đã có, chừa khoảng nghỉ 0,5 giây (chia cho tốc độ đọc) như `tts_worker`. Mốc phụ đề tính lại từ chỗ nối. Không cần đổi image của worker.
+7. **Đọc lại một câu không đổi chữ** tăng số lần đọc của câu đó trong `voice_takes` của slide. Số này chỉ vào `audio_hash` và `input_hash` khi khác 0, nên bài cũ giữ nguyên mã.
+
+TTS không trả `segments` (HTTP, worker bản cũ) thì lần đọc đầu chỉ có bản cả slide, chưa có bản từng câu. **Chưa kiểm chứng** với giọng thật: chỗ nối và độ lệch âm lượng giữa câu đọc lại với câu bên cạnh.
 
 Không có `captions` (âm thanh cũ, chế độ giả lập, TTS qua HTTP, worker bản cũ) thì chia thời gian theo số câu như hiện nay.
 
