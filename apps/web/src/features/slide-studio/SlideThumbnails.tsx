@@ -238,7 +238,7 @@ export function SlideThumbnails({
         })}
       </div>
       {onAdd && (
-        <div className="flex shrink-0 lg:sticky lg:bottom-0 lg:z-10 lg:-mx-3 lg:-mb-3 lg:bg-surface lg:px-3 lg:pb-3 lg:pt-2">
+        <div className="flex shrink-0 lg:sticky lg:-bottom-3 lg:z-10 lg:-mx-3 lg:-mb-3 lg:bg-surface lg:px-3 lg:pb-3 lg:pt-2">
           <button
             type="button"
             disabled={Boolean(addBlockedReason)}

@@ -132,12 +132,12 @@ export function ActionMenu({
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
-        className={compact ? "h-7 w-7 px-0 py-0" : undefined}
+        className={compact ? "h-7 w-7 p-0!" : undefined}
         onClick={() => setOpen((value) => !value)}
       >
         {compact ? (
           <svg
-            className="h-4 w-4"
+            className="h-4 w-4 shrink-0"
             viewBox="0 0 24 24"
             fill="currentColor"
             aria-hidden="true"

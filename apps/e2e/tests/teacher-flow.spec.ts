@@ -26,6 +26,9 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
   const slideText = (path: string) =>
     page.locator(`[data-slide-preview] [data-slide-text="${path}"]`);
   const titleInput = slideText("title");
+  /** Nút mở một danh sách việc: Thêm, Bố cục, Khác hoặc ba chấm trên hình thu nhỏ. */
+  const menu = (name: string) => page.getByRole("button", { name, exact: true });
+  const slideMenu = menu("Thao tác với slide này");
   const saved = page.getByText("Đã lưu", { exact: true });
 
   await test.step("đăng nhập", async () => {
@@ -81,7 +84,7 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
   });
 
   await test.step("điều hướng giữa các màn hình và dàn ý", async () => {
-    await page.getByRole("button", { name: "Cả bộ slide", exact: true }).click();
+    await menu("Khác").click();
     await page.getByRole("menuitem", { name: "Xem dàn ý" }).click();
     await expect(page.locator("#outline-title-0")).toBeVisible();
     await page.getByRole("button", { name: "Quay lại slide" }).click();
@@ -112,6 +115,17 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
     const previewBox = await page.locator("[data-slide-preview]").boundingBox();
     expect(previewBox?.width ?? 0).toBeGreaterThan(600);
 
+    // Trang vừa khít cửa sổ, chỉ các cột tự cuộn.
+    const desktopSize = page.viewportSize() ?? { width: 1440, height: 900 };
+    for (const size of [{ width: 1366, height: 768 }, desktopSize]) {
+      await page.setViewportSize(size);
+      await expect(page.getByLabel("Ghi chú đứng lớp")).toBeInViewport();
+      const extra = await page.evaluate(
+        () => document.documentElement.scrollHeight - window.innerHeight
+      );
+      expect(extra).toBeLessThanOrEqual(0);
+    }
+
     const slideItems = slideList.getByRole("listitem");
     const initialCount = await slideItems.count();
     expect(initialCount).toBeGreaterThan(1);
@@ -140,8 +154,8 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
 
     // Enter thêm ý mới, Backspace ở dòng trống thì bỏ dòng đó.
     await slideButton(2).click();
-    await inspectorTab("Bố cục").click();
-    await page.getByRole("button", { name: "Ý mới", exact: true }).click();
+    await menu("Thêm").click();
+    await page.getByRole("menuitem", { name: "Ý mới", exact: true }).click();
     const lines = page.locator('[data-slide-preview] [data-slide-text^="bullets."]');
     const lineCount = await lines.count();
     await expect(lines.last()).toBeFocused();
@@ -158,12 +172,17 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
 
     const slides = slideList.getByRole("button", { name: /^Slide \d+/ });
     const count = await slides.count();
-    await page.getByRole("button", { name: "Thêm slide sau" }).click();
+    await page.getByRole("button", { name: "Thêm slide", exact: true }).click();
     await expect(slides).toHaveCount(count + 1);
     await expect(thumbnails).toHaveCount(count + 1);
     await expect(saved).toBeVisible();
-    await page.getByRole("button", { name: "Slide này", exact: true }).click();
+    await slideMenu.click();
     await page.getByRole("menuitem", { name: "Xóa slide" }).click();
+    await expect(slides).toHaveCount(count);
+    // Hoàn tác lấy lại slide vừa xóa, làm lại bằng bàn phím thì xóa tiếp.
+    await page.getByRole("button", { name: "Hoàn tác" }).click();
+    await expect(slides).toHaveCount(count + 1);
+    await page.keyboard.press("Control+Shift+Z");
     await expect(slides).toHaveCount(count);
     await expect(thumbnails).toHaveCount(count);
     await expect(saved).toBeVisible();

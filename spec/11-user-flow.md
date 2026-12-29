@@ -97,7 +97,7 @@ Khi bấm **Tạo slide** và ô duyệt dàn ý đang chọn, hệ thống lưu
 
 ### Màn hình 2: Slide
 
-Khi bài chưa có slide, màn hình này hiện dàn ý để duyệt. Soạn xong thì chuyển thành trình sửa slide, còn dàn ý mở lại bằng mục **Xem dàn ý** trong menu **Cả bộ slide**.
+Khi bài chưa có slide, màn hình này hiện dàn ý để duyệt. Soạn xong thì chuyển thành trình sửa slide, còn dàn ý mở lại bằng mục **Xem dàn ý** trong menu **Khác**.
 
 #### Duyệt dàn ý
 
@@ -113,11 +113,11 @@ Giáo viên cũng có thể quay lại sửa màn hình Tài liệu hoặc sửa
 
 #### Sửa slide
 
-Trình sửa có ba cột. Trên máy tính, hai cột bên của màn hình Slide, Lời đọc và cột phải của màn hình Video đóng mở được bằng tay nắm ở mép; các màn hình dùng chung kích thước cột và trạng thái đóng mở, trình duyệt nhớ cho lần sau.
+Trình sửa có ba cột, trên máy tính vừa khít cửa sổ nên trang không cuộn. Trên máy tính, hai cột bên của màn hình Slide, Lời đọc và cột phải của màn hình Video đóng mở được bằng tay nắm ở mép; các màn hình dùng chung kích thước cột và trạng thái đóng mở, trình duyệt nhớ cho lần sau.
 
-- **Trái**: hình thu nhỏ của các slide; bấm để chọn, kéo để đổi thứ tự.
-- **Giữa**: slide đang chọn, phía trên là các nút thêm slide, đổi bố cục, thêm khối, thêm hình và AI soạn lại.
-- **Phải**: những gì không nằm trên mặt slide, gồm bố cục, mức nhận thức, nút thêm thành phần, ghi chú đứng lớp, hình ảnh, tùy chọn của khối chuyên môn và trang nguồn. Phần chữ mà bố cục đang chọn không hiện ra thì vẫn sửa được ở đây.
+- **Trái**: hình thu nhỏ của các slide; bấm để chọn, kéo để đổi thứ tự. Slide đang chọn có nút ba chấm chứa các việc của riêng slide: AI soạn lại, nhân bản, đổi chỗ, khôi phục bản trước, xóa. Cuối cột là nút **Thêm slide**.
+- **Giữa**: slide đang chọn, phía trên chỉ có ba menu **Thêm** (ý, công thức, hình, khối...), **Bố cục** và **Khác** (việc của cả bộ slide), phía dưới là ô **Ghi chú đứng lớp**. Mỗi lúc chỉ hiện một thông báo, việc gấp hơn hiện trước: xung đột, lỗi lưu, lỗi thao tác, AI đang xử lý, chữ bị bố cục ẩn, cần kiểm tra, nhiều chữ quá, dàn ý đã đổi, slide còn thiếu.
+- **Phải**: những gì không nằm trên mặt slide, gồm mức nhận thức, màu của cả bộ slide, hình ảnh, tùy chọn của khối chuyên môn và trang nguồn. Phần chữ mà bố cục đang chọn không hiện ra thì vẫn sửa được ở đây.
 
 Chữ được sửa **ngay trên slide**: bấm vào chữ là gõ. Trong danh sách ý, Enter thêm ý mới, Backspace ở đầu dòng nối lên dòng trên, dán nhiều dòng thì thành nhiều ý; ý đang chọn có thanh nhỏ để thêm, đưa lên hoặc xóa. Bấm vào công thức thì mở ô LaTeX ngay cạnh, có nút chèn ký hiệu hay dùng (phân số, căn, số mũ...), slide vẽ lại theo từng phím gõ. Bấm vào hình thì mở mục **Hình ảnh**. Chữ trong khối chuyên môn cũng sửa như vậy. Trên máy tính lẫn điện thoại đều dùng được.
 
@@ -138,7 +138,7 @@ Nếu còn slide `needs_review` chưa được bấm kiểm tra mà giáo viên 
 
 **Lấy lại bản trước (hai cấp tách biệt).** Hệ thống tách riêng bản lưu của cả bộ slide và bản lưu của từng slide lẻ để thao tác nhỏ không làm mất bản lớn:
 - Trước khi AI soạn lại **cả bộ slide** (`slides`), hệ thống cất bộ đang có vào `deck_previous_json`. Nút **Khôi phục bộ slide trước** đổi chỗ hai bộ cho nhau.
-- Trước khi AI soạn lại **riêng một slide** (`slide_rewrite`), hệ thống chỉ cất nội dung cũ của slide đó vào trường `previous_slide` ngay trên slide ấy. Nút **Khôi phục slide này** đổi chỗ hai phiên bản của riêng slide đó, không đụng tới `deck_previous_json` và không làm mất chữ giáo viên vừa sửa tay ở các slide khác.
+- Trước khi AI soạn lại **riêng một slide** (`slide_rewrite`), hệ thống chỉ cất nội dung cũ của slide đó vào trường `previous_slide` ngay trên slide ấy. Bấm AI soạn lại thì hệ thống hỏi lại kèm số credit. Mục **Khôi phục bản trước của slide** đổi chỗ hai phiên bản của riêng slide đó, không đụng tới `deck_previous_json` và không làm mất chữ giáo viên vừa sửa tay ở các slide khác.
 
 #### Thứ tự tìm hình
 
@@ -154,7 +154,7 @@ Nếu không nơi nào có, slide vẫn đủ chữ và bố cục, còn chỗ �
 
 - **Tạo bằng AI**, 2 credit mỗi hình. Có thể sửa gợi ý trước khi tạo, và chọn nhiều khung để tạo một lượt. Trước khi bấm tạo, giao diện báo rõ hai điều: (1) đây là hình minh họa không chữ, luôn gắn nhãn `Hình AI` trong trình sửa để giáo viên kiểm tra (ở môn có hình vẽ từ thông số thì nhắc thêm không nên dùng hình AI cho sơ đồ cần số liệu chính xác), và (2) **hình tạo ra sẽ được lưu vào kho hình chung của môn học** (ẩn câu gợi ý và người tạo) để các bài giảng sau dùng lại. Khi máy chủ tắt tính năng này (`IMAGE_GEN_ENABLED=false`), lựa chọn này được ẩn khỏi giao diện; giáo viên vẫn tự thêm hình hoặc gỡ hình bình thường.
 - **Thêm hình của tôi**, miễn phí, dùng hình giáo viên tự tìm hoặc ảnh chụp riêng của trường lớp; hình này luôn riêng tư, không đưa vào kho chung.
-- **Gỡ hình**, miễn phí, xóa hình đang gắn trên slide (kể cả hình trích nhầm từ tài liệu gốc) để trả về khung chờ hình.
+- **Gỡ hình**, miễn phí, có hỏi lại vì Hoàn tác không lấy lại được hình; xóa hình đang gắn trên slide (kể cả hình trích nhầm từ tài liệu gốc) để trả về khung chờ hình.
 
 Bố cục **Mở đầu** (`title`) và **Hai cột** (`two_column`) không có chỗ đặt hình. Ở hai bố cục này, giao diện khóa nút tạo và thêm hình, kèm lời nhắc đổi bố cục; máy chủ cũng từ chối và không trừ credit. Slide đang có hình mà chuyển sang hai bố cục này thì hình được giữ lại, đổi về bố cục khác là hiện lại, và vẫn gỡ được.
 
@@ -162,7 +162,7 @@ Chưa thêm hình cũng không sao. Khung xám chỉ dành cho người soạn, 
 
 #### Đứng lớp
 
-Nút **Đứng lớp** và **Tải PowerPoint** nằm ở đầu màn hình Slide.
+Nút **Đứng lớp** và **Tải PowerPoint** nằm ở thanh trên cùng của màn hình Slide; trên màn hình hẹp, tải PowerPoint nằm trong menu **Khác**.
 
 Khi trình chiếu trên web, học sinh thấy slide toàn màn hình, còn cửa sổ của giáo viên thấy thêm ghi chú, đồng hồ và slide kế tiếp (chế độ một màn hình phản chiếu thì không bao giờ hiện ghi chú). Slide có câu hỏi trắc nghiệm thì đáp án được giấu cho tới khi giáo viên bấm **Hiện đáp án** (hoặc phím `A`); chuyển sang slide khác thì đáp án tự giấu lại. Phòng học không có mạng thì tải file PowerPoint về. Cả hai cách đều miễn phí và luôn dùng nội dung mới nhất.
 

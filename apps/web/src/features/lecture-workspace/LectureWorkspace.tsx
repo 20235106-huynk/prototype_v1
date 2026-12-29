@@ -254,7 +254,8 @@ export function LectureWorkspace({
                       <path d="M9 14 4 9l5-5" />
                       <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11" />
                     </svg>
-                    <span className="hidden sm:inline">Hoàn tác</span>
+                    {/* Từ xl bốn màn hình nằm giữa thanh, chỗ bên phải hẹp lại nên chữ hiện muộn hơn. */}
+                    <span className="hidden sm:inline xl:hidden min-[87.5rem]:inline">Hoàn tác</span>
                   </Button>
                 )}
                 {onSlides && (
@@ -267,7 +268,7 @@ export function LectureWorkspace({
                       aria-label="Tải PowerPoint"
                       title="Công thức và hình khoa học trong file là ảnh. Phần sửa trong PowerPoint không quay về web."
                       onClick={pptx.download}
-                      className="px-2.5 text-sm xl:px-3"
+                      className="px-2.5 text-sm 2xl:px-3"
                     >
                       {!pptx.busy && (
                         <svg
@@ -285,7 +286,7 @@ export function LectureWorkspace({
                           <line x1="12" x2="12" y1="15" y2="3" />
                         </svg>
                       )}
-                      <span className="hidden xl:inline">Tải PowerPoint</span>
+                      <span className="hidden 2xl:inline">Tải PowerPoint</span>
                     </Button>
                   </span>
                 )}
