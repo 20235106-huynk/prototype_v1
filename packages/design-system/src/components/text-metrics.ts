@@ -68,7 +68,7 @@ const OPERATORS =
 /** Bề ngang một dòng công thức, tính theo em, từ các ký hiệu nhìn thấy. */
 export function rowWidth(row: string): number {
   const glyphs = row
-    .replace(/\\(begin|end)\{[^}]*\}/g, "")
+    .replace(/\\(begin|end)\{[^{}]*\}/g, "")
     .replace(/\\(left|right|text|mathrm)(?![a-zA-Z])/g, "")
     .replace(/\\[,;:! ]/g, "")
     .replace(/\\q?quad/g, "xx")
