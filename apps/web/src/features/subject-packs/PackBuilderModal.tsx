@@ -129,8 +129,6 @@ export function PackBuilderModal({
       });
       setDraft({
         ...generated,
-        // TODO(PR-DS-09): AI chọn được ba trường này thì lấy theo bản nháp mới.
-        ...designFields(draft),
         is_public: draft.is_public,
       });
       setHasDraft(true);
