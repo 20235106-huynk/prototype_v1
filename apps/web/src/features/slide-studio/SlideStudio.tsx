@@ -171,9 +171,12 @@ export function SlideStudio({
   useEffect(() => {
     if (!slide) return;
     if (selection.id !== slide.slide_id || selection.idx !== safeIdx) {
-      setSelection({ id: slide.slide_id, idx: safeIdx });
+      // Vừa có yêu cầu mở slide khác (hoàn tác, sang từ Lời đọc) thì không ghi đè yêu cầu đó.
+      setSelection((prev) =>
+        prev === selection ? { id: slide.slide_id, idx: safeIdx } : prev
+      );
     }
-  }, [slide, selection.id, selection.idx, safeIdx]);
+  }, [slide, selection, safeIdx]);
 
   useEffect(() => {
     if (!slide) return;

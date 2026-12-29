@@ -655,7 +655,7 @@ function FormulaPanel({
       ref={boxRef}
       role="group"
       aria-label={`Sửa ${label.toLowerCase()}`}
-      className="absolute z-20 w-80 max-w-full rounded-xl border border-border bg-surface p-3 shadow-elevated"
+      className="absolute z-20 w-88 max-w-full rounded-xl border border-border bg-surface p-3 shadow-elevated"
       style={{
         left: box?.left ?? 0,
         top: box?.formulaTop ?? 0,
@@ -674,7 +674,7 @@ function FormulaPanel({
       }}
     >
       <FieldLabel htmlFor="slide-formula">{label} (LaTeX)</FieldLabel>
-      <div className="mb-2 flex flex-wrap gap-1">
+      <div className="mb-2 grid grid-cols-10 gap-1">
         {FORMULA_SYMBOLS.map((symbol) => (
           <button
             key={symbol.name}
@@ -683,7 +683,7 @@ function FormulaPanel({
             title={symbol.name}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => applySymbol(symbol)}
-            className="flex h-7 min-w-7 cursor-pointer items-center justify-center rounded-md border border-border bg-surface-muted px-1.5 font-mono text-xs text-fg hover:bg-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-text"
+            className="flex h-8 cursor-pointer items-center justify-center rounded-md border border-border bg-surface-muted font-mono text-xs text-fg hover:bg-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-text"
           >
             {symbol.label}
           </button>
