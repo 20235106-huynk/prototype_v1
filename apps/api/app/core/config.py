@@ -106,7 +106,8 @@ class Settings(BaseSettings):
     ENABLE_SEMANTIC_SECTION_SUMMARY: bool = True
     ENABLE_GROUNDING_VERIFIER: bool = True
 
-    # TODO(PR-LIB-03): Thêm ELEMENT_REUSE_SIMILARITY_THRESHOLD: float = 0.86.
+    # Ngưỡng giống nhau tối thiểu để tái sử dụng hình trong kho (cosine similarity).
+    ELEMENT_REUSE_SIMILARITY_THRESHOLD: float = Field(default=0.86, ge=0.0, le=1.0)
     # Lecture composition & review thresholds
     AGENT_MAX_REVISION_LOOPS: int = 2
     # Số lần tối đa đọc lại cả bài để tinh chỉnh sau khi soạn xong; 0 là tắt.
