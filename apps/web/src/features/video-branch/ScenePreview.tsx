@@ -20,8 +20,10 @@ import {
   buildSceneTimeline,
   findSceneAtFrame,
   totalTimelineFrames,
+  type SceneSegment,
 } from "@lecture/design-system/video/timeline";
 import { Button } from "@/ui";
+import { remapFrameForTimeline } from "./preview-frame";
 
 const ScenePreviewPlayer = dynamic(() => import("./ScenePreviewPlayer"), {
   ssr: false,
@@ -39,6 +41,8 @@ export interface ScenePreviewProps {
   deck: SlideDeckSpec;
   options?: RenderOptions;
   onActiveSlideChange?: (slideId: string, sceneIndex: number) => void;
+  /** Gọi trước khi bắt đầu phát (ví dụ làm mới URL giọng đã quá hạn). */
+  onBeforePlay?: () => void;
   handle?: React.Ref<ScenePreviewHandle>;
 }
 
@@ -56,12 +60,18 @@ export function ScenePreview({
   deck,
   options = DEFAULT_RENDER_OPTIONS,
   onActiveSlideChange,
+  onBeforePlay,
   handle,
 }: ScenePreviewProps) {
   const playerRef = useRef<PlayerRef | null>(null);
   const activeSlideIdRef = useRef<string | null>(null);
   const onActiveSlideChangeRef = useRef(onActiveSlideChange);
   onActiveSlideChangeRef.current = onActiveSlideChange;
+  const onBeforePlayRef = useRef(onBeforePlay);
+  onBeforePlayRef.current = onBeforePlay;
+  const isReadyRef = useRef(false);
+  const pendingSeekRef = useRef<{ target: number | string; play?: boolean } | null>(null);
+  const [isReady, setIsReady] = useState(false);
   const [currentFrame, setCurrentFrame] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
 
@@ -73,6 +83,11 @@ export function ScenePreview({
     () => totalTimelineFrames(segments),
     [segments]
   );
+  const prevSegmentsRef = useRef<SceneSegment[]>(segments);
+  const currentFrameRef = useRef(0);
+  if (activeSlideIdRef.current === null && segments.length > 0) {
+    activeSlideIdRef.current = segments[0].slideId;
+  }
 
   const resolution = options.video.resolution;
   const width = resolution === "720p" ? 1280 : 1920;
@@ -89,21 +104,45 @@ export function ScenePreview({
     [segments]
   );
 
-  // Giữ khung hình hiện tại trong giới hạn khi danh sách cảnh thay đổi.
+  // Giữ khung xem trước ở đúng cảnh đang xem khi thời lượng hoặc danh sách cảnh thay đổi.
+  // Không gọi notifyActiveSlide để việc đổi thời lượng hoặc ẩn cảnh không làm nhảy lựa chọn.
   useEffect(() => {
+    const prevSegments = prevSegmentsRef.current;
+    prevSegmentsRef.current = segments;
+
     if (totalFrames === 0) {
       activeSlideIdRef.current = null;
+      isReadyRef.current = false;
+      pendingSeekRef.current = null;
+      currentFrameRef.current = 0;
+      setIsReady(false);
       setCurrentFrame(0);
       setIsPlaying(false);
       return;
     }
-    setCurrentFrame((prev) => Math.min(prev, totalFrames - 1));
-  }, [totalFrames]);
+
+    if (prevSegments === segments) return;
+
+    const baseFrame = playerRef.current?.getCurrentFrame() ?? currentFrameRef.current;
+    const nextFrame = remapFrameForTimeline({
+      prevSegments,
+      nextSegments: segments,
+      currentFrame: baseFrame,
+      activeSlideId: activeSlideIdRef.current,
+    });
+
+    currentFrameRef.current = nextFrame;
+    setCurrentFrame(nextFrame);
+    if (isReadyRef.current && playerRef.current && nextFrame !== baseFrame) {
+      playerRef.current.seekTo(nextFrame);
+    }
+  }, [segments, totalFrames]);
 
   const seekToFrame = useCallback(
     (frame: number) => {
       if (totalFrames <= 0) return;
       const clamped = Math.max(0, Math.min(totalFrames - 1, Math.round(frame)));
+      currentFrameRef.current = clamped;
       playerRef.current?.seekTo(clamped);
       setCurrentFrame(clamped);
       notifyActiveSlide(clamped);
@@ -112,19 +151,30 @@ export function ScenePreview({
   );
 
   const play = useCallback(() => {
+    if (!isReadyRef.current) return;
+    onBeforePlayRef.current?.();
     playerRef.current?.play();
   }, []);
 
   const pause = useCallback(() => {
+    if (!isReadyRef.current) return;
     playerRef.current?.pause();
   }, []);
 
   const togglePlay = useCallback(() => {
+    if (!isReadyRef.current) return;
+    if (!isPlaying) {
+      onBeforePlayRef.current?.();
+    }
     playerRef.current?.toggle();
-  }, []);
+  }, [isPlaying]);
 
   const seekToScene = useCallback(
     (sceneIndexOrSlideId: number | string, shouldPlay?: boolean) => {
+      if (!isReadyRef.current || !playerRef.current) {
+        pendingSeekRef.current = { target: sceneIndexOrSlideId, play: shouldPlay };
+        return;
+      }
       const segment =
         typeof sceneIndexOrSlideId === "number"
           ? segments[sceneIndexOrSlideId]
@@ -133,11 +183,22 @@ export function ScenePreview({
 
       seekToFrame(segment.from);
       if (shouldPlay === true) {
+        onBeforePlayRef.current?.();
         playerRef.current?.play();
       }
     },
     [segments, seekToFrame]
   );
+
+  const handleReady = useCallback(() => {
+    isReadyRef.current = true;
+    setIsReady(true);
+    const pending = pendingSeekRef.current;
+    if (pending) {
+      pendingSeekRef.current = null;
+      seekToScene(pending.target, pending.play);
+    }
+  }, [seekToScene]);
 
   useImperativeHandle(
     handle,
@@ -153,8 +214,12 @@ export function ScenePreview({
 
   const handleFrameUpdate = useCallback(
     (frame: number) => {
+      currentFrameRef.current = frame;
       setCurrentFrame(frame);
-      notifyActiveSlide(frame);
+      // Chỉ đồng bộ cảnh đang chọn khi video đang phát; khi tạm dừng Player có thể tự kẹp frame.
+      if (playerRef.current?.isPlaying()) {
+        notifyActiveSlide(frame);
+      }
     },
     [notifyActiveSlide]
   );
@@ -173,6 +238,7 @@ export function ScenePreview({
 
   const handleKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
+      if (!isReadyRef.current) return;
       const target = event.target as HTMLElement | null;
       const tag = target?.tagName;
       // Bỏ qua khi con trỏ đang ở ô nhập liệu hoặc nút để tránh bấm Space phát rồi dừng ngay.
@@ -248,6 +314,7 @@ export function ScenePreview({
           height={height}
           durationInFrames={totalFrames}
           playerRef={playerRef}
+          onReady={handleReady}
           onFrameUpdate={handleFrameUpdate}
           onPlay={handlePlay}
           onPause={handlePause}
@@ -256,7 +323,13 @@ export function ScenePreview({
       </div>
 
       <div className="flex items-center gap-3 rounded-xl border border-border bg-surface-elevated px-3 py-2">
-        <Button type="button" variant="secondary" size="sm" onClick={togglePlay}>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          disabled={!isReady}
+          onClick={togglePlay}
+        >
           {isPlaying ? "Tạm dừng" : "Phát"}
         </Button>
 
@@ -265,9 +338,10 @@ export function ScenePreview({
           min={0}
           max={maxFrame}
           value={displayFrame}
+          disabled={!isReady}
           onChange={(event) => seekToFrame(Number(event.target.value))}
           aria-label="Thanh tua video"
-          className="flex-1 cursor-pointer accent-brand"
+          className="flex-1 cursor-pointer accent-brand disabled:cursor-not-allowed disabled:opacity-50"
         />
 
         <span className="min-w-[5.5rem] text-right text-xs tabular-nums text-fg-secondary">

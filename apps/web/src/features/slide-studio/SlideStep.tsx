@@ -33,10 +33,14 @@ export function SlideStep({
   state,
   lecture,
   draft,
+  initialSlideId,
+  onInitialSlideHandled,
 }: {
   state: LectureState;
   lecture: Lecture;
   draft: DeckDraftState;
+  initialSlideId?: string | null;
+  onInitialSlideHandled?: () => void;
 }) {
   const { token, refreshUser } = useAuth();
   const { busy, error, run } = useAction();
@@ -100,6 +104,8 @@ export function SlideStep({
         subjectPack={lecture.subject_pack}
         packs={packs}
         deck={deck}
+        initialSlideId={initialSlideId}
+        onInitialSlideHandled={onInitialSlideHandled}
         onDeckChange={draft.change}
         renderImage={renderImage}
         showCitations={lecture.render_options?.slide.show_citations ?? true}

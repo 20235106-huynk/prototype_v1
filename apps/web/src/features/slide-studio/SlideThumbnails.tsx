@@ -2,67 +2,10 @@
 
 /** Cột hình thu nhỏ bên trái (dải ngang trên màn hình hẹp), hỗ trợ kéo thả và bàn phím. */
 import React, { useLayoutEffect, useRef, useState } from "react";
-import {
-  ResponsiveSlideViewport,
-  type SlideCanvasProps,
-  type SlideDeckSpec,
-  type SlideSpec,
-} from "@lecture/design-system";
+import type { SlideCanvasProps, SlideSpec } from "@lecture/design-system";
+import { SlideThumbnailPreview, type SlideThumbnailDeck } from "./SlideThumbnailPreview";
 
 type FocusControl = "select" | "up" | "down";
-
-type SlideThumbnailDeck = Pick<
-  SlideDeckSpec,
-  "deck_title" | "pedagogical_framework" | "theme" | "background_motif"
->;
-
-interface SlideThumbnailPreviewProps {
-  slide: SlideSpec;
-  deck: SlideThumbnailDeck;
-  totalSlides: number;
-  showCitations: boolean;
-  renderImage?: SlideCanvasProps["renderImage"];
-  renderFormulaHtml?: SlideCanvasProps["renderFormulaHtml"];
-}
-
-/** Chỉ vẽ lại hình thu nhỏ khi dữ liệu hiển thị của chính slide đó thay đổi. */
-function areThumbnailPreviewPropsEqual(
-  prev: SlideThumbnailPreviewProps,
-  next: SlideThumbnailPreviewProps,
-): boolean {
-  return (
-    prev.slide === next.slide &&
-    prev.deck.theme === next.deck.theme &&
-    prev.deck.deck_title === next.deck.deck_title &&
-    prev.deck.pedagogical_framework === next.deck.pedagogical_framework &&
-    prev.deck.background_motif === next.deck.background_motif &&
-    prev.totalSlides === next.totalSlides &&
-    prev.showCitations === next.showCitations &&
-    prev.renderImage === next.renderImage &&
-    prev.renderFormulaHtml === next.renderFormulaHtml
-  );
-}
-
-const SlideThumbnailPreview = React.memo(function SlideThumbnailPreview({
-  slide,
-  deck,
-  totalSlides,
-  showCitations,
-  renderImage,
-  renderFormulaHtml,
-}: SlideThumbnailPreviewProps): React.JSX.Element {
-  return (
-    <ResponsiveSlideViewport
-      slide={slide}
-      deck={deck}
-      totalSlides={totalSlides}
-      showCitations={showCitations}
-      renderImage={renderImage}
-      renderFormulaHtml={renderFormulaHtml}
-      className="border border-border/70"
-    />
-  );
-}, areThumbnailPreviewPropsEqual);
 
 export interface SlideThumbnailsProps {
   slides: SlideSpec[];

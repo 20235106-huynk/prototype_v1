@@ -1332,18 +1332,18 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 - **Giải thích bối cảnh & Lý do**:
   Giáo viên cần xem trước, sửa lời đọc và chỉnh cách đọc trước khi trả credit tạo video, mà không phải biết dựng phim.
 - **File chạm tới**:
-  - `apps/web/src/features/video-branch/` (`SendStep.tsx`, `NarrationReview.tsx`, `VideoOptions.tsx`)
+  - `apps/web/src/features/video-branch/` (`SendStep.tsx`, `SceneList.tsx`, `SceneNarration.tsx`, `SceneSettings.tsx`, `VideoOptions.tsx`)
   - `apps/web/src/lib/api/`
   - `packages/design-system/src/video/LectureComposition.tsx` *(dùng chung cho khung xem trước)*
   - `apps/e2e/`
 - **Checklist triển khai & Review PR**:
-  - [ ] Danh sách cảnh bên trái có thời lượng và nhãn nhắc; khung xem trước và lời đọc ở giữa; phần chỉnh cảnh và chỉnh cả video bên phải
-  - [ ] Xem trước ngay trên trang bằng Remotion Player, không tốn credit, không tự gọi đọc giọng; cảnh chưa có giọng chạy không tiếng và ghi "Chưa có giọng đọc"
+  - [x] Danh sách cảnh bên trái có thời lượng và nhãn nhắc; khung xem trước và lời đọc ở giữa; phần chỉnh cảnh và chỉnh cả video bên phải
+  - [x] Xem trước ngay trên trang bằng Remotion Player, không tốn credit, không tự gọi đọc giọng; cảnh chưa có giọng chạy không tiếng và ghi "Chưa có giọng đọc"
   - [ ] Tô từ dễ đọc sai; bấm vào hiện ô **Cách đọc** với **Nghe thử** (đọc câu chứa từ), **Lưu**, **Đọc đúng rồi**; từ không tô vẫn chọn được
   - [ ] Nhắc "Còn N từ chưa kiểm tra cách đọc" cạnh nút **Tạo video**, không khóa nút
-  - [ ] Chỉnh khoảng nghỉ, ẩn slide khỏi video, nút **Sửa slide này** mở đúng slide ở màn hình Slide
+  - [x] Chỉnh khoảng nghỉ, ẩn slide khỏi video, nút **Sửa slide này** mở đúng slide ở màn hình Slide
   - [ ] Trang **Cách đọc của tôi**: xem, sửa, xóa
-  - [ ] Giữ đủ các việc của `PR-FE-14`: lời đọc cũ, phí cập nhật, tải MP4, link chia sẻ
+  - [x] Giữ đủ các việc của `PR-FE-14`: lời đọc cũ, phí cập nhật, tải MP4, link chia sẻ
   - [ ] Thêm test trình duyệt: sửa cách đọc rồi tạo video, phụ đề xem trước vẫn là chữ chuẩn
   - [ ] Review PR: Một giáo viên chưa từng dựng phim tự sửa được một từ đọc sai và tạo video
 

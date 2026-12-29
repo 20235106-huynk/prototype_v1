@@ -222,6 +222,8 @@ export interface SlideInput
     | "speaker_notes"
     | "narration_script"
     | "teacher_reviewed"
+    | "pause_after_sec"
+    | "hidden_from_video"
   > {
   /** Để trống là slide mới. */
   slide_id?: string | null;

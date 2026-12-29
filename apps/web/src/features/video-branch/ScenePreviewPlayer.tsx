@@ -13,6 +13,7 @@ export interface ScenePreviewPlayerProps {
   height: number;
   durationInFrames: number;
   playerRef: React.RefObject<PlayerRef | null>;
+  onReady?: () => void;
   onFrameUpdate?: (frame: number) => void;
   onPlay?: () => void;
   onPause?: () => void;
@@ -31,6 +32,7 @@ const ScenePreviewPlayer = React.memo(function ScenePreviewPlayer({
   height,
   durationInFrames,
   playerRef,
+  onReady,
   onFrameUpdate,
   onPlay,
   onPause,
@@ -43,8 +45,8 @@ const ScenePreviewPlayer = React.memo(function ScenePreviewPlayer({
     [width, height]
   );
 
-  const callbacksRef = useRef({ onFrameUpdate, onPlay, onPause, onEnded });
-  callbacksRef.current = { onFrameUpdate, onPlay, onPause, onEnded };
+  const callbacksRef = useRef({ onReady, onFrameUpdate, onPlay, onPause, onEnded });
+  callbacksRef.current = { onReady, onFrameUpdate, onPlay, onPause, onEnded };
 
   // Gắn sự kiện sau khi Player đã có mặt trong DOM và gỡ sạch khi tháo component.
   useEffect(() => {
@@ -68,6 +70,7 @@ const ScenePreviewPlayer = React.memo(function ScenePreviewPlayer({
     player.addEventListener("play", handlePlay);
     player.addEventListener("pause", handlePause);
     player.addEventListener("ended", handleEnded);
+    callbacksRef.current.onReady?.();
 
     return () => {
       player.removeEventListener("frameupdate", handleFrameUpdate);

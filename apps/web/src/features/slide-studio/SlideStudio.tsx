@@ -46,6 +46,8 @@ export function SlideStudio({
   subjectPack,
   packs,
   deck,
+  initialSlideId = null,
+  onInitialSlideHandled,
   onDeckChange,
   renderImage,
   showCitations,
@@ -80,6 +82,8 @@ export function SlideStudio({
   subjectPack: string;
   packs: readonly { id: string; name: string }[];
   deck: SlideDeckSpec;
+  initialSlideId?: string | null;
+  onInitialSlideHandled?: () => void;
   onDeckChange: (next: SlideDeckSpec) => void;
   renderImage?: SlideCanvasProps["renderImage"];
   showCitations: boolean;
@@ -121,11 +125,29 @@ export function SlideStudio({
   const [requestedSection, setRequestedSection] = useState<InspectorSection>("content");
   const [drawerOpen, setDrawerOpen] = useState(false);
   const drawerTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const onInitialSlideHandledRef = useRef(onInitialSlideHandled);
+  onInitialSlideHandledRef.current = onInitialSlideHandled;
   // Nhớ cả slide_id và vị trí để không nhảy slide khi nơi khác thêm/xóa phía trước.
-  const [selection, setSelection] = useState<{ id: string | null; idx: number }>({
-    id: slides[0]?.slide_id ?? null,
-    idx: 0,
+  const [selection, setSelection] = useState<{ id: string | null; idx: number }>(() => {
+    const initialIdx =
+      initialSlideId !== null ? slides.findIndex((s) => s.slide_id === initialSlideId) : -1;
+    if (initialIdx !== -1) {
+      return { id: slides[initialIdx].slide_id, idx: initialIdx };
+    }
+    return {
+      id: slides[0]?.slide_id ?? null,
+      idx: 0,
+    };
   });
+
+  useEffect(() => {
+    if (!initialSlideId) return;
+    const targetIdx = slides.findIndex((s) => s.slide_id === initialSlideId);
+    if (targetIdx !== -1) {
+      setSelection({ id: initialSlideId, idx: targetIdx });
+      onInitialSlideHandledRef.current?.();
+    }
+  }, [initialSlideId, slides]);
   const foundIdx =
     selection.id !== null ? slides.findIndex((s) => s.slide_id === selection.id) : -1;
   const safeIdx =
