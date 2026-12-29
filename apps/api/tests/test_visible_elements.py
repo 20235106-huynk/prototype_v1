@@ -1,4 +1,4 @@
-"""Khối chuyên môn được tính vào lời đọc và video, chỉ khi thật sự được vẽ (PR-DS-04)."""
+"""Khối chuyên môn được tính vào lời đọc và video, chỉ khi thật sự được vẽ (PR-DS-04, 05)."""
 
 from typing import Any
 
@@ -39,8 +39,50 @@ ELEMENTS: dict[str, tuple[dict[str, Any], list[str]]] = {
         {"title": "Đơn vị", "mistake": "Quên đổi", "fix": "Đổi về SI", "severity": "danger"},
         ["Đơn vị", "Quên đổi", "Đổi về SI"],
     ),
+    "code_spotlight": (
+        {
+            "code": "print(1)",
+            "language": "python",
+            "filename": "mot.py",
+            "caption": "In số một",
+            "highlight_lines": [1],
+        },
+        ["mot.py", "python", "print(1)", "In số một"],
+    ),
+    "io_trace": (
+        {
+            "title": "Chạy thử",
+            "input_label": "Nhập",
+            "input": "5 3",
+            "output_label": "In ra",
+            "output": "8",
+            "note": "Cộng hai số",
+        },
+        ["Chạy thử", "Nhập", "5 3", "In ra", "8", "Cộng hai số"],
+    ),
+    "flow_diagram": (
+        {
+            "title": "Luồng",
+            "nodes": [
+                {"id": "n1", "label": "Web", "sublabel": "Giao diện"},
+                {"id": "n2", "label": "API"},
+                {"id": "n3", "label": "Kho"},
+            ],
+            "edges": [{"from": "n1", "to": "n2", "label": "HTTP"}],
+        },
+        ["Luồng", "Web", "Giao diện", "API", "Kho", "HTTP"],
+    ),
+    "complexity_chips": (
+        {
+            "time_complexity": "O(n)",
+            "space_complexity": "O(1)",
+            "pros": ["Nhanh"],
+            "tradeoffs": ["Khó đọc"],
+        },
+        ["O(n)", "O(1)", "Nhanh", "Khó đọc"],
+    ),
 }
-NOT_DRAWN = {"type": "code_spotlight", "code": "print(1)", "language": "python"}
+NOT_DRAWN = {"type": "key_takeaways", "items": ["Ý chốt"]}
 
 
 def _slide(*elements: dict[str, Any], **fields: Any) -> SlideSpec:

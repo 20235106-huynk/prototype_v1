@@ -1,6 +1,12 @@
 import React from "react";
 import type { SlideElement } from "../../types/elements";
 import {
+  CodeSpotlight,
+  ComplexityChips,
+  FlowDiagram,
+  IoTrace,
+} from "./CsElements";
+import {
   FormulaLegend,
   PitfallAlert,
   StepDerivation,
@@ -23,6 +29,14 @@ export function ElementRenderer({ element, ...ctx }: ElementRendererProps) {
       return <StepDerivation element={element} ctx={ctx} />;
     case "pitfall_alert":
       return <PitfallAlert element={element} ctx={ctx} />;
+    case "code_spotlight":
+      return <CodeSpotlight element={element} ctx={ctx} />;
+    case "io_trace":
+      return <IoTrace element={element} ctx={ctx} />;
+    case "flow_diagram":
+      return <FlowDiagram element={element} ctx={ctx} />;
+    case "complexity_chips":
+      return <ComplexityChips element={element} ctx={ctx} />;
     default:
       return null;
   }

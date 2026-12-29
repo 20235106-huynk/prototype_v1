@@ -1348,10 +1348,10 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `packages/design-system/src/components/elements/CsElements.tsx` *(mới)*
   - `packages/design-system/src/components/elements/ElementRenderer.tsx`
 - **Checklist triển khai & Review PR**:
-  - [ ] Hiện thực `CodeSpotlight` (thanh tiêu đề cửa sổ kiểu IDE + badge ngôn ngữ + cột số dòng + làm sáng các dòng trong `highlight_lines`, làm mờ nhẹ các dòng còn lại)
-  - [ ] Hiện thực `IoTrace` (2 khung song song `Input` → `Output` font monospace)
-  - [ ] Hiện thực `FlowDiagram` (vẽ 3–5 nút kiến trúc nối mũi tên SVG có nhãn trên cạnh, tự căn đều ngang/dọc)
-  - [ ] Hiện thực `ComplexityChips` (huy hiệu `Time: O(...)`, `Space: O(...)` kèm thẻ *Ưu điểm vs Đánh đổi*)
+  - [x] Hiện thực `CodeSpotlight` (thanh tiêu đề cửa sổ kiểu IDE + badge ngôn ngữ + cột số dòng + làm sáng các dòng trong `highlight_lines`, làm mờ nhẹ các dòng còn lại)
+  - [x] Hiện thực `IoTrace` (2 khung song song `Input` → `Output` font monospace)
+  - [x] Hiện thực `FlowDiagram` (vẽ 3–5 nút kiến trúc nối mũi tên SVG có nhãn trên cạnh, tự căn đều ngang/dọc)
+  - [x] Hiện thực `ComplexityChips` (huy hiệu `Time: O(...)`, `Space: O(...)` kèm thẻ *Ưu điểm vs Đánh đổi*)
   - [ ] Review PR: Thử với đoạn code Python 14 dòng và sơ đồ 5 bước có chữ tiếng Việt dài xem có bị cắt chữ ở nút cuối không
 
 ---
