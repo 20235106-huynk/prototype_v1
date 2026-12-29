@@ -58,6 +58,13 @@ function formatTime(seconds: number): string {
   return `${String(minutes).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
 }
 
+// Từ cỡ lg, khung 16:9 lấy trọn phần chiều cao còn trống mà không vượt chiều rộng cột.
+const FRAME_AREA =
+  "flex items-center justify-center lg:min-h-28 lg:flex-1 lg:[container-type:size]";
+// Màn hình hẹp: chừa khoảng 42rem cho các phần khác, nhưng không nhỏ hơn 18rem.
+const FRAME_SIZE =
+  "w-[max(18rem,min(100%,calc((100dvh-42rem)*16/9)))] lg:w-[min(100cqw,calc(100cqh*16/9))]";
+
 /**
  * Khung xem trước video bằng Remotion Player chạy phía trình duyệt.
  */
@@ -318,31 +325,33 @@ export function ScenePreview({
       data-scene-preview="true"
       tabIndex={0}
       onKeyDown={handleKeyDown}
-      className="space-y-3 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-brand-text/60"
+      className="flex flex-col gap-2 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-brand-text/60 lg:min-h-[10.5rem] lg:flex-1"
     >
-      <div className="relative overflow-hidden rounded-xl border border-border bg-black">
-        {posterScene && (
-          <div aria-hidden="true" inert className="pointer-events-none absolute inset-0 z-10">
-            {renderPoster?.(posterScene.slideId)}
-          </div>
-        )}
-        <ScenePreviewPlayer
-          deck={deck}
-          options={options}
-          fps={DEFAULT_FPS}
-          width={width}
-          height={height}
-          durationInFrames={totalFrames}
-          playerRef={playerRef}
-          onReady={handleReady}
-          onFrameUpdate={handleFrameUpdate}
-          onPlay={handlePlay}
-          onPause={handlePause}
-          onEnded={handleEnded}
-        />
+      <div className={FRAME_AREA}>
+        <div className={`relative overflow-hidden rounded-xl border border-border bg-surface-muted ${FRAME_SIZE}`}>
+          {posterScene && (
+            <div aria-hidden="true" inert className="pointer-events-none absolute inset-0 z-10">
+              {renderPoster?.(posterScene.slideId)}
+            </div>
+          )}
+          <ScenePreviewPlayer
+            deck={deck}
+            options={options}
+            fps={DEFAULT_FPS}
+            width={width}
+            height={height}
+            durationInFrames={totalFrames}
+            playerRef={playerRef}
+            onReady={handleReady}
+            onFrameUpdate={handleFrameUpdate}
+            onPlay={handlePlay}
+            onPause={handlePause}
+            onEnded={handleEnded}
+          />
+        </div>
       </div>
 
-      <div className="flex items-center gap-3 rounded-xl border border-border bg-surface-elevated px-3 py-2">
+      <div className="flex items-center gap-3 rounded-xl border border-border bg-surface-elevated px-3 py-1.5">
         <Button
           type="button"
           variant="secondary"
@@ -361,7 +370,7 @@ export function ScenePreview({
           disabled={!isReady}
           onChange={(event) => seekToFrame(Number(event.target.value))}
           aria-label="Thanh tua video"
-          className="flex-1 cursor-pointer accent-brand-text disabled:cursor-not-allowed disabled:opacity-50"
+          className="min-w-0 flex-1 cursor-pointer accent-brand-text disabled:cursor-not-allowed disabled:opacity-50"
         />
 
         <span className="min-w-[5.5rem] text-right text-xs tabular-nums text-fg-secondary">

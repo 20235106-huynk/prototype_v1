@@ -2,7 +2,7 @@
 
 /** Xem, tải và chia sẻ video đã làm; kèm nút làm video đặt ở đầu màn hình Video. */
 import React, { useEffect, useRef, useState } from "react";
-import { Alert, Button, Card, CardContent, CardHeader, CardTitle, FieldLabel, Input } from "@/ui";
+import { Alert, Button, FieldLabel, Input } from "@/ui";
 import { VideoPlayer } from "./VideoPlayer";
 
 export interface VideoPanelProps {
@@ -33,7 +33,7 @@ export function BuildVideoButton({
   onClick: () => void;
 }) {
   return (
-    <Button type="button" disabled={disabled} onClick={onClick}>
+    <Button type="button" size="sm" disabled={disabled} onClick={onClick}>
       {hasVideo ? "Cập nhật video" : "Làm video"}
       {cost !== null && ` (${cost} credit)`}
     </Button>
@@ -75,54 +75,50 @@ export function VideoPanel({
   };
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Video gửi học sinh</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        {videoOutdated && <Alert variant="warning">Video đang là bản cũ.</Alert>}
-        {videoUrl && (
-          <VideoPlayer key={videoId} initialUrl={videoUrl} getFreshUrl={getFreshVideoUrl} />
-        )}
-        {shareToken && (
-          <div className="space-y-1.5">
-            <FieldLabel htmlFor="share-link">Link cho học sinh</FieldLabel>
-            <div className="flex flex-wrap items-center gap-2">
-              <Input
-                ref={linkInput}
-                id="share-link"
-                readOnly
-                value={shareUrl}
-                onClick={(e) => e.currentTarget.select()}
-                className="min-w-0 flex-1"
-              />
-              <Button type="button" variant="secondary" onClick={copyLink}>
-                {copyState === "copied" ? "Đã sao chép" : "Sao chép link"}
-              </Button>
-            </div>
-            {copyState === "fallback" && (
-              <p className="text-xs text-fg-muted">
-                Không sao chép tự động được, hãy bấm Ctrl+C để chép link đã chọn.
-              </p>
-            )}
+    <section className="space-y-3 border-b border-border pb-4">
+      <h3 className="text-sm font-semibold text-fg">Video gửi học sinh</h3>
+      {videoOutdated && <Alert variant="warning">Video đang là bản cũ.</Alert>}
+      {videoUrl && (
+        <VideoPlayer key={videoId} initialUrl={videoUrl} getFreshUrl={getFreshVideoUrl} />
+      )}
+      {shareToken && (
+        <div className="space-y-1.5">
+          <FieldLabel htmlFor="share-link">Link cho học sinh</FieldLabel>
+          <div className="flex flex-wrap items-center gap-2">
+            <Input
+              ref={linkInput}
+              id="share-link"
+              readOnly
+              value={shareUrl}
+              onClick={(e) => e.currentTarget.select()}
+              className="min-w-0 flex-1"
+            />
+            <Button type="button" variant="secondary" onClick={copyLink}>
+              {copyState === "copied" ? "Đã sao chép" : "Sao chép link"}
+            </Button>
           </div>
-        )}
-        <div className="flex flex-wrap items-center gap-2">
-          {videoUrl && videoCurrent && (
-            <span className="text-sm text-fg-muted">Video đang là bản mới nhất.</span>
-          )}
-          {videoUrl && (
-            <Button type="button" variant="secondary" onClick={onDownload}>
-              Tải video
-            </Button>
-          )}
-          {videoUrl && (
-            <Button type="button" variant="secondary" onClick={() => onShareChange(!shareToken)}>
-              {shareToken ? "Tắt link chia sẻ" : "Bật link chia sẻ"}
-            </Button>
+          {copyState === "fallback" && (
+            <p className="text-xs text-fg-muted">
+              Không sao chép tự động được, hãy bấm Ctrl+C để chép link đã chọn.
+            </p>
           )}
         </div>
-      </CardContent>
-    </Card>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        {videoUrl && videoCurrent && (
+          <span className="text-sm text-fg-muted">Video đang là bản mới nhất.</span>
+        )}
+        {videoUrl && (
+          <Button type="button" size="sm" variant="secondary" onClick={onDownload}>
+            Tải video
+          </Button>
+        )}
+        {videoUrl && (
+          <Button type="button" size="sm" variant="secondary" onClick={() => onShareChange(!shareToken)}>
+            {shareToken ? "Tắt link chia sẻ" : "Bật link chia sẻ"}
+          </Button>
+        )}
+      </div>
+    </section>
   );
 }

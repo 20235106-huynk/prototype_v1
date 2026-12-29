@@ -88,12 +88,7 @@ export function SceneNarration({
   };
 
   return (
-    <div className="space-y-3 rounded-xl border border-border bg-surface-elevated p-4">
-      <p className="text-xs text-fg-muted">
-        Còn {previewsLeft} lượt nghe thử miễn phí hôm nay
-        {previewCost > 0 && ` (vượt hạn mức thu ${previewCost} credit/lượt mới)`}.
-      </p>
-
+    <div className="space-y-2 rounded-xl border border-border bg-surface-elevated p-3">
       {waitingSlides.length > 0 && (
         <Alert variant="warning">
           {waitingSlides.length} slide có lời đọc bạn từng sửa đang chờ bạn chọn (Slide{" "}
@@ -108,13 +103,19 @@ export function SceneNarration({
           </FieldLabel>
           {isOutdated && <Badge variant="warning">Lời đọc cần xem lại</Badge>}
           {hasSymbol && <Badge variant="warning">Lời đọc còn ký hiệu</Badge>}
+          <p
+            className={`text-xs text-fg-muted sm:ml-auto ${previewCost > 0 ? "" : "hidden sm:block"}`}
+          >
+            Còn {previewsLeft} lượt nghe thử miễn phí hôm nay
+            {previewCost > 0 && ` (vượt hạn mức thu ${previewCost} credit/lượt mới)`}.
+          </p>
         </div>
 
         <Textarea
           ref={textareaRef}
           id={`scene-narration-${slide.slide_id}`}
           data-scene-editing="true"
-          rows={4}
+          rows={3}
           value={slide.narration_script}
           onChange={(e) => onChange(slide.slide_id, e.target.value)}
           placeholder="Nhập lời đọc cho cảnh này..."

@@ -16,8 +16,8 @@ export function LectureBar({
 }) {
   return (
     <header className="z-30 border-b border-border bg-surface lg:sticky lg:top-0">
-      <div className="flex min-h-15 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 lg:grid lg:grid-cols-[minmax(0,1fr)_auto_auto] xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
-        <div className="flex min-w-0 items-center gap-2">
+      <div className="flex min-h-15 flex-wrap items-center gap-x-2 gap-y-2 px-3 py-2 sm:gap-x-4 sm:px-4 lg:grid lg:grid-cols-[minmax(0,1fr)_auto_auto] lg:py-2.5 xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+        <div className="flex min-w-0 flex-1 basis-28 items-center gap-1 sm:basis-1/2 sm:gap-2">
           <Link
             href="/"
             aria-label="Về danh sách bài giảng"
@@ -42,10 +42,11 @@ export function LectureBar({
             </h1>
           )}
         </div>
-        <div className="min-w-0">{nav}</div>
-        <div className="flex flex-wrap items-center gap-2 whitespace-nowrap lg:flex-nowrap lg:justify-end">
+        <div className="order-1 min-w-0 flex-1 basis-40 lg:order-none">{nav}</div>
+        {/* Màn hình hẹp: tài khoản ở hàng tên bài, việc chính ở hàng dưới cạnh ba màn hình. */}
+        <div className="contents whitespace-nowrap lg:flex lg:items-center lg:justify-end lg:gap-2">
           <AccountControls showPages />
-          {actions}
+          {actions && <div className="order-2 shrink-0 lg:order-none">{actions}</div>}
         </div>
       </div>
     </header>

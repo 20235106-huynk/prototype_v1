@@ -142,118 +142,122 @@ export function LectureWorkspace({
 
   return (
     <LectureWorkspaceContext.Provider value={{ lecture }}>
-      <LectureBar
-        title={lecture.title}
-        nav={
-          <StepNav
-            lecture={lecture}
-            current={screen}
-            onSelect={(next) => void selectScreen(next)}
-          />
-        }
-        actions={
-          lecture.deck && (
-            <Link
-              href={`/present/${lecture.id}`}
-              onClick={(event) => {
-                if (
-                  event.metaKey ||
-                  event.ctrlKey ||
-                  event.shiftKey ||
-                  event.altKey ||
-                  event.button !== 0
-                ) {
-                  return;
-                }
-                if (!deckDraft.dirty && !deckDraft.hasConflict) {
-                  return;
-                }
-                event.preventDefault();
-                void openPresent();
-              }}
-              className="rounded-lg bg-brand px-4 py-1.5 text-sm font-semibold text-fg-on-brand hover:bg-brand-hover"
-            >
-              Đứng lớp
-            </Link>
-          )
-        }
-      />
-      <main>
-        <div className="space-y-3 px-4 pt-4 empty:hidden">
-          {presentError && <Alert variant="danger">{presentError}</Alert>}
-
-          {error && <Alert variant="danger">{error}</Alert>}
-          {cancel.error && <Alert variant="danger">{cancel.error}</Alert>}
-          {!activeRun && stopped && <Alert>{stopped.text}</Alert>}
-          {!activeRun && lecture.last_failed_run && (
-            <Alert variant="danger" title="Lần làm gần nhất bị lỗi">
-              {lecture.last_failed_run.error_message} Nội dung cũ vẫn còn, bạn có thể thử lại.
-            </Alert>
-          )}
-          {activeRun && (
-            <JobProgressPanel
-              run={activeRun}
-              typicalSeconds={lecture.active_run_typical_seconds}
-              message={state.message}
-              planText={state.planText}
-              agentEvents={state.agentEvents}
-              connection={state.connection}
-              onReconnect={state.reconnect}
-              onSignIn={signOut}
-              cancelling={cancel.busy}
-              onCancel={() => stop(activeRun.id)}
+      <div className={allowedScreen === "video" ? "flex flex-col lg:h-dvh" : undefined}>
+        <LectureBar
+          title={lecture.title}
+          nav={
+            <StepNav
+              lecture={lecture}
+              current={screen}
+              onSelect={(next) => void selectScreen(next)}
             />
-          )}
-        </div>
+          }
+          actions={
+            lecture.deck && (
+              <Link
+                href={`/present/${lecture.id}`}
+                onClick={(event) => {
+                  if (
+                    event.metaKey ||
+                    event.ctrlKey ||
+                    event.shiftKey ||
+                    event.altKey ||
+                    event.button !== 0
+                  ) {
+                    return;
+                  }
+                  if (!deckDraft.dirty && !deckDraft.hasConflict) {
+                    return;
+                  }
+                  event.preventDefault();
+                  void openPresent();
+                }}
+                className="block whitespace-nowrap rounded-lg bg-brand px-3 py-1.5 text-sm font-semibold text-fg-on-brand hover:bg-brand-hover"
+              >
+                Đứng lớp
+              </Link>
+            )
+          }
+        />
+        <main
+          className={allowedScreen === "video" ? "lg:flex lg:min-h-0 lg:flex-1 lg:flex-col" : undefined}
+        >
+          <div className="shrink-0 space-y-3 px-4 pt-4 empty:hidden">
+            {presentError && <Alert variant="danger">{presentError}</Alert>}
 
-        {screen === null && children}
-        {allowedScreen === "materials" && (
-          <div className="mx-auto max-w-[1440px] p-4">
-            <PrepareStep
+            {error && <Alert variant="danger">{error}</Alert>}
+            {cancel.error && <Alert variant="danger">{cancel.error}</Alert>}
+            {!activeRun && stopped && <Alert>{stopped.text}</Alert>}
+            {!activeRun && lecture.last_failed_run && (
+              <Alert variant="danger" title="Lần làm gần nhất bị lỗi">
+                {lecture.last_failed_run.error_message} Nội dung cũ vẫn còn, bạn có thể thử lại.
+              </Alert>
+            )}
+            {activeRun && (
+              <JobProgressPanel
+                run={activeRun}
+                typicalSeconds={lecture.active_run_typical_seconds}
+                message={state.message}
+                planText={state.planText}
+                agentEvents={state.agentEvents}
+                connection={state.connection}
+                onReconnect={state.reconnect}
+                onSignIn={signOut}
+                cancelling={cancel.busy}
+                onCancel={() => stop(activeRun.id)}
+              />
+            )}
+          </div>
+
+          {screen === null && children}
+          {allowedScreen === "materials" && (
+            <div className="mx-auto max-w-[1440px] p-4">
+              <PrepareStep
+                state={state}
+                lecture={lecture}
+                draft={lessonDraft}
+                onOpenSlides={(nextView: SlideView) => {
+                  setViewingOutline(nextView === "outline");
+                  router.push(screenPath(lecture.id, "slides"));
+                }}
+              />
+            </div>
+          )}
+          {allowedScreen === "slides" && view === "outline" && (
+            <div className="mx-auto max-w-5xl p-4">
+              <OutlineStep
+                state={state}
+                lecture={lecture}
+                draft={outlineDraft}
+                onBackToSlides={lecture.deck ? () => setViewingOutline(false) : undefined}
+                onSlidesStarted={() => setViewingOutline(false)}
+              />
+            </div>
+          )}
+          {allowedScreen === "slides" && view === "slides" && (
+            <SlideStep
               state={state}
               lecture={lecture}
-              draft={lessonDraft}
-              onOpenSlides={(nextView: SlideView) => {
-                setViewingOutline(nextView === "outline");
+              draft={deckDraft}
+              initialSlideId={requestedSlideId}
+              onInitialSlideHandled={() => setRequestedSlideId(null)}
+              onOpenOutline={() => void openOutlineFromSlides()}
+            />
+          )}
+          {allowedScreen === "video" && (
+            <SendStep
+              state={state}
+              lecture={lecture}
+              draft={narrationDraft}
+              onEditSlide={(slideId) => {
+                setViewingOutline(false);
+                setRequestedSlideId(slideId);
                 router.push(screenPath(lecture.id, "slides"));
               }}
             />
-          </div>
-        )}
-        {allowedScreen === "slides" && view === "outline" && (
-          <div className="mx-auto max-w-5xl p-4">
-            <OutlineStep
-              state={state}
-              lecture={lecture}
-              draft={outlineDraft}
-              onBackToSlides={lecture.deck ? () => setViewingOutline(false) : undefined}
-              onSlidesStarted={() => setViewingOutline(false)}
-            />
-          </div>
-        )}
-        {allowedScreen === "slides" && view === "slides" && (
-          <SlideStep
-            state={state}
-            lecture={lecture}
-            draft={deckDraft}
-            initialSlideId={requestedSlideId}
-            onInitialSlideHandled={() => setRequestedSlideId(null)}
-            onOpenOutline={() => void openOutlineFromSlides()}
-          />
-        )}
-        {allowedScreen === "video" && (
-          <SendStep
-            state={state}
-            lecture={lecture}
-            draft={narrationDraft}
-            onEditSlide={(slideId) => {
-              setViewingOutline(false);
-              setRequestedSlideId(slideId);
-              router.push(screenPath(lecture.id, "slides"));
-            }}
-          />
-        )}
-      </main>
+          )}
+        </main>
+      </div>
     </LectureWorkspaceContext.Provider>
   );
 }

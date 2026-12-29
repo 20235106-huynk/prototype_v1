@@ -405,153 +405,156 @@ export function SlideStudio({
             </div>
           </Alert>
         )}
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="w-48">
-            <Select
-              aria-label="Màu slide"
-              disabled={locked}
-              value={deck.theme.name}
-              onChange={(e) =>
-                onDeckChange({
-                  ...deck,
-                  theme: resolveSlideTheme(e.target.value as SlideThemeName),
-                })
-              }
-            >
-              {SLIDE_THEME_LIST.map((theme) => (
-                <option key={theme.name} value={theme.name}>
-                  Màu: {theme.label}
-                </option>
-              ))}
-            </Select>
-          </div>
-          {saving ? (
-            <span className="text-xs text-fg-muted">Đang lưu…</span>
-          ) : saveError ? (
-            <>
-              <span className="text-xs text-danger">Chưa lưu được</span>
-              <Button type="button" size="sm" variant="secondary" disabled={locked} onClick={onSave}>
-                Lưu lại
+        {/* Màn hình hẹp: slide nằm trên, các nút sửa nằm dưới. */}
+        <div className="order-1 space-y-3 lg:order-none">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="w-48">
+              <Select
+                aria-label="Màu slide"
+                disabled={locked}
+                value={deck.theme.name}
+                onChange={(e) =>
+                  onDeckChange({
+                    ...deck,
+                    theme: resolveSlideTheme(e.target.value as SlideThemeName),
+                  })
+                }
+              >
+                {SLIDE_THEME_LIST.map((theme) => (
+                  <option key={theme.name} value={theme.name}>
+                    Màu: {theme.label}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            {saving ? (
+              <span className="text-xs text-fg-muted">Đang lưu…</span>
+            ) : saveError ? (
+              <>
+                <span className="text-xs text-danger">Chưa lưu được</span>
+                <Button type="button" size="sm" variant="secondary" disabled={locked} onClick={onSave}>
+                  Lưu lại
+                </Button>
+              </>
+            ) : dirty ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                disabled={locked || hasConflict}
+                onClick={onSave}
+              >
+                Lưu
               </Button>
-            </>
-          ) : dirty ? (
+            ) : (
+              <span className="text-xs text-fg-muted">Đã lưu</span>
+            )}
+            <Button type="button" variant="ghost" size="sm" onClick={confirmReload}>
+              Tải bản mới
+            </Button>
+            {hasPreviousDeck && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={locked}
+                onClick={confirmRestore}
+              >
+                Khôi phục bộ slide trước
+              </Button>
+            )}
             <Button
               type="button"
-              size="sm"
-              variant="secondary"
-              disabled={locked || hasConflict}
-              onClick={onSave}
-            >
-              Lưu
-            </Button>
-          ) : (
-            <span className="text-xs text-fg-muted">Đã lưu</span>
-          )}
-          <Button type="button" variant="ghost" size="sm" onClick={confirmReload}>
-            Tải bản mới
-          </Button>
-          {hasPreviousDeck && (
-            <Button
-              type="button"
               variant="secondary"
               size="sm"
-              disabled={locked}
-              onClick={confirmRestore}
+              className="ml-auto"
+              disabled={busy}
+              onClick={onDownload}
             >
-              Khôi phục bộ slide trước
+              Tải PowerPoint
             </Button>
-          )}
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            className="ml-auto"
-            disabled={busy}
-            onClick={onDownload}
-          >
-            Tải PowerPoint
-          </Button>
-        </div>
-        {saveError && <Alert variant="danger">Chưa lưu được: {saveError}</Alert>}
+          </div>
+          {saveError && <Alert variant="danger">Chưa lưu được: {saveError}</Alert>}
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            disabled={locked || atMaxSlides}
-            onClick={() => applyDeckAction(addSlide(deck, safeIdx))}
-          >
-            Thêm slide sau
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            title="Bản sao không kèm hình"
-            disabled={locked || atMaxSlides || needsReviewUnchecked}
-            onClick={() => applyDeckAction(duplicateSlide(deck, safeIdx))}
-          >
-            Nhân bản
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            disabled={locked || safeIdx === 0}
-            onClick={() => applyDeckAction(moveSlide(deck, safeIdx, -1))}
-          >
-            Chuyển trái
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            disabled={locked || safeIdx === slides.length - 1}
-            onClick={() => applyDeckAction(moveSlide(deck, safeIdx, 1))}
-          >
-            Chuyển phải
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            disabled={locked || slides.length <= 1 || currentLocked}
-            onClick={confirmRemoveSlide}
-          >
-            Xóa slide
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={currentLocked || aiBusy || busy || isUnsavedNew}
-            onClick={() => onRewrite(slide.slide_id)}
-          >
-            AI soạn lại slide này
-            {estimate && ` (${estimate.slide_rewrite_cost} credit)`}
-          </Button>
-          {slide.previous_slide && (
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
-              variant="secondary"
               size="sm"
-              disabled={busy || currentLocked}
-              onClick={() => onRestoreSlide(slide.slide_id)}
+              variant="secondary"
+              disabled={locked || atMaxSlides}
+              onClick={() => applyDeckAction(addSlide(deck, safeIdx))}
             >
-              Khôi phục slide này
+              Thêm slide sau
             </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              title="Bản sao không kèm hình"
+              disabled={locked || atMaxSlides || needsReviewUnchecked}
+              onClick={() => applyDeckAction(duplicateSlide(deck, safeIdx))}
+            >
+              Nhân bản
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={locked || safeIdx === 0}
+              onClick={() => applyDeckAction(moveSlide(deck, safeIdx, -1))}
+            >
+              Chuyển trái
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={locked || safeIdx === slides.length - 1}
+              onClick={() => applyDeckAction(moveSlide(deck, safeIdx, 1))}
+            >
+              Chuyển phải
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={locked || slides.length <= 1 || currentLocked}
+              onClick={confirmRemoveSlide}
+            >
+              Xóa slide
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={currentLocked || aiBusy || busy || isUnsavedNew}
+              onClick={() => onRewrite(slide.slide_id)}
+            >
+              AI soạn lại slide này
+              {estimate && ` (${estimate.slide_rewrite_cost} credit)`}
+            </Button>
+            {slide.previous_slide && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={busy || currentLocked}
+                onClick={() => onRestoreSlide(slide.slide_id)}
+              >
+                Khôi phục slide này
+              </Button>
+            )}
+            <span className="text-xs text-fg-muted">Bản sao không kèm hình.</span>
+          </div>
+          {atMaxSlides && estimate && (
+            <p className="text-xs text-fg-muted">Bài đã đủ {estimate.max_deck_slides} slide.</p>
           )}
-          <span className="text-xs text-fg-muted">Bản sao không kèm hình.</span>
+          {needsReviewUnchecked && (
+            <p className="text-xs text-fg-muted">
+              Bấm Tôi đã kiểm tra trước khi nhân bản slide này.
+            </p>
+          )}
         </div>
-        {atMaxSlides && estimate && (
-          <p className="text-xs text-fg-muted">Bài đã đủ {estimate.max_deck_slides} slide.</p>
-        )}
-        {needsReviewUnchecked && (
-          <p className="text-xs text-fg-muted">
-            Bấm Tôi đã kiểm tra trước khi nhân bản slide này.
-          </p>
-        )}
 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs text-fg-muted">{SLIDE_LAYOUT_META[slide.layout]?.label}</p>
@@ -573,7 +576,10 @@ export function SlideStudio({
           </Button>
         </div>
 
-        <div data-slide-preview>
+        <div
+          data-slide-preview
+          className="mx-auto w-full lg:max-w-[max(24rem,calc((100dvh-22rem)*16/9))]"
+        >
           <ResponsiveSlideViewport
             slide={slide}
             deck={deck}
@@ -591,23 +597,25 @@ export function SlideStudio({
             sang slide khác.
           </Alert>
         )}
-        <p className="text-xs text-fg-muted">
-          Chữ trong file .pptx sửa được. Công thức Toán và hình khoa học là ảnh PNG, muốn sửa thì
-          sửa trên web. Phần bạn sửa trong PowerPoint không quay về web.
-        </p>
+        <div className="order-2 space-y-3 lg:order-none">
+          <p className="text-xs text-fg-muted">
+            Chữ trong file .pptx sửa được. Công thức Toán và hình khoa học là ảnh PNG, muốn sửa thì
+            sửa trên web. Phần bạn sửa trong PowerPoint không quay về web.
+          </p>
 
-        {aiImages && (
-          <ImageBatchPanel
-            slides={slides}
-            isSlideLocked={isSlideLocked}
-            costPerImage={estimate?.image_cost_per_slide ?? null}
-            disabled={locked || busy}
-            aiDisabled={aiBusy}
-            creating={creatingImages}
-            warnAiFigure={warnAiFigure}
-            onCreate={onCreateImages}
-          />
-        )}
+          {aiImages && (
+            <ImageBatchPanel
+              slides={slides}
+              isSlideLocked={isSlideLocked}
+              costPerImage={estimate?.image_cost_per_slide ?? null}
+              disabled={locked || busy}
+              aiDisabled={aiBusy}
+              creating={creatingImages}
+              warnAiFigure={warnAiFigure}
+              onCreate={onCreateImages}
+            />
+          )}
+        </div>
       </EditorColumns>
       <ElementLibraryModal
         open={libraryOpen}

@@ -17,11 +17,11 @@ export function TopBar() {
 
   return (
     <header className="sticky top-0 z-30 border-b border-border bg-surface">
-      <div className="flex min-h-15 flex-wrap items-center gap-x-6 gap-y-2 px-4 py-2.5 sm:px-6">
+      <div className="flex min-h-15 flex-wrap items-center gap-x-6 gap-y-1.5 px-3 py-2 sm:px-6 sm:py-2.5">
         <Link href="/" className="text-base font-bold tracking-tight text-fg">
           AI Lecture Studio
         </Link>
-        <nav className="order-last flex w-full flex-wrap items-center gap-1 text-sm lg:order-none lg:w-auto">
+        <nav className="order-last flex w-full items-center gap-1 overflow-x-auto whitespace-nowrap text-[13px] sm:text-sm lg:order-none lg:w-auto">
           {PAGES.map((page) => {
             const active = pathname === page.href;
             return (
@@ -29,7 +29,7 @@ export function TopBar() {
                 key={page.href}
                 href={page.href}
                 aria-current={active ? "page" : undefined}
-                className={`rounded-lg px-3 py-1.5 font-medium ${
+                className={`rounded-lg px-2 py-1.5 font-medium sm:px-3 ${
                   active
                     ? "bg-surface-muted text-fg"
                     : "text-fg-secondary hover:bg-surface-muted hover:text-fg"

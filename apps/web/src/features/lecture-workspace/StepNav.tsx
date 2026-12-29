@@ -16,7 +16,7 @@ export function StepNav({
 
   return (
     <nav aria-label="Các màn hình của bài" className="flex flex-wrap items-center gap-2">
-      <div className="flex gap-1 rounded-xl bg-surface-muted p-1">
+      <div className="flex w-full gap-1 rounded-xl bg-surface-muted p-1 sm:w-auto">
         {SCREENS.map((tab) => {
           const active = tab.id === current;
           return (
@@ -26,7 +26,7 @@ export function StepNav({
               aria-current={active ? "page" : undefined}
               disabled={!screenAccess(lecture, tab.id).allowed}
               onClick={() => onSelect(tab.id)}
-              className={`cursor-pointer rounded-lg px-4 py-1.5 text-sm disabled:cursor-not-allowed disabled:opacity-50 ${
+              className={`flex-1 cursor-pointer whitespace-nowrap rounded-lg px-1.5 py-1.5 text-[13px] sm:flex-none sm:px-4 sm:text-sm disabled:cursor-not-allowed disabled:opacity-50 ${
                 active
                   ? "bg-surface font-semibold text-fg shadow-sm"
                   : "font-medium text-fg-muted enabled:hover:text-fg"

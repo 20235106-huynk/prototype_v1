@@ -474,6 +474,7 @@ export function SendStep({
   return (
     <>
       <EditorColumns
+        fit
         list={
           <SceneList
             slides={slides}
@@ -497,6 +498,18 @@ export function SendStep({
             onClose={() => setDrawerOpen(false)}
           >
             <div className="min-w-0 space-y-4">
+              {hasVideo && (
+                <VideoPanel
+                  videoId={latestVideoId ?? null}
+                  videoUrl={lecture.latest_video?.video_url ?? null}
+                  getFreshVideoUrl={getFreshVideoUrl}
+                  videoOutdated={lecture.video_outdated}
+                  videoCurrent={isCurrent}
+                  shareToken={lecture.share_token}
+                  onShareChange={changeShare}
+                  onDownload={download}
+                />
+              )}
               {selectedSlide && (
                 <SceneSettings
                   slide={selectedSlide}
@@ -548,9 +561,22 @@ export function SendStep({
           >
             Chỉnh cảnh & video
           </Button>
+          {hasVideo && (
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              className="lg:hidden"
+              onClick={() => setDrawerOpen(true)}
+            >
+              Xem video đã làm
+            </Button>
+          )}
           <Button
             type="button"
+            size="sm"
             variant="secondary"
+            className="max-sm:order-last"
             disabled={aiBusy || busy || conflicted || aiWillWrite.length === 0}
             onClick={() => writeScripts({}, state.estimate?.narration_cost)}
           >
@@ -566,10 +592,10 @@ export function SendStep({
             />
           </div>
         </div>
-        <div className="space-y-1 text-xs text-fg-muted">
+        <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-fg-muted empty:hidden">
           {aiWillWrite.length === 0 && <p>Không có slide nào cần AI viết lời đọc.</p>}
           {narrationRunsLeft !== undefined && (
-            <p>
+            <p className={narrationCost > 0 ? undefined : "hidden sm:block"}>
               Còn {narrationRunsLeft} lượt viết lời đọc miễn phí hôm nay
               {narrationCost > 0 && `; lượt viết tiếp theo thu ${narrationCost} credit`}.
             </p>
@@ -579,6 +605,15 @@ export function SendStep({
             <p>
               Còn {unready.length} slide thiếu lời đọc hoặc lời đọc đã cũ nên chưa làm video được.
             </p>
+          )}
+          {selectedSlide?.hidden_from_video && (
+            <p>
+              Cảnh {selectedSlide.slide_number} đang bị ẩn khỏi video nên không hiện trong khung
+              xem trước.
+            </p>
+          )}
+          {selectedSlide && !selectedSlide.hidden_from_video && !selectedHasAudio && (
+            <p className="hidden sm:block">Chưa có giọng đọc</p>
           )}
         </div>
 
@@ -610,16 +645,6 @@ export function SendStep({
           />
         )}
 
-        {selectedSlide && selectedSlide.hidden_from_video && (
-          <p className="text-xs text-fg-muted">
-            Cảnh {selectedSlide.slide_number} đang bị ẩn khỏi video nên không hiện trong khung
-            xem trước.
-          </p>
-        )}
-        {selectedSlide && !selectedSlide.hidden_from_video && !selectedHasAudio && (
-          <p className="text-xs text-fg-muted">Chưa có giọng đọc</p>
-        )}
-
         {selectedSlide && (
           <fieldset disabled={isWritingNarration} className="min-w-0">
             <SceneNarration
@@ -649,7 +674,7 @@ export function SendStep({
         )}
 
         {trialAudio && (
-          <div className="space-y-1.5 rounded-xl border border-border bg-surface-elevated p-3">
+          <div className="flex flex-col gap-2 rounded-xl border border-border bg-surface-elevated px-3 py-2 sm:flex-row sm:items-center">
             <p className="text-xs font-medium text-fg-secondary">
               {trialAudio.trialTerm
                 ? `Đang nghe thử từ "${trialAudio.trialTerm}" (cảnh ${trialAudio.slideNumber})`
@@ -665,7 +690,7 @@ export function SendStep({
                 setTrialAudio(null);
                 setAudioExpired(true);
               }}
-              className="w-full"
+              className="h-9 w-full min-w-0 sm:flex-1"
             />
           </div>
         )}
@@ -674,19 +699,6 @@ export function SendStep({
             Đoạn nghe thử đã hết hạn. Bạn bấm Nghe cảnh này để nghe lại; lời đọc chưa đổi thì
             không mất phí.
           </Alert>
-        )}
-
-        {hasVideo && (
-          <VideoPanel
-            videoId={latestVideoId ?? null}
-            videoUrl={lecture.latest_video?.video_url ?? null}
-            getFreshVideoUrl={getFreshVideoUrl}
-            videoOutdated={lecture.video_outdated}
-            videoCurrent={isCurrent}
-            shareToken={lecture.share_token}
-            onShareChange={changeShare}
-            onDownload={download}
-          />
         )}
       </EditorColumns>
       {costDialog}

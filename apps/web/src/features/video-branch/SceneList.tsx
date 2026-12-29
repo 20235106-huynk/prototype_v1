@@ -63,7 +63,7 @@ export function SceneList({
       <div
         role="list"
         aria-label="Danh sách cảnh"
-        className="flex flex-row gap-2 overflow-x-auto pb-2 lg:flex-col lg:overflow-x-visible lg:pb-0"
+        className="flex flex-row gap-2 overflow-x-auto pb-1 lg:flex-col lg:overflow-x-visible lg:pb-0"
       >
         {slides.map((slide) => {
           const isSelected = slide.slide_id === selectedSlideId;
@@ -78,7 +78,7 @@ export function SceneList({
             <div
               key={slide.slide_id}
               role="listitem"
-              className={`relative flex w-44 shrink-0 flex-col rounded-xl border transition-colors lg:w-full ${
+              className={`relative flex w-28 shrink-0 sm:w-40 flex-col rounded-xl border transition-colors lg:w-full ${
                 isSelected
                   ? "border-brand-text bg-brand-subtle"
                   : "border-border bg-surface-elevated hover:border-border-strong"
@@ -103,7 +103,7 @@ export function SceneList({
                 type="button"
                 aria-current={isSelected ? "true" : undefined}
                 onClick={() => onSelect(slide.slide_id)}
-                className="min-w-0 flex-1 cursor-pointer rounded-xl px-2.5 py-2 text-left before:absolute before:inset-0 before:content-[''] focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-text"
+                className="min-w-0 flex-1 cursor-pointer rounded-xl px-2 py-1.5 text-left lg:px-2.5 lg:py-2 before:absolute before:inset-0 before:content-[''] focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-text"
               >
                 <span className="flex items-center justify-between gap-2">
                   <span
@@ -117,11 +117,11 @@ export function SceneList({
                     {durationText}{" "}
                   </span>
                 </span>
-                <span className="mt-0.5 block truncate text-[11px] text-fg-muted">
+                <span className="mt-0.5 hidden truncate text-[11px] sm:block text-fg-muted">
                   {slide.title || "Chưa có tiêu đề"}{" "}
                 </span>
                 {badges.length > 0 && (
-                  <span className="mt-1.5 flex flex-wrap gap-1">
+                  <span className="mt-1 flex flex-wrap gap-1 max-sm:[&>*]:px-1.5 max-sm:[&>*]:text-[10px] lg:mt-1.5">
                     {badges.map((badge) => (
                       <Badge key={badge.kind} variant={badgeVariant(badge.kind)}>
                         {badge.label}
