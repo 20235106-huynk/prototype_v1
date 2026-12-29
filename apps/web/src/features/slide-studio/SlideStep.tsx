@@ -1,17 +1,15 @@
 "use client";
 
-/** Bước Slide: dùng bản nháp tự lưu và gọi máy chủ để khôi phục, thêm hình, tải PowerPoint. */
+/** Bước Slide: dùng bản nháp tự lưu và gọi máy chủ để khôi phục, thêm hình, soạn lại. */
 import React, { useRef, useState } from "react";
 import type { Lecture } from "@lecture/design-system";
 import type { LectureState } from "@/features/lecture-workspace/use-lecture";
 import { isSlideLocked, writingWholeLecture } from "@/features/lecture-workspace/writing";
-import { uncheckedSlides } from "@/features/presenter/presenting";
 import { usePacks } from "@/features/subject-packs/use-packs";
 import {
   ApiError,
   attachImage,
   createImages,
-  downloadPptx,
   getLecture,
   removeImage,
   restoreDeck,
@@ -20,10 +18,8 @@ import {
   updateFigure,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { saveFile } from "@/lib/download";
 import { useAction } from "@/lib/use-action";
 import { useFreshImages } from "@/lib/use-fresh-images";
-import { Alert } from "@/ui";
 import { isNewSlide } from "./deck-actions";
 import { sameFigure } from "./figure-form";
 import { SlideStudio } from "./SlideStudio";
@@ -36,6 +32,8 @@ export function SlideStep({
   initialSlideId,
   onInitialSlideHandled,
   onOpenOutline,
+  onDownload,
+  downloadBusy = false,
 }: {
   state: LectureState;
   lecture: Lecture;
@@ -43,12 +41,13 @@ export function SlideStep({
   initialSlideId?: string | null;
   onInitialSlideHandled?: () => void;
   onOpenOutline: () => void;
+  onDownload: () => void;
+  downloadBusy?: boolean;
 }) {
   const { token, refreshUser } = useAuth();
   const { busy, error, run } = useAction();
   const renderImage = useFreshImages(state.refreshImages);
   const runningRef = useRef(false);
-  const confirmedUncheckedDownloadRef = useRef(false);
   const [creatingImages, setCreatingImages] = useState(false);
   const lectureRef = useRef(lecture);
   lectureRef.current = lecture;
@@ -92,19 +91,6 @@ export function SlideStep({
 
   return (
     <SlideStudio
-      notices={
-        <>
-          {error && <Alert variant="danger">{error}</Alert>}
-          {lecture.slides_outdated && (
-            <Alert variant="warning">Dàn ý đã thay đổi nhưng chưa cập nhật vào slide.</Alert>
-          )}
-          {lecture.missing_outputs.length > 0 && (
-            <Alert variant="warning" title="Slide còn thiếu">
-              {lecture.missing_outputs.join(", ")}
-            </Alert>
-          )}
-        </>
-      }
       lectureId={lecture.id}
       subjectPack={lecture.subject_pack}
       packs={packs}
@@ -119,8 +105,12 @@ export function SlideStep({
       dirty={draft.dirty}
       saving={draft.saving}
       saveError={draft.error}
+      actionError={error}
       hasConflict={draft.hasConflict}
+      slidesOutdated={lecture.slides_outdated}
+      missingOutputs={lecture.missing_outputs}
       busy={busy}
+      downloadBusy={downloadBusy}
       creatingImages={creatingImages}
       locked={writingWholeLecture(lecture)}
       isSlideLocked={(slideId) => isSlideLocked(lecture, slideId)}
@@ -143,20 +133,7 @@ export function SlideStep({
           state.setLecture(await restoreSlide(token, lecture.id, slideId));
         })
       }
-      onDownload={() => {
-        const pending = uncheckedSlides(deck);
-        if (pending.length > 0 && !confirmedUncheckedDownloadRef.current) {
-          const ok = window.confirm(
-            `Còn ${pending.length} slide chưa xác nhận kiểm tra (slide ${pending.join(", ")}). Vẫn tải PowerPoint?`
-          );
-          if (!ok) return;
-          confirmedUncheckedDownloadRef.current = true;
-        }
-        void run(async () => {
-          await saveFirst();
-          saveFile(await downloadPptx(token, lecture.id), `${lecture.title}.pptx`);
-        });
-      }}
+      onDownload={onDownload}
       onRewrite={(slideId) => void startRun(() => rewriteSlide(token, lecture.id, slideId))}
       onCreateImages={async (slideIds) => {
         const ids = Array.from(new Set(slideIds)).filter((id) => !isNewSlide(id));

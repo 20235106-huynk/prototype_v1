@@ -1,84 +1,67 @@
 "use client";
 
 /**
- * Phần của slide không nằm trên mặt slide: bố cục, mức nhận thức, thêm thành phần, ghi chú.
+ * Mục Chung ở cột phải: mức nhận thức, màu của cả bộ slide và chữ bị ẩn theo bố cục.
  * Chữ trên slide được sửa ngay tại chỗ (SlideTextEditing).
  */
 import React from "react";
 import {
   BLOOM_LEVEL_META,
-  SLIDE_LAYOUT_META,
+  SLIDE_THEME_LIST,
   type BloomLevel,
-  type SlideLayout,
   type SlideSpec,
+  type SlideThemeName,
 } from "@lecture/design-system";
-import { Button, FieldLabel, Input, Select, Textarea } from "@/ui";
-import {
-  ADDABLE_PART_LABELS,
-  getAddableParts,
-  getHiddenTextGroups,
-  type AddablePart,
-} from "./inspector";
+import { FieldLabel, Input, Select, Textarea } from "@/ui";
+import { getHiddenTextGroups } from "./inspector";
 
 export function SlideFields({
   slide,
+  themeName,
+  themeDisabled = false,
   onChange,
-  onAdd,
+  onThemeChange,
 }: {
   slide: SlideSpec;
+  themeName: SlideThemeName;
+  themeDisabled?: boolean;
   onChange: (patch: Partial<SlideSpec>) => void;
-  onAdd: (part: AddablePart) => void;
+  onThemeChange: (theme: SlideThemeName) => void;
 }): React.JSX.Element {
   const hidden = getHiddenTextGroups(slide);
-  const addable = getAddableParts(slide);
 
   return (
     <>
-      <div className="grid grid-cols-2 gap-3">
-        <div>
-          <FieldLabel htmlFor="slide-layout">Kiểu bố cục</FieldLabel>
-          <Select
-            id="slide-layout"
-            value={slide.layout}
-            onChange={(e) => onChange({ layout: e.target.value as SlideLayout })}
-          >
-            {Object.entries(SLIDE_LAYOUT_META).map(([key, meta]) => (
-              <option key={key} value={key}>
-                {meta.label}
-              </option>
-            ))}
-          </Select>
-        </div>
-        <div>
-          <FieldLabel htmlFor="slide-bloom">Mức nhận thức</FieldLabel>
-          <Select
-            id="slide-bloom"
-            value={slide.bloom_level || "understand"}
-            onChange={(e) => onChange({ bloom_level: e.target.value as BloomLevel })}
-          >
-            {Object.entries(BLOOM_LEVEL_META).map(([key, meta]) => (
-              <option key={key} value={key}>
-                {meta.label}
-              </option>
-            ))}
-          </Select>
-        </div>
+      <div>
+        <FieldLabel htmlFor="slide-bloom">Mức nhận thức</FieldLabel>
+        <Select
+          id="slide-bloom"
+          value={slide.bloom_level || "understand"}
+          onChange={(e) => onChange({ bloom_level: e.target.value as BloomLevel })}
+        >
+          {Object.entries(BLOOM_LEVEL_META).map(([key, meta]) => (
+            <option key={key} value={key}>
+              {meta.label}
+            </option>
+          ))}
+        </Select>
       </div>
 
-      {addable.length > 0 && (
-        <div role="group" aria-labelledby="slide-add-label">
-          <p id="slide-add-label" className="mb-1.5 text-xs font-medium text-fg-secondary">
-            Thêm vào slide
-          </p>
-          <div className="flex flex-wrap gap-1.5">
-            {addable.map((part) => (
-              <Button key={part} type="button" size="sm" variant="secondary" onClick={() => onAdd(part)}>
-                {ADDABLE_PART_LABELS[part]}
-              </Button>
-            ))}
-          </div>
-        </div>
-      )}
+      <div>
+        <FieldLabel htmlFor="slide-deck-theme">Màu của cả bộ slide</FieldLabel>
+        <Select
+          id="slide-deck-theme"
+          disabled={themeDisabled}
+          value={themeName}
+          onChange={(e) => onThemeChange(e.target.value as SlideThemeName)}
+        >
+          {SLIDE_THEME_LIST.map((theme) => (
+            <option key={theme.name} value={theme.name}>
+              {theme.label}
+            </option>
+          ))}
+        </Select>
+      </div>
 
       {hidden.length > 0 && (
         <div className="space-y-3 rounded-xl border border-border bg-canvas-subtle p-3">
@@ -119,16 +102,6 @@ export function SlideFields({
           )}
         </div>
       )}
-
-      <div>
-        <FieldLabel htmlFor="slide-speaker-notes">Ghi chú cho người dạy</FieldLabel>
-        <Textarea
-          id="slide-speaker-notes"
-          rows={6}
-          value={slide.speaker_notes ?? ""}
-          onChange={(e) => onChange({ speaker_notes: e.target.value })}
-        />
-      </div>
     </>
   );
 }

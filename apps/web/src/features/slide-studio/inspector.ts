@@ -12,7 +12,7 @@ export interface InspectorSectionInfo {
 }
 
 export const INSPECTOR_SECTION_LABELS: Readonly<Record<InspectorSection, string>> = {
-  content: "Bố cục",
+  content: "Chung",
   image: "Hình ảnh",
   elements: "Khối chuyên môn",
   sources: "Nguồn",

@@ -7,16 +7,15 @@ import {
   ResponsiveSlideViewport,
   resolveSlideTheme,
   SLIDE_LAYOUT_META,
-  SLIDE_THEME_LIST,
   type Figure,
   type LectureEstimate,
   type SlideCanvasProps,
   type SlideDeckSpec,
+  type SlideLayout,
   type SlideSpec,
-  type SlideThemeName,
 } from "@lecture/design-system";
 import { renderFormulaHtml } from "@/lib/formula";
-import { ActionMenu, type ActionMenuItem, Alert, Button, EditorColumns, Select } from "@/ui";
+import { ActionMenu, type ActionMenuItem, Button, EditorColumns } from "@/ui";
 import {
   addSlide,
   duplicateSlide,
@@ -29,17 +28,23 @@ import {
 import { ElementLibraryModal } from "./ElementLibraryModal";
 import { ElementsEditor } from "./ElementsEditor";
 import { GroundingPanel } from "./GroundingPanel";
-import { withHint } from "./image-requests";
-import { ImageBatchPanel } from "./ImageBatchPanel";
+import { emptyFrames, withHint } from "./image-requests";
+import { ImageBatchDialog } from "./ImageBatchDialog";
 import {
+  ADDABLE_PART_LABELS,
+  getAddableParts,
+  getHiddenTextGroups,
   getInspectorSections,
   resolveInspectorSection,
   type AddablePart,
   type InspectorSection,
 } from "./inspector";
 import { InspectorDrawer } from "./InspectorDrawer";
+import { resolveSlideBanner, type SlideBannerKind } from "./slide-banner";
+import { SlideBanner } from "./SlideBanner";
 import { SlideFields } from "./SlideFields";
 import { SlideImageBox } from "./SlideImageBox";
+import { SlideNotes } from "./SlideNotes";
 import { SlideTextEditing, type TextFocus } from "./SlideTextEditing";
 import { SlideThumbnails } from "./SlideThumbnails";
 import { addPart } from "./slide-text";
@@ -51,7 +56,6 @@ export function SlideStudio({
   deck,
   initialSlideId = null,
   onInitialSlideHandled,
-  notices,
   onOpenOutline,
   onDeckChange,
   renderImage,
@@ -60,8 +64,12 @@ export function SlideStudio({
   dirty,
   saving,
   saveError,
+  actionError,
   hasConflict,
+  slidesOutdated,
+  missingOutputs,
   busy,
+  downloadBusy = false,
   creatingImages,
   locked,
   isSlideLocked,
@@ -89,8 +97,6 @@ export function SlideStudio({
   deck: SlideDeckSpec;
   initialSlideId?: string | null;
   onInitialSlideHandled?: () => void;
-  /** Thông báo về cả bộ slide, hiện ở đầu cột giữa. */
-  notices?: React.ReactNode;
   onOpenOutline: () => void;
   onDeckChange: (next: SlideDeckSpec) => void;
   renderImage?: SlideCanvasProps["renderImage"];
@@ -99,8 +105,12 @@ export function SlideStudio({
   dirty: boolean;
   saving: boolean;
   saveError: string | null;
+  actionError: string | null;
   hasConflict: boolean;
+  slidesOutdated: boolean;
+  missingOutputs: readonly string[];
   busy: boolean;
+  downloadBusy?: boolean;
   creatingImages: boolean;
   /** AI đang ghi lại toàn bộ slide nên khóa cả bộ. */
   locked: boolean;
@@ -130,9 +140,13 @@ export function SlideStudio({
 }) {
   const slides = deck.slides;
   const [libraryOpen, setLibraryOpen] = useState(false);
+  const [batchDialogOpen, setBatchDialogOpen] = useState(false);
   const [requestedSection, setRequestedSection] = useState<InspectorSection>("content");
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [textFocus, setTextFocus] = useState<TextFocus | null>(null);
+  const [dismissedOutdated, setDismissedOutdated] = useState(false);
+  const [dismissedMissingKey, setDismissedMissingKey] = useState<string | null>(null);
+  const [isNarrow, setIsNarrow] = useState(false);
   const clearTextFocus = useCallback(() => setTextFocus(null), []);
   const drawerTriggerRef = useRef<HTMLButtonElement | null>(null);
   const onInitialSlideHandledRef = useRef(onInitialSlideHandled);
@@ -149,6 +163,14 @@ export function SlideStudio({
       idx: 0,
     };
   });
+
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 1023px)");
+    setIsNarrow(mq.matches);
+    const onChange = (event: MediaQueryListEvent) => setIsNarrow(event.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
 
   useEffect(() => {
     if (!initialSlideId) return;
@@ -195,6 +217,7 @@ export function SlideStudio({
     estimate !== null && slides.length >= estimate.max_deck_slides;
   const needsReviewUnchecked =
     slide.grounding_status === "needs_review" && !slide.teacher_reviewed;
+  const hiddenText = getHiddenTextGroups(slide).length > 0;
   // Xét cả bản chiếu lẫn bản video có phụ đề. Khung chờ hình chỉ hiện khi soạn nên không tính.
   const tooDense = [false, true].some(
     (reserveSubtitleSpace) =>
@@ -206,6 +229,31 @@ export function SlideStudio({
       }).tooDense
   );
 
+  const missingKey = missingOutputs.join("\0");
+  const dismissed = new Set<SlideBannerKind>();
+  if (dismissedOutdated) dismissed.add("slides_outdated");
+  if (dismissedMissingKey !== null && dismissedMissingKey === missingKey) {
+    dismissed.add("missing_outputs");
+  }
+  const banner = resolveSlideBanner({
+    hasConflict,
+    saveError,
+    actionError,
+    deckLocked: locked,
+    slideLocked: currentLocked,
+    hiddenText,
+    needsReview: needsReviewUnchecked,
+    tooDense,
+    slidesOutdated,
+    missingOutputs,
+    dismissed,
+  });
+
+  function dismissBanner() {
+    if (banner?.kind === "slides_outdated") setDismissedOutdated(true);
+    else if (banner?.kind === "missing_outputs") setDismissedMissingKey(missingKey);
+  }
+
   function confirmReload() {
     if (!dirty || window.confirm("Tải bản mới có thể làm mất chỗ bạn chưa lưu. Tiếp tục?")) {
       onReload();
@@ -215,6 +263,23 @@ export function SlideStudio({
   function confirmRestore() {
     if (window.confirm("Khôi phục bộ slide trước sẽ thay bộ slide hiện tại. Tiếp tục?")) {
       onRestore();
+    }
+  }
+
+  function confirmRewrite() {
+    const costText = estimate ? `Tốn ${estimate.slide_rewrite_cost} credit. ` : "";
+    if (
+      window.confirm(
+        `AI sẽ soạn lại slide này. ${costText}Bản đang có được cất lại để khôi phục. Tiếp tục?`
+      )
+    ) {
+      onRewrite(slide.slide_id);
+    }
+  }
+
+  function confirmRemoveImage() {
+    if (window.confirm("Gỡ hình khỏi slide này? Hoàn tác không lấy lại được hình.")) {
+      onRemoveImage(slide.slide_id);
     }
   }
 
@@ -234,8 +299,8 @@ export function SlideStudio({
     setTextFocus({ path: added.path, caret: "all" });
   }
 
-  function openImageSection() {
-    setRequestedSection("image");
+  function openInspectorSection(section: InspectorSection) {
+    setRequestedSection(section);
     if (window.matchMedia("(max-width: 1023px)").matches) setDrawerOpen(true);
   }
 
@@ -253,8 +318,19 @@ export function SlideStudio({
     }
   }
 
-  // Việc của riêng slide và việc của cả bộ nằm ở hai menu, để không bấm nhầm phạm vi.
+  const addBlockedReason = locked
+    ? "Hệ thống đang soạn cả bài."
+    : atMaxSlides && estimate
+      ? `Bài đã đủ ${estimate.max_deck_slides} slide.`
+      : null;
+
   const slideActions: ActionMenuItem[] = [
+    {
+      label: "AI soạn lại",
+      hint: estimate ? `${estimate.slide_rewrite_cost} credit` : undefined,
+      disabled: currentLocked || aiBusy || busy || isUnsavedNew,
+      onSelect: confirmRewrite,
+    },
     {
       label: "Nhân bản",
       hint: atMaxSlides
@@ -291,8 +367,60 @@ export function SlideStudio({
       onSelect: confirmRemoveSlide,
     },
   ];
-  const deckActions: ActionMenuItem[] = [
+
+  const hasElementsSection = sections.some((section) => section.id === "elements");
+  const addMenuItems: ActionMenuItem[] = [
+    ...getAddableParts(slide).map((part) => ({
+      label: ADDABLE_PART_LABELS[part],
+      disabled: currentLocked,
+      onSelect: () => handleAddPart(part),
+    })),
+    {
+      label: "Hình ảnh",
+      disabled: currentLocked,
+      onSelect: () => openInspectorSection("image"),
+    },
+    ...(hasElementsSection
+      ? [
+          {
+            label: "Khối chuyên môn",
+            disabled: currentLocked,
+            onSelect: () => openInspectorSection("elements"),
+          },
+        ]
+      : []),
+  ];
+
+  const layoutMenuItems: ActionMenuItem[] = (
+    Object.entries(SLIDE_LAYOUT_META) as [SlideLayout, { label: string }][]
+  ).map(([key, meta]) => ({
+    label: meta.label,
+    checked: slide.layout === key,
+    disabled: currentLocked,
+    onSelect: () => updateSlide({ layout: key }),
+  }));
+
+  const canBatchImages = aiImages && emptyFrames(slides, isSlideLocked).length >= 2;
+  const moreMenuItems: ActionMenuItem[] = [
     { label: "Xem dàn ý", onSelect: onOpenOutline },
+    ...(canBatchImages
+      ? [
+          {
+            label: "Tạo hình cho nhiều slide",
+            disabled: locked || busy || aiBusy,
+            onSelect: () => setBatchDialogOpen(true),
+          },
+        ]
+      : []),
+    ...(isNarrow
+      ? [
+          {
+            label: "Tải PowerPoint",
+            disabled: busy || downloadBusy,
+            onSelect: onDownload,
+          },
+        ]
+      : []),
     {
       label: "Tải bản mới",
       hint: "Lấy lại bản đang lưu trên máy chủ.",
@@ -315,7 +443,9 @@ export function SlideStudio({
     <div
       className="[&_[data-slide-image]]:cursor-pointer"
       onClick={(event) => {
-        if ((event.target as HTMLElement).closest("[data-slide-image]")) openImageSection();
+        if ((event.target as HTMLElement).closest("[data-slide-image]")) {
+          openInspectorSection("image");
+        }
       }}
     >
       <ResponsiveSlideViewport
@@ -334,6 +464,7 @@ export function SlideStudio({
   return (
     <>
       <EditorColumns
+        fit
         list={
           <SlideThumbnails
             slides={slides}
@@ -346,6 +477,9 @@ export function SlideStudio({
             renderFormulaHtml={renderFormulaHtml}
             onSelect={(id, idx) => setSelection({ id, idx })}
             onMoveTo={(from, to) => applyDeckAction(moveSlideTo(deck, from, to))}
+            actions={slideActions}
+            onAdd={() => applyDeckAction(addSlide(deck, safeIdx))}
+            addBlockedReason={addBlockedReason}
           />
         }
         settings={
@@ -400,7 +534,15 @@ export function SlideStudio({
 
               <fieldset disabled={currentLocked} className="min-w-0 space-y-3.5">
                 {activeSection === "content" && (
-                  <SlideFields slide={slide} onChange={updateSlide} onAdd={handleAddPart} />
+                  <SlideFields
+                    slide={slide}
+                    themeName={deck.theme.name}
+                    themeDisabled={locked}
+                    onChange={updateSlide}
+                    onThemeChange={(name) =>
+                      onDeckChange({ ...deck, theme: resolveSlideTheme(name) })
+                    }
+                  />
                 )}
 
                 {activeSection === "image" && (
@@ -425,7 +567,7 @@ export function SlideStudio({
                     onCreate={() => onCreateImages([slide.slide_id])}
                     onOpenLibrary={() => setLibraryOpen(true)}
                     onAttach={(file) => onAttachImage(slide.slide_id, file)}
-                    onRemove={() => onRemoveImage(slide.slide_id)}
+                    onRemove={confirmRemoveImage}
                     onUpdateFigure={(figure) => onUpdateFigure(slide.slide_id, figure)}
                   />
                 )}
@@ -474,114 +616,69 @@ export function SlideStudio({
           </InspectorDrawer>
         }
       >
-        {notices}
-        {locked && (
-          <p className="text-sm text-fg-muted">Hệ thống đang soạn, bạn chờ xong rồi sửa tiếp.</p>
-        )}
-        {hasConflict && (
-          <Alert variant="warning" title="Slide đã được đổi ở nơi khác">
-            <p>
-              Trong lúc bạn sửa, slide đã thay đổi ở nơi khác. Bạn muốn giữ bản đang sửa hay bỏ
-              để xem bản mới?
-            </p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              <Button type="button" size="sm" onClick={onKeepMine}>
-                Giữ bản đang sửa
-              </Button>
-              <Button type="button" size="sm" variant="secondary" onClick={onDiscardConflicted}>
-                Bỏ, xem bản mới
-              </Button>
-            </div>
-          </Alert>
-        )}
-        {/* Màn hình hẹp: slide nằm trên, các nút sửa nằm dưới. */}
-        <div className="order-1 space-y-2 lg:order-none">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                disabled={locked || atMaxSlides}
-                onClick={() => applyDeckAction(addSlide(deck, safeIdx))}
-              >
-                Thêm slide sau
-              </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                title="AI soạn lại slide đang chọn"
-                disabled={currentLocked || aiBusy || busy || isUnsavedNew}
-                onClick={() => onRewrite(slide.slide_id)}
-              >
-                AI soạn lại
-                {estimate && ` (${estimate.slide_rewrite_cost} credit)`}
-              </Button>
-              <ActionMenu label="Slide này" items={slideActions} />
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {saving ? (
-                <span className="text-xs text-fg-muted">Đang lưu…</span>
-              ) : saveError ? (
-                <>
-                  <span className="text-xs text-danger">Chưa lưu được</span>
-                  <Button type="button" size="sm" variant="secondary" disabled={locked} onClick={onSave}>
-                    Lưu lại
-                  </Button>
-                </>
-              ) : dirty ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  disabled={locked || hasConflict}
-                  onClick={onSave}
-                >
-                  Lưu
-                </Button>
-              ) : (
-                <span className="text-xs text-fg-muted">Đã lưu</span>
-              )}
-              <div className="w-40 [&_select]:py-1.5 [&_select]:pl-2 [&_select]:text-xs">
-                <Select
-                  aria-label="Màu slide"
-                  disabled={locked}
-                  value={deck.theme.name}
-                  onChange={(e) =>
-                    onDeckChange({
-                      ...deck,
-                      theme: resolveSlideTheme(e.target.value as SlideThemeName),
-                    })
-                  }
-                >
-                  {SLIDE_THEME_LIST.map((theme) => (
-                    <option key={theme.name} value={theme.name}>
-                      Màu: {theme.label}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                title="Công thức và hình khoa học trong file là ảnh. Phần sửa trong PowerPoint không quay về web."
-                disabled={busy}
-                onClick={onDownload}
-              >
-                Tải PowerPoint
-              </Button>
-              <ActionMenu label="Cả bộ slide" align="right" items={deckActions} />
-            </div>
+        <SlideBanner
+          banner={banner}
+          saveError={saveError}
+          actionError={actionError}
+          missingOutputs={missingOutputs}
+          deckLocked={locked}
+          currentLocked={currentLocked}
+          onKeepMine={onKeepMine}
+          onDiscardConflicted={onDiscardConflicted}
+          onSave={onSave}
+          onOpenHiddenText={() => openInspectorSection("content")}
+          onOpenSources={() => openInspectorSection("sources")}
+          onMarkReviewed={() => updateSlide({ teacher_reviewed: true })}
+          onOpenOutline={onOpenOutline}
+          onDismiss={dismissBanner}
+        />
+
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
+          <div
+            role="group"
+            aria-label="Công cụ sửa slide"
+            className="flex flex-wrap items-center gap-2"
+          >
+            <ActionMenu label="Thêm" items={addMenuItems} />
+            <ActionMenu label="Bố cục" items={layoutMenuItems} />
+            <ActionMenu label="Khác" align="right" items={moreMenuItems} />
           </div>
-          {saveError && <Alert variant="danger">Chưa lưu được: {saveError}</Alert>}
-          {atMaxSlides && estimate && (
-            <p className="text-xs text-fg-muted">Bài đã đủ {estimate.max_deck_slides} slide.</p>
-          )}
+          <span
+            role="status"
+            className={`text-xs ${saveError ? "text-danger" : "text-fg-muted"}`}
+          >
+            {saving
+              ? "Đang lưu…"
+              : saveError
+                ? "Chưa lưu được"
+                : dirty
+                  ? "Chờ lưu…"
+                  : "Đã lưu"}
+          </span>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 lg:hidden">
+        {/* Từ lg, vùng chứa đo kích thước theo chỗ trống còn lại để khung slide vừa khít. */}
+        <div className="w-full lg:flex lg:min-h-[14rem] lg:flex-1 lg:items-center lg:justify-center lg:[container-type:size]">
+          <div
+            data-slide-preview
+            className="mx-auto w-full lg:w-[min(100cqw,calc(100cqh*16/9))]"
+          >
+            {currentLocked ? (
+              preview
+            ) : (
+              <SlideTextEditing
+                slide={slide}
+                onChange={updateSlide}
+                focus={textFocus}
+                onFocusHandled={clearTextFocus}
+              >
+                {preview}
+              </SlideTextEditing>
+            )}
+          </div>
+        </div>
+
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 lg:hidden">
           <p className="text-xs text-fg-muted">{SLIDE_LAYOUT_META[slide.layout]?.label}</p>
           <Button
             ref={drawerTriggerRef}
@@ -600,43 +697,29 @@ export function SlideStudio({
           </Button>
         </div>
 
-        <div
-          data-slide-preview
-          className="mx-auto w-full lg:max-w-[max(24rem,calc((100dvh-22rem)*16/9))]"
-        >
-          {currentLocked ? (
-            preview
-          ) : (
-            <SlideTextEditing
-              slide={slide}
-              onChange={updateSlide}
-              focus={textFocus}
-              onFocusHandled={clearTextFocus}
-            >
-              {preview}
-            </SlideTextEditing>
-          )}
-        </div>
-        {tooDense && (
-          <Alert variant="warning" title="Slide nhiều chữ quá">
-            Học sinh cuối lớp khó đọc. Bạn nên rút gọn hoặc tách sang slide khác.
-          </Alert>
-        )}
-        <div className="order-2 space-y-3 lg:order-none">
-          {aiImages && (
-            <ImageBatchPanel
-              slides={slides}
-              isSlideLocked={isSlideLocked}
-              costPerImage={estimate?.image_cost_per_slide ?? null}
-              disabled={locked || busy}
-              aiDisabled={aiBusy}
-              creating={creatingImages}
-              warnAiFigure={warnAiFigure}
-              onCreate={onCreateImages}
-            />
-          )}
-        </div>
+        <SlideNotes
+          value={slide.speaker_notes ?? ""}
+          disabled={currentLocked}
+          onChange={(speaker_notes) => updateSlide({ speaker_notes })}
+        />
       </EditorColumns>
+
+      <ImageBatchDialog
+        open={batchDialogOpen}
+        onClose={() => setBatchDialogOpen(false)}
+        slides={slides}
+        isSlideLocked={isSlideLocked}
+        costPerImage={estimate?.image_cost_per_slide ?? null}
+        disabled={locked || busy}
+        aiDisabled={aiBusy}
+        creating={creatingImages}
+        warnAiFigure={warnAiFigure}
+        onCreate={(slideIds) => {
+          setBatchDialogOpen(false);
+          onCreateImages(slideIds);
+        }}
+      />
+
       <ElementLibraryModal
         open={libraryOpen}
         slide={slide}

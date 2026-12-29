@@ -15,6 +15,7 @@ import { OutlineStep } from "@/features/outline-review/OutlineStep";
 import { useOutlineDraft } from "@/features/outline-review/use-outline-draft";
 import { SlideStep } from "@/features/slide-studio/SlideStep";
 import { useDeckDraft } from "@/features/slide-studio/use-deck-draft";
+import { usePptxDownload } from "@/features/slide-studio/use-pptx-download";
 import { LectureBar } from "@/features/top-bar/LectureBar";
 import { NarrationStep } from "@/features/video-branch/NarrationStep";
 import { useNarrationDraft } from "@/features/video-branch/use-narration-draft";
@@ -66,6 +67,7 @@ export function LectureWorkspace({
     lecture && screen !== null && screenAccess(lecture, screen).allowed ? screen : null;
   const onSlides = allowedScreen === "slides" && view === "slides";
   const deckDraft = useDeckDraft(state, onSlides);
+  const pptx = usePptxDownload(lecture, deckDraft);
   const narrationDraft = useNarrationDraft(lecture);
   /** Giọng và tùy chọn video vừa chọn, dùng chung cho Lời đọc và Video. null là theo lần làm trước. */
   const [chosenOptions, setChosenOptions] = useState<VideoCustomization | null>(null);
@@ -172,8 +174,8 @@ export function LectureWorkspace({
   }
 
   const activeRun = lecture.active_run;
-  // Hai màn hình này vừa khít cửa sổ, trang không cuộn.
-  const fitted = allowedScreen === "narration" || allowedScreen === "video";
+  // Các màn hình này vừa khít cửa sổ từ cỡ lg, trang không cuộn.
+  const fitted = onSlides || allowedScreen === "narration" || allowedScreen === "video";
 
   const selectScreen = async (next: Screen) => {
     setPresentError(null);
@@ -255,6 +257,38 @@ export function LectureWorkspace({
                     <span className="hidden sm:inline">Hoàn tác</span>
                   </Button>
                 )}
+                {onSlides && (
+                  <span className="hidden lg:inline-flex">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      loading={pptx.busy}
+                      aria-label="Tải PowerPoint"
+                      title="Công thức và hình khoa học trong file là ảnh. Phần sửa trong PowerPoint không quay về web."
+                      onClick={pptx.download}
+                      className="px-2.5 text-sm xl:px-3"
+                    >
+                      {!pptx.busy && (
+                        <svg
+                          className="h-4 w-4 shrink-0"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                          <polyline points="7 10 12 15 17 10" />
+                          <line x1="12" x2="12" y1="15" y2="3" />
+                        </svg>
+                      )}
+                      <span className="hidden xl:inline">Tải PowerPoint</span>
+                    </Button>
+                  </span>
+                )}
                 <Link
                   href={`/present/${lecture.id}`}
                   onClick={(event) => {
@@ -290,6 +324,7 @@ export function LectureWorkspace({
         >
           <div className="shrink-0 space-y-3 px-4 pt-4 empty:hidden">
             {presentError && <Alert variant="danger">{presentError}</Alert>}
+            {pptx.error && <Alert variant="danger">{pptx.error}</Alert>}
             {onSlides && deckDraft.notice && (
               <Alert variant="warning">{deckDraft.notice}</Alert>
             )}
@@ -351,6 +386,8 @@ export function LectureWorkspace({
               initialSlideId={requestedSlideId}
               onInitialSlideHandled={() => setRequestedSlideId(null)}
               onOpenOutline={() => void openOutlineFromSlides()}
+              onDownload={pptx.download}
+              downloadBusy={pptx.busy}
             />
           )}
           {allowedScreen === "narration" && (
