@@ -23,14 +23,14 @@ export const CHECKLIST_SIZES = {
   padX: 26,
   padY: 20,
   sectionGap: 14,
-  titleFontSize: 26,
+  titleFontSize: 30,
   titleLineHeight: 1.32,
   rowGap: 10,
   rowPadX: 18,
-  rowPadY: 12,
-  boxSize: 24,
+  rowPadY: 14,
+  boxSize: 30,
   boxGap: 14,
-  textFontSize: 24,
+  textFontSize: 30,
   textLineHeight: 1.42,
 } as const;
 

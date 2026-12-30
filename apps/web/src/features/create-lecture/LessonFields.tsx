@@ -81,7 +81,7 @@ function SegmentedButtons<T extends string | boolean>({
             disabled={disabled}
             aria-pressed={active}
             onClick={() => onSelect(item.value)}
-            className={`min-w-0 flex-1 cursor-pointer truncate border px-1.5 py-1.5 text-center transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+            className={`min-w-0 ${options.length > 4 ? "flex-auto" : "flex-1"} cursor-pointer truncate border px-1.5 py-1.5 text-center transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
               compact ? "text-xs" : "text-[13px]"
             } ${rounded} ${
               active
