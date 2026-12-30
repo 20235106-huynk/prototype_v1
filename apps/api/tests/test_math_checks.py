@@ -64,6 +64,8 @@ def test_extract_legend_symbols(raw_symbols: list[str], expected: set[str]):
         ("x = \\sqrt{2}", False),
         ("y = \\sqrt[3]{x - 1}", False),
         ("k = \\ln 2", False),
+        ("y = \\frac{\\{x\\}}{2}", False),
+        ("y = \\frac{\\left\\{x\\right.}{x}", True),
         ("y = ax^2 + bx + c", False),
     ],
 )

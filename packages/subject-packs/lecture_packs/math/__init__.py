@@ -3,7 +3,6 @@
 from pathlib import Path
 
 from app.ports import SubjectManifest, SubjectModule
-
 from lecture_packs.math.hooks import MathHooks
 
 _MANIFEST = SubjectManifest.model_validate_json(

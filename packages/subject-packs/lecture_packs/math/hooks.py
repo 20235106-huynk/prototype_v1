@@ -228,11 +228,15 @@ def _read_braced(text: str, start: int) -> tuple[str, int] | None:
     if i >= n or text[i] != "{":
         return None
     depth = 0
+    escaped = False
     for j in range(i, n):
         ch = text[j]
-        if ch == "\\" and j + 1 < n:
-            continue
-        if ch == "{":
+        if escaped:
+            # Dấu ngoặc trong \{ và \} là ký tự, không mở hay đóng nhóm.
+            escaped = False
+        elif ch == "\\":
+            escaped = True
+        elif ch == "{":
             depth += 1
         elif ch == "}":
             depth -= 1

@@ -13,12 +13,12 @@
       "Giao tiếp toán học",
       "Sử dụng công cụ, phương tiện học toán"
     ],
-    "slide_rules": "1. Đặt vấn đề (title) → 2. Định nghĩa, định lí & công thức LaTeX (formula_walkthrough) → 3. Đồ thị hoặc hình vẽ trực quan (image_split) → 4. Giải mẫu từng bước (two_column / formula_walkthrough) → 5. Lỗi hay sai & tóm tắt (summary).",
+    "slide_rules": "1. Đặt vấn đề (title) → 2. Định nghĩa, định lí & công thức LaTeX (formula_walkthrough) → 3. Đồ thị hoặc hình vẽ trực quan (image_split) → 4. Lời giải mẫu (two_column / formula_walkthrough) → 5. Tóm tắt (summary).",
     "style_guidelines": "Tách công thức chính vào trường `formula_latex` (cú pháp LaTeX chuẩn). Giải thích ý nghĩa từng ký hiệu và nêu rõ điều kiện xác định trước khi tính toán.",
     "critic_rubric": [
       "Công thức LaTeX, dấu, điều kiện xác định và số liệu khớp hoàn toàn với tài liệu gốc.",
       "Giải thích rõ ý nghĩa ký hiệu, không đưa quá 1 định lí lớn vào cùng một slide.",
-      "Lời giải mẫu trình bày rõ từng bước biến đổi, không nhảy bước."
+      "Lời giải mẫu đúng mức giáo viên chọn: từng bước thì không nhảy bước, gợi ý hướng thì không giải hết."
     ],
     "preferred_layouts": [
       "title",
@@ -81,7 +81,7 @@
         "keywords": ["trong đó", "ký hiệu", "kí hiệu"]
       },
       {
-        "label": "Ít nhất một bài giải từng bước",
+        "label": "Ít nhất một bài giải mẫu",
         "keywords": ["bước 1", "từng bước", "lời giải", "bài giải", "giải:"]
       },
       {
