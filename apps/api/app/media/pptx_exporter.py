@@ -25,6 +25,7 @@ from app.media.element_outline import (
     outline_element,
     plain_inline_math,
     plain_math,
+    plain_slide_math,
 )
 from app.media.formula_image import DPI, render_formula
 from app.media.slide_spec import SlideDeckSpec, SlideSpec, ThemeTokens, visible_elements
@@ -935,8 +936,10 @@ class PPTXExporter:
         presentation.core_properties.title = _one_line(_clean(deck.deck_title))[:255]
         presentation.core_properties.author = ""
         for slide in deck.slides:
-            spec = slide.model_copy(
-                update={name: _clean(getattr(slide, name)) for name in _TEXT_FIELDS}
+            spec = plain_slide_math(
+                slide.model_copy(
+                    update={name: _clean(getattr(slide, name)) for name in _TEXT_FIELDS}
+                )
             )
             image = _usable_image((slide_images or {}).get(slide.slide_number))
             _add_slide(presentation, spec, image, deck.theme)

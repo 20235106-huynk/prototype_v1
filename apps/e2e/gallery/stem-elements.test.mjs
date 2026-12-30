@@ -99,3 +99,22 @@ test("khung công thức không cắt chiều dọc, số mũ hiện đủ", () 
     assert.doesNotMatch(html(short), /overflow(-x)?:hidden[^"]*"[^>]*><(span|div)><span class="katex/);
   }
 });
+
+test("chữ thường của slide vẽ được công thức xen giữa câu", () => {
+  const cases = [
+    { title: "Hàm số $y = x^2$" },
+    { subtitle: "Với $a = 1$" },
+    { bullets: ["Đỉnh $I(2; -1)$"] },
+    { bullets: ["Đỉnh $I(2; -1)$"], layout: "visual_focus" },
+    { bullets: ["Đỉnh $I(2; -1)$"], layout: "visual_focus", image_url: "hinh.png" },
+    { left_column: ["Cho $a$"], right_column: [], layout: "two_column" },
+    { left_column: [], right_column: ["Cho $b$"], layout: "two_column" },
+    { callout: "Nhớ $\\Delta = b^2 - 4ac$" },
+  ];
+  for (const slide of cases) {
+    const markup = renderSlide({ slide });
+    assert.match(markup, /class="katex"/, JSON.stringify(slide));
+    assert.doesNotMatch(visible(markup), /\$/, JSON.stringify(slide));
+  }
+  assert.match(visible(renderSlide({ slide: { bullets: ["Giá $5 một chiếc"] } })), /Giá \$5 một chiếc/);
+});

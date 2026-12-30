@@ -82,3 +82,15 @@ test("chữ Việt tách dấu (NFD) cho cùng kết quả với chữ ghép (NF
   });
   assert.deepEqual(fit(slide("NFD")), fit(slide("NFC")));
 });
+
+test("công thức xen trong ý được đo theo hình vẽ, không theo mã LaTeX", () => {
+  const math = String.raw`$\overrightarrow{AB} \cdot \overrightarrow{AC} = 0$`;
+  const drawn = fit({ layout: "summary", bullets: Array(8).fill(`Vì ${math} nên tam giác vuông`.repeat(2)) });
+  const raw = fit({ layout: "summary", bullets: Array(8).fill(`Vì ${math.replaceAll("$", "")} nên tam giác vuông`.repeat(2)) });
+  assert.ok(drawn.bodyScale >= raw.bodyScale);
+});
+
+test("phân số trong ý cần dòng cao hơn chữ thường", () => {
+  const item = (text) => fit({ layout: "summary", bullets: Array(8).fill(text) }).bodyScale;
+  assert.ok(item(String.raw`Ta có $\frac{1}{2}$`) < item("Ta có 1/2"));
+});

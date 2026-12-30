@@ -91,7 +91,7 @@ Bài nháp (`draft`) được tạo và tự lưu sớm ngay cả khi chưa ch�
 
 **Khi tài liệu chưa đủ.** Mỗi môn có tiêu chuẩn về những gì tài liệu nên có. Bài Toán mà không có bài tập, chẳng hạn, thì hệ thống nói rõ đang thiếu gì rồi vẫn cho đi tiếp. Trang nào không đọc được cũng phải báo, không được lặng lẽ bỏ qua.
 
-**Số slide.** Không định trước. AI xây bài như giáo viên soạn tay: viết vài slide, nhìn lại, viết tiếp tới khi từng phần đã đủ giải thích, ví dụ và câu hỏi, cuối cùng đọc lại cả bài để tinh chỉnh. Vì vậy số slide theo độ dài và độ khó của bài. Số phút chỉ dùng để nhắc AI vừa sức và cảnh báo khi phần giảng có nhiều hơn khoảng một slide mỗi phút. Giáo viên muốn đúng một số slide thì tự nhập, lúc đó AI soạn theo số này. `MAX_DECK_SLIDES` (ban đầu 60) chỉ là trần an toàn để chặn chi phí bất thường.
+**Số slide.** Không định trước. AI xây bài như giáo viên soạn tay: viết vài slide, nhìn lại, viết tiếp tới khi từng phần đã đủ giải thích, ví dụ và câu hỏi, cuối cùng đọc lại cả bài để tinh chỉnh. Lời giải nhiều bước không vừa một slide thì được tách thành vài slide liền nhau để chữ vẫn đủ lớn. Vì vậy số slide theo độ dài và độ khó của bài. Số phút chỉ dùng để nhắc AI vừa sức và cảnh báo khi phần giảng có nhiều hơn khoảng một slide mỗi phút. Giáo viên muốn đúng một số slide thì tự nhập, lúc đó AI soạn theo số này. `MAX_DECK_SLIDES` (ban đầu 60) chỉ là trần an toàn để chặn chi phí bất thường.
 
 Khi bấm **Tạo slide** và ô duyệt dàn ý đang chọn, hệ thống lưu thông tin, chuyển sang màn hình Slide và **bắt đầu đề xuất dàn ý ngay** khi tài liệu đã sẵn sàng (không bắt bấm thêm lần nữa). Dàn ý luôn do AI viết từ tài liệu; giáo viên sửa, thêm, xóa, đổi thứ tự các phần rồi duyệt.
 

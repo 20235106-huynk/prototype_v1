@@ -10,6 +10,7 @@ from app.media.element_outline import (
     outline_element,
     plain_inline_math,
     plain_math,
+    plain_slide_math,
     split_inline_math,
 )
 from app.media.slide_spec import (
@@ -21,7 +22,8 @@ from app.media.slide_spec import (
 )
 
 HTML_DECK_TEMPLATE = Template(
-    """<!DOCTYPE html>
+    """{% macro math_text(text) %}{% for seg in split_inline_math(text) %}{% if seg.math %}<span class="inline-math" data-latex="{{ seg.text }}">{{ seg.text }}</span>{% else %}{{ seg.text }}{% endif %}{% endfor %}{% endmacro -%}
+<!DOCTYPE html>
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
@@ -251,15 +253,15 @@ HTML_DECK_TEMPLATE = Template(
           <span>{{ deck.pedagogical_framework }}</span>
           {% if s.bloom_level %}<span class="bloom-pill">Bloom · {{ s.bloom_level }}</span>{% endif %}
         </div>
-        <h1>{{ s.title }}</h1>
-        {% if s.subtitle %}<p>{{ s.subtitle }}</p>{% endif %}
+        <h1>{{ math_text(s.title) }}</h1>
+        {% if s.subtitle %}<p>{{ math_text(s.subtitle) }}</p>{% endif %}
       </div>
 
       {% if s.layout != "title" %}
       <div class="slide-body">
         {% if s.layout == "two_column" %}
-          <div class="col card"><ul>{% for item in s.left_column %}<li>{{ item }}</li>{% endfor %}</ul></div>
-          <div class="col card"><ul>{% for item in s.right_column %}<li>{{ item }}</li>{% endfor %}</ul></div>
+          <div class="col card"><ul>{% for item in s.left_column %}<li>{{ math_text(item) }}</li>{% endfor %}</ul></div>
+          <div class="col card"><ul>{% for item in s.right_column %}<li>{{ math_text(item) }}</li>{% endfor %}</ul></div>
         {% else %}
           <div class="col">
             {% if s.formula_latex %}
@@ -292,7 +294,7 @@ HTML_DECK_TEMPLATE = Template(
                     <div class="element-line">
                       {% if line.label %}<span class="element-label">{{ line.label }}: </span>{% endif %}
                       {% if line.inline_math %}
-                        {% for seg in split_inline_math(line.text) %}{% if seg.math %}<span class="inline-math" data-latex="{{ seg.text }}">{{ seg.text }}</span>{% else %}{{ seg.text }}{% endif %}{% endfor %}
+                        {{ math_text(line.text) }}
                       {% else %}
                         {{ line.text }}
                       {% endif %}
@@ -305,7 +307,7 @@ HTML_DECK_TEMPLATE = Template(
                     {% for line in el.answer %}
                       <div class="element-line">
                         {% if line.inline_math %}
-                          {% for seg in split_inline_math(line.text) %}{% if seg.math %}<span class="inline-math" data-latex="{{ seg.text }}">{{ seg.text }}</span>{% else %}{{ seg.text }}{% endif %}{% endfor %}
+                          {{ math_text(line.text) }}
                         {% else %}
                           {{ line.text }}
                         {% endif %}
@@ -317,7 +319,7 @@ HTML_DECK_TEMPLATE = Template(
               {% endif %}
             {% endfor %}
             {% if s.bullets %}
-              <ul>{% for b in s.bullets %}<li>{{ b }}</li>{% endfor %}</ul>
+              <ul>{% for b in s.bullets %}<li>{{ math_text(b) }}</li>{% endfor %}</ul>
             {% endif %}
           </div>
           {% if s.image_url %}
@@ -328,7 +330,7 @@ HTML_DECK_TEMPLATE = Template(
       {% endif %}
 
       <div>
-        {% if s.callout %}<div class="callout">{{ s.callout }}</div>{% endif %}
+        {% if s.callout %}<div class="callout">{{ math_text(s.callout) }}</div>{% endif %}
         <div class="slide-footer">
           <span>
             {{ deck.deck_title }}
@@ -459,6 +461,7 @@ class SlideRenderer:
         generated_image_bytes: bytes | None = None,
         show_citations: bool = True,
     ) -> bytes:
+        slide = plain_slide_math(slide)
         resolved = resolve_theme(theme.name, fallback=theme)
         bg = _hex_to_rgb(resolved.background_color, (15, 23, 42))
         surface = _hex_to_rgb(resolved.surface_color, (30, 41, 59))

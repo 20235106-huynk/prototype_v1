@@ -211,3 +211,19 @@ def test_place_slides():
     assert _titles(place_slides([draft("cũ")], [draft("mới")], room=1)) == ["mới"]
     assert all(s.replaces is None and s.insert_after is None for s in placed)
     assert json.loads(placed[0].model_dump_json(exclude_defaults=True)) == {"title": "đầu"}
+
+
+async def test_long_solution_is_split_unless_the_teacher_set_the_slide_count(
+    db_session: AsyncSession, normal_user: User, monkeypatch: pytest.MonkeyPatch
+):
+    steps = [{"expression": f"x = {n}", "is_latex": True} for n in range(7)]
+    solution = _turn("Ví dụ", done=True, elements=[{"type": "step_derivation", "steps": steps}])
+
+    Model(monkeypatch, solution, APPROVED)
+    slides, _ = await _write(db_session, normal_user)
+    assert _titles(slides) == ["Ví dụ (1/2)", "Ví dụ (2/2)"]
+    assert [s.slide_number for s in slides] == [1, 2]
+
+    Model(monkeypatch, solution, APPROVED)
+    slides, _ = await _write(db_session, normal_user, slide_count=1)
+    assert _titles(slides) == ["Ví dụ"]
