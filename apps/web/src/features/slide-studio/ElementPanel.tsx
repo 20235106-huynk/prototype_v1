@@ -3,9 +3,14 @@
 /** Phần chỉnh của một khối chuyên môn đang chọn trên slide. */
 import React, { useEffect, useId, useRef, useState } from "react";
 import {
+  blockModule,
+  isPackElement,
+  packAccepts,
   SLIDE_ELEMENT_META,
+  type BlockProblem,
   type FlowDiagramElement,
   type MiniQuizElement,
+  type PackElement,
   type SlideElement,
 } from "@lecture/design-system";
 import { Button, CheckboxField } from "@/ui";
@@ -331,6 +336,95 @@ export function ElementListSection({
   );
 }
 
+class PackEditorBoundary extends React.Component<
+  { resetKey: PackElement; children: React.ReactNode },
+  { failed: boolean; resetKey: PackElement }
+> {
+  constructor(props: { resetKey: PackElement; children: React.ReactNode }) {
+    super(props);
+    this.state = { failed: false, resetKey: props.resetKey };
+  }
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  static getDerivedStateFromProps(
+    props: { resetKey: PackElement },
+    state: { failed: boolean; resetKey: PackElement }
+  ) {
+    if (props.resetKey !== state.resetKey) {
+      return { failed: false, resetKey: props.resetKey };
+    }
+    return null;
+  }
+
+  render() {
+    if (this.state.failed) {
+      return (
+        <p className="text-xs text-fg-muted">
+          Trình sửa của khối này gặp lỗi. Bạn vẫn có thể xóa khối hoặc giữ nguyên dữ liệu.
+        </p>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+function PackElementPanel({
+  element,
+  onChange,
+  onRemove,
+}: {
+  element: PackElement;
+  onChange: (next: SlideElement) => void;
+  onRemove: () => void;
+}) {
+  const mod = blockModule(element.type);
+  const accepted = mod ? packAccepts(mod, element) : false;
+  const Editor = mod && accepted ? mod.Editor : undefined;
+
+  let problems: readonly BlockProblem[] = [];
+  if (mod && accepted && mod.problems) {
+    try {
+      problems = mod.problems(element);
+    } catch {
+      problems = [];
+    }
+  }
+
+  const notice = !mod
+    ? "Gói môn của khối này chưa được cài. Dữ liệu vẫn được giữ nguyên khi lưu."
+    : !accepted
+      ? "Dữ liệu của khối này không đúng dạng để sửa."
+      : "Khối này chưa có trình sửa riêng.";
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-sm font-semibold text-fg">{mod?.label ?? element.type}</span>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="text-danger!"
+          onClick={onRemove}
+        >
+          Xóa khối
+        </Button>
+      </div>
+
+      {Editor ? (
+        <PackEditorBoundary resetKey={element}>
+          <Editor value={element} problems={problems} onChange={onChange} />
+        </PackEditorBoundary>
+      ) : (
+        <p className="text-xs text-fg-muted">{notice}</p>
+      )}
+    </div>
+  );
+}
+
 export function ElementPanel({
   elements,
   index,
@@ -339,6 +433,16 @@ export function ElementPanel({
 }: ElementPanelProps): React.JSX.Element | null {
   const element = elements[index];
   if (!element) return null;
+
+  if (isPackElement(element)) {
+    return (
+      <PackElementPanel
+        element={element}
+        onChange={onChange}
+        onRemove={onRemove}
+      />
+    );
+  }
 
   const errors = new Map<string, string>();
   for (const problem of elementProblems(elements)) {

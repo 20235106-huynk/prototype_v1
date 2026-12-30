@@ -4,7 +4,9 @@
     "jsx": "react-jsx",
     "paths": {
       "@lecture/design-system": ["../../packages/design-system/src/index.ts"],
-      "@lecture/design-system/*": ["../../packages/design-system/src/*"]
+      "@lecture/design-system/*": ["../../packages/design-system/src/*"],
+      "@lecture/subject-packs": ["../../packages/subject-packs/lecture_packs/index.ts"],
+      "@lecture/subject-packs/*": ["../../packages/subject-packs/lecture_packs/*"]
     }
   },
   "include": ["src/**/*.ts", "src/**/*.tsx"]

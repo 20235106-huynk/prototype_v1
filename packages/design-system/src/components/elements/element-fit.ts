@@ -1,11 +1,13 @@
 import {
-  SLIDE_ELEMENT_META,
+  isBuiltinElementType,
+  isPackElement,
   type FormulaLegendElement,
   type PitfallAlertElement,
   type SlideElement,
   type StepDerivationElement,
   type TheoremBoxElement,
 } from "../../types/elements.ts";
+import type { PackElement } from "../../ports/blocks";
 import type { SlideLayout, SlideSpec } from "../../types/slide";
 import {
   BOLD_RATIO,
@@ -23,20 +25,19 @@ import { NARROW_COLUMN_WIDTH, csElementFontSizes, csElementHeight } from "./cs-f
 import { generalElementFontSizes, generalElementHeight } from "./general-fit.ts";
 import { humanitiesElementFontSizes, humanitiesElementHeight } from "./humanities-fit.ts";
 import { languageElementFontSizes, languageElementHeight } from "./language-fit.ts";
+import { packElementLines, packElementModuleHeight } from "./pack-block.ts";
 
 export { inlineMathTextHeight };
 
 /** Bố cục không vẽ khối chuyên môn; phải khớp với `visible_elements` ở `apps/api/app/media/slide_spec.py`. */
 const HIDDEN_ELEMENT_LAYOUTS = new Set<SlideLayout>(["title", "two_column", "visual_focus"]);
 
-/** Trả các khối thật sự được vẽ trên slide (mọi loại có trong SLIDE_ELEMENT_META); bố cục title, two_column, visual_focus trả mảng rỗng. */
+/** Trả các khối thật sự được vẽ trên slide (19 khối có sẵn và khối gói môn); bố cục title, two_column, visual_focus trả mảng rỗng. */
 export function shownElements(slide: Pick<SlideSpec, "layout" | "elements">): SlideElement[] {
   if (HIDDEN_ELEMENT_LAYOUTS.has(slide.layout) || !slide.elements?.length) {
     return [];
   }
-  return slide.elements.filter((el) =>
-    Object.prototype.hasOwnProperty.call(SLIDE_ELEMENT_META, el.type)
-  );
+  return slide.elements.filter((el) => isPackElement(el) || isBuiltinElementType(el.type));
 }
 
 /** Số đo cố định (theo khung 1920) dùng chung cho component và hàm ước chiều cao. Chỉ sửa ở đây. */
@@ -111,6 +112,17 @@ export const ELEMENT_SIZES = {
     textLineHeight: 1.45,
     boxPadX: 18,
     boxPadY: 12,
+  },
+  packFallback: {
+    padX: 28,
+    padY: 18,
+    borderLeft: 6,
+    headerFontSize: 22,
+    headerLineHeight: 1.35,
+    headerGap: 8,
+    textFontSize: 25,
+    textLineHeight: 1.42,
+    lineGap: 6,
   },
 } as const;
 
@@ -288,10 +300,35 @@ function pitfallAlertHeight(el: PitfallAlertElement, width: number, scale: numbe
   return 2 * s.padY * scale + 3 + titleH + s.sectionGap * scale + mistakeH + s.rowGap * scale + fixH;
 }
 
+/** Ước chiều cao thẻ chữ dự phòng của khối gói môn ở tỉ lệ scale. */
+export function packFallbackHeight(el: PackElement, width: number, scale: number): number {
+  const s = ELEMENT_SIZES.packFallback;
+  const innerWidth = Math.max(120, width - (2 * s.padX + s.borderLeft) * scale - 2);
+  const headerH = s.headerFontSize * s.headerLineHeight * scale;
+  const lines = packElementLines(el);
+  if (lines.length === 0) {
+    return 2 * s.padY * scale + 3 + headerH;
+  }
+  const textSize = s.textFontSize * scale;
+  const linesH =
+    sum(lines.map((line) => countLines(line, innerWidth, textSize) * textSize * s.textLineHeight)) +
+    s.lineGap * scale * (lines.length - 1);
+  return 2 * s.padY * scale + 3 + headerH + s.headerGap * scale + linesH;
+}
+
+function packElementHeight(el: PackElement, width: number, scale: number): number {
+  const measured = packElementModuleHeight(el, width);
+  if (measured !== null) return measured * scale;
+  return packFallbackHeight(el, width, scale);
+}
+
 /** Ước tổng chiều cao của các khối chuyên môn ở tỉ lệ scale, tính dư để không tràn khung. */
 export function elementsHeight(elements: SlideElement[], width: number, scale: number): number {
   if (elements.length === 0) return 0;
   const heights = elements.map((el) => {
+    if (isPackElement(el)) {
+      return packElementHeight(el, width, scale);
+    }
     switch (el.type) {
       case "theorem_box":
         return theoremBoxHeight(el, width, scale);
@@ -337,6 +374,10 @@ export function elementTextSizes(elements: SlideElement[], width: number): Eleme
   const text: number[] = [];
   const code: number[] = [];
   for (const el of elements) {
+    if (isPackElement(el)) {
+      text.push(ELEMENT_SIZES.packFallback.textFontSize);
+      continue;
+    }
     switch (el.type) {
       case "theorem_box": {
         const s = ELEMENT_SIZES.theorem;

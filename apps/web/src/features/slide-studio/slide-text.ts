@@ -5,8 +5,8 @@
 import type { SlideElement, SlideSpec } from "@lecture/design-system";
 import {
   addItem,
-  ELEMENT_FORMS,
   findFieldSpec,
+  formForElement,
   itemTitle,
   removeItem,
   setField,
@@ -94,7 +94,8 @@ export function listOf(slide: SlideSpec, path: string): TextList | null {
   const parts = path.split(".");
   const element = elementAt(slide, parts);
   if (element) {
-    const spec = ELEMENT_FORMS[element.type].lists.find((list) => list.path === parts[2]);
+    const form = formForElement(element);
+    const spec = form?.lists.find((list) => list.path === parts[2]);
     if (!spec) return null;
     const index = Number(parts[3]);
     const count = itemsOf(element, spec.path).length;
@@ -134,7 +135,9 @@ export function emptyRule(slide: SlideSpec, path: string): EmptyRule {
     if (list) return "remove";
     return path === "title" ? "keep" : "clear";
   }
-  const field = findFieldSpec(ELEMENT_FORMS[element.type], parts.slice(2));
+  const form = formForElement(element);
+  if (!form) return "keep";
+  const field = findFieldSpec(form, parts.slice(2));
   if (field && !field.required) return "clear";
   return list?.canRemove && parts.length === 4 ? "remove" : "keep";
 }
@@ -153,7 +156,9 @@ export function replaceLine(slide: SlideSpec, path: string, lines: string[]): Sl
     if (list.count - 1 + lines.length > SLIDE_LISTS[key]) return null;
     return { ...slide, [key]: spliced(slide[key], list.index, 1, ...lines) };
   }
-  const spec = ELEMENT_FORMS[element.type].lists.find((item) => item.path === parts[2])!;
+  const form = formForElement(element);
+  const spec = form?.lists.find((item) => item.path === parts[2]);
+  if (!spec) return null;
   if (list.count - 1 + lines.length > spec.max) return null;
   // Khối không nhận dòng trống, nên dòng mới có sẵn chữ mẫu.
   const filled = lines.map((line) => line || String(spec.createItem(element)));
@@ -277,7 +282,8 @@ export function textLabel(slide: SlideSpec, path: string): string {
     const label = FIELD_LABELS[parts[0]] ?? "Chữ trên slide";
     return parts[1] ? `${label} ${Number(parts[1]) + 1}` : label;
   }
-  const form = ELEMENT_FORMS[element.type];
+  const form = formForElement(element);
+  if (!form) return "Chữ trên slide";
   const field = findFieldSpec(form, parts.slice(2));
   const list = form.lists.find((item) => item.path === parts[2]);
   const item = list ? itemTitle(list, Number(parts[3])) : "";

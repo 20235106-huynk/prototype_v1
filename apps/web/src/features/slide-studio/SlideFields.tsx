@@ -6,7 +6,9 @@
  */
 import React, { useEffect, useState } from "react";
 import {
+  blockModule,
   BLOOM_LEVEL_META,
+  isPackElement,
   SLIDE_ELEMENT_META,
   SLIDE_THEME_LIST,
   type BloomLevel,
@@ -208,7 +210,9 @@ export function SlideFields({
                   variant="secondary"
                   onClick={() => onSelectTarget({ kind: "element", index })}
                 >
-                  {SLIDE_ELEMENT_META[element.type]?.label ?? element.type}
+                  {isPackElement(element)
+                    ? (blockModule(element.type)?.label ?? element.type)
+                    : SLIDE_ELEMENT_META[element.type].label}
                 </Button>
               ))}
             </div>
