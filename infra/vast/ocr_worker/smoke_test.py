@@ -37,7 +37,8 @@ assert clean_markdown(table) == "| A |  |\n| --- | --- |\n| 1 | \\|x\\| |"
 assert clean_markdown('<div><img src="a.jpg"/></div>\n\nCho $ x $.') == "Cho $x$."
 
 # Bản vLLM hỏng thư viện thì tắt ngay ở bước này, không cần GPU cũng thấy.
-subprocess.run(["vllm", "--help"], check=True, stdout=subprocess.DEVNULL)
+VLLM_IMPORTS = "import vllm.entrypoints.cli.benchmark.main, vllm.entrypoints.cli.serve"
+subprocess.run(["python3", "-c", VLLM_IMPORTS], check=True)
 assert list((handler.MODELS_DIR / handler.VLM_NAME).glob("*.safetensors")), "weights are missing"
 
 server = ThreadingHTTPServer(("127.0.0.1", handler.VLM_PORT), FakeVLM)
