@@ -18,6 +18,7 @@ from app.domains.lectures.source import outline_source_hash, slides_source_hash
 from app.domains.lectures.source_images import LAYOUTS_WITHOUT_IMAGE
 from app.media.figures import figure_file_name
 from app.media.slide_spec import SlideSpec
+from app.ports.registry import installed
 from app.workers.common import (
     finish_run,
     lecture_run,
@@ -186,6 +187,8 @@ async def run_slides(ctx: dict[str, Any], job_id: str) -> str:
             lecture.deck_previous_json = lecture.deck_json
         lecture.deck_json = deck.model_dump(mode="json")
         lecture.slides_source_hash = deck.outline_hash
+        module = installed().subjects.get(lecture.subject_pack)
+        lecture.pack_version = module.manifest.version if module is not None else None
         lecture.status = LectureStatus.SLIDES_READY
         job.agent_trace = trace
         job.deck_snapshot = None  # bản nháp đã thành slide thật

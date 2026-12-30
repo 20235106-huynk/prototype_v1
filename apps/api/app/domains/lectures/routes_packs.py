@@ -28,6 +28,7 @@ from app.domains.lectures.schemas import (
     SubjectPackDraft,
     SubjectPackResponse,
 )
+from app.ports.registry import installed
 
 packs_router = APIRouter(prefix="/packs", tags=["Subject Packs"])
 
@@ -38,6 +39,8 @@ def _pack_to_response(pack: SubjectPack, current_user: User | None) -> SubjectPa
         and pack.source == "custom"
         and (pack.owner_id == current_user.id or current_user.role == UserRole.ADMIN)
     )
+    module = installed().subjects.get(pack.id)
+    manifest = module.manifest if module is not None else None
     return SubjectPackResponse(
         id=pack.id,
         name=pack.name,
@@ -53,6 +56,8 @@ def _pack_to_response(pack: SubjectPack, current_user: User | None) -> SubjectPa
         visual_style_prompt=pack.visual_style_prompt,
         background_motif=pack.background_motif,
         standards=pack.standards,
+        lesson_types=list(manifest.lesson_types) if manifest else [],
+        options=list(manifest.options) if manifest else [],
         source=pack.source,
         is_public=pack.is_public,
         is_owned=is_owned,

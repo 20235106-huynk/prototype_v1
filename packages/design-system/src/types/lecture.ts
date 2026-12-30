@@ -14,6 +14,10 @@ import type {
 
 export type LectureStatus = "draft" | "outline_ready" | "slides_ready";
 
+export type AbilityLevel = "support" | "standard" | "advanced";
+
+export type PackOptionValue = string | number | boolean;
+
 export type RunKind =
   | "outline"
   | "slides"
@@ -135,6 +139,10 @@ export interface Lecture extends LectureSummary {
   include_images: boolean;
   teaching_goals: string;
   objectives: string[];
+  lesson_type_id: string;
+  activity_minutes: Record<string, number>;
+  ability_level: AbilityLevel;
+  pack_options: Record<string, PackOptionValue>;
   source_page_start: number | null;
   source_page_end: number | null;
   curriculum_item_id: string | null;
@@ -177,6 +185,10 @@ export interface CreateLecturePayload {
   teaching_goals?: string;
   objectives?: string[];
   subject_pack?: string;
+  lesson_type_id?: string;
+  activity_minutes?: Record<string, number>;
+  ability_level?: AbilityLevel;
+  pack_options?: Record<string, PackOptionValue>;
   language?: string;
   include_images?: boolean;
   render_options?: RenderOptions;

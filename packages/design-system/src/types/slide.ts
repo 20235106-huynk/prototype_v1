@@ -202,6 +202,35 @@ export interface SaveCustomPackPayload extends SubjectPackDraft {
   is_public?: boolean;
 }
 
+export interface PackActivity {
+  id: string;
+  label: string;
+  role: LessonActivity["activity"];
+  time_share: number;
+}
+
+export interface PackLessonType {
+  id: string;
+  label: string;
+  activities: PackActivity[];
+}
+
+export interface PackOptionChoice {
+  value: string;
+  label: string;
+}
+
+export interface PackOption {
+  id: string;
+  label: string;
+  kind: "single" | "toggle" | "number";
+  choices: PackOptionChoice[];
+  default: string | number | boolean | null;
+  minimum: number | null;
+  maximum: number | null;
+  lesson_types: string[];
+}
+
 export interface SubjectPackInfo {
   id: string;
   name: string;
@@ -217,6 +246,8 @@ export interface SubjectPackInfo {
   critic_rubric?: string[];
   default_theme_name?: SlideThemeName;
   standards?: SubjectStandards;
+  lesson_types?: PackLessonType[];
+  options?: PackOption[];
   source?: "builtin" | "custom";
   is_public?: boolean;
   is_owned?: boolean;

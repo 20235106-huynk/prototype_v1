@@ -1,11 +1,13 @@
 """Quy tắc tính bằng code cho dàn ý: trần số slide và chỉnh lại kết quả AI."""
 
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, get_args
 
 from app.core.config import settings
 from app.domains.lectures.packs import BUILTIN_SUBJECT_PACKS, SubjectPack
 from app.domains.lectures.schemas import OutlineSection
 from app.domains.lectures.standards_check import LessonActivity, choose_lesson_structure
+from app.ports.registry import installed
 
 if TYPE_CHECKING:
     from app.domains.lectures.composer import ChapterBlueprint
@@ -13,9 +15,43 @@ if TYPE_CHECKING:
 ACTIVITIES = get_args(LessonActivity.model_fields["activity"].annotation)
 
 
+def lesson_type_structure(
+    pack_id: str,
+    lesson_type_id: str,
+    activity_minutes: Mapping[str, int] | None = None,
+    duration_minutes: int = 45,
+) -> list[LessonActivity] | None:
+    """Chuyển loại tiết đã chọn thành khung tiết dạy. Không còn gói hay loại tiết thì trả None."""
+    if not lesson_type_id:
+        return None
+    module = installed().subjects.get(pack_id)
+    if module is None:
+        return None
+    lesson_type = next((t for t in module.manifest.lesson_types if t.id == lesson_type_id), None)
+    if lesson_type is None:
+        return None
+    use_minutes = bool(activity_minutes) and duration_minutes > 0
+    return [
+        LessonActivity(
+            activity=a.role,
+            label=a.label,
+            time_share=(
+                min(1.0, max(0.0, activity_minutes.get(a.id, 0) / duration_minutes))
+                if use_minutes
+                else a.time_share
+            ),
+        )
+        for a in lesson_type.activities
+    ]
+
+
 def lesson_structure_of(
-    pack: SubjectPack, curriculum_structure: list[LessonActivity] | None = None
+    pack: SubjectPack,
+    curriculum_structure: list[LessonActivity] | None = None,
+    chosen_lesson_type: list[LessonActivity] | None = None,
 ) -> list[LessonActivity]:
+    if chosen_lesson_type:
+        return chosen_lesson_type
     general = BUILTIN_SUBJECT_PACKS["general"].standards
     return choose_lesson_structure(curriculum_structure, pack.standards, general)
 
