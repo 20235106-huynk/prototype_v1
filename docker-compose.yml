@@ -73,6 +73,7 @@ services:
       "
 
   api:
+    image: ghcr.io/20235106-huynk/lecture-api:${IMAGE_TAG:-latest}
     build:
       context: ./apps/api
       dockerfile: Dockerfile
@@ -100,6 +101,7 @@ services:
              uv run uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
 
   worker:
+    image: ghcr.io/20235106-huynk/lecture-api:${IMAGE_TAG:-latest}
     build:
       context: ./apps/api
       dockerfile: Dockerfile
@@ -125,6 +127,7 @@ services:
 
   renderer:
     shm_size: "1gb" # 64 MB mặc định làm Chromium crash
+    image: ghcr.io/20235106-huynk/lecture-renderer:${IMAGE_TAG:-latest}
     build:
       context: .
       dockerfile: apps/renderer/Dockerfile
@@ -136,6 +139,7 @@ services:
     # Không mở cổng ra máy chủ: chỉ api và worker trong mạng của compose gọi renderer.
 
   web:
+    image: ghcr.io/20235106-huynk/lecture-web:${IMAGE_TAG:-latest}
     build:
       context: .
       dockerfile: apps/web/Dockerfile

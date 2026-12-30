@@ -10,6 +10,13 @@ make up
 
 Lệnh này dựng sẵn PostgreSQL (`pgvector`), Redis, MinIO (tạo sẵn bucket công khai `lecture-assets` và bucket riêng tư `lecture-private`), FastAPI, ARQ Worker, dịch vụ Remotion và giao diện Next.js.
 
+Không muốn build trên máy thì tải image GitHub Actions đã dựng:
+```bash
+make up-images                               # bản mới nhất của main
+make up-images IMAGE_TAG=<mã commit đầy đủ>  # một commit cụ thể, kể cả commit của PR đang mở
+```
+Cách này chạy mã nằm trong image nên sửa code trên máy không có tác dụng.
+
 ### 1.2. Chạy từng phần trực tiếp trên máy để code cho nhanh
 Bạn có thể chỉ bật Postgres + Redis + MinIO bằng Docker (`docker compose up -d postgres redis minio minio-init`), sau đó mở các tab terminal chạy:
 - `make dev-api` — chạy FastAPI có tự động reload khi lưu file Python.
@@ -68,6 +75,7 @@ Làm theo hướng dẫn từng lệnh trong [infra/runpod/README.md](../infra/r
    ```bash
    make prod-up
    ```
+   VPS yếu thì dùng `make prod-pull`: chỉ build web, còn API, worker và renderer tải image dựng sẵn (`IMAGE_TAG` như mục 1.1).
 4. **Giới hạn RAM & Kiểm tra trạng thái container**:
    - `docker-compose.prod.yml` đặt `mem_limit` cho từng container ứng dụng: `renderer` `3000m`, `api` `1536m`, `worker` `1536m`, `web` `512m` (`api` và `worker` chạy tiến trình con đọc file nên cần trần RAM đủ cho file nặng).
    - Xem trạng thái healthcheck của các container:

@@ -54,6 +54,7 @@ services:
       retries: 10
 
   api:
+    image: ghcr.io/20235106-huynk/lecture-api:${IMAGE_TAG:-latest}
     build:
       context: ./apps/api
       dockerfile: Dockerfile
@@ -85,6 +86,7 @@ services:
       start_period: 60s
 
   worker:
+    image: ghcr.io/20235106-huynk/lecture-api:${IMAGE_TAG:-latest}
     build:
       context: ./apps/api
       dockerfile: Dockerfile
@@ -109,6 +111,7 @@ services:
   renderer:
     shm_size: "1gb" # 64 MB mặc định làm Chromium crash
     mem_limit: 3000m
+    image: ghcr.io/20235106-huynk/lecture-renderer:${IMAGE_TAG:-latest}
     build:
       context: .
       dockerfile: apps/renderer/Dockerfile
@@ -125,6 +128,7 @@ services:
       start_period: 20s
 
   web:
+    image: ghcr.io/20235106-huynk/lecture-web:${IMAGE_TAG:-latest}
     build:
       context: .
       dockerfile: apps/web/Dockerfile
