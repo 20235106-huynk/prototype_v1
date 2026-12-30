@@ -8,6 +8,7 @@ import {
   formulaHeight,
   sum,
 } from "./text-metrics.ts";
+import { inlineMathTextHeight } from "./elements/inline-math-fit.ts";
 import {
   ELEMENT_SIZES,
   elementTextSizes,
@@ -101,15 +102,18 @@ function bodyHeight(slide: SlideSpec, titleSize: number, options: SlideFitOption
     countLines(slide.title, CONTENT_WIDTH, titleSize, BOLD_RATIO) * titleSize * titleStyle.lineHeight;
   const subtitle = slide.subtitle
     ? sub.marginTop +
-      countLines(slide.subtitle, CONTENT_WIDTH, sub.fontSize) * sub.fontSize * sub.lineHeight
+      inlineMathTextHeight(slide.subtitle, CONTENT_WIDTH, sub.fontSize, sub.lineHeight)
     : 0;
   // 1.35: chiều cao dòng mặc định của phông, ước hơi rộng.
   const callout = slide.callout
     ? 2 * box.padY +
       box.marginBottom +
-      countLines(slide.callout, CONTENT_WIDTH - 2 * box.padX - box.border, box.fontSize) *
-        box.fontSize *
+      inlineMathTextHeight(
+        slide.callout,
+        CONTENT_WIDTH - 2 * box.padX - box.border,
+        box.fontSize,
         1.35
+      )
     : 0;
   const citations =
     options.showCitations && slide.source_citations?.length
@@ -143,7 +147,7 @@ function listHeight(
   const textWidth = width - (40 + 2 * cardPadding.x) * scale;
   const heights = items.map(
     (item) =>
-      countLines(item, textWidth, size) * size * style.lineHeight + 2 * cardPadding.y * scale
+      inlineMathTextHeight(item, textWidth, size, style.lineHeight) + 2 * cardPadding.y * scale
   );
   return sum(heights) + style.gap * scale * (items.length - 1);
 }
@@ -168,7 +172,7 @@ function cardsHeight(cards: string[], style: SlideFit["card"], scale: number): n
   const width =
     (CONTENT_WIDTH - gap * (columns - 1)) / columns - (2 * style.padX + 40) * scale;
   const heights = cards.map(
-    (card) => countLines(card, width, size) * size * style.lineHeight + 2 * style.padY * scale
+    (card) => inlineMathTextHeight(card, width, size, style.lineHeight) + 2 * style.padY * scale
   );
   let total = 0;
   for (let start = 0; start < cards.length; start += columns) {

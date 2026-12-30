@@ -20,6 +20,7 @@ from app.media.slide_spec import (
     ObjectiveListElement,
     PitfallAlertElement,
     SlideElement,
+    SlideSpec,
     SourceQuoteElement,
     StatCardsElement,
     StepDerivationElement,
@@ -440,6 +441,18 @@ def plain_inline_math(text: str, *, enabled: bool = True) -> str:
     return "".join(
         plain_math(seg.text) if seg.math else seg.text for seg in split_inline_math(text)
     )
+
+
+def plain_slide_math(slide: SlideSpec) -> SlideSpec:
+    """Bản sao của slide với công thức `$...$` trong tiêu đề, ý, cột, dòng ghi nhớ đã thành chữ thường."""
+    changes: dict[str, Any] = {}
+    for name in ("title", "subtitle", "bullets", "left_column", "right_column", "callout"):
+        value = getattr(slide, name)
+        if isinstance(value, list):
+            changes[name] = [plain_inline_math(item) for item in value]
+        elif value:
+            changes[name] = plain_inline_math(value)
+    return slide.model_copy(update=changes)
 
 
 def _collect_strings(value: Any, out: list[str]) -> None:

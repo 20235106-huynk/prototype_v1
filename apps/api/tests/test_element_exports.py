@@ -22,7 +22,7 @@ def _element(kind: str, **fields: Any) -> dict:
 
 
 def _deck(*elements: dict, **fields: Any) -> SlideDeckSpec:
-    slide = SlideSpec(slide_number=1, title="Slide", elements=list(elements), **fields)
+    slide = SlideSpec(**{"slide_number": 1, "title": "Slide", "elements": list(elements)} | fields)
     return SlideDeckSpec(deck_title="Bài", slides=[slide])
 
 
@@ -175,3 +175,37 @@ def test_long_elements_stay_inside_the_slide(element: dict, fields: dict):
 def test_pptx_survives_control_characters():
     shown, _ = _pptx(_deck(_element("key_takeaways", items=["Một\x0bhai\x00"])))
     assert "Một" in shown
+
+
+# --- Công thức trong chữ thường của slide ---------------------------------------------------------
+
+PROSE = {
+    "title": "Hàm số $y = x^2$",
+    "subtitle": "Với $a = 1$",
+    "bullets": [r"Đỉnh $I(2; -1)$, giá $5"],
+    "callout": r"Nhớ $\Delta = b^2$",
+}
+
+
+def test_html_marks_formulas_in_plain_slide_text():
+    markup = _html(_deck(**PROSE))
+    latex = [html.unescape(x) for x in re.findall(r'data-latex="([^"]*)"', markup)]
+    assert latex == ["y = x^2", "a = 1", "I(2; -1)", r"\Delta = b^2"]
+    assert "giá $5" in markup and markup.count("$") == 1
+    columns = _html(_deck(layout="two_column", left_column=["$a$"], right_column=["$b$"]))
+    assert columns.count("data-latex") == 2
+
+
+def test_html_still_escapes_text_around_formulas():
+    markup = _html(_deck(bullets=["<b>đậm</b> $a < b$"]))
+    assert "<b>" not in markup and "&lt;b&gt;" in markup and 'data-latex="a &lt; b"' in markup
+
+
+def test_pptx_writes_formulas_in_plain_slide_text_as_text():
+    shown, _ = _pptx(_deck(**PROSE))
+    assert "y = x²" in shown and "I(2; -1)" in shown and "Δ = b²" in shown
+    assert "giá $5" in shown and shown.count("$") == 1 and "\\" not in shown
+
+
+def test_png_draws_formulas_as_text():
+    assert _png(_deck(bullets=["$x^2$"])) == _png(_deck(bullets=["x²"]))

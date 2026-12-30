@@ -10,6 +10,7 @@ import {
 } from "./fit-slide";
 import { ELEMENT_SIZES, shownElements } from "./elements/element-fit";
 import { ElementRenderer } from "./elements/ElementRenderer";
+import { InlineMathText } from "./elements/StemElements";
 import { SlideBackdropMotif } from "./SlideBackdropMotif";
 import { answerRevealed } from "./element-motion";
 import { SlideText, SlideTextScope } from "./slide-text";
@@ -90,6 +91,11 @@ export function SlideCanvas({
   const headerY = motion?.headerTranslateY ?? 0;
   const contentOpacity = motion?.contentOpacity ?? 1;
   const getItemOpacity = motion?.getItemOpacity ?? (() => 1);
+
+  /** Câu chữ của slide, công thức viết giữa `$...$` được vẽ ra. */
+  const prose = (path: string, text: string) => (
+    <InlineMathText path={path} text={text} theme={theme} renderFormulaHtml={renderFormulaHtml} />
+  );
 
   const formulaHtml = slide.formula_latex && renderFormulaHtml
     ? renderFormulaHtml(slide.formula_latex)
@@ -235,7 +241,7 @@ export function SlideCanvas({
             margin: 0,
           }}
         >
-          <SlideText path="title" value={slide.title} />
+          {prose("title", slide.title)}
         </h1>
 
         {slide.subtitle && (
@@ -248,7 +254,7 @@ export function SlideCanvas({
               lineHeight: subtitle.lineHeight,
             }}
           >
-            <SlideText path="subtitle" value={slide.subtitle} />
+            {prose("subtitle", slide.subtitle)}
           </p>
         )}
       </div>
@@ -299,10 +305,7 @@ export function SlideCanvas({
                     >
                       <span style={{ color: theme.primary_color, fontWeight: 700 }}>▸</span>
                       <span>
-                        <SlideText
-                          path={`${colIdx === 0 ? "left_column" : "right_column"}.${i}`}
-                          value={item}
-                        />
+                        {prose(`${colIdx === 0 ? "left_column" : "right_column"}.${i}`, item)}
                       </span>
                     </div>
                   ))}
@@ -359,10 +362,10 @@ export function SlideCanvas({
                     >
                       <span style={{ color: theme.primary_color, fontWeight: 700 }}>▸ </span>
                       {hasImageSlot ? (
-                        <SlideText path={`bullets.${i}`} value={b} />
+                        prose(`bullets.${i}`, b)
                       ) : (
                         <span>
-                          <SlideText path={`bullets.${i}`} value={b} />
+                          {prose(`bullets.${i}`, b)}
                         </span>
                       )}
                     </div>
@@ -518,7 +521,7 @@ export function SlideCanvas({
                           {slide.layout === "summary" ? "✓" : "▸"}
                         </span>
                         <span>
-                          <SlideText path={`bullets.${i}`} value={b} />
+                          {prose(`bullets.${i}`, b)}
                         </span>
                       </div>
                     ))}
@@ -591,7 +594,7 @@ export function SlideCanvas({
               textAlign: isTitleSlide ? "center" : "left",
             }}
           >
-            <SlideText path="callout" value={slide.callout} />
+            {prose("callout", slide.callout)}
           </div>
         )}
 

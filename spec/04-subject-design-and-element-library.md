@@ -8,7 +8,7 @@ Tài liệu này mô tả kiến trúc mở rộng giúp mỗi môn học có b�
 
 ## 1. Kiến trúc Design System 3 tầng (1 Core + N Subject Presets)
 
-**Chống tràn khung** (`packages/design-system/src/components/fit-slide.ts`): cỡ chữ tính từ độ dài nội dung, không đo DOM, nên web và video giống nhau. Tiêu đề `52 → 44 → 38px` để gọn trong hai dòng; code trên 10 dòng và danh sách từ 6 ý dùng cỡ nhỏ hơn; còn chật thì thu nhỏ cả vùng nội dung. Không cắt chữ. Màn soạn nhắc giáo viên tách bớt ý khi, trên khung 1920, có chữ trong vùng nội dung (ý, thẻ, công thức) nhỏ hơn 21,75px, hoặc code nhỏ hơn 14px; lời nhắc xét cả bản chiếu lẫn bản video có phụ đề. Ngưỡng code thấp hơn vì code dài vốn bắt đầu ở 19px. Hai ngưỡng này là mức 75% của cỡ đang thiết kế, chưa phải chuẩn đọc được trong lớp học. Video bật phụ đề chừa 120px ở đáy mọi khung hình.
+**Chống tràn khung** (`packages/design-system/src/components/fit-slide.ts`): cỡ chữ tính từ độ dài nội dung, không đo DOM, nên web và video giống nhau. Tiêu đề `52 → 44 → 38px` để gọn trong hai dòng; code trên 10 dòng và danh sách từ 6 ý dùng cỡ nhỏ hơn; còn chật thì thu nhỏ cả vùng nội dung. Không cắt chữ. Màn soạn nhắc giáo viên tách bớt ý khi, trên khung 1920, có chữ trong vùng nội dung (ý, thẻ, công thức) nhỏ hơn 21,75px, hoặc code nhỏ hơn 14px; lời nhắc xét cả bản chiếu lẫn bản video có phụ đề. Ngưỡng code thấp hơn vì code dài vốn bắt đầu ở 19px. Hai ngưỡng này là mức 75% của cỡ đang thiết kế, chưa phải chuẩn đọc được trong lớp học. Video bật phụ đề chừa 120px ở đáy mọi khung hình. Lúc AI soạn bài, lời giải `step_derivation` quá dài được tách sang slide mới thay vì thu nhỏ chữ (`apps/api/app/domains/lectures/long_solutions.py`): hình, các ý và dòng ghi nhớ nằm ở slide cuối, tiêu đề có số thứ tự `(1/3)`. Phần nào giáo viên đã đặt số slide thì không tách.
 
 Thay vì tách mỗi môn học thành một Design System độc lập hoàn toàn (dễ vỡ bố cục, khó bảo trì và không tương thích với các môn học do giáo viên tự tạo), hệ thống chia làm **3 tầng rõ ràng**:
 
@@ -60,6 +60,7 @@ Mỗi tờ slide (`SlideSpec`) giữ nguyên một trong 8 bố cục nền (`la
 | :--- | :--- | :--- |
 | Chỉ có công thức | `formula_latex`, `formula_legend` (`items[].symbol`), `steps[].expression` khi `is_latex` là `true` | LaTeX thuần, không có dấu `$`: `F = ma`, `\vec{F}` |
 | Câu chữ có thể xen công thức | `theorem_box` (`hypothesis`, `conclusion`), `formula_legend` (`items[].meaning`), `step_derivation` (`note`, và `expression` khi không đặt `is_latex`), `pitfall_alert` (`mistake`, `fix`), `objective_list` (`items[].text`), `key_takeaways` (`items`), `mini_quiz` (`question`, `options`, `explanation`) | Công thức đặt giữa `$...$`, dấu đô la thật viết `\$`: `Khi $a = 0$ thì vật đứng yên hoặc chuyển động thẳng đều`. Dấu `$` mở không đứng trước khoảng trắng; dấu `$` đóng không đứng sau khoảng trắng và không đứng ngay trước chữ số; cặp rỗng (`$$`) hoặc thiếu dấu đóng giữ nguyên chữ |
+| Chữ thường của slide, có thể xen công thức | `title`, `subtitle`, `bullets`, `left_column`, `right_column`, `callout` | Như hàng trên. Web, video và HTML vẽ bằng KaTeX; PowerPoint và PNG đổi thành chữ đọc được (`x²`, `1/2`) |
 | Còn lại | code, phiên âm, đơn vị, số liệu, ngày tháng và mọi trường khác | Chữ thường, không đọc `$`: `m/s^2`, `$5` |
 
 ### 2.1. Toán – Lý – Hóa – Kỹ thuật (`stem_math_physics`)
