@@ -55,7 +55,7 @@ function splitLine(script: string, line: Span): Span[] {
     if (span) spans.push(span);
   };
   let start = line.start;
-  for (const match of script.slice(line.start, line.end).matchAll(/(?<![.!?…。])([.!?…。]+)(\s+)/g)) {
+  for (const match of script.slice(line.start, line.end).matchAll(/([.!?…。]+)(\s+)/g)) {
     const markStart = line.start + match.index;
     if (match[1] === "." && endsWithAbbreviation(script.slice(start, markStart))) continue;
     push(start, markStart + match[1].length);
