@@ -22,17 +22,16 @@ export function MaterialsPageList({
   const isPdf = /\.pdf$/i.test(material.filename);
   const { images, request } = usePageThumbnails(material.id, isPdf);
 
-  // Mới mở thì đưa trang đang xem lên đầu cột để thấy cả khoảng đang chọn phía dưới.
-  const placedFor = useRef("");
+  // Trang ở ngoài khung nhìn thì đưa lên đầu cột, để thấy cả khoảng đang chọn phía dưới.
   useEffect(() => {
-    const placed = placedFor.current === material.id;
-    placedFor.current = material.id;
-    const column = window.matchMedia("(min-width: 1024px)").matches;
-    activeRef.current?.scrollIntoView({
-      block: column && !placed ? "start" : "nearest",
-      inline: "nearest",
-    });
-  }, [viewPage, material.id]);
+    const item = activeRef.current;
+    if (!item) return;
+    const column = item.closest("aside")?.getBoundingClientRect();
+    const box = item.getBoundingClientRect();
+    const hidden = column !== undefined && (box.bottom < column.top || box.top > column.bottom);
+    const stacked = !window.matchMedia("(min-width: 1024px)").matches;
+    item.scrollIntoView({ block: hidden && !stacked ? "start" : "nearest", inline: "nearest" });
+  }, [viewPage]);
 
   useEffect(() => {
     const list = listRef.current;
