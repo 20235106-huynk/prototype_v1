@@ -86,6 +86,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm --filter @lecture/design-system test
+      - run: pnpm --filter @lecture/subject-packs test
       - run: pnpm --filter @lecture/web test
       - run: pnpm build:web
 

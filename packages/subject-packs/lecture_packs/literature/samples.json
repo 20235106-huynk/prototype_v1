@@ -1,0 +1,105 @@
+{
+  "literature.annotated_excerpt": {
+    "valid": [
+      {
+        "type": "literature.annotated_excerpt",
+        "title": "Bài ca mùa gặt",
+        "author": "Tác giả mẫu",
+        "lines": [
+          "Nắng lên vàng óng cánh đồng",
+          "Gió đưa hương lúa bềnh bồng sang sông",
+          "",
+          "Mẹ về gánh nặng hai bông"
+        ],
+        "notes": [
+          {
+            "target": "vàng óng",
+            "text": "Từ láy gợi màu lúa chín"
+          },
+          {
+            "target": "gánh nặng hai bông",
+            "text": "Ẩn dụ: niềm vui được mùa"
+          }
+        ]
+      },
+      {
+        "type": "literature.annotated_excerpt",
+        "lines": [
+          "Một câu văn xuôi."
+        ],
+        "notes": []
+      }
+    ],
+    "invalid": [
+      {
+        "type": "literature.annotated_excerpt",
+        "lines": [],
+        "notes": []
+      },
+      {
+        "type": "literature.annotated_excerpt",
+        "lines": [
+          "",
+          ""
+        ],
+        "notes": []
+      },
+      {
+        "type": "literature.annotated_excerpt",
+        "lines": [
+          "Nắng lên"
+        ],
+        "notes": [
+          {
+            "target": "",
+            "text": "Thiếu cụm từ"
+          }
+        ]
+      },
+      {
+        "type": "literature.annotated_excerpt",
+        "lines": [
+          "Nắng lên"
+        ],
+        "notes": [
+          {
+            "target": "Nắng",
+            "text": ""
+          }
+        ]
+      }
+    ]
+  },
+  "literature.checklist": {
+    "valid": [
+      {
+        "type": "literature.checklist",
+        "title": "Bảng kiểm đoạn văn",
+        "items": [
+          "Có câu chủ đề",
+          "Dẫn chứng đúng nguyên văn",
+          "Không mắc lỗi chính tả"
+        ]
+      },
+      {
+        "type": "literature.checklist",
+        "items": [
+          "Nói đủ nghe"
+        ]
+      }
+    ],
+    "invalid": [
+      {
+        "type": "literature.checklist",
+        "items": []
+      },
+      {
+        "type": "literature.checklist",
+        "title": "Trống",
+        "items": [
+          ""
+        ]
+      }
+    ]
+  }
+}
