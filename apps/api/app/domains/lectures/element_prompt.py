@@ -9,6 +9,8 @@ from typing import Any, get_args
 from app.media.slide_spec import (
     BloomLevel,
     SlideElement,
+    UnknownElement,
+    all_element_types,
     keep_valid_elements,
 )
 
@@ -221,14 +223,22 @@ ELEMENT_EXAMPLES: dict[str, dict[str, Any]] = {
 
 def element_rule(names: list[str]) -> str:
     """Đoạn thêm vào prompt soạn chương. Gói không có khối hợp lệ nào thì trả chuỗi rỗng."""
-    valid = [name for name in dict.fromkeys(names) if name in ELEMENT_GUIDE]
-    if not valid:
+    from app.ports.registry import installed
+
+    pack_blocks = installed().blocks
+    lines: list[str] = []
+    for name in dict.fromkeys(names):
+        if name in ELEMENT_GUIDE:
+            example_json = json.dumps(ELEMENT_EXAMPLES[name], ensure_ascii=False)
+            lines.append(f"* {name}: {ELEMENT_DESCRIPTIONS[name]}. Ví dụ: {example_json}")
+        elif name in pack_blocks:
+            block = pack_blocks[name]
+            example_json = json.dumps(dict(block.prompt_example), ensure_ascii=False)
+            doc = (block.model.__doc__ or "").strip().splitlines()
+            desc = f": {doc[0]}" if doc else ""
+            lines.append(f"* {name}{desc}. Ví dụ: {example_json}")
+    if not lines:
         return ""
-    lines = [
-        f"* {name}: {ELEMENT_DESCRIPTIONS[name]}. Ví dụ: "
-        f"{json.dumps(ELEMENT_EXAMPLES[name], ensure_ascii=False)}"
-        for name in valid
-    ]
     return (
         f"- Khi nội dung phù hợp, có thể thêm trường `elements` (tối đa {MAX_AI_ELEMENTS} khối "
         "một slide, đúng mẫu bên dưới). Không dùng ở bố cục title, two_column, visual_focus; "
@@ -243,11 +253,17 @@ def element_rule(names: list[str]) -> str:
 
 
 def filter_ai_elements(raw: Any) -> list[SlideElement]:
-    """Lọc mảng elements do AI trả về: bỏ nhãn Bloom lạ, bỏ khối sai và cắt còn MAX_AI_ELEMENTS."""
+    """Lọc mảng elements do AI trả về: bỏ nhãn Bloom lạ, bỏ khối sai/lạ và cắt còn MAX_AI_ELEMENTS."""
     if not isinstance(raw, list):
         return []
+    allowed = all_element_types()
     cleaned: list[Any] = []
     for item in raw:
+        # AI không được tạo UnknownElement (tên khối của gói chưa cắm).
+        if isinstance(item, dict) and item.get("type") not in allowed:
+            continue
+        if isinstance(item, UnknownElement):
+            continue
         if (
             isinstance(item, dict)
             and item.get("type") == "objective_list"
@@ -264,4 +280,5 @@ def filter_ai_elements(raw: Any) -> list[SlideElement]:
             cleaned.append({**item, "items": items})
         else:
             cleaned.append(item)
-    return keep_valid_elements(cleaned)[:MAX_AI_ELEMENTS]
+    kept = [el for el in keep_valid_elements(cleaned) if not isinstance(el, UnknownElement)]
+    return kept[:MAX_AI_ELEMENTS]

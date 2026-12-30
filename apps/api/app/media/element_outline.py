@@ -1,13 +1,15 @@
 """Đổi khối chuyên môn của slide thành dàn nội dung chung cho HTML, PNG và PowerPoint."""
 
+import logging
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
 
 from app.media.slide_spec import (
     CauseEffectMatrixElement,
     CodeSpotlightElement,
     ComplexityChipsElement,
     DialogueBubblesElement,
+    ElementPart,
     ErrorCorrectionPairElement,
     FlowDiagramElement,
     FormulaLegendElement,
@@ -23,8 +25,11 @@ from app.media.slide_spec import (
     StepDerivationElement,
     TheoremBoxElement,
     TimelineStripElement,
+    UnknownElement,
     VocabCardElement,
 )
+
+logger = logging.getLogger(__name__)
 
 LineKind = Literal["text", "formula", "code"]
 
@@ -437,8 +442,31 @@ def plain_inline_math(text: str, *, enabled: bool = True) -> str:
     )
 
 
+def _collect_strings(value: Any, out: list[str]) -> None:
+    """Gom mọi chuỗi khác rỗng trong dữ liệu JSON theo thứ tự xuất hiện."""
+    if isinstance(value, str):
+        text = value.strip()
+        if text:
+            out.append(text)
+    elif isinstance(value, (list, tuple)):
+        for item in value:
+            _collect_strings(item, out)
+    elif isinstance(value, dict):
+        for item in value.values():
+            _collect_strings(item, out)
+
+
+def _fallback_outline(element: Any, kind: str) -> ElementOutline:
+    """Dàn chữ dự phòng cho UnknownElement hoặc khi hàm outline của gói bị lỗi."""
+    raw = element.model_dump(mode="json") if isinstance(element, ElementPart) else {}
+    body = {key: value for key, value in raw.items() if key != "type"} if isinstance(raw, dict) else {}
+    texts: list[str] = []
+    _collect_strings(body, texts)
+    return ElementOutline(kind=kind, title="", lines=tuple(OutlineLine(text) for text in texts))
+
+
 def outline_element(element: SlideElement) -> ElementOutline:
-    """Đổi một khối chuyên môn (đủ 19 loại) thành dàn chung."""
+    """Đổi một khối chuyên môn (19 loại sẵn có, khối của gói hoặc UnknownElement) thành dàn chung."""
     if isinstance(element, TheoremBoxElement):
         prefix = element.label or _THEOREM_KIND_LABELS[element.kind]
         lines: list[OutlineLine] = []
@@ -642,4 +670,18 @@ def outline_element(element: SlideElement) -> ElementOutline:
             answer=tuple(answer),
         )
 
-    return ElementOutline(kind=getattr(element, "type", "unknown"), title="", lines=())
+    kind = getattr(element, "type", "unknown")
+    if not isinstance(element, UnknownElement) and isinstance(kind, str):
+        from app.ports.registry import installed
+
+        block = installed().blocks.get(kind)
+        if block is not None:
+            try:
+                result = block.outline(element)
+            except Exception:
+                logger.warning("Hàm outline của khối %s bị lỗi", kind, exc_info=True)
+            else:
+                if isinstance(result, ElementOutline):
+                    return result
+                logger.warning("Hàm outline của khối %s không trả về ElementOutline", kind)
+    return _fallback_outline(element, str(kind))

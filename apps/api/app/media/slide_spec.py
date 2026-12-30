@@ -1,5 +1,7 @@
 import json
 import logging
+import math
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Annotated, Any, Literal, Self, get_args
 from uuid import uuid4
@@ -9,9 +11,11 @@ from pydantic import (
     BeforeValidator,
     ConfigDict,
     Field,
+    PlainValidator,
     StringConstraints,
     TypeAdapter,
     ValidationError,
+    WithJsonSchema,
     model_validator,
 )
 from pydantic.json_schema import SkipJsonSchema
@@ -355,7 +359,60 @@ class MiniQuizElement(ElementPart):
         return self
 
 
-SlideElement = Annotated[
+MAX_UNKNOWN_ELEMENT_BYTES = 16 * 1024
+_MAX_UNKNOWN_JSON_DEPTH = 32
+
+
+def _has_pack_prefix(kind: str) -> bool:
+    """Tên khối của gói có dạng '<gói>.<khối>', không chứa khoảng trắng."""
+    prefix, sep, suffix = kind.partition(".")
+    return bool(sep and prefix and suffix) and not any(ch.isspace() for ch in kind)
+
+
+def _is_plain_json(value: Any, depth: int = 0) -> bool:
+    if depth > _MAX_UNKNOWN_JSON_DEPTH:
+        return False
+    if value is None or isinstance(value, (bool, int, str)):
+        return True
+    if isinstance(value, float):
+        return math.isfinite(value)
+    if isinstance(value, list):
+        return all(_is_plain_json(item, depth + 1) for item in value)
+    if isinstance(value, dict):
+        return all(
+            isinstance(key, str) and _is_plain_json(item, depth + 1)
+            for key, item in value.items()
+        )
+    return False
+
+
+class UnknownElement(ElementPart):
+    """Khối của gói môn đã bị rút: giữ nguyên dữ liệu để khi cắm lại gói không mất."""
+
+    model_config = ConfigDict(extra="allow", coerce_numbers_to_str=False)
+
+    type: str = Field(min_length=3, max_length=80)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _null_means_missing(cls, data: Any) -> Any:
+        # Giữ nguyên cả giá trị null để không làm thay đổi dữ liệu đã lưu của gói bị rút.
+        return data
+
+    @model_validator(mode="after")
+    def _valid_unknown_payload(self) -> Self:
+        if not _has_pack_prefix(self.type):
+            raise ValueError("Tên khối của gói phải có dạng '<gói>.<khối>'.")
+        raw = self.model_dump()
+        if not _is_plain_json(raw):
+            raise ValueError("Khối của gói chỉ nhận dữ liệu JSON thuần.")
+        encoded = json.dumps(raw, ensure_ascii=False, allow_nan=False).encode("utf-8")
+        if len(encoded) > MAX_UNKNOWN_ELEMENT_BYTES:
+            raise ValueError(f"Khối vượt quá giới hạn {MAX_UNKNOWN_ELEMENT_BYTES} byte JSON.")
+        return self
+
+
+BuiltinSlideElement = Annotated[
     TheoremBoxElement
     | FormulaLegendElement
     | StepDerivationElement
@@ -378,23 +435,80 @@ SlideElement = Annotated[
     Field(discriminator="type"),
 ]
 
-_SLIDE_ELEMENT = TypeAdapter(SlideElement)
+_BUILTIN_SLIDE_ELEMENT = TypeAdapter(BuiltinSlideElement)
 
-# Tên khối ("theorem_box"...) → model.
+# Tên 19 khối sẵn có ("theorem_box"...) → model.
 SLIDE_ELEMENT_MODELS: dict[str, type[ElementPart]] = {
     get_args(model.model_fields["type"].annotation)[0]: model
-    for model in get_args(get_args(SlideElement)[0])
+    for model in get_args(get_args(BuiltinSlideElement)[0])
 }
 
 
-def keep_valid_elements(raw: Any) -> list[Any]:
+def _pack_blocks() -> Mapping[str, Any]:
+    # Import trong hàm để tránh vòng lặp với app.ports.contract.
+    from app.ports.registry import installed
+
+    return installed().blocks
+
+
+def all_element_types() -> set[str]:
+    """Tên mọi khối hợp lệ: 19 khối sẵn có và các khối từ gói môn đang cắm."""
+    return set(SLIDE_ELEMENT_MODELS) | set(_pack_blocks())
+
+
+def validate_slide_element(item: Any) -> ElementPart:
+    """Kiểm tra một khối: 19 khối sẵn có, khối của gói đang cắm, hoặc UnknownElement."""
+    if isinstance(item, dict):
+        kind = item.get("type")
+        if kind in SLIDE_ELEMENT_MODELS:
+            return _BUILTIN_SLIDE_ELEMENT.validate_python(item)
+        if isinstance(kind, str):
+            block = _pack_blocks().get(kind)
+            if block is not None:
+                return block.model.model_validate(item)
+            if _has_pack_prefix(kind):
+                return UnknownElement.model_validate(item)
+        raise ValueError(f"Loại khối không hợp lệ: {kind!r}")
+
+    if isinstance(item, ElementPart):
+        kind = getattr(item, "type", None)
+        if kind in SLIDE_ELEMENT_MODELS:
+            return _BUILTIN_SLIDE_ELEMENT.validate_python(item)
+        if isinstance(kind, str):
+            block = _pack_blocks().get(kind)
+            if block is not None:
+                if isinstance(item, block.model):
+                    return item
+                return block.model.model_validate(item.model_dump(mode="json"))
+            if isinstance(item, UnknownElement):
+                return UnknownElement.model_validate(item.model_dump())
+            if _has_pack_prefix(kind):
+                return UnknownElement.model_validate(item.model_dump(mode="json"))
+        raise ValueError(f"Loại khối không hợp lệ: {kind!r}")
+
+    raise ValueError("Khối slide phải là đối tượng JSON.")
+
+
+SlideElement = Annotated[
+    ElementPart,
+    PlainValidator(validate_slide_element),
+    WithJsonSchema({"type": "object", "additionalProperties": True}),
+]
+
+
+def keep_valid_elements(raw: Any) -> list[ElementPart]:
     """Bỏ riêng khối sai hoặc lạ, để một khối hỏng không làm mất cả bộ slide đã trả tiền."""
-    kept: list[Any] = []
+    kept: list[ElementPart] = []
     for item in raw if isinstance(raw, list) else []:
         try:
-            kept.append(_SLIDE_ELEMENT.validate_python(item))
-        except ValidationError as error:
-            logger.warning("Dropped a bad slide element: %s", error.errors(include_input=False))
+            kept.append(validate_slide_element(item))
+        except (ValidationError, ValueError) as error:
+            detail: Any = (
+                error.errors(include_input=False)
+                if isinstance(error, ValidationError)
+                else str(error)
+            )
+            logger.warning("Dropped a bad slide element: %s", detail)
     if len(kept) > MAX_SLIDE_ELEMENTS:
         logger.warning("Dropped %s extra slide elements", len(kept) - MAX_SLIDE_ELEMENTS)
     return kept[:MAX_SLIDE_ELEMENTS]
@@ -601,7 +715,14 @@ def _element_text_parts(element: SlideElement) -> list[str | None]:
             f"Đáp án: {answer_letter}",
             element.explanation,
         ]
-    return []
+    # Khối của gói môn hoặc gói đã rút: lấy chữ từ outline.
+    from app.media.element_outline import outline_element
+
+    outline = outline_element(element)
+    parts = [outline.title]
+    for line in (*outline.lines, *outline.answer):
+        parts.extend([line.label, line.text])
+    return parts
 
 
 def visible_text(slide: SlideSpec) -> str:
