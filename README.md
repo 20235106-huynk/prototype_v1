@@ -2,7 +2,7 @@
 
 Ứng dụng web giúp giáo viên chuyển đổi tài liệu sẵn có (`.pdf`, `.docx`, `.pptx`, bộ nhiều ảnh chụp trang sách, `.md`, `.txt`) và bảng chương trình dạy (`.xlsx`, `.docx`, `.pdf`) thành **bộ slide để đứng lớp**, và khi cần thì thêm **video bài giảng có giọng đọc** để gửi học sinh.
 
-Dự án được thiết kế theo mô hình tiết kiệm chi phí: chạy phần lõi trên CPU VPS thông thường, lưu trữ media trên Cloudflare R2 (không tốn phí egress khi xem video) và chỉ gọi GPU trên Runpod Serverless (scale-to-zero) đúng lúc tạo bài.
+Dự án được thiết kế theo mô hình tiết kiệm chi phí: chạy phần lõi trên CPU VPS thông thường, lưu trữ media trên Cloudflare R2 (không tốn phí egress khi xem video) và chỉ thuê GPU trên Vast.ai khi cần giọng đọc hoặc đọc sách scan.
 
 > **Trạng thái:** backend của luồng giáo viên ([spec/11](spec/11-user-flow.md)) đã chạy từ tạo bài, dàn ý, soạn và sửa slide, vẽ hình khoa học, tạo hình AI, tải PowerPoint tới lời đọc, dựng video và API link chia sẻ. Trang xem của học sinh và xóa bài chưa viết: bấm vào sẽ báo "đang được xây dựng" kèm mã thẻ cần làm. Giao diện web mới có bản cơ bản của từng bước. Chất lượng soạn bài với LLM thật chưa nghiệm thu (`PR-AI-06`).
 
@@ -34,7 +34,7 @@ Dự án được thiết kế theo mô hình tiết kiệm chi phí: chạy ph�
 | **Design System (`packages/design-system`)** | React component & design tokens dùng chung cho Web + Video | — |
 | **Database & Queue** | PostgreSQL 16 (`pgvector`), Redis 7 | `:5432`, `:6379` |
 | **Object Storage** | MinIO (local) / Cloudflare R2 (production) | `:9000` / `:9001` |
-| **AI (chạy thật)** | API OpenRouter (LLM, tạo hình), Runpod Serverless (giọng đọc, OCR) | — |
+| **AI (chạy thật)** | API OpenRouter (LLM, tạo hình), máy GPU thuê trên Vast.ai (giọng đọc, OCR) | — |
 
 ---
 
@@ -51,7 +51,7 @@ flowchart LR
     Worker --> PG
     Worker --> Storage
     Worker -->|"Render MP4"| Renderer["apps/renderer (Remotion :4000)"]
-    Worker -->|"LLM / Image / TTS / OCR"| AI["Mock Mode / Runpod GPU"]
+    Worker -->|"LLM / Image / TTS / OCR"| AI["Mock Mode / API / Vast.ai GPU"]
 ```
 
 ---
@@ -143,7 +143,7 @@ prototype_v1/
 │   ├── api/                    # Backend Python (FastAPI + PostgreSQL/pgvector + ARQ)
 │   │   ├── alembic/            # Migration database
 │   │   └── app/
-│   │       ├── core/           # Config, DB, Redis, JWT, S3/R2 storage, Runpod client
+│   │       ├── core/           # Config, DB, Redis, JWT, S3/R2 storage, Vast.ai client
 │   │       ├── domains/        # Nghiệp vụ chia theo module:
 │   │       │   ├── auth/       #   Đăng nhập, phân quyền, quản lý user
 │   │       │   ├── credits/    #   Ví credit, lịch sử trừ/hoàn tiền
@@ -164,7 +164,7 @@ prototype_v1/
 │
 ├── infra/
 │   ├── vps/                    # Caddyfile HTTPS cho production
-│   └── runpod/                 # Dockerfile & handler của tts_worker (giọng đọc) trên Runpod
+│   └── vast/                   # Máy GPU thuê trên Vast.ai: giọng đọc, OCR và lệnh bật tắt
 │
 ├── spec/                       # Tài liệu thiết kế, API contract, task backlog & ADR
 ├── docker-compose.yml          # Môi trường local dev
@@ -184,7 +184,7 @@ Mặc định [.env.example](.env.example) bật sẵn chế độ giả lập A
 - `TTS_MOCK_MODE=true` — giả lập đọc lời giảng
 - `OCR_MOCK_MODE=true` — giả lập quét chữ từ PDF scan / ảnh chụp
 
-Khi chạy thật, đặt `*_MOCK_MODE=false` tương ứng rồi điền `LLM_API_KEY` (OpenRouter, dùng cho cả tạo hình), `RUNPOD_API_KEY`, `TTS_BASE_URL` (giọng đọc) và `OCR_BASE_URL` (đọc chữ). Chi tiết từng biến xem chú thích trong [.env.example](.env.example).
+Khi chạy thật, đặt `*_MOCK_MODE=false` tương ứng rồi điền `LLM_API_KEY` (OpenRouter, dùng cho cả tạo hình), `VAST_API_KEY` (giọng đọc và OCR, bật máy bằng `make gpu-up`, xem [infra/vast](infra/vast/README.md)). Chi tiết từng biến xem chú thích trong [.env.example](.env.example).
 
 ---
 
@@ -267,7 +267,7 @@ Khi mới vào team hoặc cần tra cứu sâu trước khi làm task, hãy b�
 - [05-document-and-lecture-pipeline.md](spec/05-document-and-lecture-pipeline.md) — Đọc tài liệu dài, Hybrid OCR, gói môn học & kiểm tra chéo chống bịa nguồn
 - [06-api-and-realtime-events.md](spec/06-api-and-realtime-events.md) — Danh sách REST endpoint và sự kiện thời gian thực (SSE)
 - [07-technical-challenges-and-solutions.md](spec/07-technical-challenges-and-solutions.md) — Giải pháp thực chiến cho 7 bài toán kỹ thuật khó của dự án
-- [08-local-dev-and-deployment.md](spec/08-local-dev-and-deployment.md) — Cẩm nang sửa code nhanh & hướng dẫn deploy VPS + R2 + Runpod
+- [08-local-dev-and-deployment.md](spec/08-local-dev-and-deployment.md) — Cẩm nang sửa code nhanh & hướng dẫn deploy VPS + R2 + Vast.ai
 - [09-glossary.md](spec/09-glossary.md) — Bảng thuật ngữ dự án (nghiệp vụ ↔ tên class/bảng trong code)
 - [10-implementation-tasks.md](spec/10-implementation-tasks.md) — Backlog 83 thẻ Trello (1 thẻ = 1 Pull Request nhỏ) & kế hoạch 6 Sprint
 - [spec/decisions/](spec/decisions/) — Các ghi chú quyết định kiến trúc (ADR `001`..`006`)

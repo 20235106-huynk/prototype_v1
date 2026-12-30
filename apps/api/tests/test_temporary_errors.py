@@ -12,7 +12,7 @@ from pydantic import ValidationError
 from app.core import storage
 from app.core.config import settings
 from app.core.storage import S3StorageProvider
-from app.core.temporary_errors import RemoteJobTimedOut, is_temporary
+from app.core.temporary_errors import RemoteJobFailed, is_temporary
 from app.domains.lectures.schemas import OutlineSection
 
 WAIT_SEC = 0.5
@@ -117,7 +117,7 @@ def test_bad_data_and_bugs_are_not_temporary():
     errors = [
         invalid.value,
         KeyError("prompts"),
-        RuntimeError("Runpod job job-1 failed (FAILED)"),
+        RemoteJobFailed("GPU machine could not do the tts job."),
         FileNotFoundError("hinh.png"),
         httpx.UnsupportedProtocol("Request URL is missing a protocol"),
     ]
@@ -125,5 +125,4 @@ def test_bad_data_and_bugs_are_not_temporary():
 
 
 def test_gpu_job_out_of_time_is_temporary():
-    assert is_temporary(TimeoutError("Runpod job job-1 timed out after 300s."))
-    assert is_temporary(RemoteJobTimedOut("Runpod job job-1 failed (TIMED_OUT)"))
+    assert is_temporary(TimeoutError("GPU machine did not finish the tts job within 600s."))

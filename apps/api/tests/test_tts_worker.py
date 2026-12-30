@@ -1,4 +1,4 @@
-"""Worker giọng đọc trên Runpod: đọc từng câu và trả mốc thời gian. VieNeu và Runpod là bản giả."""
+"""Worker giọng đọc: đọc từng câu và trả mốc thời gian. VieNeu là bản giả."""
 
 import base64
 import importlib.util
@@ -14,7 +14,7 @@ import pytest
 
 from tests.conftest import needs_ffmpeg
 
-WORKER = Path(__file__).parents[3] / "infra/runpod/tts_worker/handler.py"
+WORKER = Path(__file__).parents[3] / "infra/vast/tts_worker/handler.py"
 RATE = 48_000
 # Mỗi câu: (số giây, biên độ). Câu không có ở đây thì không ra tiếng.
 VOICED = {
@@ -53,7 +53,6 @@ def worker(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
         return int(sample_rate * pause_s)
 
     core_utils = SimpleNamespace(pause_pad_samples=pause_pad_samples)
-    monkeypatch.setitem(sys.modules, "runpod", SimpleNamespace())
     monkeypatch.setitem(sys.modules, "vieneu", SimpleNamespace(Vieneu=FakeVieneu))
     monkeypatch.setitem(sys.modules, "vieneu_utils", SimpleNamespace(core_utils=core_utils))
     monkeypatch.setitem(sys.modules, "vieneu_utils.core_utils", core_utils)
@@ -64,7 +63,7 @@ def worker(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
 
 
 def _run(worker: ModuleType, **job: Any) -> dict[str, Any]:
-    return worker.handler({"input": job})
+    return worker.handler(job)
 
 
 def _samples(output: dict[str, Any]) -> np.ndarray:

@@ -11,13 +11,13 @@ from typing import Any
 
 import cv2
 import numpy as np
-import runpod
 from cleanup import clean_markdown
 from paddleocr import PaddleOCRVL
 
 MODELS_DIR = Path(os.environ.get("OCR_MODELS_DIR", "/app/models"))
 VLM_NAME = "PaddleOCR-VL-1.8"
-VLM_URL = "http://127.0.0.1:8118"
+VLM_PORT = 8118
+VLM_URL = f"http://127.0.0.1:{VLM_PORT}"
 VLM_START_TIMEOUT_SEC = 400
 
 
@@ -27,7 +27,7 @@ def start_vlm() -> subprocess.Popen:
         [
             shutil.which("vllm") or "vllm", "serve", str(MODELS_DIR / VLM_NAME),
             "--served-model-name", VLM_NAME,
-            "--host", "127.0.0.1", "--port", VLM_URL.rsplit(":", 1)[1],
+            "--host", "127.0.0.1", "--port", str(VLM_PORT),
             # PaddleOCR gửi kích thước ảnh theo từng yêu cầu; chỉ worker này gọi được máy chủ.
             "--trust-request-mm-kwargs",
             "--gpu-memory-utilization", os.environ.get("OCR_GPU_MEMORY", "0.6"),
@@ -84,20 +84,42 @@ def _decode_image(inp: dict[str, Any]) -> np.ndarray | None:
 
 
 def make_handler(pipeline: PaddleOCRVL, vlm: subprocess.Popen | None):
-    def handler(job: dict[str, Any]) -> dict[str, Any]:
-        image = _decode_image(job.get("input") or {})
+    def handler(inp: dict[str, Any]) -> dict[str, Any]:
+        image = _decode_image(inp)
         if image is None:
             return {"error": "'image_base64' must be a readable image."}
         if vlm is not None and vlm.poll() is not None:
-            # vLLM đã chết thì mọi trang sau đều lỗi: nhờ Runpod thay worker mới.
-            return {"error": "The OCR model stopped.", "refresh_worker": True}
-        # Trang không có chữ trả chuỗi rỗng; đọc lỗi thì ném lỗi để job thành FAILED.
+            # Mọi trang sau cũng lỗi nên tắt hẳn để start.sh bật lại, app sẽ gửi lại trang này.
+            print("The OCR model stopped.", flush=True)
+            os._exit(1)
+        # Trang không có chữ trả chuỗi rỗng.
         return {"markdown": read_page(pipeline, image)}
 
     return handler
 
 
+def sample_page(lines: int = 30) -> dict[str, str]:
+    """Trang chữ tự vẽ, để đọc thử và đo tốc độ máy lúc khởi động."""
+    page = np.full((1600, 1100, 3), 255, np.uint8)
+    for row in range(lines):
+        origin = (100, 150 + 45 * row)
+        text = "This is a line of text on the page."
+        cv2.putText(page, text, origin, cv2.FONT_HERSHEY_SIMPLEX, 1.2, (0, 0, 0), 2)
+    return {"image_base64": base64.b64encode(cv2.imencode(".png", page)[1].tobytes()).decode()}
+
+
+def load():
+    # Nạp xong model mới nhận việc, để model nằm sẵn trong VRAM giữa các trang.
+    vlm = start_vlm()
+    try:
+        return make_handler(load_pipeline(), vlm)
+    except Exception:
+        vlm.terminate()  # để lần bật lại không bị chiếm cổng và VRAM
+        vlm.wait()
+        raise
+
+
 if __name__ == "__main__":
-    # Nạp xong model mới nhận việc, để model nằm sẵn trong VRAM giữa các job.
-    vlm_process = start_vlm()
-    runpod.serverless.start({"handler": make_handler(load_pipeline(), vlm_process)})
+    from server import serve
+
+    serve(load, sample=sample_page(), port=3002)

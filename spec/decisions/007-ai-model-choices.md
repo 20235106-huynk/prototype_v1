@@ -20,6 +20,8 @@ Phần TTS chưa chốt model, và `F5-TTS` là một trong hai lựa chọn dù
 | Giọng đọc | `pnnbao-ump/VieNeu-TTS-v3-Turbo` | 48 kHz, 23 giọng ba miền, đọc xen Anh–Việt, Apache 2.0 |
 | Mốc thời gian phụ đề | Không dùng model: đọc từng câu rồi đo độ dài âm thanh | Model căn tiếng Việt mặc định của `WhisperX` cấm dùng thương mại (đổi ngày 29/12/2026, xem dưới) |
 
+> Từ 30/12/2026 worker chạy trên Vast.ai với image nền khác, xem [011](011-gpu-workers-on-vast.md).
+
 Hai worker dùng chung base image `runpod/pytorch:3.1.1-cu1281-torch280-ubuntu2404`, vì VieNeu v3 chạy GPU cần CUDA từ 12.8.
 
 ## Cập nhật 29/12/2026: bỏ `WhisperX`

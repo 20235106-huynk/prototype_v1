@@ -73,7 +73,7 @@ coverage/
 remotion-cache/
 
 # =========================
-# AI / ML Models & Caches (infra/runpod)
+# AI / ML Models & Caches (infra/vast)
 # =========================
 *.safetensors
 *.pt

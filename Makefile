@@ -1,4 +1,4 @@
-.PHONY: env up up-images down prod-up prod-pull prod-down logs migrate seed-admin dev-api dev-worker dev-renderer dev-web check backup-db smoke-test
+.PHONY: gpu-up gpu-status gpu-down env up up-images down prod-up prod-pull prod-down logs migrate seed-admin dev-api dev-worker dev-renderer dev-web check backup-db smoke-test
 
 env:
 	cp -n .env.example .env || true
@@ -58,3 +58,7 @@ backup-db:
 
 smoke-test:
 	bash infra/vps/smoke-test.sh
+
+# Máy GPU cho giọng đọc và đọc chữ, thuê theo giờ (infra/vast/README.md).
+gpu-up gpu-status gpu-down:
+	uv run --env-file .env infra/vast/gpu.py $(@:gpu-%=%)

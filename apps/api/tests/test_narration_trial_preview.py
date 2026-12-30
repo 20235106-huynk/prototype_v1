@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.runpod import RunpodQueueClient
+from app.core.vast import VastClient
 from app.domains.auth.models import User
 from app.domains.lectures.composer import LectureComposer
 from app.domains.lectures.models import Lecture, LectureStatus
@@ -69,13 +69,13 @@ def sent_to_tts(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     """Bắt phần chữ thực sự gửi sang TTS (sau khi tách câu và áp danh sách cách đọc)."""
     texts: list[str] = []
 
-    async def fake_run(self: RunpodQueueClient, payload: dict[str, Any], **_options: Any) -> dict:
+    async def fake_run(self: VastClient, payload: dict[str, Any], **_options: Any) -> dict:
         texts.append(str(payload["text"]))
         return {"audio_base64": base64.b64encode(WAV).decode(), "format": "wav"}
 
     monkeypatch.setattr(settings, "TTS_MOCK_MODE", False)
-    monkeypatch.setattr(settings, "TTS_PROVIDER", "runpod_queue")
-    monkeypatch.setattr(RunpodQueueClient, "run_and_wait", fake_run)
+    monkeypatch.setattr(settings, "TTS_PROVIDER", "vast")
+    monkeypatch.setattr(VastClient, "run_and_wait", fake_run)
     return texts
 
 

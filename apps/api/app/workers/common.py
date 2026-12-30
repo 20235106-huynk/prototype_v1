@@ -23,7 +23,7 @@ from app.domains.lectures.schemas import RenderOptions
 
 logger = logging.getLogger(__name__)
 
-# Số yêu cầu Runpod chạy song song tối đa trong một lần chạy, để bộ 20 slide không chiếm hết worker.
+# Số yêu cầu GPU chạy song song tối đa trong một lần chạy, để bộ 20 slide không chiếm hết worker.
 MAX_MEDIA_CONCURRENCY = 3
 
 # Thời gian tối đa của một lần chạy, gồm cả lượt chạy lại vì lỗi tạm thời. Phải ngắn hơn

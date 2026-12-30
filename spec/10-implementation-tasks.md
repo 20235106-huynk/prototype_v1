@@ -21,7 +21,7 @@ Tạo 6 cột theo thứ tự từ trái sang phải:
   - 🟢 `backend` — FastAPI, SQLAlchemy, Alembic, ARQ Worker (`apps/api`)
   - 🔵 `frontend` — Next.js 15, Giao diện người dùng & Studio (`apps/web`)
   - 🟣 `design-system` — `<SlideCanvas />`, `SlideElement`, Remotion (`packages/design-system`, `apps/renderer`)
-  - 🟠 `ai-runpod` — Model AI thật: API cho LLM và hình, worker giọng đọc (`infra/runpod`)
+  - 🟠 `ai-runpod` — Model AI thật: API cho LLM và hình, worker giọng đọc và OCR trên Vast.ai (`infra/vast`)
   - ⚫ `devops` — Docker, Caddy, CI/CD, Backup, R2 (`infra/vps`, `.github`)
   - 🟡 `testing` — Kiểm thử tự động Pytest / Integration
 - **Theo độ ưu tiên & Độ lớn PR**:
@@ -1651,7 +1651,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 
 ## Track 6: Tích Hợp & Tối Ưu Model AI Thật (6 Thẻ)
 
-> **Thay đổi 30/12/2026** ([ADR 009](decisions/009-hosted-llm-and-image-api.md)): LLM, OCR và tạo hình gọi API, `infra/runpod/image_worker` đã xóa. Các mục đã đánh dấu về worker hình và vLLM dưới đây là lịch sử.
+> **Thay đổi 30/12/2026** ([ADR 009](decisions/009-hosted-llm-and-image-api.md)): LLM, OCR và tạo hình gọi API, `infra/runpod/image_worker` đã xóa. Các mục đã đánh dấu về worker hình và vLLM dưới đây là lịch sử. Giọng đọc và OCR đã chuyển từ Runpod sang Vast.ai ([ADR 011](decisions/011-gpu-workers-on-vast.md)): `infra/runpod` nay là `infra/vast`, `core/runpod.py` nay là `core/vast.py`.
 
 ### `[PR-AI-01]` Chuyển Dockerfile `image_worker` & `tts_worker` sang Base Image `runpod/pytorch` giảm Cold Start ✅
 - **Labels**: `ai-runpod`, `devops`, `P1`, `Size-S` (1.5h · ~85 dòng)

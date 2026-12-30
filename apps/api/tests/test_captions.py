@@ -14,8 +14,8 @@ from botocore.exceptions import ClientError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.runpod import RunpodQueueClient
 from app.core.storage import LocalStorageProvider, get_private_storage
+from app.core.vast import VastClient
 from app.domains.auth.models import User
 from app.domains.lectures.models import Lecture, LectureStatus
 from app.domains.lectures.narration import voice_slide
@@ -141,25 +141,25 @@ def test_bad_times_are_ignored(segments: Any):
 
 
 @pytest.fixture
-def runpod_job(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+def vast_job(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     """Worker giả: "sent" là job nhận được, "extra" là phần trả thêm ngoài âm thanh."""
     job: dict[str, Any] = {"sent": None, "extra": {"segments": SEGMENTS}}
 
-    async def run(self: RunpodQueueClient, payload: dict, **_options: Any) -> dict:
+    async def run(self: VastClient, payload: dict, **_options: Any) -> dict:
         job["sent"] = payload
         return {"audio_base64": base64.b64encode(WAV).decode(), "format": "wav"} | job["extra"]
 
     monkeypatch.setattr(settings, "TTS_MOCK_MODE", False)
-    monkeypatch.setattr(settings, "TTS_PROVIDER", "runpod_queue")
-    monkeypatch.setattr(RunpodQueueClient, "run_and_wait", run)
+    monkeypatch.setattr(settings, "TTS_PROVIDER", "vast")
+    monkeypatch.setattr(VastClient, "run_and_wait", run)
     return job
 
 
-async def test_runpod_gets_text_and_sentences(runpod_job: dict[str, Any]):
+async def test_vast_gets_text_and_sentences(vast_job: dict[str, Any]):
     speech = await TTSService().synthesize(text=SCRIPT, voice="vi-male-1", speech_rate=1.1)
 
     assert speech == Speech(WAV, "wav", CAPTIONS)
-    assert runpod_job["sent"] == {
+    assert vast_job["sent"] == {
         "text": " ".join(SENT),  # worker bản cũ chỉ biết trường này
         "sentences": SENT,
         "voice": "vi-male-1",
@@ -170,9 +170,9 @@ async def test_runpod_gets_text_and_sentences(runpod_job: dict[str, Any]):
 
 
 @pytest.mark.parametrize("extra", [{}, {"segments": None}, {"segments": SEGMENTS[:1]}])
-async def test_audio_is_kept_without_times(runpod_job: dict[str, Any], extra: dict):
+async def test_audio_is_kept_without_times(vast_job: dict[str, Any], extra: dict):
     """Worker bản cũ hoặc mốc hỏng: vẫn dùng được âm thanh đã trả tiền."""
-    runpod_job["extra"] = extra
+    vast_job["extra"] = extra
     assert await TTSService().synthesize(text=SCRIPT) == Speech(WAV, "wav", None)
 
 

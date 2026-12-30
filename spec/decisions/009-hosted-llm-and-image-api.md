@@ -21,7 +21,7 @@ Mặc định gọi [OpenRouter](https://openrouter.ai/docs), một khóa dùng 
 
 - Code chỉ dùng chuẩn API của OpenAI, nên đổi nhà cung cấp LLM bằng `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY`.
 - Tạo hình gọi `/images/generations`. Tách nền gọi cùng địa chỉ, gửi hình vừa vẽ qua `input_references`. Trường này là của OpenRouter, nhà cung cấp khác có thể không có.
-- Giọng đọc vẫn chạy `VieNeu-TTS-v3-Turbo` trên Runpod.
+- Giọng đọc vẫn tự chạy `VieNeu-TTS-v3-Turbo` trên GPU thuê, nay là Vast.ai ([011](011-gpu-workers-on-vast.md)).
 
 ## Cách đã cân nhắc nhưng không chọn
 - **Giữ endpoint LLM luôn bật**: hết khởi động nguội nhưng trả tiền cả lúc không ai dùng.

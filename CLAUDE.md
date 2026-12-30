@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ### Không chạy tác vụ nặng trên máy local
 - Test (pytest, typecheck, web build) chạy trên GitHub Actions hoặc máy Colab (CLI `colab`; xong việc thì `colab stop`).
-- Docker image build bằng GitHub Actions (`app-images.yml`, `runpod-workers.yml`) hoặc trên Colab. Không chạy `make up`, `docker build`, `docker compose up --build` trên máy local.
+- Docker image build bằng GitHub Actions (`app-images.yml`, `gpu-workers.yml`) hoặc trên Colab. Không chạy `make up`, `docker build`, `docker compose up --build` trên máy local.
 - Tác vụ nặng khác (render video, tải model...) cũng không tự ý chạy trên máy local.
 
 ### Khi làm nhiều thẻ không có người giám sát
@@ -56,7 +56,7 @@ Giáo viên tải tài liệu lên → duyệt dàn ý → AI soạn slide → s
 - `apps/web`: Next.js, màn hình chia theo `src/features/`, gọi API qua `src/lib/api/`.
 - `apps/renderer`: dịch vụ Remotion xuất MP4. Lỗi thì worker chuyển sang `media/ffmpeg_fallback.py`.
 - `packages/design-system`: kiểu dữ liệu, bảng màu và `SlideCanvas`, dùng chung cho web và renderer.
-- `infra/runpod`: worker GPU cho giọng đọc và OCR (ADR 010). LLM và tạo hình gọi API (ADR 009).
+- `infra/vast`: máy GPU thuê trên Vast.ai cho giọng đọc và OCR, bật bằng `make gpu-up` (ADR 010, 011). LLM và tạo hình gọi API (ADR 009).
 
 ### Lần chạy AI (run)
 Mọi việc AI trên một bài giảng là một `LectureJob` có `kind`: `outline`, `slides`, `slide_rewrite`, `image`, `narration`, `video`.

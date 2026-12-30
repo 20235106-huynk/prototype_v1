@@ -309,7 +309,7 @@ def apply_edits(draft: ChapterDraft, edits: list[DeckEdit], first_number: int) -
     return result
 
 
-# Muốn thử model thật thì chạy apps/api/scripts/verify_live_llm.py (xem infra/runpod/README.md).
+# Muốn thử model thật thì chạy apps/api/scripts/verify_live_llm.py.
 class LectureComposer:
     """Ba việc gọi riêng được: propose_outline, write_slides, write_narration.
 

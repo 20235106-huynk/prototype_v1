@@ -6,11 +6,10 @@ import wave
 from typing import Any
 
 import numpy as np
-import runpod
 from vieneu import Vieneu
 from vieneu_utils.core_utils import pause_pad_samples
 
-# Nạp ở cấp module để model nằm sẵn trong VRAM giữa các job.
+# Nạp ở cấp module để model nằm sẵn trong VRAM giữa các việc.
 # Image chỉ đóng sẵn trọng số PyTorch, nên không để SDK tự chuyển sang ONNX khi thiếu GPU.
 TTS = Vieneu(backend="pytorch")
 
@@ -23,6 +22,14 @@ VOICES = {
 }
 MIN_SPEED, MAX_SPEED = 0.75, 1.5
 PEAK_LIMIT = 0.95
+# Đoạn đọc thử lúc khởi động, dài cỡ lời giảng của một slide.
+SAMPLE = {
+    "sentences": [
+        "Hôm nay chúng ta học về quang hợp.",
+        "Cây xanh dùng ánh sáng mặt trời để tạo ra chất hữu cơ từ nước và khí các-bô-níc.",
+        "Nhờ đó cây lớn lên và thải ra khí ô-xy cho chúng ta thở.",
+    ]
+}
 
 
 def _change_speed(waveform: np.ndarray, sample_rate: int, speed: float) -> np.ndarray:
@@ -116,8 +123,7 @@ def _pcm_to_wav_bytes(waveform: np.ndarray, sample_rate: int) -> bytes:
     return buf.getvalue()
 
 
-def handler(job: dict[str, Any]) -> dict[str, Any]:
-    inp = job.get("input", {})
+def handler(inp: dict[str, Any]) -> dict[str, Any]:
     sentences = inp.get("sentences")
     if sentences is not None:
         if (
@@ -167,4 +173,6 @@ def handler(job: dict[str, Any]) -> dict[str, Any]:
 
 
 if __name__ == "__main__":
-    runpod.serverless.start({"handler": handler})
+    from server import serve
+
+    serve(lambda: handler, sample=SAMPLE, port=3001)

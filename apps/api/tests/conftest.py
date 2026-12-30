@@ -23,7 +23,7 @@ os.environ.update(
         "TTS_MOCK_MODE": "true",
         "OCR_MOCK_MODE": "true",
         "EMBEDDING_ENABLED": "false",
-        "RUNPOD_API_KEY": "",
+        "VAST_API_KEY": "",
         "LLM_API_KEY": "",
         "IMAGE_GEN_API_KEY": "",
         "TTS_API_KEY": "",
