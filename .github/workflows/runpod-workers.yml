@@ -35,12 +35,18 @@ jobs:
             # Trọng số có sẵn trong image nên đọc thử bằng CPU được: job kiểu cũ và job từng câu.
             smoke: |
               import torch, handler
+              assert torch.__version__ == '2.8.0+cu128', 'torch was replaced'
               out = handler.handler({'input': {'text': 'Xin chào các em.', 'speed': 1.2}})
               assert out.get('sample_rate') == 48000 and 'segments' not in out, out.get('error')
               sentences = ['Hôm nay chúng ta học về quang hợp.', 'Cây xanh cần ánh sáng mặt trời.']
               out = handler.handler({'input': {'sentences': sentences, 'speed': 1.2}})
               first, second = out['segments']
               assert 0 <= first['start'] < first['end'] < second['start'] < second['end'], out['segments']
+            python: python3
+          - image: lecture-ocr-worker
+            context: infra/runpod/ocr_worker
+            smoke: import smoke_test
+            python: /app/venv/bin/python
     env:
       # Tag theo commit của nhánh, không phải commit merge tạm của PR.
       COMMIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -51,7 +57,7 @@ jobs:
           ref: ${{ env.COMMIT_SHA }}
           persist-credentials: false
 
-      # Base image nặng 10,7 GB khi nén, runner chỉ cam kết 14 GB trống.
+      # Base image nặng khoảng 11 GB khi nén, runner chỉ cam kết 14 GB trống.
       - name: Free disk space
         run: |
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup \
@@ -66,14 +72,13 @@ jobs:
             -t "$IMAGE:$COMMIT_SHA" "${{ matrix.context }}"
           df -h /
 
-      # Runner không có GPU nên worker đọc thử bằng CPU.
+      # Runner không có GPU: worker giọng đọc chạy bằng CPU, worker OCR dùng model giả.
       - name: Smoke test
         env:
           SMOKE: ${{ matrix.smoke }}
         run: |
-          docker run --rm --network none --entrypoint python3 "$IMAGE:$COMMIT_SHA" -c "$SMOKE
-          print('torch', torch.__version__)
-          assert torch.__version__ == '2.8.0+cu128', 'torch was replaced'"
+          docker run --rm --network none --entrypoint "${{ matrix.python }}" \
+            "$IMAGE:$COMMIT_SHA" -c "$SMOKE"
           docker history --format '{{.Size}}\t{{.CreatedBy}}' "$IMAGE:$COMMIT_SHA" | head -8
 
       # PR từ fork chỉ có quyền đọc nên không push.

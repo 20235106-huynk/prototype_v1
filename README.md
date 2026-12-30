@@ -34,7 +34,7 @@ Dự án được thiết kế theo mô hình tiết kiệm chi phí: chạy ph�
 | **Design System (`packages/design-system`)** | React component & design tokens dùng chung cho Web + Video | — |
 | **Database & Queue** | PostgreSQL 16 (`pgvector`), Redis 7 | `:5432`, `:6379` |
 | **Object Storage** | MinIO (local) / Cloudflare R2 (production) | `:9000` / `:9001` |
-| **AI (chạy thật)** | API OpenRouter (LLM, OCR, tạo hình), Runpod Serverless (giọng đọc) | — |
+| **AI (chạy thật)** | API OpenRouter (LLM, tạo hình), Runpod Serverless (giọng đọc, OCR) | — |
 
 ---
 
@@ -184,7 +184,7 @@ Mặc định [.env.example](.env.example) bật sẵn chế độ giả lập A
 - `TTS_MOCK_MODE=true` — giả lập đọc lời giảng
 - `OCR_MOCK_MODE=true` — giả lập quét chữ từ PDF scan / ảnh chụp
 
-Khi chạy thật, đặt `*_MOCK_MODE=false` tương ứng rồi điền `LLM_API_KEY` (OpenRouter, dùng cho cả OCR và tạo hình), `RUNPOD_API_KEY` và `TTS_BASE_URL` (giọng đọc). Chi tiết từng biến xem chú thích trong [.env.example](.env.example).
+Khi chạy thật, đặt `*_MOCK_MODE=false` tương ứng rồi điền `LLM_API_KEY` (OpenRouter, dùng cho cả tạo hình), `RUNPOD_API_KEY`, `TTS_BASE_URL` (giọng đọc) và `OCR_BASE_URL` (đọc chữ). Chi tiết từng biến xem chú thích trong [.env.example](.env.example).
 
 ---
 

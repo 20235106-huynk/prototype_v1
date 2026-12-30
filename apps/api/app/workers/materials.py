@@ -25,8 +25,8 @@ logger = logging.getLogger(__name__)
 # ngắn hơn job_timeout của ARQ để kịp đặt failed, và ngắn hơn STALE_AFTER của reaper.
 INDEX_TIMEOUT_SEC = 1200
 # Trang đã đủ chữ được chờ OCR lâu hơn trong request (60 giây), vì không ai ngồi đợi: đủ để GPU
-# khởi động nguội rồi đọc, và bằng thời hạn mặc định của RunpodQueueClient. Trang đầu tiên quá hạn
-# thì các trang loại này còn lại được bỏ qua, nên tối đa chỉ mất một lần chờ.
+# khởi động nguội rồi đọc. Trang đầu tiên quá hạn thì các trang loại này còn lại được bỏ qua, nên
+# tối đa chỉ mất một lần chờ.
 OPTIONAL_OCR_TIMEOUT_SEC = 300.0
 
 
