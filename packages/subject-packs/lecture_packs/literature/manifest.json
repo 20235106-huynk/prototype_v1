@@ -53,37 +53,14 @@
     ],
     "required_outputs": [
       {
-        "label": "Bối cảnh",
-        "keywords": [
-          "bối cảnh",
-          "hoàn cảnh"
-        ]
-      },
-      {
-        "label": "Trích dẫn dẫn chứng nguyên văn từ tài liệu",
-        "keywords": [
-          "trích",
-          "trích dẫn",
-          "dẫn chứng",
-          "nguyên văn"
-        ]
-      },
-      {
-        "label": "Phân tích nội dung/ý nghĩa",
-        "keywords": [
-          "phân tích",
-          "nội dung",
-          "ý nghĩa",
-          "nghệ thuật",
-          "giá trị"
-        ]
-      },
-      {
-        "label": "Câu hỏi suy ngẫm",
+        "label": "Câu hỏi hoặc nhiệm vụ cho học sinh",
         "keywords": [
           "câu hỏi",
+          "nhiệm vụ",
+          "bài tập",
           "suy ngẫm",
-          "cảm nhận"
+          "thảo luận",
+          "đề bài"
         ],
         "signal": "question"
       }
@@ -251,24 +228,38 @@
       "kind": "single",
       "default": "open",
       "choices": [
-        { "value": "open", "label": "Gợi mở" },
-        { "value": "closed", "label": "Chốt sẵn ý" }
+        {
+          "value": "open",
+          "label": "Gợi mở"
+        },
+        {
+          "value": "closed",
+          "label": "Chốt sẵn ý"
+        }
       ],
-      "lesson_types": ["reading", "review"]
+      "lesson_types": [
+        "reading",
+        "review"
+      ]
     },
     {
       "id": "annotations",
       "label": "Chú giải nghệ thuật",
       "kind": "toggle",
       "default": true,
-      "lesson_types": ["reading"]
+      "lesson_types": [
+        "reading"
+      ]
     },
     {
       "id": "checklist",
       "label": "Bảng kiểm đánh giá",
       "kind": "toggle",
       "default": true,
-      "lesson_types": ["writing", "speaking"]
+      "lesson_types": [
+        "writing",
+        "speaking"
+      ]
     }
   ]
 }
