@@ -1,10 +1,14 @@
 /** Những gì giáo viên điền ở bước Chuẩn bị, và cách đổi sang dữ liệu gửi lên máy chủ. */
 import {
   DEFAULT_RENDER_OPTIONS,
+  type AbilityLevel,
   type CreateLecturePayload,
   type Lecture,
+  type PackOptionValue,
   type RenderOptions,
+  type SubjectPackInfo,
 } from "@lecture/design-system";
+import { buildLessonPayload, DEFAULT_ABILITY_LEVEL } from "./pack-choices";
 
 export interface LessonValues {
   title: string;
@@ -14,7 +18,15 @@ export interface LessonValues {
   minutesTyped: boolean;
   /** Yêu cầu cần đạt, mỗi dòng một ý. */
   objectives: string;
+  /** Ghi chú thêm của giáo viên cho AI. */
+  teachingGoals: string;
   subjectPack: string;
+  lessonTypeId: string;
+  /** Chỉ có khóa khi giáo viên đã tự chỉnh số phút hoạt động. */
+  activityMinutes: Record<string, number>;
+  abilityLevel: AbilityLevel;
+  /** Chỉ giữ các tùy chọn khác mặc định của gói môn. */
+  packOptions: Record<string, PackOptionValue>;
   includeImages: boolean;
   language: string;
   renderOptions: RenderOptions;
@@ -30,7 +42,12 @@ export const EMPTY_LESSON: LessonValues = {
   durationMinutes: 45,
   minutesTyped: false,
   objectives: "",
+  teachingGoals: "",
   subjectPack: "general",
+  lessonTypeId: "",
+  activityMinutes: {},
+  abilityLevel: DEFAULT_ABILITY_LEVEL,
+  packOptions: {},
   includeImages: true,
   language: "vi",
   renderOptions: DEFAULT_RENDER_OPTIONS,
@@ -45,7 +62,12 @@ export function lessonFromLecture(lecture: Lecture): LessonValues {
     durationMinutes: lecture.duration_minutes,
     minutesTyped: false,
     objectives: lecture.objectives.join("\n"),
+    teachingGoals: lecture.teaching_goals ?? "",
     subjectPack: lecture.subject_pack,
+    lessonTypeId: lecture.lesson_type_id ?? "",
+    activityMinutes: lecture.activity_minutes ? { ...lecture.activity_minutes } : {},
+    abilityLevel: lecture.ability_level ?? DEFAULT_ABILITY_LEVEL,
+    packOptions: lecture.pack_options ? { ...lecture.pack_options } : {},
     includeImages: lecture.include_images,
     language: lecture.language,
     renderOptions: lecture.render_options ?? DEFAULT_RENDER_OPTIONS,
@@ -55,20 +77,8 @@ export function lessonFromLecture(lecture: Lecture): LessonValues {
 }
 
 export function lessonToPayload(
-  values: LessonValues
+  values: LessonValues,
+  packs?: readonly SubjectPackInfo[]
 ): Omit<CreateLecturePayload, "material_id"> {
-  return {
-    title: values.title.trim() || undefined,
-    grade_level: values.gradeLevel.trim(),
-    duration_minutes: values.durationMinutes,
-    objectives: values.objectives
-      .split("\n")
-      .map((line) => line.trim())
-      .filter(Boolean),
-    subject_pack: values.subjectPack,
-    include_images: values.includeImages,
-    language: values.language,
-    render_options: values.renderOptions,
-    curriculum_item_id: values.curriculumItemId,
-  };
+  return buildLessonPayload(values, packs);
 }

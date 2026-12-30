@@ -1,6 +1,12 @@
 /** Nội dung đang điền của bài nháp và cách đổi qua lại với dữ liệu máy chủ. Chỉ là hàm thuần. */
-import type { CreateLecturePayload, Lecture, Material } from "@lecture/design-system";
+import type {
+  CreateLecturePayload,
+  Lecture,
+  Material,
+  SubjectPackInfo,
+} from "@lecture/design-system";
 import { lessonFromLecture, lessonToPayload, type LessonValues } from "./lesson-values";
+import { DEFAULT_ABILITY_LEVEL } from "./pack-choices";
 import { defaultPages, pageRangeProblem, type PageSelection } from "./page-range";
 
 export interface DraftForm {
@@ -21,8 +27,16 @@ const UNTITLED = "Bài giảng chưa đặt tên";
 
 /** Giáo viên đã điền gì đáng giữ lại chưa. */
 export function worthSaving({ values, material }: DraftForm): boolean {
-  const typed = [values.title, values.gradeLevel, values.objectives];
+  const typed = [values.title, values.gradeLevel, values.objectives, values.teachingGoals];
   if (values.curriculumItemId !== null) return true;
+  if (
+    values.lessonTypeId !== "" ||
+    values.abilityLevel !== DEFAULT_ABILITY_LEVEL ||
+    Object.keys(values.activityMinutes).length > 0 ||
+    Object.keys(values.packOptions).length > 0
+  ) {
+    return true;
+  }
   return material !== null || typed.some((text) => text.trim() !== "");
 }
 
@@ -38,12 +52,15 @@ function automaticTitle(material: Material | null): string {
 }
 
 /** null: số phút đang gõ dở (máy chủ chỉ nhận 5 đến 240) nên chưa lưu. */
-export function draftPayload(form: DraftForm): CreateLecturePayload | null {
+export function draftPayload(
+  form: DraftForm,
+  packs?: readonly SubjectPackInfo[]
+): CreateLecturePayload | null {
   const { values, material, pages } = form;
   const minutes = values.durationMinutes;
   if (!Number.isInteger(minutes) || minutes < 5 || minutes > 240) return null;
 
-  const payload: CreateLecturePayload = lessonToPayload(values);
+  const payload: CreateLecturePayload = lessonToPayload(values, packs);
   // Luôn gửi, kể cả khi bài nháp được tạo trước lúc có file.
   payload.title ??= automaticTitle(material);
   if (!material) return payload;
@@ -58,8 +75,12 @@ export function draftPayload(form: DraftForm): CreateLecturePayload | null {
 }
 
 /** Mọi thứ đang thấy trên form có đúng là bản đã gửi lần cuối (`sent`) không. */
-export function isFormSaved(form: DraftForm, sent: string): boolean {
-  return !hasPageProblem(form) && JSON.stringify(draftPayload(form)) === sent;
+export function isFormSaved(
+  form: DraftForm,
+  sent: string,
+  packs?: readonly SubjectPackInfo[]
+): boolean {
+  return !hasPageProblem(form) && JSON.stringify(draftPayload(form, packs)) === sent;
 }
 
 /** Đúng những gì máy chủ đang giữ. */

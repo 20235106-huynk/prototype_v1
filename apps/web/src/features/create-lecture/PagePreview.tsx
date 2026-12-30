@@ -1,21 +1,24 @@
 "use client";
 
-/** Ảnh nhỏ của một trang tài liệu. Ảnh phải tải kèm đăng nhập nên dùng object URL. */
+/** Ảnh xem trước của một trang tài liệu. Ảnh phải tải kèm đăng nhập nên dùng object URL. */
 import React, { useEffect, useState } from "react";
 import { errorMessage, getPagePreview } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 
 /** Chờ gõ xong số trang rồi mới tải ảnh. */
-const TYPING_DELAY_MS = 400;
+const TYPING_DELAY_MS = 250;
 
 export function PagePreview({
   materialId,
   page,
   label,
+  fit = false,
 }: {
   materialId: string;
   page: number;
-  label: string;
+  label?: string;
+  /** Vừa khít chiều cao khung giữa mà không làm trang bị cuộn. */
+  fit?: boolean;
 }) {
   const { token } = useAuth();
   const [url, setUrl] = useState("");
@@ -44,11 +47,31 @@ export function PagePreview({
     };
   }, [token, materialId, page]);
 
+  if (fit) {
+    return (
+      <div className="flex h-full min-h-0 w-full items-center justify-center">
+        {url ? (
+          <img
+            src={url}
+            alt={`Trang ${page} của tài liệu`}
+            className="max-h-full max-w-full rounded-lg border border-border bg-surface object-contain shadow-card"
+          />
+        ) : (
+          <div className="flex aspect-[3/4] max-h-full max-w-full items-center justify-center rounded-lg border border-border bg-surface px-4 text-center text-sm text-fg-muted shadow-card">
+            {error || `Đang tải trang ${page}...`}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <figure className="space-y-1">
-      <figcaption className="text-sm font-medium">
-        {label} (trang {page})
-      </figcaption>
+      {label && (
+        <figcaption className="text-sm font-medium">
+          {label} (trang {page})
+        </figcaption>
+      )}
       {url ? (
         <img
           src={url}

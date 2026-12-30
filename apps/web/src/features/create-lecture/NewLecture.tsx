@@ -1,20 +1,22 @@
 "use client";
 
-/** Tạo bài: tải tài liệu, điền thông tin. Chưa trừ credit cho tới khi giáo viên đồng ý. */
+/** Tạo bài mới: tải tài liệu, điền thông tin. Chưa trừ credit cho tới khi giáo viên đồng ý. */
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import React, { useEffect, useState } from "react";
 import type { Lecture, Material } from "@lecture/design-system";
 import { useCostConfirm } from "@/features/cost-confirm/use-cost-confirm";
 import { screenPath } from "@/features/lecture-workspace/screens";
+import { StepNav } from "@/features/lecture-workspace/StepNav";
 import { usePacks } from "@/features/subject-packs/use-packs";
+import { LectureBar } from "@/features/top-bar/LectureBar";
 import { getEstimate, proposeOutline, quickCreate } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { Alert, Button, Card, CardContent, CardHeader, CardTitle } from "@/ui";
-import { CreateLectureForm } from "./CreateLectureForm";
+import { Alert, Button } from "@/ui";
 import { DraftConflict } from "./DraftConflict";
+import { MaterialsWorkspace } from "./MaterialsWorkspace";
 import { MissingInputs } from "./MissingInputs";
-import { hasUnreadPages } from "./page-range";
+import { hasUnreadPages, pageRangeProblem } from "./page-range";
 import { readChosenPages } from "./read-chosen-pages";
 import { useNewLesson } from "./use-new-lesson";
 
@@ -24,10 +26,11 @@ export function NewLecture() {
   const { token, refreshUser } = useAuth();
   const router = useRouter();
   const { packs } = usePacks();
-  const lesson = useNewLesson();
+  const lesson = useNewLesson(packs);
   const { material, pages } = lesson;
   const { busy: submitting, error, run } = lesson.submission;
   const { runPaid, costDialog } = useCostConfirm();
+  const [reviewOutline, setReviewOutline] = useState(true);
   /** Phần còn thiếu vừa phát hiện khi đọc trang: dừng lại cho giáo viên xem đã. */
   const [newlyMissing, setNewlyMissing] = useState<string[]>([]);
 
@@ -137,106 +140,153 @@ export function NewLecture() {
     }
   };
 
+  const paged = material !== null && material.page_count > 1;
+  const canContinue =
+    material !== null && !(paged && pageRangeProblem(pages, material.page_count));
+  const barTitle = lesson.values.title.trim() || "Bài mới";
+
+  const hasBanners = Boolean(
+    error ||
+      lesson.uploadError ||
+      lesson.conflict ||
+      lesson.saveError ||
+      lesson.materialNotFound ||
+      lesson.missingInputs.length > 0 ||
+      waiting ||
+      readingFailed ||
+      newlyMissing.length > 0
+  );
+
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Chuẩn bị bài mới</CardTitle>
-        {lesson.isSaved && <p className="text-sm text-fg-muted">Đã lưu bản nháp.</p>}
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {error && <Alert variant="danger">{error}</Alert>}
-        {lesson.uploadError && (
-          <Alert variant="danger" title="Chưa tải được file lên">
-            {lesson.uploadError}
-          </Alert>
-        )}
-        {lesson.conflict && (
-          <DraftConflict
-            disabled={submitting || lesson.uploading}
-            onUseServerVersion={lesson.takeServerVersion}
-            onKeepMine={lesson.keepMine}
-          />
-        )}
-        {lesson.saveError && (
-          <Alert variant="warning" title="Chưa lưu được bản nháp">
-            {lesson.saveError}
-          </Alert>
-        )}
-        {lesson.materialNotFound && (
-          <Alert variant="warning" title="Chưa mở được tài liệu của bài này">
-            Bài nháp dùng một tài liệu cũ không còn trong danh sách gần đây. Tài liệu vẫn được giữ
-            trong bài và thông tin bạn sửa vẫn được lưu. Bạn{" "}
-            <Link href={`/lectures/${lesson.draftId}`} className="underline">
-              mở bài
-            </Link>{" "}
-            để soạn tiếp, hoặc chọn file khác bên dưới.
-          </Alert>
-        )}
-        <MissingInputs items={lesson.missingInputs} />
+    <div className="flex flex-col lg:h-dvh">
+      <LectureBar
+        title={barTitle}
+        nav={<StepNav lecture={null} current="materials" onSelect={() => {}} />}
+      />
+      <main className="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
         {lesson.draftLoaded ? (
-          <CreateLectureForm
+          <MaterialsWorkspace
             packs={packs}
             values={lesson.values}
-            onChange={lesson.setValues}
             material={material}
             pages={pages}
-            onPagesChange={lesson.setPages}
-            onLessonChange={lesson.setLesson}
+            uploading={lesson.uploading}
+            disabled={submitting}
             lostItemId={lesson.lostItemId}
+            reviewOutline={reviewOutline}
+            onChange={lesson.setValues}
             onFilesChange={lesson.upload}
             onCancelUpload={lesson.cancelUpload}
             onChooseMaterial={lesson.chooseMaterial}
             onMaterialUpdate={updateMaterial}
-            uploading={lesson.uploading}
-            submitting={submitting}
-            onSubmit={(reviewOutline) => (reviewOutline ? submit() : submitQuick())}
+            onPagesChange={lesson.setPages}
+            onLessonChange={lesson.setLesson}
+            onReviewOutlineChange={setReviewOutline}
+            banners={
+              hasBanners ? (
+                <>
+                  {error && <Alert variant="danger">{error}</Alert>}
+                  {lesson.uploadError && (
+                    <Alert variant="danger" title="Chưa tải được file lên">
+                      {lesson.uploadError}
+                    </Alert>
+                  )}
+                  {lesson.conflict && (
+                    <DraftConflict
+                      disabled={submitting || lesson.uploading}
+                      onUseServerVersion={lesson.takeServerVersion}
+                      onKeepMine={lesson.keepMine}
+                    />
+                  )}
+                  {lesson.saveError && (
+                    <Alert variant="warning" title="Chưa lưu được bản nháp">
+                      {lesson.saveError}
+                    </Alert>
+                  )}
+                  {lesson.materialNotFound && (
+                    <Alert variant="warning" title="Chưa mở được tài liệu của bài này">
+                      Bài nháp dùng một tài liệu cũ không còn trong danh sách gần đây. Tài liệu vẫn
+                      được giữ trong bài và thông tin bạn sửa vẫn được lưu. Bạn{" "}
+                      <Link href={`/lectures/${lesson.draftId}`} className="underline">
+                        mở bài
+                      </Link>{" "}
+                      để soạn tiếp, hoặc chọn file khác bên dưới.
+                    </Alert>
+                  )}
+                  <MissingInputs items={lesson.missingInputs} />
+                  {waiting && (
+                    <Alert title="Đang đợi đọc xong tài liệu">
+                      <p>Đọc xong, hệ thống tự làm tiếp bước bạn vừa bấm. Bản nháp đã được lưu.</p>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        className="mt-2"
+                        onClick={() => setWaiting(null)}
+                      >
+                        Không tự làm tiếp
+                      </Button>
+                    </Alert>
+                  )}
+                  {readingFailed && (
+                    <Alert variant="danger" title="Chưa đọc được tài liệu">
+                      <p>
+                        {material.indexing_error ? `${material.indexing_error} ` : ""}Bạn bấm Đọc
+                        lại ở phần tài liệu phía trên, đọc xong thì bấm lại Tạo slide.
+                      </p>
+                    </Alert>
+                  )}
+                  {newlyMissing.length > 0 && (
+                    <Alert variant="warning" title="Đã đọc xong các trang bạn chọn">
+                      Tài liệu còn thiếu: {newlyMissing.join(", ")}. Bạn bấm lại Tạo slide nếu vẫn
+                      muốn đi tiếp.
+                    </Alert>
+                  )}
+                </>
+              ) : undefined
+            }
+            footerActions={
+              <>
+                <span className="text-xs text-fg-muted">
+                  {lesson.isSaved
+                    ? "Đã lưu"
+                    : !material
+                      ? "Chọn tài liệu để bắt đầu"
+                      : ""}
+                </span>
+                <Button
+                  type="button"
+                  loading={submitting || lesson.uploading}
+                  disabled={!canContinue}
+                  onClick={() => (reviewOutline ? submit() : submitQuick())}
+                >
+                  Tạo slide
+                </Button>
+              </>
+            }
           />
-        ) : lesson.restoreError ? (
-          <Alert variant="danger" title="Chưa mở được bản nháp">
-            <p>{lesson.restoreError} Bản nháp trên máy chủ không bị thay đổi.</p>
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              className="mt-2"
-              onClick={lesson.retryRestore}
-            >
-              Thử lại
-            </Button>
-          </Alert>
         ) : (
-          <p className="text-sm">Đang mở bản nháp...</p>
-        )}
-        {waiting && (
-          <Alert title="Đang đợi đọc xong tài liệu">
-            <p>Đọc xong, hệ thống tự làm tiếp bước bạn vừa bấm. Bản nháp đã được lưu.</p>
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              className="mt-2"
-              onClick={() => setWaiting(null)}
-            >
-              Không tự làm tiếp
-            </Button>
-          </Alert>
-        )}
-        {readingFailed && (
-          <Alert variant="danger" title="Chưa đọc được tài liệu">
-            <p>
-              {material.indexing_error ? `${material.indexing_error} ` : ""}Bạn bấm Đọc lại ở phần
-              tài liệu phía trên, đọc xong thì bấm lại Tạo slide.
-            </p>
-          </Alert>
-        )}
-        {newlyMissing.length > 0 && (
-          <Alert variant="warning" title="Đã đọc xong các trang bạn chọn">
-            Tài liệu còn thiếu: {newlyMissing.join(", ")}. Bạn bấm lại Tạo slide nếu vẫn muốn đi
-            tiếp.
-          </Alert>
+          <div className="mx-auto max-w-2xl p-6">
+            {lesson.restoreError ? (
+              <Alert variant="danger" title="Chưa mở được bản nháp">
+                <p>{lesson.restoreError} Bản nháp trên máy chủ không bị thay đổi.</p>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  className="mt-2"
+                  onClick={lesson.retryRestore}
+                >
+                  Thử lại
+                </Button>
+              </Alert>
+            ) : (
+              <p className="text-sm text-fg-muted">Đang mở bản nháp...</p>
+            )}
+          </div>
         )}
         {costDialog}
-      </CardContent>
-    </Card>
+      </main>
+    </div>
   );
 }

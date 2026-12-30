@@ -175,7 +175,11 @@ export function LectureWorkspace({
 
   const activeRun = lecture.active_run;
   // Các màn hình này vừa khít cửa sổ từ cỡ lg, trang không cuộn.
-  const fitted = onSlides || allowedScreen === "narration" || allowedScreen === "video";
+  const fitted =
+    allowedScreen === "materials" ||
+    onSlides ||
+    allowedScreen === "narration" ||
+    allowedScreen === "video";
 
   const selectScreen = async (next: Screen) => {
     setPresentError(null);
@@ -289,17 +293,15 @@ export function LectureWorkspace({
 
           {screen === null && children}
           {allowedScreen === "materials" && (
-            <div className="mx-auto max-w-[1440px] p-4">
-              <PrepareStep
-                state={state}
-                lecture={lecture}
-                draft={lessonDraft}
-                onOpenSlides={(nextView: SlideView) => {
-                  setViewingOutline(nextView === "outline");
-                  router.push(screenPath(lecture.id, "slides"));
-                }}
-              />
-            </div>
+            <PrepareStep
+              state={state}
+              lecture={lecture}
+              draft={lessonDraft}
+              onOpenSlides={(nextView: SlideView) => {
+                setViewingOutline(nextView === "outline");
+                router.push(screenPath(lecture.id, "slides"));
+              }}
+            />
           )}
           {allowedScreen === "slides" && view === "outline" && (
             <div className="mx-auto max-w-5xl p-4">

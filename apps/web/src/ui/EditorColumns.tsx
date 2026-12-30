@@ -7,6 +7,8 @@ const LIST = "min-w-0 border-b border-border bg-surface p-3 lg:w-52 lg:shrink-0 
 // Màn hình hẹp: phần chỉnh thường là ngăn kéo tự phủ màn hình, nên cột này không có lề riêng.
 const SETTINGS =
   "min-w-0 bg-surface lg:w-72 lg:shrink-0 lg:border-l lg:border-border lg:p-4 xl:w-[22rem]";
+const SETTINGS_WIDE =
+  "min-w-0 bg-surface p-3 sm:p-4 lg:w-[36rem] lg:shrink-0 lg:border-l lg:border-border lg:px-5 lg:py-3.5 xl:w-[42rem]";
 
 // Thanh trên cùng cao 61px từ cỡ lg.
 const STICKY_SIDE = "lg:sticky lg:top-[61px] lg:h-[calc(100dvh-61px)] lg:overflow-y-auto";
@@ -91,12 +93,15 @@ export function EditorColumns({
   list,
   settings,
   fit = false,
+  settingsWidth = "default",
   settingsRequest = 0,
   children,
 }: {
   list?: React.ReactNode;
   settings: React.ReactNode;
   fit?: boolean;
+  /** Trang Tài liệu cần cột phải rộng hơn để xếp gọn các ô cài đặt theo gói môn. */
+  settingsWidth?: "default" | "wide";
   /** Tăng số này để mở cột phải khi nó đang đóng. */
   settingsRequest?: number;
   children: React.ReactNode;
@@ -105,6 +110,7 @@ export function EditorColumns({
   const left = useSideOpen("left");
   const right = useSideOpen("right");
   const side = fit ? FITTED_SIDE : STICKY_SIDE;
+  const settingsClass = settingsWidth === "wide" ? SETTINGS_WIDE : SETTINGS;
 
   const openSettings = useRef(right.change);
   openSettings.current = right.change;
@@ -144,7 +150,7 @@ export function EditorColumns({
       </div>
       <aside
         id={`${id}-right`}
-        className={`${SETTINGS} ${side} ${right.open ? "" : "lg:hidden"}`}
+        className={`${settingsClass} ${side} ${right.open ? "" : "lg:hidden"}`}
       >
         {settings}
       </aside>

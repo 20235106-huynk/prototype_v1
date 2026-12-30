@@ -3,7 +3,7 @@
 /** Những gì đang điền ở màn hình tạo bài, tự lưu thành bài nháp và khôi phục khi tải lại. */
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import type { Material } from "@lecture/design-system";
+import type { Material, SubjectPackInfo } from "@lecture/design-system";
 import { errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useAction } from "@/lib/use-action";
@@ -23,7 +23,7 @@ import { useRememberedPages } from "./use-remembered-pages";
 
 const AUTOSAVE_DELAY_MS = 1500;
 
-export function useNewLesson() {
+export function useNewLesson(packs?: readonly SubjectPackInfo[]) {
   const { token } = useAuth();
   const router = useRouter();
   const [values, setValues] = useState(EMPTY_LESSON);
@@ -36,7 +36,7 @@ export function useNewLesson() {
   const [saveError, setSaveError] = useState("");
   /** Đang lưu, đọc trang hoặc gọi AI: khóa cả form. */
   const submission = useAction();
-  const draft = useDraft();
+  const draft = useDraft(packs);
   const { saved, missingInputs, conflict, save, overwrite, markSaved, recheckMissingInputs } =
     draft;
   const { pagesFor, setLesson } = useRememberedPages(material, pages);
@@ -101,7 +101,7 @@ export function useNewLesson() {
     if (!draftLoaded || conflict || !worthSaving(current)) return;
     const timer = setTimeout(() => {
       // Số phút đang gõ dở: ô nhập đã tự báo, đợi gõ xong rồi lưu.
-      if (draftPayload(current) === null) return;
+      if (draftPayload(current, packs) === null) return;
       save(current)
         .then(() => setSaveError(""))
         .catch((err) => setSaveError(isVersionConflict(err) ? "" : errorMessage(err)));
@@ -155,7 +155,11 @@ export function useNewLesson() {
     saveNow,
     saveError,
     isSaved:
-      saved !== null && !uploading && !conflict && !saveError && isFormSaved(form, saved.sent),
+      saved !== null &&
+      !uploading &&
+      !conflict &&
+      !saveError &&
+      isFormSaved(form, saved.sent, packs),
     /** Bài có tài liệu nhưng không tìm thấy trong danh sách máy chủ trả về. */
     materialNotFound: Boolean(saved?.lecture.material_id) && material === null,
     draftId,
