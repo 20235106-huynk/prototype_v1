@@ -8,7 +8,7 @@ export function StepNav({
   current,
   onSelect,
 }: {
-  lecture: Pick<Lecture, "status">;
+  lecture: Pick<Lecture, "status"> | null;
   current: Screen | null;
   onSelect: (screen: Screen) => void;
 }) {
