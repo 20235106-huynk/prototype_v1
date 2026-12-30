@@ -9,7 +9,7 @@ from typing import NamedTuple
 import httpx
 
 from app.core.config import settings
-from app.core.runpod import RunpodQueueClient
+from app.core.vast import VastClient
 from app.media.captions import pair_captions, sentences_for_tts
 from app.media.ffmpeg import run_ffmpeg
 from app.media.slide_spec import Caption
@@ -80,8 +80,8 @@ class TTSService:
 
         chosen_voice = voice or settings.TTS_DEFAULT_VOICE
         spoken_text = " ".join(spoken for _, spoken in pairs)
-        if settings.TTS_PROVIDER == "runpod_queue":
-            return await self._via_runpod_queue(
+        if settings.TTS_PROVIDER == "vast":
+            return await self._via_vast(
                 text=spoken_text,
                 sentences=pairs,
                 voice=chosen_voice,
@@ -93,7 +93,7 @@ class TTSService:
             text=spoken_text, voice=chosen_voice, language=language, speech_rate=rate
         )
 
-    async def _via_runpod_queue(
+    async def _via_vast(
         self,
         *,
         text: str,
@@ -102,10 +102,7 @@ class TTSService:
         language: str,
         speech_rate: float,
     ) -> Speech:
-        client = RunpodQueueClient(
-            endpoint_base_url=settings.TTS_BASE_URL,
-            api_key=settings.effective_tts_api_key,
-        )
+        client = VastClient(settings.TTS_ENDPOINT, settings.VAST_API_KEY)
         payload: dict[str, object] = {
             "text": text,
             "voice": voice,
@@ -124,12 +121,7 @@ class TTSService:
         )
         if output.get("audio_base64"):
             return Speech(base64.b64decode(output["audio_base64"]), ext, captions)
-        if output.get("audio_url"):
-            async with httpx.AsyncClient(timeout=60.0) as http:
-                resp = await http.get(output["audio_url"])
-                resp.raise_for_status()
-                return Speech(resp.content, ext, captions)
-        raise ValueError(f"Unexpected Runpod TTS payload keys: {list(output.keys())}")
+        raise ValueError(f"Unexpected TTS payload keys: {list(output.keys())}")
 
     async def _via_openai_http(
         self,
@@ -140,8 +132,8 @@ class TTSService:
         speech_rate: float,
     ) -> Speech:
         headers = {"Content-Type": "application/json"}
-        if settings.effective_tts_api_key:
-            headers["Authorization"] = f"Bearer {settings.effective_tts_api_key}"
+        if settings.TTS_API_KEY:
+            headers["Authorization"] = f"Bearer {settings.TTS_API_KEY}"
 
         url = f"{settings.TTS_BASE_URL.rstrip('/')}/v1/audio/speech"
         payload = {

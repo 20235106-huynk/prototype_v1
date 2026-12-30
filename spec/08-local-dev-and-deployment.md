@@ -48,7 +48,7 @@ Bạn có thể chỉ bật Postgres + Redis + MinIO bằng Docker (`docker comp
 
 ---
 
-## 3. Các bước đưa lên Server thật (VPS + Cloudflare R2 + Runpod)
+## 3. Các bước đưa lên Server thật (VPS + Cloudflare R2 + Vast.ai)
 
 ### Bước 1: Tạo kho chứa file trên Cloudflare R2
 1. Tạo bucket `lecture-assets` trên Cloudflare R2.
@@ -57,8 +57,8 @@ Bạn có thể chỉ bật Postgres + Redis + MinIO bằng Docker (`docker comp
 4. Tạo cặp khóa R2 S3 API Token có quyền Đọc & Ghi trên cả hai bucket. Ứng dụng không tự tạo bucket; hai tên bucket trùng nhau thì API và worker báo lỗi và không khởi động.
 
 ### Bước 2: Chuẩn bị API AI và endpoint giọng đọc
-1. **LLM và tạo hình**: tạo khóa trên OpenRouter, đặt giới hạn chi tiêu cho khóa. Model mặc định xem [ADR 009](decisions/009-hosted-llm-and-image-api.md). **OCR** và giọng đọc cần endpoint Runpod, cách tạo xem [infra/runpod/README.md](../infra/runpod/README.md).
-2. **Giọng đọc**: tạo endpoint Runpod Serverless theo [infra/runpod/README.md](../infra/runpod/README.md).
+1. **LLM và tạo hình**: tạo khóa trên OpenRouter, đặt giới hạn chi tiêu cho khóa. Model mặc định xem [ADR 009](decisions/009-hosted-llm-and-image-api.md).
+2. **Giọng đọc và OCR**: tạo endpoint Vast.ai theo [infra/vast/README.md](../infra/vast/README.md).
 
 ### Bước 3: Dựng ứng dụng trên CPU VPS (Ubuntu 24.04, tối thiểu 4 vCPU / 8 GB RAM)
 1. Trỏ DNS bản ghi `A` của `tenmien.com` về địa chỉ IP của VPS.
@@ -67,7 +67,7 @@ Bạn có thể chỉ bật Postgres + Redis + MinIO bằng Docker (`docker comp
    - Đổi toàn bộ mật khẩu và khóa bí mật (`SECRET_KEY`, `ADMIN_SESSION_SECRET_KEY`, `POSTGRES_PASSWORD`, `FIRST_ADMIN_PASSWORD`, `REMOTION_API_TOKEN`). Tạo mỗi giá trị bằng một lần chạy `openssl rand -hex 32`. Trừ `POSTGRES_PASSWORD`, các biến này còn để mặc định hoặc quá ngắn (khóa dưới 32 ký tự, mật khẩu admin dưới 15 ký tự) thì API và worker không khởi động; log ghi tên biến cần sửa, không ghi giá trị.
    - Server đã chạy từ trước: thêm `ADMIN_SESSION_SECRET_KEY` trước khi nâng cấp. Đổi `SECRET_KEY` thì mọi người phải đăng nhập lại. Đổi `FIRST_ADMIN_PASSWORD` **không** đổi mật khẩu của tài khoản admin đã tạo; nếu tài khoản đó còn dùng mật khẩu mặc định thì phải đổi trong trang `/admin`, mục Users.
    - Điền thông tin Cloudflare R2 (`S3_ENDPOINT_URL`, `S3_PUBLIC_URL="https://assets.tenmien.com"`, `S3_PUBLIC_URL_INCLUDE_BUCKET=false`, `S3_PRIVATE_BUCKET_NAME="lecture-private"`; để trống `S3_PUBLIC_ENDPOINT_URL`).
-   - Điền `LLM_API_KEY` (OpenRouter), `RUNPOD_API_KEY`, `TTS_BASE_URL` và đổi cả 4 cờ `*_MOCK_MODE=false`.
+   - Điền `LLM_API_KEY` (OpenRouter), `VAST_API_KEY` và đổi cả 4 cờ `*_MOCK_MODE=false`.
    - Đặt `IMAGE_GEN_ENABLED=false` nếu chưa muốn dùng tạo hình AI (khi đó có thể giữ `IMAGE_GEN_MOCK_MODE=true`).
 3. Chạy lệnh khởi động (Caddy sẽ tự động lấy chứng chỉ HTTPS miễn phí):
    ```bash
@@ -107,7 +107,7 @@ Bạn có thể chỉ bật Postgres + Redis + MinIO bằng Docker (`docker comp
 
 - Mở tường lửa trên VPS chỉ cho phép các cổng `22` (SSH), `80` và `443`. Các cổng nội bộ `5432` (Postgres), `6379` (Redis) và `4000` (Remotion) đã được khóa không mở ra ngoài trong `docker-compose.prod.yml`.
 - Giữ `ALLOW_PUBLIC_REGISTRATION=false` chừng nào bạn chưa gắn cổng thanh toán để tránh bị bot đăng ký tiêu hết tiền gọi AI.
-- Đặt giới hạn chi tiêu cho khóa OpenRouter và `workers_max` vừa phải cho giọng đọc trên Runpod (ví dụ `2` hoặc `3`) để kiểm soát trần chi phí theo giờ cao điểm.
+- Đặt giới hạn chi tiêu cho khóa OpenRouter và `max_workers` vừa phải trong `infra/vast/deploy.py` (đang là `2`) để kiểm soát trần chi phí theo giờ cao điểm.
 - Cài lịch sao lưu PostgreSQL mỗi ngày theo mục 5.
 
 ### Mẫu CORS cho bucket Cloudflare R2

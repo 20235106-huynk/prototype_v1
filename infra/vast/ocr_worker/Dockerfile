@@ -1,6 +1,5 @@
-# Build for Runpod x86_64 GPU hosts:
-# docker build --platform=linux/amd64 -t <docker-user>/lecture-ocr-worker:v1.0.0 .
-# Bản CUDA 12.9: bản mới hơn của vLLM đòi driver mà nhiều máy Runpod chưa có.
+# Build từ thư mục infra/vast: docker build -f ocr_worker/Dockerfile .
+# Bản CUDA 12.9: bản mới hơn của vLLM đòi driver mà nhiều máy chưa có.
 FROM vllm/vllm-openai:v0.32.0-x86_64-cu129
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -8,19 +7,23 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK=True
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
     libgl1 \
     libglib2.0-0 \
+    openssl \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=ghcr.io/astral-sh/uv:0.13.17 /uv /usr/local/bin/uv
 
 # PaddleOCR nằm riêng để không đổi phiên bản thư viện của vLLM. Nó dò bố cục trang bằng ONNX
 # trên CPU, phần đọc chữ do vLLM chạy trên GPU, nên không cần cài PaddlePaddle.
+# setuptools: PyWorker của Vast còn dùng distutils, Python 3.12 đã bỏ.
 RUN uv venv --python 3.12 /app/venv \
     && uv pip install --no-cache --python /app/venv/bin/python \
-        "runpod~=1.7.6" \
         "onnxruntime==1.32.0" \
-        "paddleocr[doc-parser]==3.8.0"
+        "paddleocr[doc-parser]==3.8.0" \
+        "setuptools" \
+        "vastai==1.15.1"
 
 # Trọng số nằm sẵn trong image (khoảng 2 GB), ghim phiên bản.
 RUN /app/venv/bin/python - <<'PY'
@@ -36,8 +39,9 @@ PY
 ENV HF_HUB_OFFLINE=1
 
 WORKDIR /app
-COPY cleanup.py handler.py smoke_test.py /app/
+COPY common/ ocr_worker/cleanup.py ocr_worker/handler.py ocr_worker/smoke_test.py /app/
+ENV PYTHON=/app/venv/bin/python
 
 # Image nền đặt sẵn ENTRYPOINT là "vllm serve".
 ENTRYPOINT []
-CMD ["/app/venv/bin/python", "-u", "/app/handler.py"]
+CMD ["bash", "/app/start.sh"]

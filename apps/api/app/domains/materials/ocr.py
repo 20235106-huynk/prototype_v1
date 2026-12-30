@@ -5,8 +5,8 @@ from fastapi import HTTPException, status
 from openai import AsyncOpenAI
 
 from app.core.config import settings
-from app.core.runpod import RunpodQueueClient
-from app.core.temporary_errors import RemoteJobFailed, RemoteJobTimedOut
+from app.core.temporary_errors import RemoteJobFailed
+from app.core.vast import VastClient
 
 logger = logging.getLogger(__name__)
 
@@ -32,8 +32,8 @@ def _unreadable_page(label: str) -> HTTPException:
 class OCRService:
     """Converts scanned PDF pages or textbook photos into clean Markdown + LaTeX.
 
-    `OCR_PROVIDER=runpod_queue` sends each page to our PaddleOCR-VL worker
-    (`infra/runpod/ocr_worker`); `vlm_openai` reuses the main vision-capable LLM.
+    `OCR_PROVIDER=vast` sends each page to our PaddleOCR-VL worker
+    (`infra/vast/ocr_worker`); `vlm_openai` reuses the main vision-capable LLM.
     """
 
     async def extract_markdown_from_image(
@@ -51,22 +51,17 @@ class OCRService:
                 "nhận diện chữ tiếng Việt, bảng biểu và công thức toán."
             )
 
-        read = self._ask_worker if settings.OCR_PROVIDER == "runpod_queue" else self._ask_llm
+        read = self._ask_worker if settings.OCR_PROVIDER == "vast" else self._ask_llm
         image = base64.b64encode(image_bytes).decode("ascii")
         for attempt in range(1, ATTEMPTS + 1):
             try:
                 return await read(image, mime_type, page_label)
-            except RemoteJobTimedOut:
-                raise  # đã chờ hết hạn, đọc lại chỉ làm giáo viên chờ thêm lần nữa
             except (UnfinishedAnswerError, RemoteJobFailed) as error:
                 logger.warning("OCR %s, lần %s không đọc được: %s", page_label, attempt, error)
         raise _unreadable_page(page_label)
 
     async def _ask_worker(self, b64: str, mime_type: str, page_label: str) -> str:
-        client = RunpodQueueClient(
-            endpoint_base_url=settings.effective_ocr_base_url,
-            api_key=settings.effective_ocr_api_key,
-        )
+        client = VastClient(settings.OCR_ENDPOINT, settings.VAST_API_KEY)
         output = await client.run_and_wait(
             {"image_base64": b64, "mime_type": mime_type}, timeout_sec=WORKER_TIMEOUT_SEC
         )

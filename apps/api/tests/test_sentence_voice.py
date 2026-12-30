@@ -13,8 +13,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.runpod import RunpodQueueClient
 from app.core.storage import get_private_storage
+from app.core.vast import VastClient
 from app.domains.auth.models import User
 from app.domains.credits.models import CreditTransaction
 from app.domains.lectures.duplicate import _copy_slides
@@ -101,12 +101,12 @@ class FakeWorker:
 def worker(monkeypatch: pytest.MonkeyPatch) -> FakeWorker:
     fake = FakeWorker()
 
-    async def run(self: RunpodQueueClient, payload: dict, **_options: Any) -> dict:
+    async def run(self: VastClient, payload: dict, **_options: Any) -> dict:
         return await fake.run(payload)
 
     monkeypatch.setattr(settings, "TTS_MOCK_MODE", False)
-    monkeypatch.setattr(settings, "TTS_PROVIDER", "runpod_queue")
-    monkeypatch.setattr(RunpodQueueClient, "run_and_wait", run)
+    monkeypatch.setattr(settings, "TTS_PROVIDER", "vast")
+    monkeypatch.setattr(VastClient, "run_and_wait", run)
     return fake
 
 
@@ -336,10 +336,10 @@ async def test_failed_reread_changes_nothing(
 ):
     first = await teacher.hear()
 
-    async def fail(self: RunpodQueueClient, payload: dict, **_options: Any) -> dict:
+    async def fail(self: VastClient, payload: dict, **_options: Any) -> dict:
         raise httpx.ConnectError("GPU is down")
 
-    monkeypatch.setattr(RunpodQueueClient, "run_and_wait", fail)
+    monkeypatch.setattr(VastClient, "run_and_wait", fail)
     assert (await teacher.listen(B, reread=True)).status_code == 503
 
     assert await teacher.hear() == first

@@ -301,7 +301,7 @@ def test_config_problems(monkeypatch):
     monkeypatch.setattr(settings, "LLM_MOCK_MODE", False)
     monkeypatch.setattr(settings, "OCR_MOCK_MODE", False)
     monkeypatch.setattr(settings, "LLM_API_KEY", "khoa-bi-mat")
-    monkeypatch.setattr(settings, "LLM_BASE_URL", "https://api.runpod.ai/v2/<LLM_ENDPOINT_ID>/v1")
+    monkeypatch.setattr(settings, "LLM_BASE_URL", "https://<LLM_HOST>/v1")
     [problem] = live.config_problems(settings)
     assert "LLM_BASE_URL" in problem and "khoa-bi-mat" not in problem
 

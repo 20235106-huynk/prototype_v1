@@ -8,8 +8,8 @@ import pytest
 from fastapi import HTTPException
 
 from app.core.config import Settings, settings
-from app.core.runpod import RunpodQueueClient
-from app.core.temporary_errors import RemoteJobFailed, RemoteJobTimedOut
+from app.core.temporary_errors import RemoteJobFailed
+from app.core.vast import VastClient
 from app.domains.materials import indexing, ocr
 from app.domains.materials.ocr import LLM_MAX_TOKENS, OCRService
 from app.domains.materials.parser import DocumentProcessor
@@ -37,13 +37,12 @@ class Answers:
 def worker(monkeypatch: pytest.MonkeyPatch) -> Answers:
     fake = Answers()
 
-    async def run(self: RunpodQueueClient, payload: dict, **options: Any) -> dict:
-        return fake.take({"url": self.base_url, "payload": payload, **options})
+    async def run(self: VastClient, payload: dict, **options: Any) -> dict:
+        return fake.take({"endpoint": self.endpoint, "payload": payload, **options})
 
-    monkeypatch.setattr(RunpodQueueClient, "run_and_wait", run)
+    monkeypatch.setattr(VastClient, "run_and_wait", run)
     monkeypatch.setattr(settings, "OCR_MOCK_MODE", False)
-    monkeypatch.setattr(settings, "OCR_PROVIDER", "runpod_queue")
-    monkeypatch.setattr(settings, "OCR_BASE_URL", "https://runpod.test/v2/ocr")
+    monkeypatch.setattr(settings, "OCR_PROVIDER", "vast")
     return fake
 
 
@@ -74,15 +73,14 @@ async def test_worker_reads_a_page(worker: Answers):
 
     assert await _read(OCRService()) == "# Mệnh đề"
     [call] = worker.calls
-    assert call["url"] == "https://runpod.test/v2/ocr"
+    assert call["endpoint"] == "lecture-ocr"
     assert call["payload"] == {"image_base64": "YW5o", "mime_type": "image/png"}
 
 
 async def test_other_files_open_without_any_key(monkeypatch: pytest.MonkeyPatch):
     """.env mẫu chọn worker OCR mà chưa có khóa nào: vẫn phải đọc được file chữ."""
-    monkeypatch.setattr(settings, "OCR_PROVIDER", "runpod_queue")
-    monkeypatch.setattr(settings, "OCR_API_KEY", "")
-    monkeypatch.setattr(settings, "RUNPOD_API_KEY", "")
+    monkeypatch.setattr(settings, "OCR_PROVIDER", "vast")
+    monkeypatch.setattr(settings, "VAST_API_KEY", "")
     result = await DocumentProcessor().process(filename="bai.md", content=b"# Bai 1")
     assert result.sections
 
@@ -110,8 +108,8 @@ async def test_page_that_keeps_failing_is_named(worker: Answers):
 
 
 async def test_timeout_is_not_repeated(worker: Answers):
-    worker.answers = [RemoteJobTimedOut("quá giờ")]
-    with pytest.raises(RemoteJobTimedOut):
+    worker.answers = [TimeoutError("quá giờ")]
+    with pytest.raises(TimeoutError):
         await _read(OCRService())
 
 
@@ -141,11 +139,12 @@ def test_reasoning_is_off_only_where_it_is_supported(values: dict, expected: dic
     assert config.ocr_request_options(max_tokens=10) == expected
 
 
-def test_worker_needs_its_address():
-    options = {"OCR_PROVIDER": "runpod_queue", "OCR_MOCK_MODE": False}
-    with pytest.raises(ValueError, match="OCR_BASE_URL"):
-        Settings(_env_file=None, OCR_BASE_URL="", **options)
-    assert Settings(_env_file=None, OCR_BASE_URL="https://x.test", **options).ocr_starts_cold
+@pytest.mark.parametrize("service", ["OCR", "TTS"])
+def test_vast_needs_a_key(service: str):
+    options = {f"{service}_PROVIDER": "vast", f"{service}_MOCK_MODE": False}
+    with pytest.raises(ValueError, match="VAST_API_KEY"):
+        Settings(_env_file=None, VAST_API_KEY="", **options)
+    assert Settings(_env_file=None, VAST_API_KEY="khóa", **options)
 
 
 @pytest.mark.parametrize(

@@ -1,27 +1,32 @@
-# Build for Runpod x86_64 GPU hosts:
-# docker build --platform=linux/amd64 -t <docker-user>/lecture-tts-worker:v1.0.0 .
-FROM runpod/pytorch:3.1.1-cu1281-torch280-ubuntu2404
+# Build từ thư mục infra/vast: docker build -f tts_worker/Dockerfile .
+# Vast.ai tính tiền tải image và mỗi máy mới phải tải lại, nên chọn nền gọn (khoảng 4 GB khi nén).
+FROM pytorch/pytorch:2.8.0-cuda12.8-cudnn9-runtime
 
-# Trọng số nằm sẵn trong image (khoảng 360 MB), không dùng Cached Models: model này cần
-# hai repo mà mỗi endpoint chỉ gắn được một.
+# Trọng số nằm sẵn trong image (khoảng 360 MB), worker không phải tải gì khi khởi động.
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     HF_HOME=/app/huggingface
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
+    ffmpeg \
     libsndfile1 \
+    openssl \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 
-# torch, torchaudio và ffmpeg đã có sẵn trong base image.
-RUN pip3 install --no-cache-dir \
-    "runpod~=1.7.6" \
+# torch đã có sẵn trong image nền. setuptools: PyWorker còn dùng distutils.
+RUN pip install --no-cache-dir \
+    "torch==2.8.0" \
+    "torchaudio==2.8.0" \
+    "setuptools" \
     "transformers==4.57.6" \
+    "vastai==1.15.1" \
     "vieneu==3.9.0"
 
 # Ghim phiên bản trọng số. SDK chỉ biết tìm nhánh main nên phải trỏ refs/main vào đó.
-RUN python3 - <<'PY'
+RUN python - <<'PY'
 from pathlib import Path
 
 from huggingface_hub import snapshot_download
@@ -42,6 +47,6 @@ for repo, revision in MODELS.items():
 PY
 ENV HF_HUB_OFFLINE=1
 
-COPY handler.py /app/handler.py
+COPY common/ tts_worker/handler.py /app/
 
-CMD ["python3", "-u", "/app/handler.py"]
+CMD ["bash", "/app/start.sh"]

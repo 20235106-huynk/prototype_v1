@@ -1,21 +1,23 @@
-name: Runpod workers
+name: GPU workers
 
 on:
   pull_request:
     paths:
-      - "infra/runpod/*_worker/**"
-      - ".github/workflows/runpod-workers.yml"
+      - "infra/vast/*_worker/**"
+      - "infra/vast/common/**"
+      - ".github/workflows/gpu-workers.yml"
   push:
     branches: [main]
     paths:
-      - "infra/runpod/*_worker/**"
-      - ".github/workflows/runpod-workers.yml"
+      - "infra/vast/*_worker/**"
+      - "infra/vast/common/**"
+      - ".github/workflows/gpu-workers.yml"
 
 permissions:
   contents: read
 
 concurrency:
-  group: runpod-workers-${{ github.ref }}
+  group: gpu-workers-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -31,20 +33,20 @@ jobs:
       matrix:
         include:
           - image: lecture-tts-worker
-            context: infra/runpod/tts_worker
-            # Trọng số có sẵn trong image nên đọc thử bằng CPU được: job kiểu cũ và job từng câu.
+            worker: tts_worker
+            # Trọng số có sẵn trong image nên đọc thử bằng CPU được: đọc cả đoạn và đọc từng câu.
             smoke: |
               import torch, handler
               assert torch.__version__ == '2.8.0+cu128', 'torch was replaced'
-              out = handler.handler({'input': {'text': 'Xin chào các em.', 'speed': 1.2}})
+              out = handler.handler({'text': 'Xin chào các em.', 'speed': 1.2})
               assert out.get('sample_rate') == 48000 and 'segments' not in out, out.get('error')
               sentences = ['Hôm nay chúng ta học về quang hợp.', 'Cây xanh cần ánh sáng mặt trời.']
-              out = handler.handler({'input': {'sentences': sentences, 'speed': 1.2}})
+              out = handler.handler({'sentences': sentences, 'speed': 1.2})
               first, second = out['segments']
               assert 0 <= first['start'] < first['end'] < second['start'] < second['end'], out['segments']
-            python: python3
+            python: python
           - image: lecture-ocr-worker
-            context: infra/runpod/ocr_worker
+            worker: ocr_worker
             smoke: import smoke_test
             python: /app/venv/bin/python
     env:
@@ -57,7 +59,7 @@ jobs:
           ref: ${{ env.COMMIT_SHA }}
           persist-credentials: false
 
-      # Base image nặng khoảng 11 GB khi nén, runner chỉ cam kết 14 GB trống.
+      # Base image của worker đọc chữ nặng khoảng 12 GB khi nén, runner chỉ cam kết 14 GB trống.
       - name: Free disk space
         run: |
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup \
@@ -69,7 +71,7 @@ jobs:
           docker build --platform=linux/amd64 \
             --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
             --label "org.opencontainers.image.revision=$COMMIT_SHA" \
-            -t "$IMAGE:$COMMIT_SHA" "${{ matrix.context }}"
+            -f "infra/vast/${{ matrix.worker }}/Dockerfile" -t "$IMAGE:$COMMIT_SHA" infra/vast
           df -h /
 
       # Runner không có GPU: worker giọng đọc chạy bằng CPU, worker OCR dùng model giả.
@@ -79,6 +81,9 @@ jobs:
         run: |
           docker run --rm --network none --entrypoint "${{ matrix.python }}" \
             "$IMAGE:$COMMIT_SHA" -c "$SMOKE"
+          docker run --rm --network none --entrypoint "${{ matrix.python }}" \
+            "$IMAGE:$COMMIT_SHA" smoke_pyworker.py
+          docker run --rm --entrypoint bash "$IMAGE:$COMMIT_SHA" -c 'command -v openssl curl'
           docker history --format '{{.Size}}\t{{.CreatedBy}}' "$IMAGE:$COMMIT_SHA" | head -8
 
       # PR từ fork chỉ có quyền đọc nên không push.

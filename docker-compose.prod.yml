@@ -1,6 +1,6 @@
 # Production Docker Compose for CPU VPS (Recommended: 4–8 vCPU, 8–16 GB RAM, e.g. Hetzner CPX31/CPX41 Singapore)
 # Object storage uses Cloudflare R2 (no MinIO container needed on VPS).
-# LLM and image generation call a hosted API; TTS and OCR run on Runpod Serverless.
+# LLM and image generation call a hosted API; TTS and OCR run on Vast.ai Serverless.
 
 # Trong Docker, các dịch vụ gọi nhau bằng tên thay cho localhost trong .env.
 # Kho file (S3_*) vẫn lấy từ .env vì production dùng Cloudflare R2.

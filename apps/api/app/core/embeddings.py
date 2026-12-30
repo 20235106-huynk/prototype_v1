@@ -16,7 +16,7 @@ async def embed_text(text: str) -> list[float] | None:
     try:
         async with AsyncOpenAI(
             base_url=settings.EMBEDDING_BASE_URL,
-            api_key=settings.EMBEDDING_API_KEY or settings.RUNPOD_API_KEY or "not-needed",
+            api_key=settings.EMBEDDING_API_KEY or "not-needed",
             timeout=60.0,
         ) as client:
             resp = await client.embeddings.create(

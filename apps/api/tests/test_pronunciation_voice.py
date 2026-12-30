@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import settings
 from app.core.database import get_db
-from app.core.runpod import RunpodQueueClient
+from app.core.vast import VastClient
 from app.domains.auth.models import User, UserRole
 from app.domains.credits.models import CreditTransaction
 from app.domains.lectures import runs
@@ -200,7 +200,7 @@ def test_sentences_for_tts_applies_rewrite_after_normalize_and_keeps_original():
     ]
 
 
-async def test_tts_runpod_sends_rewritten_sentences_and_keeps_original_captions(
+async def test_tts_vast_sends_rewritten_sentences_and_keeps_original_captions(
     monkeypatch: pytest.MonkeyPatch,
 ):
     s1 = "**ATP** cung cấp năng lượng cho tế bào khi x >= 5."
@@ -212,7 +212,7 @@ async def test_tts_runpod_sends_rewritten_sentences_and_keeps_original_captions(
     ]
     sent: dict[str, Any] = {}
 
-    async def fake_run(self: RunpodQueueClient, payload: dict, **_options: Any) -> dict:
+    async def fake_run(self: VastClient, payload: dict, **_options: Any) -> dict:
         sent.update(payload)
         return {
             "audio_base64": base64.b64encode(WAV).decode(),
@@ -221,8 +221,8 @@ async def test_tts_runpod_sends_rewritten_sentences_and_keeps_original_captions(
         }
 
     monkeypatch.setattr(settings, "TTS_MOCK_MODE", False)
-    monkeypatch.setattr(settings, "TTS_PROVIDER", "runpod_queue")
-    monkeypatch.setattr(RunpodQueueClient, "run_and_wait", fake_run)
+    monkeypatch.setattr(settings, "TTS_PROVIDER", "vast")
+    monkeypatch.setattr(VastClient, "run_and_wait", fake_run)
 
     speech = await TTSService().synthesize(
         text=script,
@@ -393,16 +393,16 @@ async def test_changing_pronunciation_revoices_and_charges_only_matching_slides(
         "Lá cây hấp thụ ánh sáng mặt trời.",
         "ATP và màng thylakoid tham gia quang hợp.",
     )
-    # Bật đường Runpod giả để ghi nhận đúng câu đã gửi sang TTS.
+    # Bật đường Vast giả để ghi nhận đúng câu đã gửi sang TTS.
     sent_payloads: list[dict[str, Any]] = []
 
-    async def fake_run(self: RunpodQueueClient, payload: dict, **_options: Any) -> dict:
+    async def fake_run(self: VastClient, payload: dict, **_options: Any) -> dict:
         sent_payloads.append(payload)
         return {"audio_base64": base64.b64encode(WAV).decode(), "format": "wav"}
 
     monkeypatch.setattr(settings, "TTS_MOCK_MODE", False)
-    monkeypatch.setattr(settings, "TTS_PROVIDER", "runpod_queue")
-    monkeypatch.setattr(RunpodQueueClient, "run_and_wait", fake_run)
+    monkeypatch.setattr(settings, "TTS_PROVIDER", "vast")
+    monkeypatch.setattr(VastClient, "run_and_wait", fake_run)
 
     lecture = await _lecture(sessions, committed_user, deck)
     await _build_video(api, lecture)
@@ -464,13 +464,13 @@ async def test_video_run_snapshots_pronunciations_and_ignores_edits_during_build
 
     sent_texts: list[str] = []
 
-    async def fake_run(self: RunpodQueueClient, payload: dict, **_options: Any) -> dict:
+    async def fake_run(self: VastClient, payload: dict, **_options: Any) -> dict:
         sent_texts.append(payload["text"])
         return {"audio_base64": base64.b64encode(WAV).decode(), "format": "wav"}
 
     monkeypatch.setattr(settings, "TTS_MOCK_MODE", False)
-    monkeypatch.setattr(settings, "TTS_PROVIDER", "runpod_queue")
-    monkeypatch.setattr(RunpodQueueClient, "run_and_wait", fake_run)
+    monkeypatch.setattr(settings, "TTS_PROVIDER", "vast")
+    monkeypatch.setattr(VastClient, "run_and_wait", fake_run)
 
     # Bấm dựng video (chưa chạy worker): bản chụp phải nằm trong job.run_input.
     job = await _start_video(api, lecture)
@@ -518,13 +518,13 @@ async def test_old_video_job_without_pronunciation_snapshot_uses_empty_list(
 
     sent_texts: list[str] = []
 
-    async def fake_run(self: RunpodQueueClient, payload: dict, **_options: Any) -> dict:
+    async def fake_run(self: VastClient, payload: dict, **_options: Any) -> dict:
         sent_texts.append(payload["text"])
         return {"audio_base64": base64.b64encode(WAV).decode(), "format": "wav"}
 
     monkeypatch.setattr(settings, "TTS_MOCK_MODE", False)
-    monkeypatch.setattr(settings, "TTS_PROVIDER", "runpod_queue")
-    monkeypatch.setattr(RunpodQueueClient, "run_and_wait", fake_run)
+    monkeypatch.setattr(settings, "TTS_PROVIDER", "vast")
+    monkeypatch.setattr(VastClient, "run_and_wait", fake_run)
 
     assert await video_worker.run_video({}, str(old_job.id)) == "completed"
     # Job cũ coi danh sách trống nên gửi nguyên chữ "ATP".
@@ -545,13 +545,13 @@ async def test_preview_uses_current_pronunciations_and_video_reuses_audio(
 
     sent_texts: list[str] = []
 
-    async def fake_run(self: RunpodQueueClient, payload: dict, **_options: Any) -> dict:
+    async def fake_run(self: VastClient, payload: dict, **_options: Any) -> dict:
         sent_texts.append(payload["text"])
         return {"audio_base64": base64.b64encode(WAV).decode(), "format": "wav"}
 
     monkeypatch.setattr(settings, "TTS_MOCK_MODE", False)
-    monkeypatch.setattr(settings, "TTS_PROVIDER", "runpod_queue")
-    monkeypatch.setattr(RunpodQueueClient, "run_and_wait", fake_run)
+    monkeypatch.setattr(settings, "TTS_PROVIDER", "vast")
+    monkeypatch.setattr(VastClient, "run_and_wait", fake_run)
 
     # Nghe thử dùng danh sách hiện tại.
     resp = await api.post(

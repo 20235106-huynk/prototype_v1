@@ -11,7 +11,7 @@ Thư mục này ghi lại cách hệ thống được thiết kế, tổ chức 
 ### Phần I — Kiến trúc & Dữ liệu nền tảng
 | Tài liệu | Nội dung trọng tâm |
 | :--- | :--- |
-| [01-architecture-overview.md](01-architecture-overview.md) | Toàn cảnh các service, lý do tách CPU VPS + Cloudflare R2 + Runpod Serverless GPU và cách kiểm soát RAM khi xuất video. |
+| [01-architecture-overview.md](01-architecture-overview.md) | Toàn cảnh các service, lý do tách CPU VPS + Cloudflare R2 + Vast.ai Serverless GPU và cách kiểm soát RAM khi xuất video. |
 | [02-database-and-billing.md](02-database-and-billing.md) | Sơ đồ bảng PostgreSQL (`pgvector`), xác thực JWT/SSE và cơ chế khóa dòng chống trừ trùng / tự động hoàn credit. |
 
 ### Phần II — Giao diện, Design System & Luồng AI
@@ -25,8 +25,8 @@ Thư mục này ghi lại cách hệ thống được thiết kế, tổ chức 
 ### Phần III — Giải pháp kỹ thuật sâu & Vận hành
 | Tài liệu | Nội dung trọng tâm |
 | :--- | :--- |
-| [07-technical-challenges-and-solutions.md](07-technical-challenges-and-solutions.md) | Giải pháp thực chiến cho **7 bài toán khó**: PDF 2 cột/công thức, khóa cấu trúc JSON, phụ đề khớp giọng đọc, giảm RAM Chromium, giảm Cold Start Runpod, chống treo job `SIGKILL` và tách nền/tái sử dụng ảnh AI. |
-| [08-local-dev-and-deployment.md](08-local-dev-and-deployment.md) | Cẩm nang *"Muốn sửa X thì mở file nào?"* và hướng dẫn triển khai lên VPS + Cloudflare R2 + Runpod. |
+| [07-technical-challenges-and-solutions.md](07-technical-challenges-and-solutions.md) | Giải pháp thực chiến cho **7 bài toán khó**: PDF 2 cột/công thức, khóa cấu trúc JSON, phụ đề khớp giọng đọc, giảm RAM Chromium, giảm Cold Start GPU, chống treo job `SIGKILL` và tách nền/tái sử dụng ảnh AI. |
+| [08-local-dev-and-deployment.md](08-local-dev-and-deployment.md) | Cẩm nang *"Muốn sửa X thì mở file nào?"* và hướng dẫn triển khai lên VPS + Cloudflare R2 + Vast.ai. |
 
 ### Phần IV — Tra cứu & Kế hoạch phát triển
 | Tài liệu | Nội dung trọng tâm |
@@ -39,7 +39,7 @@ Thư mục này ghi lại cách hệ thống được thiết kế, tổ chức 
 ## 2. Ghi chú quyết định thiết kế (`spec/decisions/` — ADR)
 
 Lý do ngắn gọn đằng sau các lựa chọn kiến trúc cốt lõi của dự án:
-- [001-hybrid-cloud-cost.md](decisions/001-hybrid-cloud-cost.md) — Vì sao kết hợp CPU VPS + Cloudflare R2 + Runpod Serverless
+- [001-hybrid-cloud-cost.md](decisions/001-hybrid-cloud-cost.md) — Vì sao kết hợp CPU VPS + Cloudflare R2 + GPU serverless
 - [002-shared-slide-canvas.md](decisions/002-shared-slide-canvas.md) — Vì sao dùng chung một component React `<SlideCanvas />` cho cả Web lẫn Remotion
 - [003-grounded-section-indexing.md](decisions/003-grounded-section-indexing.md) — Vì sao chia tài liệu thành mã mục `sec_XX` thay vì cắt chuỗi hoặc chỉ dùng tìm kiếm vector
 - [004-layered-subject-design-and-reusable-elements.md](decisions/004-layered-subject-design-and-reusable-elements.md) — Vì sao dùng Design System 3 tầng theo môn học và Kho Visual Element AI tách nền tái sử dụng
@@ -49,6 +49,7 @@ Lý do ngắn gọn đằng sau các lựa chọn kiến trúc cốt lõi của 
 - [008-subject-pack-ports.md](decisions/008-subject-pack-ports.md) — Vì sao core có cổng và mỗi môn là một module cắm vào
 - [009-hosted-llm-and-image-api.md](decisions/009-hosted-llm-and-image-api.md) — Vì sao gọi API cho LLM và tạo hình thay vì tự chạy model
 - [010-paddleocr-vl-for-ocr.md](decisions/010-paddleocr-vl-for-ocr.md) — Vì sao đọc chữ trong sách bằng PaddleOCR-VL thay cho LLM hoặc MinerU
+- [011-gpu-workers-on-vast.md](decisions/011-gpu-workers-on-vast.md) — Vì sao chạy giọng đọc và OCR trên Vast.ai thay cho Runpod
 
 ---
 

@@ -58,8 +58,8 @@ class Settings(BaseSettings):
     # Mặc định 3 giờ, đủ cho một buổi xem. R2 cho tối đa 7 ngày.
     SIGNED_URL_EXPIRE_SECONDS: int = Field(default=3 * 60 * 60, ge=60, le=7 * 24 * 60 * 60)
 
-    # Khóa Runpod, chỉ dùng cho dịch vụ chạy trên Runpod (giọng đọc)
-    RUNPOD_API_KEY: str = ""
+    # Khóa Vast.ai, chỉ dùng cho giọng đọc và đọc chữ (spec/decisions/011)
+    VAST_API_KEY: str = ""
 
     # LLM gọi qua API của nhà cung cấp, chuẩn OpenAI (spec/decisions/009)
     LLM_BASE_URL: str = "https://openrouter.ai/api/v1"
@@ -85,16 +85,19 @@ class Settings(BaseSettings):
     IMAGE_GEN_MOCK_MODE: bool = True
 
     # Voice synthesis (TTS)
-    TTS_PROVIDER: Literal["openai", "runpod_queue"] = "runpod_queue"
-    TTS_BASE_URL: str = "https://api.runpod.ai/v2/<TTS_ENDPOINT_ID>"
+    # "vast": worker trên Vast.ai. "openai": máy chủ có /v1/audio/speech, cần TTS_BASE_URL.
+    TTS_PROVIDER: Literal["openai", "vast"] = "vast"
+    TTS_ENDPOINT: str = "lecture-tts"
+    TTS_BASE_URL: str = ""
     TTS_API_KEY: str = ""
     TTS_DEFAULT_VOICE: str = "vi-female-1"
     TTS_MOCK_MODE: bool = True
 
     # OCR cho PDF scan và ảnh chụp (spec/decisions/010).
-    # "runpod_queue": worker PaddleOCR-VL riêng, bắt buộc có OCR_BASE_URL.
+    # "vast": worker PaddleOCR-VL trên Vast.ai.
     # "vlm_openai": LLM đọc được ảnh; để trống OCR_BASE_URL và OCR_MODEL thì dùng luôn LLM chính.
-    OCR_PROVIDER: Literal["vlm_openai", "runpod_queue"] = "vlm_openai"
+    OCR_PROVIDER: Literal["vlm_openai", "vast"] = "vlm_openai"
+    OCR_ENDPOINT: str = "lecture-ocr"
     OCR_BASE_URL: str = ""
     OCR_API_KEY: str = ""
     OCR_MODEL: str = ""
@@ -212,17 +215,11 @@ class Settings(BaseSettings):
         return self.IMAGE_GEN_API_KEY or (self.LLM_API_KEY if same_provider else "")
 
     @property
-    def effective_tts_api_key(self) -> str:
-        return self.TTS_API_KEY or self.RUNPOD_API_KEY
-
-    @property
     def effective_ocr_base_url(self) -> str:
         return self.OCR_BASE_URL or self.LLM_BASE_URL
 
     @property
     def effective_ocr_api_key(self) -> str:
-        if self.OCR_PROVIDER == "runpod_queue":
-            return self.OCR_API_KEY or self.RUNPOD_API_KEY
         return self.OCR_API_KEY or self.LLM_API_KEY or "not-needed"
 
     @property
@@ -232,7 +229,7 @@ class Settings(BaseSettings):
     @property
     def ocr_starts_cold(self) -> bool:
         """Máy GPU đọc chữ có thể đang ngủ, chờ nó dậy lâu hơn mức trình duyệt chịu được."""
-        return self.OCR_PROVIDER == "runpod_queue" and not self.OCR_MOCK_MODE
+        return self.OCR_PROVIDER == "vast" and not self.OCR_MOCK_MODE
 
     def ocr_request_options(self, *, max_tokens: int) -> dict[str, Any]:
         """Tham số cho LLM đọc ảnh. Chép chữ không cần "suy nghĩ", và để model này suy nghĩ thì có
@@ -259,9 +256,10 @@ class Settings(BaseSettings):
 
 
     @model_validator(mode="after")
-    def check_ocr_endpoint(self) -> Self:
-        if self.ocr_starts_cold and not self.OCR_BASE_URL:
-            raise ValueError("OCR_PROVIDER=runpod_queue cần OCR_BASE_URL của endpoint đọc chữ.")
+    def check_vast_key(self) -> Self:
+        tts_on_vast = self.TTS_PROVIDER == "vast" and not self.TTS_MOCK_MODE
+        if (tts_on_vast or self.ocr_starts_cold) and not self.VAST_API_KEY:
+            raise ValueError("Giọng đọc hoặc OCR chạy trên Vast.ai thì cần VAST_API_KEY.")
         return self
 
     @model_validator(mode="after")

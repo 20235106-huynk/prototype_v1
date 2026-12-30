@@ -49,7 +49,7 @@ def test_other_languages_only_lose_markdown():
 
 @pytest.mark.parametrize(
     ("provider", "method"),
-    [("runpod_queue", "_via_runpod_queue"), ("openai_http", "_via_openai_http")],
+    [("vast", "_via_vast"), ("openai_http", "_via_openai_http")],
 )
 async def test_synthesize_sends_normalized_text(monkeypatch, provider, method):
     sent = {}

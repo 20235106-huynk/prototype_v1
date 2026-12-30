@@ -12,14 +12,9 @@ class RemoteJobFailed(RuntimeError):
     """Dịch vụ GPU nhận job nhưng không làm xong."""
 
 
-class RemoteJobTimedOut(RemoteJobFailed):
-    """Dịch vụ GPU tự dừng job vì chạy quá giờ."""
-
-
 # Mất kết nối, hoặc hết giờ chờ một lệnh gọi.
 _CONNECTION_ERRORS = (
-    TimeoutError,  # RunpodQueueClient chờ job quá lâu
-    RemoteJobTimedOut,
+    TimeoutError,  # VastClient chờ quá lâu
     # httpx. Không lấy cả TransportError: nó gồm lỗi do mình như sai địa chỉ, sai giao thức.
     httpx.TimeoutException,
     httpx.NetworkError,

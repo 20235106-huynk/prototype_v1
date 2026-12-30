@@ -14,7 +14,7 @@ Người dùng chính là **giáo viên**: slide để đứng lớp là kết q
 
 ## 2. Sơ đồ các thành phần
 
-Chúng ta tách phần ứng dụng web chạy thường trực trên **CPU VPS** khỏi phần chạy model AI: LLM và tạo hình gọi **API của nhà cung cấp** ([ADR 009](decisions/009-hosted-llm-and-image-api.md)), giọng đọc và OCR chạy trên **Runpod Serverless GPU** ([ADR 010](decisions/010-paddleocr-vl-for-ocr.md)):
+Chúng ta tách phần ứng dụng web chạy thường trực trên **CPU VPS** khỏi phần chạy model AI: LLM và tạo hình gọi **API của nhà cung cấp** ([ADR 009](decisions/009-hosted-llm-and-image-api.md)), giọng đọc và OCR chạy trên **Vast.ai Serverless GPU** ([ADR 011](decisions/011-gpu-workers-on-vast.md)):
 
 ```mermaid
 flowchart TB
@@ -43,7 +43,7 @@ flowchart TB
         IMG["FLUX.2 klein 4B + tách nền (Vẽ hình minh họa)"]
     end
 
-    subgraph Runpod["Runpod Serverless GPU (Scale-to-zero)"]
+    subgraph Vast["Vast.ai Serverless GPU (ngủ khi rảnh)"]
         TTS["Vietnamese TTS (Đọc lời giảng)"]
         OCR["PaddleOCR-VL (Đọc chữ trang scan, ảnh)"]
     end
@@ -80,7 +80,7 @@ flowchart TB
 Thay vì gom tất cả model vào một chỗ, tất cả router vào một chỗ khiến mỗi lần sửa một tính năng phải mở 5–6 thư mục khác nhau, code trong `apps/api/app/` và `apps/web/src/` được gom theo đúng mảng chức năng:
 
 - **`packages/design-system/`**: Chứa những gì cả Web lẫn trình xuất Video đều cần dùng (`tokens/`, `types/`, `components/SlideCanvas.tsx`). Nhờ gói này mà slide hiển thị trên trình duyệt lúc giáo viên đang gõ sửa giống hệt khung hình trong file MP4.
-- **`apps/api/app/core/`**: Chỉ chứa phần hạ tầng dùng chung (`config.py`, `database.py`, `redis.py`, `security.py`, `storage.py`, `runpod.py`).
+- **`apps/api/app/core/`**: Chỉ chứa phần hạ tầng dùng chung (`config.py`, `database.py`, `redis.py`, `security.py`, `storage.py`, `vast.py`).
 - **`apps/api/app/domains/`**: Chứa 5 mảng nghiệp vụ chính (`auth/`, `credits/`, `materials/`, `curricula/`, `lectures/`). Sẽ thêm `elements/` (kho hình, `PR-LIB-02`). Cần sửa gì về học liệu hay OCR thì chỉ cần mở đúng thư mục `domains/materials/`.
 - **`apps/api/app/media/`**: Toàn bộ các bước biến dữ liệu JSON của bài giảng thành hình ảnh (`image_gen.py`), âm thanh (`tts.py`), trang trình chiếu (`slide_renderer.py`) và video (`remotion_client.py`, `ffmpeg_fallback.py`).
 - **`apps/web/src/`**: Tách gọn thành `ui/` (các thành phần giao diện nhỏ không dính tới nghiệp vụ) và `features/` (6 khu vực thực tế xuất hiện trên màn hình: `top-bar`, `auth`, `create-lecture`, `subject-packs`, `job-progress`, `slide-studio`).
@@ -101,7 +101,7 @@ Thay vì gom tất cả model vào một chỗ, tất cả router vào một ch�
 
 ## 5. Chọn cấu hình máy chủ và GPU gợi ý
 
-| Nhu cầu sử dụng | Cấu hình CPU VPS | GPU trên Runpod Serverless (`workers_min=0`) |
+| Nhu cầu sử dụng | Cấu hình CPU VPS | GPU trên Vast.ai Serverless (`min_load=0`) |
 | :--- | :--- | :--- |
 | **Chạy thử nghiệm / nhóm nhỏ (10–30 người)** | **4 vCPU · 8 GB RAM · 80 GB SSD** (Hetzner CPX31 hoặc DigitalOcean Singapore), đặt `REMOTION_MAX_CONCURRENCY=1` | **Giọng đọc**: `VieNeu-TTS-v3-Turbo` trên A4000 / L4 (16–24 GB) |
-| **Quy mô lớp học / trường (50–200 người)** | **8 vCPU · 16 GB RAM · 160 GB SSD**, tăng `REMOTION_MAX_CONCURRENCY=2..3` | Giữ `workers_min=0`, tăng `workers_max=3..5` |
+| **Quy mô lớp học / trường (50–200 người)** | **8 vCPU · 16 GB RAM · 160 GB SSD**, tăng `REMOTION_MAX_CONCURRENCY=2..3` | Giữ `min_load=0`, tăng `max_workers=3..5` |

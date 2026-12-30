@@ -1,6 +1,6 @@
 # 07. Giải Pháp Kỹ Thuật Cụ Thể Cho 7 Thách Thức Lớn
 
-Tài liệu này tổng hợp các giải pháp thực chiến (kết hợp đối chiếu tài liệu chính thức của **Remotion, Runpod, Docling/MinerU và ARQ**) để xử lý triệt để 7 bài toán khó nhất của dự án. Mỗi mục đều đi kèm cấu hình hoặc mẫu code gắn trực tiếp vào kiến trúc hiện tại.
+Tài liệu này tổng hợp các giải pháp thực chiến (kết hợp đối chiếu tài liệu chính thức của **Remotion, Vast.ai, Docling/MinerU và ARQ**) để xử lý triệt để 7 bài toán khó nhất của dự án. Mỗi mục đều đi kèm cấu hình hoặc mẫu code gắn trực tiếp vào kiến trúc hiện tại.
 
 ---
 
@@ -50,7 +50,7 @@ Tài liệu này tổng hợp các giải pháp thực chiến (kết hợp đ�
 ## 3. Đồng bộ Giọng đọc Song ngữ Việt–Anh & Phụ đề khớp theo từng câu
 
 ### Giải pháp A: Chọn `VieNeu-TTS-v3-Turbo` + Tiền xử lý chuỗi đọc
-1. **Model đọc song ngữ (Code-Switching)**: Tại [tts_worker/handler.py](../infra/runpod/tts_worker/handler.py), dùng **`pnnbao-ump/VieNeu-TTS-v3-Turbo`** (huấn luyện trên khoảng 10.000 giờ tiếng Anh–Việt, 48 kHz, chạy trên CPU qua ONNX hoặc GPU qua PyTorch). Không dùng `F5-TTS` và bản ViVoice vì giấy phép cấm dùng thương mại. Xem [ADR 007](decisions/007-ai-model-choices.md).
+1. **Model đọc song ngữ (Code-Switching)**: Tại [tts_worker/handler.py](../infra/vast/tts_worker/handler.py), dùng **`pnnbao-ump/VieNeu-TTS-v3-Turbo`** (huấn luyện trên khoảng 10.000 giờ tiếng Anh–Việt, 48 kHz, chạy trên CPU qua ONNX hoặc GPU qua PyTorch). Không dùng `F5-TTS` và bản ViVoice vì giấy phép cấm dùng thương mại. Xem [ADR 007](decisions/007-ai-model-choices.md).
 2. **Bộ lọc chuẩn hóa văn bản (`tts_normalizer.py`)** chạy trước khi gửi sang TTS:
    - Xóa ký hiệu Markdown còn sót (`**`, `` ` ``, `#`).
    - Đổi `>=`, `<=`, `!=`, `=>`, `<=>` sang `≥`, `≤`, `≠`, `⇒`, `⇔`, vì bộ đọc `sea-g2p` có sẵn trong VieNeu đọc sai dạng gõ bằng bàn phím. `%`, `m²` và công thức thì `sea-g2p` tự đọc.
@@ -87,14 +87,16 @@ Chromium bị hệ điều hành tắt vì hết RAM thì Remotion thử lại m
 
 ---
 
-## 5. Rút ngắn Cold Start của giọng đọc trên Runpod Serverless
+## 5. Rút ngắn Cold Start của giọng đọc và đọc chữ trên Vast.ai
 
-Đối chiếu với hướng dẫn tối ưu container chính thức của Runpod, [tts_worker/Dockerfile](../infra/runpod/tts_worker/Dockerfile) đã chuyển từ `nvidia/cuda` tự cài torch (layer ~3.5 GB phải tải lại ở mỗi máy mới) sang base image có sẵn của Runpod (`PR-AI-01`).
+Tải image là phần lâu nhất khi bật một máy mới, sau đó mới tới nạp model.
 
-### Các bước tối ưu tốc độ bật GPU
-1. **Đổi sang Base Image có sẵn trong cache của máy chủ Runpod**:
-   Dùng `FROM runpod/pytorch:3.1.1-cu1281-torch280-ubuntu2404`. Máy nào đã có sẵn các layer PyTorch + CUDA thì chỉ phải tải phần code Python mỏng bên trên; tag này có sẵn trên bao nhiêu máy Runpod thì chưa kiểm chứng, nên `PR-AI-01` phải đo cold start thật. Chọn máy hỗ trợ CUDA 12.8 trở lên.
-2. **Đóng sẵn trọng số trong image** (khoảng 360 MB) và bật **FlashBoot**. Số đo cold start ở [infra/runpod/README.md](../infra/runpod/README.md).
+1. **Giữ một worker ngủ** (`cold_workers=1`): image nằm sẵn trên máy, lần gọi sau chỉ phải nạp model. Lúc ngủ chỉ trả tiền ổ đĩa.
+2. **Đóng sẵn trọng số trong image**, worker không tải gì khi khởi động.
+3. **Image nền gọn**: [tts_worker/Dockerfile](../infra/vast/tts_worker/Dockerfile) dùng `pytorch/pytorch` bản runtime, khoảng 4 GB khi nén.
+4. **Đọc nền**: trang cần OCR luôn được đọc ở worker của app, giáo viên không phải chờ trên màn hình.
+
+Cấu hình nằm ở `infra/vast/deploy.py`, số đo ở [infra/vast/README.md](../infra/vast/README.md).
 
 ---
 
