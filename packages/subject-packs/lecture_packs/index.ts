@@ -1,7 +1,7 @@
 /** Phần giao diện của các gói môn. Thêm khối: tạo trong thư mục của môn rồi thêm vào đây. */
 import { defineBlock, type BlockModule } from "@lecture/design-system";
 import { AnnotatedExcerpt, AnnotatedExcerptEditor } from "./literature/AnnotatedExcerpt";
-import { Checklist, ChecklistEditor } from "./literature/Checklist";
+import { Checklist, ChecklistEditor } from "./literature/ChecklistBlock";
 import {
   checklistHeight,
   checklistProblems,

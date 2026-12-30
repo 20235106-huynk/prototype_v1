@@ -15,6 +15,8 @@ export interface BlockProblem {
   /** Vị trí ô, ví dụ "notes.0.text". */
   path: string;
   message: string;
+  /** false: chỉ nhắc cạnh ô, vẫn lưu được. Mặc định là chặn lưu vì máy chủ sẽ từ chối. */
+  blocking?: boolean;
 }
 
 /** Core lo tự lưu, Hoàn tác và nút Xóa khối. */

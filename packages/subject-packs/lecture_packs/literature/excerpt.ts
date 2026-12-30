@@ -196,6 +196,8 @@ export function excerptProblems(element: AnnotatedExcerptElement): BlockProblem[
         problems.push({
           path: `notes.${idx}.target`,
           message: "Cụm từ này không có trong đoạn trích.",
+          // Máy chủ vẫn nhận, nên không giữ cả bộ slide lại vì một chú giải lệch.
+          blocking: false,
         });
       }
     }
