@@ -22,7 +22,7 @@ export function FieldLabel({
 }
 
 const BASE_CONTROL =
-  "w-full rounded-xl border border-border bg-canvas-subtle px-3 py-2 text-sm text-fg placeholder:text-fg-muted transition-colors hover:border-border-strong focus:border-brand focus:outline-none";
+  "w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-fg placeholder:text-fg-muted transition-colors hover:border-border-strong focus:border-brand-text focus:outline-none";
 
 export const Input = React.forwardRef<
   HTMLInputElement,
@@ -67,7 +67,7 @@ export function CheckboxField({
         type="checkbox"
         checked={checked}
         onChange={(e) => onChange(e.target.checked)}
-        className="mt-0.5 h-4 w-4 rounded border-border accent-[var(--ds-brand)]"
+        className="mt-0.5 h-4 w-4 rounded border-border accent-brand-text"
       />
       <span className="text-sm leading-tight text-fg">
         {label}

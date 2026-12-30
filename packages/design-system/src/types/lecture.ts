@@ -94,7 +94,8 @@ export interface ConflictDetail {
     | "cost_changed"
     | "material_in_use"
     | "curriculum_unavailable"
-    | "term_not_found";
+    | "term_not_found"
+    | "sentence_not_found";
   message: string;
   slide_ids?: string[] | null;
 }
@@ -120,6 +121,8 @@ export interface LectureVideo {
   job_id: string;
   video_url: string;
   created_at: string;
+  /** Giây bắt đầu của từng slide trong video; video cũ có thể không có. */
+  chapters: VideoChapter[];
 }
 
 export interface SlideUncheckedTerms {
@@ -283,11 +286,23 @@ export interface NarrationPreviewPayload extends RunPayload {
   voice?: string;
   speech_rate?: number;
   trial?: NarrationPreviewTrial;
+  /** Chỉ nghe câu này; để trống là cả cảnh. Không gửi cùng trial. */
+  sentence?: string;
+  /** Tạo giọng mới cho câu dù đã có. */
+  reread?: boolean;
 }
 
 export interface NarrationPreview {
   slide_id: string;
   audio_url: string;
+}
+
+/** Một câu trong lời đọc; phát đoạn start–end của audio_url. Chưa có giọng thì cả ba là null. */
+export interface SentenceAudio {
+  text: string;
+  audio_url: string | null;
+  start: number | null;
+  end: number | null;
 }
 
 /** Giọng đọc đã lưu của một slide, nếu khớp giọng, tốc độ và lời đọc hiện tại. */
@@ -296,6 +311,7 @@ export interface SceneAudio {
   audio_url: string | null;
   duration_sec: number | null;
   captions: SlideCaption[] | null;
+  sentences: SentenceAudio[];
 }
 
 /** GET /lectures/{id}/narration/audio */

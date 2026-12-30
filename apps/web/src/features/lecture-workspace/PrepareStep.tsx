@@ -18,13 +18,13 @@ import {
 } from "@/features/create-lecture/page-range";
 import { PageRangePicker } from "@/features/create-lecture/PageRangePicker";
 import { readChosenPages } from "@/features/create-lecture/read-chosen-pages";
+import { ReviewOutlineChoice } from "@/features/create-lecture/ReviewOutlineChoice";
 import { saveLesson } from "@/features/create-lecture/save-lesson";
 import { isVersionConflict } from "@/features/create-lecture/use-draft";
 import { useMaterialUpload } from "@/features/create-lecture/use-material-upload";
 import { useRememberedPages } from "@/features/create-lecture/use-remembered-pages";
 import { usePacks } from "@/features/subject-packs/use-packs";
 import {
-  ApiError,
   errorMessage,
   getEstimate,
   proposeOutline,
@@ -39,10 +39,11 @@ import type { LectureState } from "./use-lecture";
 import type { LessonDraftState } from "./use-lesson-draft";
 import { writingWholeLecture } from "./writing";
 
-function outlineCostText(estimate: LectureEstimate): string {
-  const left = estimate.daily_free_remaining.outline_runs;
-  if (left > 0) return `còn ${left} lượt miễn phí hôm nay`;
-  return `${estimate.outline_cost} credit`;
+/** Phí của lần bấm Tạo slide, ghi ngay trên nút. Miễn phí hoặc chưa biết thì để trống. */
+function createCostText(estimate: LectureEstimate | null, reviewOutline: boolean): string {
+  if (!estimate) return "";
+  const cost = reviewOutline ? estimate.outline_cost : estimate.slides_cost;
+  return cost > 0 ? ` (${cost} credit)` : "";
 }
 
 export function PrepareStep({
@@ -73,6 +74,8 @@ export function PrepareStep({
   });
   /** Giáo viên đã chọn tài liệu hoặc khoảng trang khác mà chưa lưu: kết quả tải từ máy chủ không được đè lên. */
   const sourceChosen = useRef(false);
+  /** Bỏ chọn thì AI viết dàn ý xong là soạn slide luôn. */
+  const [reviewOutline, setReviewOutline] = useState(true);
   const { busy, error, run } = useAction();
   const { runPaid, costDialog } = useCostConfirm();
   const locked = writingWholeLecture(lecture);
@@ -239,27 +242,13 @@ export function PrepareStep({
 
   const save = () => run(() => persistLessonAndSource({ alwaysSaveLesson: true }));
 
-  const startManualOutline = () =>
-    run(async () => {
-      if (draft.edited || sourceChosen.current) {
-        await persistLessonAndSource();
-      }
-      onOpenSlides?.("outline");
-    });
-
   const startOutline = () =>
     run(async () => {
       await persistLessonAndSource({ requireReady: true });
       const agreed = await runPaid({
         title: "Hết lượt đề xuất dàn ý miễn phí hôm nay",
         quote: async () => (await getEstimate(token, lecture.id)).outline_cost,
-        start: async (expected_cost) => {
-          try {
-            await proposeOutline(token, lecture.id, { expected_cost });
-          } catch (err) {
-            if (!(err instanceof ApiError && err.status === 501)) throw err;
-          }
-        },
+        start: (expected_cost) => proposeOutline(token, lecture.id, { expected_cost }),
       });
       if (!agreed) return;
       refreshUser();
@@ -273,7 +262,7 @@ export function PrepareStep({
     run(async () => {
       await persistLessonAndSource({ requireReady: true });
       const agreed = await runPaid({
-        title: "Tạo nhanh: tự lên dàn ý và soạn slide",
+        title: "Soạn slide luôn, không duyệt dàn ý",
         quote: async () => (await getEstimate(token, lecture.id)).slides_cost,
         start: () => quickCreate(token, lecture.id),
       });
@@ -369,27 +358,21 @@ export function PrepareStep({
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-4">
-            <div className="text-sm text-fg-secondary">
-              {state.estimate ? (
-                <span>
-                  Chi phí dự kiến: lập dàn ý ({outlineCostText(state.estimate)}), soạn slide{" "}
-                  {state.estimate.slides_cost} credit, làm video {state.estimate.video_cost} credit.
-                </span>
-              ) : (
-                <span>Chi phí sẽ được xác nhận trước khi trừ credit.</span>
-              )}
-            </div>
+            <ReviewOutlineChoice checked={reviewOutline} onChange={setReviewOutline} />
 
             <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                variant="secondary"
-                loading={busy || uploading}
-                disabled={draft.conflicted || rangeProblem !== null}
-                onClick={save}
-              >
-                Lưu thông tin
-              </Button>
+              {/* Chưa sửa gì thì không có gì để lưu; Tạo slide cũng tự lưu trước khi chạy. */}
+              {draft.edited && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  loading={busy || uploading}
+                  disabled={draft.conflicted || rangeProblem !== null}
+                  onClick={save}
+                >
+                  Lưu thông tin
+                </Button>
+              )}
               {draft.edited && !draft.conflicted && (
                 <Button type="button" variant="ghost" onClick={discard}>
                   Bỏ thay đổi chưa lưu
@@ -397,22 +380,12 @@ export function PrepareStep({
               )}
               <Button
                 type="button"
-                variant="ghost"
-                disabled={draft.conflicted || rangeProblem !== null || busy || uploading}
-                onClick={startManualOutline}
-              >
-                Tự viết dàn ý
-              </Button>
-              <Button
-                type="button"
-                variant="secondary"
+                loading={busy}
                 disabled={aiDisabled}
-                onClick={startQuickCreate}
+                onClick={reviewOutline ? startOutline : startQuickCreate}
               >
-                {state.estimate ? `Tạo nhanh (${state.estimate.slides_cost} credit)` : "Tạo nhanh"}
-              </Button>
-              <Button type="button" loading={busy} disabled={aiDisabled} onClick={startOutline}>
-                Lập dàn ý
+                {lecture.deck ? "Tạo lại slide" : "Tạo slide"}
+                {createCostText(state.estimate, reviewOutline)}
               </Button>
             </div>
           </div>

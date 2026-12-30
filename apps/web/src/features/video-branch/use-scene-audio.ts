@@ -93,7 +93,10 @@ export function useSceneAudio({
           const now = Date.now();
           const isStale =
             fetchedAtRef.current !== null && now - fetchedAtRef.current >= URL_STALE_MS;
-          const hasAnyAudio = response.scenes.some((scene) => Boolean(scene.audio_url));
+          const hasAnyAudio = response.scenes.some(
+            (scene) =>
+              Boolean(scene.audio_url) || scene.sentences?.some((item) => Boolean(item.audio_url))
+          );
 
           setAudioBySlideId((prev) =>
             mergeSceneAudio(isStale || isInitialForLecture ? {} : prev, response.scenes)

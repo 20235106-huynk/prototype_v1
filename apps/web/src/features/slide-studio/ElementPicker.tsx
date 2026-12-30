@@ -1,0 +1,169 @@
+"use client";
+
+/** Hộp thoại chọn loại khối chuyên môn để thêm vào slide. */
+import React, { useEffect, useId, useRef } from "react";
+import {
+  SLIDE_ELEMENT_META,
+  type SlideElementGroup,
+  type SlideElementType,
+} from "@lecture/design-system";
+import { Button, Card, CardContent, CardHeader, CardTitle } from "@/ui";
+
+export const GROUP_ORDER: readonly SlideElementGroup[] = [
+  "stem_math_physics",
+  "computer_science",
+  "humanities_business",
+  "languages",
+  "general",
+];
+
+export const GROUP_LABELS: Record<SlideElementGroup, string> = {
+  stem_math_physics: "Toán – Lý – Hóa – Kỹ thuật",
+  computer_science: "CNTT & Lập trình",
+  humanities_business: "Kinh tế – Xã hội – Ngữ văn – Lịch sử",
+  languages: "Ngoại ngữ",
+  general: "Sư phạm dùng chung",
+};
+
+const MAX_SUGGESTED = 4;
+
+const GROUPED_TYPES = GROUP_ORDER.map((group) => ({
+  group,
+  label: GROUP_LABELS[group],
+  items: (
+    Object.entries(SLIDE_ELEMENT_META) as [
+      SlideElementType,
+      (typeof SLIDE_ELEMENT_META)[SlideElementType],
+    ][]
+  )
+    .filter(([, meta]) => meta.group === group)
+    .map(([type, meta]) => ({ type, meta })),
+}));
+
+export interface ElementPickerProps {
+  open: boolean;
+  /** Tên loại khối môn này hay dùng, hiện thành nhóm đầu tiên. */
+  suggested: readonly string[];
+  onPick: (type: SlideElementType) => void;
+  onClose: () => void;
+}
+
+function isElementType(value: string): value is SlideElementType {
+  return Object.prototype.hasOwnProperty.call(SLIDE_ELEMENT_META, value);
+}
+
+export function ElementPicker(props: ElementPickerProps): React.JSX.Element | null {
+  if (!props.open) return null;
+  return <ElementPickerContent {...props} />;
+}
+
+function ElementPickerContent({
+  suggested,
+  onPick,
+  onClose,
+}: ElementPickerProps) {
+  const titleId = useId();
+  const panelRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  // Mở hộp thoại thì đưa con trỏ vào khung; đóng thì trả về nút đã mở.
+  useEffect(() => {
+    const previous =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    panelRef.current?.focus();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onCloseRef.current();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      if (previous && previous.isConnected) previous.focus();
+    };
+  }, []);
+
+  const suggestedTypes: SlideElementType[] = [];
+  const seen = new Set<SlideElementType>();
+  for (const item of suggested) {
+    if (!isElementType(item) || seen.has(item)) continue;
+    seen.add(item);
+    suggestedTypes.push(item);
+    if (suggestedTypes.length >= MAX_SUGGESTED) break;
+  }
+
+  return (
+    <div
+      ref={panelRef}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+      tabIndex={-1}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 outline-none backdrop-blur-xs sm:p-4"
+    >
+      <Card className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden shadow-floating">
+        <CardHeader className="shrink-0">
+          <CardTitle id={titleId}>Thêm khối chuyên môn</CardTitle>
+          <Button type="button" variant="ghost" size="sm" onClick={onClose}>
+            Đóng
+          </Button>
+        </CardHeader>
+
+        <CardContent className="flex-1 space-y-5 overflow-y-auto">
+          {suggestedTypes.length > 0 && (
+            <section className="space-y-2">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-fg-muted">
+                Hay dùng cho môn này
+              </h3>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {suggestedTypes.map((type) => {
+                  const meta = SLIDE_ELEMENT_META[type];
+                  return (
+                    <button
+                      key={type}
+                      type="button"
+                      onClick={() => {
+                        onPick(type);
+                        onClose();
+                      }}
+                      className="flex cursor-pointer flex-col items-start rounded-lg border border-border bg-surface p-3 text-left transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-text/60"
+                    >
+                      <span className="text-sm font-medium text-fg">{meta.label}</span>
+                      <span className="mt-0.5 text-xs text-fg-muted">{meta.description}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          {GROUPED_TYPES.map((group) => (
+            <section key={group.group} className="space-y-2">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-fg-muted">
+                {group.label}
+              </h3>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {group.items.map(({ type, meta }) => (
+                  <button
+                    key={type}
+                    type="button"
+                    onClick={() => {
+                      onPick(type);
+                      onClose();
+                    }}
+                    className="flex cursor-pointer flex-col items-start rounded-lg border border-border bg-surface p-3 text-left transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-text/60"
+                  >
+                    <span className="text-sm font-medium text-fg">{meta.label}</span>
+                    <span className="mt-0.5 text-xs text-fg-muted">{meta.description}</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          ))}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

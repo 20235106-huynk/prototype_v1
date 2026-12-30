@@ -5,6 +5,7 @@ import type {
   GrammarPatternElement,
   VocabCardElement,
 } from "../../types/elements";
+import { SlideText } from "../slide-text";
 import type { ElementRenderContext } from "./StemElements";
 import {
   LANGUAGE_SIZES,
@@ -79,7 +80,7 @@ export function VocabCard({
                   color: theme.primary_color,
                 }}
               >
-                {item.term}
+                <SlideText path={`items.${idx}.term`} value={item.term} />
               </span>
               {item.part_of_speech?.trim() && (
                 <span
@@ -93,7 +94,7 @@ export function VocabCard({
                     padding: `${bodyPx(s.posPadY)}px ${bodyPx(s.posPadX)}px`,
                   }}
                 >
-                  {item.part_of_speech.trim()}
+                  <SlideText path={`items.${idx}.part_of_speech`} value={item.part_of_speech} />
                 </span>
               )}
               {item.ipa?.trim() && (
@@ -105,7 +106,7 @@ export function VocabCard({
                     color: theme.muted_text_color,
                   }}
                 >
-                  {item.ipa.trim()}
+                  <SlideText path={`items.${idx}.ipa`} value={item.ipa} />
                 </span>
               )}
             </div>
@@ -117,7 +118,7 @@ export function VocabCard({
                 color: theme.text_color,
               }}
             >
-              {item.meaning}
+              <SlideText path={`items.${idx}.meaning`} value={item.meaning} />
             </div>
 
             {exampleParts && (
@@ -131,15 +132,17 @@ export function VocabCard({
                   color: theme.muted_text_color,
                 }}
               >
-                {exampleParts.map((part, pIdx) =>
-                  part.match ? (
-                    <strong key={pIdx} style={{ color: theme.text_color, fontWeight: 700 }}>
-                      {part.text}
-                    </strong>
-                  ) : (
-                    <React.Fragment key={pIdx}>{part.text}</React.Fragment>
-                  )
-                )}
+                <SlideText path={`items.${idx}.example`} value={item.example}>
+                  {exampleParts.map((part, pIdx) =>
+                    part.match ? (
+                      <strong key={pIdx} style={{ color: theme.text_color, fontWeight: 700 }}>
+                        {part.text}
+                      </strong>
+                    ) : (
+                      <React.Fragment key={pIdx}>{part.text}</React.Fragment>
+                    )
+                  )}
+                </SlideText>
               </div>
             )}
           </div>
@@ -187,7 +190,7 @@ export function GrammarPattern({
             color: theme.primary_color,
           }}
         >
-          {element.title}
+          <SlideText path="title" value={element.title} />
         </div>
       )}
 
@@ -250,7 +253,7 @@ export function GrammarPattern({
                     textAlign: "center",
                   }}
                 >
-                  {slot.text}
+                  <SlideText path={`slots.${idx}.text`} value={slot.text} />
                 </div>
                 {slot.role?.trim() && (
                   <div
@@ -261,7 +264,7 @@ export function GrammarPattern({
                       textAlign: "center",
                     }}
                   >
-                    {slot.role.trim()}
+                    <SlideText path={`slots.${idx}.role`} value={slot.role} />
                   </div>
                 )}
               </div>
@@ -285,7 +288,7 @@ export function GrammarPattern({
           }}
         >
           <span style={{ fontWeight: 700, color: theme.primary_color }}>Ví dụ: </span>
-          {element.example}
+          <SlideText path="example" value={element.example} />
         </div>
       )}
 
@@ -298,7 +301,7 @@ export function GrammarPattern({
           }}
         >
           <span style={{ fontWeight: 700, color: theme.primary_color }}>Lưu ý: </span>
-          {element.note}
+          <SlideText path="note" value={element.note} />
         </div>
       )}
     </div>
@@ -346,7 +349,7 @@ export function DialogueBubbles({
             borderBottom: `1px solid ${border}`,
           }}
         >
-          {element.context}
+          <SlideText path="context" value={element.context} />
         </div>
       )}
 
@@ -418,7 +421,7 @@ export function DialogueBubbles({
                     color: theme.primary_color,
                   }}
                 >
-                  {turn.speaker}
+                  <SlideText path={`turns.${idx}.speaker`} value={turn.speaker} />
                 </div>
                 <div
                   style={{
@@ -427,7 +430,7 @@ export function DialogueBubbles({
                     color: theme.text_color,
                   }}
                 >
-                  {turn.text}
+                  <SlideText path={`turns.${idx}.text`} value={turn.text} />
                 </div>
                 {turn.translation?.trim() && (
                   <div
@@ -438,7 +441,7 @@ export function DialogueBubbles({
                       fontStyle: "italic",
                     }}
                   >
-                    {turn.translation}
+                    <SlideText path={`turns.${idx}.translation`} value={turn.translation} />
                   </div>
                 )}
               </div>
@@ -487,7 +490,7 @@ export function ErrorCorrectionPair({
             color: theme.primary_color,
           }}
         >
-          {element.title}
+          <SlideText path="title" value={element.title} />
         </div>
       )}
 
@@ -523,13 +526,15 @@ export function ErrorCorrectionPair({
                   ✗
                 </span>
                 <span style={{ flex: 1, minWidth: 0 }}>
-                  {diff.prefix}
-                  {diff.prefix && (diff.incorrectDiff || diff.suffix) ? " " : ""}
-                  {diff.incorrectDiff ? (
-                    <s style={{ fontWeight: 700 }}>{diff.incorrectDiff}</s>
-                  ) : null}
-                  {diff.incorrectDiff && diff.suffix ? " " : ""}
-                  {diff.suffix}
+                  <SlideText path={`pairs.${idx}.incorrect`} value={pair.incorrect}>
+                    {diff.prefix}
+                    {diff.prefix && (diff.incorrectDiff || diff.suffix) ? " " : ""}
+                    {diff.incorrectDiff ? (
+                      <s style={{ fontWeight: 700 }}>{diff.incorrectDiff}</s>
+                    ) : null}
+                    {diff.incorrectDiff && diff.suffix ? " " : ""}
+                    {diff.suffix}
+                  </SlideText>
                 </span>
               </div>
 
@@ -547,13 +552,15 @@ export function ErrorCorrectionPair({
                   ✓
                 </span>
                 <span style={{ flex: 1, minWidth: 0 }}>
-                  {diff.prefix}
-                  {diff.prefix && (diff.correctDiff || diff.suffix) ? " " : ""}
-                  {diff.correctDiff ? (
-                    <strong style={{ fontWeight: 800 }}>{diff.correctDiff}</strong>
-                  ) : null}
-                  {diff.correctDiff && diff.suffix ? " " : ""}
-                  {diff.suffix}
+                  <SlideText path={`pairs.${idx}.correct`} value={pair.correct}>
+                    {diff.prefix}
+                    {diff.prefix && (diff.correctDiff || diff.suffix) ? " " : ""}
+                    {diff.correctDiff ? (
+                      <strong style={{ fontWeight: 800 }}>{diff.correctDiff}</strong>
+                    ) : null}
+                    {diff.correctDiff && diff.suffix ? " " : ""}
+                    {diff.suffix}
+                  </SlideText>
                 </span>
               </div>
 
@@ -567,7 +574,7 @@ export function ErrorCorrectionPair({
                     color: theme.muted_text_color,
                   }}
                 >
-                  {pair.explanation}
+                  <SlideText path={`pairs.${idx}.explanation`} value={pair.explanation} />
                 </div>
               )}
             </div>

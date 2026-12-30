@@ -436,7 +436,10 @@ async def test_failed_update_keeps_the_old_video_and_refunds(
 ):
     lecture = await _lecture(sessions, committed_user, _deck("Một", "Hai"))
     await _build(api, lecture)
-    before = (await _detail(api, lecture))["latest_video"]["job_id"]
+    latest = (await _detail(api, lecture))["latest_video"]
+    before = latest["job_id"]
+    assert [chapter["title"] for chapter in latest["chapters"]] == ["Ý 1", "Ý 2"]
+    assert latest["chapters"][0]["start_sec"] == 0
     await _save(api, lecture, _edit_script)
 
     async def broken(self: TTSService, **_options: Any) -> tuple[bytes, str]:

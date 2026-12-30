@@ -5,6 +5,7 @@ import { containerWidthClass } from "./screens.ts";
 
 test("trang soạn slide và video dùng khung rộng tối đa 1440px, kể cả khi có dấu / cuối", () => {
   assert.equal(containerWidthClass("/lectures/lec-1/slides"), "max-w-[1440px]");
+  assert.equal(containerWidthClass("/lectures/lec-1/narration"), "max-w-[1440px]");
   assert.equal(containerWidthClass("/lectures/lec-1/video"), "max-w-[1440px]");
   assert.equal(containerWidthClass("/lectures/lec-1/slides/"), "max-w-[1440px]");
   assert.equal(containerWidthClass("/lectures/lec-1/video/"), "max-w-[1440px]");

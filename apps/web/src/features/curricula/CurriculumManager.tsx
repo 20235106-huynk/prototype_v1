@@ -45,7 +45,7 @@ export function CurriculumManager({
       <CardContent className="space-y-3">
         {extracting && (
           <p role="status" className="text-sm">
-            AI đang tách bảng. Bạn đợi một lát, bảng sẽ tự hiện ra.
+            AI đang tách bảng...
           </p>
         )}
         {curriculum.status === "failed" && (
@@ -123,7 +123,7 @@ export function CurriculumManager({
               </>
             )}
             <p role="status" className="text-sm text-fg-muted">
-              {dirty ? "Có thay đổi chưa lưu." : ready && "Đang dùng được khi tạo bài."}
+              {dirty && "Có thay đổi chưa lưu."}
             </p>
           </div>
         )}

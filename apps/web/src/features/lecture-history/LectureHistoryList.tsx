@@ -62,7 +62,7 @@ export function LectureHistoryList({
         const hasActiveRun = lecture.active_run !== null;
         const isDeleting = deletingId === lecture.id;
         return (
-          <div key={lecture.id} className="flex items-center justify-between gap-2">
+          <div key={lecture.id} className="flex items-center justify-between gap-2 rounded-lg border border-border p-1.5 hover:border-border-strong">
             <Button
               type="button"
               variant="ghost"
@@ -84,7 +84,7 @@ export function LectureHistoryList({
             </Button>
             <Button
               type="button"
-              variant="danger"
+              variant="ghost"
               size="sm"
               loading={isDeleting}
               disabled={hasActiveRun || deletingId !== null}

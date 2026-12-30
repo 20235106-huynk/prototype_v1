@@ -1,5 +1,6 @@
 export * from "./SlideBackdropMotif";
 export * from "./SlideCanvas";
+export * from "./slide-text";
 export * from "./element-motion";
 export * from "./fit-slide";
 export * from "./subtitles";

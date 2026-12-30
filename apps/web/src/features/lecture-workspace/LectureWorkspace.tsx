@@ -1,18 +1,25 @@
 "use client";
 
-/** Khung làm việc của một bài giảng: giữ bản nháp xuyên suốt ba màn hình và tiến độ đang chạy. */
+/** Khung làm việc của một bài giảng: giữ bản nháp xuyên suốt bốn màn hình và tiến độ đang chạy. */
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import React, { createContext, useEffect, useRef, useState } from "react";
-import type { Lecture } from "@lecture/design-system";
+import React, { createContext, useCallback, useEffect, useRef, useState } from "react";
+import {
+  DEFAULT_RENDER_OPTIONS,
+  type Lecture,
+  type VideoCustomization,
+} from "@lecture/design-system";
 import { JobProgressPanel } from "@/features/job-progress/JobProgressPanel";
 import { cancelResult } from "@/features/job-progress/run-messages";
 import { OutlineStep } from "@/features/outline-review/OutlineStep";
 import { useOutlineDraft } from "@/features/outline-review/use-outline-draft";
 import { SlideStep } from "@/features/slide-studio/SlideStep";
 import { useDeckDraft } from "@/features/slide-studio/use-deck-draft";
-import { SendStep } from "@/features/video-branch/SendStep";
+import { usePptxDownload } from "@/features/slide-studio/use-pptx-download";
+import { LectureBar } from "@/features/top-bar/LectureBar";
+import { NarrationStep } from "@/features/video-branch/NarrationStep";
 import { useNarrationDraft } from "@/features/video-branch/use-narration-draft";
+import { VideoStep } from "@/features/video-branch/VideoStep";
 import { cancelRun } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useAction } from "@/lib/use-action";
@@ -56,8 +63,18 @@ export function LectureWorkspace({
 
   const lessonDraft = useLessonDraft(lecture);
   const outlineDraft = useOutlineDraft(lecture);
-  const deckDraft = useDeckDraft(state, screen === "slides" && view === "slides");
+  const allowedScreen =
+    lecture && screen !== null && screenAccess(lecture, screen).allowed ? screen : null;
+  const onSlides = allowedScreen === "slides" && view === "slides";
+  const deckDraft = useDeckDraft(state, onSlides);
+  const pptx = usePptxDownload(lecture, deckDraft);
   const narrationDraft = useNarrationDraft(lecture);
+  /** Giọng và tùy chọn video vừa chọn, dùng chung cho Lời đọc và Video. null là theo lần làm trước. */
+  const [chosenOptions, setChosenOptions] = useState<VideoCustomization | null>(null);
+  const videoOptions =
+    chosenOptions ?? lecture?.render_options?.video ?? DEFAULT_RENDER_OPTIONS.video;
+  /** Cảnh cần mở sẵn khi sang màn hình Lời đọc. */
+  const [requestedSceneId, setRequestedSceneId] = useState<string | null>(null);
 
   /** Kết quả lần bấm Dừng gần nhất, ẩn đi khi có lần chạy khác. */
   const [stopped, setStopped] = useState<{ jobId: string; text: string } | null>(null);
@@ -90,15 +107,79 @@ export function LectureWorkspace({
     }
   }, [screen, deckDraft.flush]);
 
+  const handleUndo = useCallback(async () => {
+    const slideId = await deckDraft.undo();
+    if (slideId) setRequestedSlideId(slideId);
+  }, [deckDraft.undo]);
+
+  const handleRedo = useCallback(async () => {
+    const slideId = await deckDraft.redo();
+    if (slideId) setRequestedSlideId(slideId);
+  }, [deckDraft.redo]);
+
+  // Phím tắt hoàn tác và làm lại khi đang xem slide.
+  useEffect(() => {
+    if (!onSlides) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+      if (event.altKey) return;
+      const mod = event.ctrlKey || event.metaKey;
+      if (!mod) return;
+
+      const key = event.key.toLowerCase();
+      const isUndo = key === "z" && !event.shiftKey;
+      const isRedo =
+        (key === "z" && event.shiftKey) ||
+        (key === "y" && !event.shiftKey && event.ctrlKey && !event.metaKey);
+      if (!isUndo && !isRedo) return;
+
+      const target =
+        event.target instanceof Element
+          ? event.target
+          : event.target instanceof Node
+            ? event.target.parentElement
+            : null;
+      if (target) {
+        const tag = target.tagName;
+        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+        if (
+          target instanceof HTMLElement &&
+          target.isContentEditable &&
+          !target.closest("[data-slide-text]")
+        ) {
+          return;
+        }
+      }
+
+      event.preventDefault();
+      if (isUndo) {
+        void handleUndo();
+      } else {
+        void handleRedo();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onSlides, handleUndo, handleRedo]);
+
   if (!lecture) {
-    return error ? <Alert variant="danger">{error}</Alert> : <p>Đang tải bài giảng...</p>;
+    return (
+      <>
+        <LectureBar />
+        <main className="p-4 sm:p-6">
+          {error ? <Alert variant="danger">{error}</Alert> : <p>Đang tải bài giảng...</p>}
+        </main>
+      </>
+    );
   }
 
   const activeRun = lecture.active_run;
-  const allowedScreen = screen !== null && screenAccess(lecture, screen).allowed ? screen : null;
+  // Các màn hình này vừa khít cửa sổ từ cỡ lg, trang không cuộn.
+  const fitted = onSlides || allowedScreen === "narration" || allowedScreen === "video";
 
   const selectScreen = async (next: Screen) => {
     setPresentError(null);
+    setRequestedSceneId(null);
     if (screen === "slides" && next !== "slides") {
       await deckDraft.flush();
       skipNextFlushRef.current = true;
@@ -134,120 +215,146 @@ export function LectureWorkspace({
 
   return (
     <LectureWorkspaceContext.Provider value={{ lecture }}>
-      <div className="space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-xl font-bold">{lecture.title}</h1>
-          {lecture.deck && (
-            <Link
-              href={`/present/${lecture.id}`}
-              onClick={(event) => {
-                if (
-                  event.metaKey ||
-                  event.ctrlKey ||
-                  event.shiftKey ||
-                  event.altKey ||
-                  event.button !== 0
-                ) {
-                  return;
-                }
-                if (!deckDraft.dirty && !deckDraft.hasConflict) {
-                  return;
-                }
-                event.preventDefault();
-                void openPresent();
-              }}
-              className="rounded-xl bg-brand px-5 py-2 text-sm font-semibold text-fg-on-brand"
-            >
-              Đứng lớp
-            </Link>
-          )}
-        </div>
-
-        <StepNav
-          lecture={lecture}
-          current={screen}
-          onSelect={(next) => void selectScreen(next)}
-        />
-
-        {presentError && <Alert variant="danger">{presentError}</Alert>}
-
-        {error && <Alert variant="danger">{error}</Alert>}
-        {cancel.error && <Alert variant="danger">{cancel.error}</Alert>}
-        {!activeRun && stopped && <Alert>{stopped.text}</Alert>}
-        {!activeRun && lecture.last_failed_run && (
-          <Alert variant="danger" title="Lần làm gần nhất bị lỗi">
-            {lecture.last_failed_run.error_message} Nội dung cũ vẫn còn, bạn có thể thử lại.
-          </Alert>
-        )}
-        {activeRun && (
-          <JobProgressPanel
-            run={activeRun}
-            typicalSeconds={lecture.active_run_typical_seconds}
-            message={state.message}
-            planText={state.planText}
-            agentEvents={state.agentEvents}
-            connection={state.connection}
-            onReconnect={state.reconnect}
-            onSignIn={signOut}
-            cancelling={cancel.busy}
-            onCancel={() => stop(activeRun.id)}
-          />
-        )}
-
-        {screen === null && children}
-        {allowedScreen === "materials" && (
-          <PrepareStep
-            state={state}
-            lecture={lecture}
-            draft={lessonDraft}
-            onOpenSlides={(nextView: SlideView) => {
-              setViewingOutline(nextView === "outline");
-              router.push(screenPath(lecture.id, "slides"));
-            }}
-          />
-        )}
-        {allowedScreen === "slides" && view === "outline" && (
-          <OutlineStep
-            state={state}
-            lecture={lecture}
-            draft={outlineDraft}
-            onBackToSlides={lecture.deck ? () => setViewingOutline(false) : undefined}
-            onSlidesStarted={() => setViewingOutline(false)}
-          />
-        )}
-        {allowedScreen === "slides" && view === "slides" && (
-          <div className="space-y-3">
-            <div className="flex justify-end">
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => void openOutlineFromSlides()}
+      <div className={fitted ? "flex flex-col lg:h-dvh" : undefined}>
+        <LectureBar
+          title={lecture.title}
+          nav={
+            <StepNav
+              lecture={lecture}
+              current={screen}
+              onSelect={(next) => void selectScreen(next)}
+            />
+          }
+          actions={
+            lecture.deck && (
+              <Link
+                href={`/present/${lecture.id}`}
+                onClick={(event) => {
+                  if (
+                    event.metaKey ||
+                    event.ctrlKey ||
+                    event.shiftKey ||
+                    event.altKey ||
+                    event.button !== 0
+                  ) {
+                    return;
+                  }
+                  if (!deckDraft.dirty && !deckDraft.hasConflict) {
+                    return;
+                  }
+                  event.preventDefault();
+                  void openPresent();
+                }}
+                // Giống hệt nhau ở mọi màn hình; nút vàng để dành cho việc chính của từng màn hình.
+                className="block whitespace-nowrap rounded-lg border border-transparent bg-fg px-3 py-1.5 text-sm font-semibold text-surface hover:opacity-90"
               >
-                Xem dàn ý
-              </Button>
+                Đứng lớp
+              </Link>
+            )
+          }
+        />
+        <main
+          className={fitted ? "lg:flex lg:min-h-0 lg:flex-1 lg:flex-col" : undefined}
+        >
+          <div className="shrink-0 space-y-3 px-4 pt-4 empty:hidden">
+            {presentError && <Alert variant="danger">{presentError}</Alert>}
+            {onSlides && pptx.error && <Alert variant="danger">{pptx.error}</Alert>}
+            {onSlides && deckDraft.notice && (
+              <Alert variant="warning">{deckDraft.notice}</Alert>
+            )}
+
+            {error && <Alert variant="danger">{error}</Alert>}
+            {cancel.error && <Alert variant="danger">{cancel.error}</Alert>}
+            {!activeRun && stopped && <Alert>{stopped.text}</Alert>}
+            {!activeRun && lecture.last_failed_run && (
+              <Alert variant="danger" title="Lần làm gần nhất bị lỗi">
+                {lecture.last_failed_run.error_message} Nội dung cũ vẫn còn, bạn có thể thử lại.
+              </Alert>
+            )}
+            {activeRun && (
+              <JobProgressPanel
+                run={activeRun}
+                typicalSeconds={lecture.active_run_typical_seconds}
+                message={state.message}
+                planText={state.planText}
+                agentEvents={state.agentEvents}
+                connection={state.connection}
+                onReconnect={state.reconnect}
+                onSignIn={signOut}
+                cancelling={cancel.busy}
+                onCancel={() => stop(activeRun.id)}
+              />
+            )}
+          </div>
+
+          {screen === null && children}
+          {allowedScreen === "materials" && (
+            <div className="mx-auto max-w-[1440px] p-4">
+              <PrepareStep
+                state={state}
+                lecture={lecture}
+                draft={lessonDraft}
+                onOpenSlides={(nextView: SlideView) => {
+                  setViewingOutline(nextView === "outline");
+                  router.push(screenPath(lecture.id, "slides"));
+                }}
+              />
             </div>
+          )}
+          {allowedScreen === "slides" && view === "outline" && (
+            <div className="mx-auto max-w-5xl p-4">
+              <OutlineStep
+                state={state}
+                lecture={lecture}
+                draft={outlineDraft}
+                onBackToSlides={lecture.deck ? () => setViewingOutline(false) : undefined}
+                onSlidesStarted={() => setViewingOutline(false)}
+              />
+            </div>
+          )}
+          {allowedScreen === "slides" && view === "slides" && (
             <SlideStep
               state={state}
               lecture={lecture}
               draft={deckDraft}
               initialSlideId={requestedSlideId}
               onInitialSlideHandled={() => setRequestedSlideId(null)}
+              onSelectSlide={setRequestedSlideId}
+              onOpenOutline={() => void openOutlineFromSlides()}
+              onDownload={pptx.download}
+              downloadBusy={pptx.busy}
             />
-          </div>
-        )}
-        {allowedScreen === "video" && (
-          <SendStep
-            state={state}
-            lecture={lecture}
-            draft={narrationDraft}
-            onEditSlide={(slideId) => {
-              setViewingOutline(false);
-              setRequestedSlideId(slideId);
-              router.push(screenPath(lecture.id, "slides"));
-            }}
-          />
-        )}
+          )}
+          {allowedScreen === "narration" && (
+            <NarrationStep
+              state={state}
+              lecture={lecture}
+              draft={narrationDraft}
+              options={videoOptions}
+              onOptionsChange={setChosenOptions}
+              initialSlideId={requestedSceneId}
+              onEditSlide={(slideId) => {
+                setViewingOutline(false);
+                setRequestedSlideId(slideId);
+                router.push(screenPath(lecture.id, "slides"));
+              }}
+              onOpenVideo={() => router.push(screenPath(lecture.id, "video"))}
+            />
+          )}
+          {allowedScreen === "video" && (
+            <VideoStep
+              state={state}
+              lecture={lecture}
+              draft={narrationDraft}
+              options={videoOptions}
+              onOptionsChange={setChosenOptions}
+              onOpenNarration={(slideId) => {
+                setRequestedSceneId(slideId ?? null);
+                router.push(screenPath(lecture.id, "narration"));
+              }}
+            />
+          )}
+        </main>
       </div>
     </LectureWorkspaceContext.Provider>
   );

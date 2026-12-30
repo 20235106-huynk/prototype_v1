@@ -3,7 +3,7 @@ import React from "react";
 type AlertVariant = "info" | "success" | "warning" | "danger";
 
 const ALERT_CLASSES: Record<AlertVariant, string> = {
-  info: "bg-brand-subtle text-brand-text border-brand/30",
+  info: "bg-brand-subtle text-brand-text border-brand-text/30",
   success: "bg-success-subtle text-success border-success/30",
   warning: "bg-warning-subtle text-warning border-warning/30",
   danger: "bg-danger-subtle text-danger border-danger/30",

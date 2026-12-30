@@ -193,9 +193,11 @@ Khi cần tích hợp thật (OpenAI-compatible vLLM hoặc Runpod Serverless), 
 ### Docker & Build
 ```bash
 make up          # Tạo .env (nếu thiếu), build và chạy toàn bộ stack local
+make up-images   # Như trên nhưng tải image dựng sẵn, không build (thêm IMAGE_TAG=<mã commit> để chọn bản)
 make down        # Dừng stack local
 make logs        # Theo dõi log api, worker, renderer
 make prod-up     # Chạy cấu hình production (docker-compose.prod.yml)
+make prod-pull   # Như trên nhưng chỉ build web, phần còn lại tải image dựng sẵn
 make prod-down   # Dừng cấu hình production
 make smoke-test  # Kiểm tra 5 bước sau deploy (web, /health, packs, đăng nhập, credit)
 ```

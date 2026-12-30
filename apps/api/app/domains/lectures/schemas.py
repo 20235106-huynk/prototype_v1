@@ -4,7 +4,7 @@ Kiểu TypeScript tương ứng: packages/design-system/src/types/lecture.ts và
 """
 
 from datetime import datetime
-from typing import Literal
+from typing import Literal, Self
 from uuid import UUID
 
 from fastapi import UploadFile
@@ -314,11 +314,31 @@ class NarrationPreviewRequest(RunRequest):
     voice: str = Field(default="vi-female-1", max_length=64)
     speech_rate: float = Field(default=1.0, ge=0.75, le=1.35)
     trial: NarrationPreviewTrial | None = None
+    # Chỉ nghe câu này, đúng chữ trong SceneAudio.sentences. Để trống là nghe cả slide.
+    sentence: str | None = Field(default=None, min_length=1, max_length=5000)
+    reread: bool = False  # tạo giọng mới cho câu dù đã có
+
+    @model_validator(mode="after")
+    def check_target(self) -> Self:
+        if self.trial is not None and self.sentence is not None:
+            raise ValueError("Không gửi trial cùng sentence.")
+        if self.reread and self.sentence is None:
+            raise ValueError("Đọc lại thì phải chọn câu.")
+        return self
 
 
 class NarrationPreviewResponse(BaseModel):
     slide_id: str
     audio_url: str
+
+
+class SentenceAudio(BaseModel):
+    """Một câu trong lời đọc; giọng của nó là đoạn start–end trong audio_url."""
+
+    text: str
+    audio_url: str | None = None
+    start: float | None = None
+    end: float | None = None
 
 
 class SceneAudio(BaseModel):
@@ -328,6 +348,7 @@ class SceneAudio(BaseModel):
     audio_url: str | None = None
     duration_sec: float | None = None
     captions: list[Caption] | None = None
+    sentences: list[SentenceAudio] = Field(default_factory=list)
 
 
 class SceneAudioResponse(BaseModel):
@@ -435,6 +456,7 @@ class ConflictDetail(BaseModel):
         "material_in_use",  # tài liệu còn bài giảng dùng nên chưa xóa được
         "curriculum_unavailable",  # bài trong chương trình không còn gắn được nữa
         "term_not_found",  # lời đọc của slide không chứa từ cần nghe thử
+        "sentence_not_found",  # câu cần nghe không còn trong lời đọc đã lưu
     ]
     message: str
     slide_ids: list[str] | None = None
@@ -466,6 +488,7 @@ class LectureVideo(BaseModel):
     job_id: UUID
     video_url: str
     created_at: datetime
+    chapters: list[VideoChapter] = Field(default_factory=list)
 
 
 class SourceSection(BaseModel):

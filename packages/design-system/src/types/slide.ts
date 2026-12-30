@@ -100,6 +100,8 @@ export interface SlideSpec extends SlideTrustInfo {
   image_url?: string | null;
   audio_key?: string | null;
   audio_hash?: string | null;
+  /** Số lần cho đọc lại từng câu. Máy chủ giữ, web không gửi lên. */
+  voice_takes?: Record<string, number>;
   captions?: SlideCaption[] | null;
   audio_url?: string | null;
   speaker_notes: string;

@@ -1,6 +1,6 @@
 "use client";
 
-/** Giọng đọc và tùy chọn video, hỏi lúc làm video. */
+/** Tùy chọn giọng đọc (màn hình Lời đọc) và tùy chọn hình (màn hình Video). */
 import React from "react";
 import type {
   AnimationStyle,
@@ -9,7 +9,20 @@ import type {
 } from "@lecture/design-system";
 import { CheckboxField, FieldLabel, Select } from "@/ui";
 
-export function VideoOptions({
+const VOICES = [
+  { id: "vi-female-1", label: "Nữ miền Bắc" },
+  { id: "vi-male-1", label: "Nam trầm" },
+  { id: "vi-female-2", label: "Nữ miền Nam" },
+  { id: "en-female-1", label: "Tiếng Anh (Nữ)" },
+] as const;
+
+/** Ví dụ: "Nữ miền Bắc, tốc độ 1.00 lần". */
+export function voiceSummary({ voice, speech_rate }: VideoCustomization): string {
+  const label = VOICES.find((item) => item.id === voice)?.label ?? voice;
+  return `${label}, tốc độ ${speech_rate.toFixed(2)} lần`;
+}
+
+export function VoiceOptions({
   options,
   onChange,
 }: {
@@ -19,14 +32,15 @@ export function VideoOptions({
   const set = (patch: Partial<VideoCustomization>) => onChange({ ...options, ...patch });
 
   return (
-    <div className="grid gap-3 md:grid-cols-2">
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
       <div>
         <FieldLabel htmlFor="voice">Giọng đọc</FieldLabel>
         <Select id="voice" value={options.voice} onChange={(e) => set({ voice: e.target.value })}>
-          <option value="vi-female-1">Nữ miền Bắc</option>
-          <option value="vi-male-1">Nam trầm</option>
-          <option value="vi-female-2">Nữ miền Nam</option>
-          <option value="en-female-1">Tiếng Anh (Nữ)</option>
+          {VOICES.map((voice) => (
+            <option key={voice.id} value={voice.id}>
+              {voice.label}
+            </option>
+          ))}
         </Select>
       </div>
       <div>
@@ -41,9 +55,24 @@ export function VideoOptions({
           step={0.05}
           value={options.speech_rate}
           onChange={(e) => set({ speech_rate: Number(e.target.value) })}
-          className="w-full accent-[var(--ds-accent)]"
+          className="w-full accent-brand-text"
         />
       </div>
+    </div>
+  );
+}
+
+export function VideoOptions({
+  options,
+  onChange,
+}: {
+  options: VideoCustomization;
+  onChange: (options: VideoCustomization) => void;
+}) {
+  const set = (patch: Partial<VideoCustomization>) => onChange({ ...options, ...patch });
+
+  return (
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
       <div>
         <FieldLabel htmlFor="resolution">Độ nét</FieldLabel>
         <Select

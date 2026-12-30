@@ -95,11 +95,9 @@ export function CurriculumPicker({
   if (curricula?.length === 0 && !itemId) {
     return (
       <p className="text-sm text-fg-muted">
-        Chưa có chương trình nào được duyệt. Bạn cứ nhập tay, hoặc{" "}
         <Link href="/curricula" className="underline">
-          nạp chương trình dạy
-        </Link>{" "}
-        để lần sau chọn bài.
+          Nạp chương trình dạy
+        </Link>
       </p>
     );
   }
@@ -108,9 +106,7 @@ export function CurriculumPicker({
     <div className="space-y-3">
       <div className="grid gap-4 md:grid-cols-2">
         <div>
-          <FieldLabel htmlFor="curriculum" hint="Không bắt buộc">
-            Chương trình dạy
-          </FieldLabel>
+          <FieldLabel htmlFor="curriculum">Chương trình dạy</FieldLabel>
           <Select
             id="curriculum"
             value={curriculumId}

@@ -66,7 +66,7 @@ async def preview_narration(
     lecture: Lecture = Depends(get_owned_lecture),
     db: AsyncSession = Depends(get_db),
 ) -> NarrationPreviewResponse:
-    """Nghe thử lời đọc của một slide (0 credit trong hạn mức ngày)."""
+    """Nghe thử lời đọc của một slide hoặc một câu (0 credit trong hạn mức ngày)."""
     slide = find_slide(deck_of(lecture), body.slide_id)
     if not slide.narration_script:
         raise conflict("narration_not_ready", "Slide này chưa có lời đọc.", [slide.slide_id])
@@ -95,6 +95,8 @@ async def preview_narration(
         expected_cost=body.expected_cost,
         before_tts=partial(limit_ai_run, request),
         trial=trial_entry,
+        sentence=body.sentence,
+        reread=body.reread,
     )
     return NarrationPreviewResponse(slide_id=body.slide_id, audio_url=url)
 

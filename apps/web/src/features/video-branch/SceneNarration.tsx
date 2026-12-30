@@ -6,11 +6,16 @@ import type {
   NarrationPreviewTrial,
   NarrationSlide,
   Pronunciation,
+  SentenceAudio,
   SlideSpec,
 } from "@lecture/design-system";
 import { extractSelectedTerm } from "@/features/pronunciations/pronunciation-helpers";
-import { Alert, Badge, Button, FieldLabel, Textarea } from "@/ui";
+import { Alert, Badge, Button } from "@/ui";
 import { PronunciationInlinePanel } from "./PronunciationInlinePanel";
+import { SentenceList } from "./SentenceList";
+
+/** Còn từ chừng này lượt nghe thử miễn phí trở xuống thì mới nhắc. */
+const LOW_PREVIEWS = 5;
 
 export type SceneNarrationSlide = NarrationSlide & Pick<SlideSpec, "slide_number">;
 
@@ -20,8 +25,18 @@ export interface SceneNarrationProps {
   outdatedSlideIds: readonly string[];
   waitingSlideIds: readonly string[];
   symbolSlideIds: readonly string[];
+  /** Thời lượng cảnh, ví dụ "~0:07" khi mới là ước tính. */
+  durationText: string;
+  /** Các câu máy chủ đã lưu, kèm giọng nếu có. */
+  savedSentences: readonly SentenceAudio[];
+  playingText: string | null;
+  scenePlaying: boolean;
+  trialPlaying: boolean;
+  pendingText: string | null;
   previewsLeft: number;
   previewCost?: number;
+  /** Phí của nút Nghe cả cảnh; 0 khi mọi câu đã có giọng. */
+  scenePreviewCost?: number;
   dirty: boolean;
   saving: boolean;
   saveDisabled: boolean;
@@ -30,6 +45,9 @@ export interface SceneNarrationProps {
   confirmDisabled?: boolean;
   onChange: (slideId: string, narrationScript: string) => void;
   onPreview: (slideId: string) => void;
+  onPlaySentence: (sentence: SentenceAudio) => void;
+  onStop: () => void;
+  onReadSentence: (slideId: string, text: string, reread: boolean) => void;
   onRewrite: (slideId: string) => void;
   onConfirm: (slideId: string) => void;
   onSave: () => void;
@@ -48,8 +66,15 @@ export function SceneNarration({
   outdatedSlideIds,
   waitingSlideIds,
   symbolSlideIds,
+  durationText,
+  savedSentences,
+  playingText,
+  scenePlaying,
+  trialPlaying,
+  pendingText,
   previewsLeft,
   previewCost = 0,
+  scenePreviewCost = 0,
   dirty,
   saving,
   saveDisabled,
@@ -58,6 +83,9 @@ export function SceneNarration({
   confirmDisabled = false,
   onChange,
   onPreview,
+  onPlaySentence,
+  onStop,
+  onReadSentence,
   onRewrite,
   onConfirm,
   onSave,
@@ -79,21 +107,21 @@ export function SceneNarration({
   }, [slide.slide_id]);
 
   const openPronunciation = () => {
-    const el = textareaRef.current;
-    const start = el?.selectionStart ?? 0;
-    const end = el?.selectionEnd ?? 0;
-    setInitialTerm(extractSelectedTerm(slide.narration_script, start, end));
+    // Ô vừa sửa có thể đã mất khi các câu được chia lại.
+    const el = textareaRef.current?.isConnected ? textareaRef.current : null;
+    setInitialTerm(
+      el ? extractSelectedTerm(el.value, el.selectionStart, el.selectionEnd) : ""
+    );
     setPanelOpenKey((key) => key + 1);
     setPronunciationOpen(true);
   };
 
-  return (
-    <div className="space-y-3 rounded-xl border border-border bg-surface-elevated p-4">
-      <p className="text-xs text-fg-muted">
-        Còn {previewsLeft} lượt nghe thử miễn phí hôm nay
-        {previewCost > 0 && ` (vượt hạn mức thu ${previewCost} credit/lượt mới)`}.
-      </p>
+  const charCount = slide.narration_script.trim().length;
+  // Chỉ nhắc hạn mức khi sắp hết, lúc bình thường không cần chiếm chỗ.
+  const showPreviewsLeft = previewCost > 0 || previewsLeft <= LOW_PREVIEWS;
 
+  return (
+    <div className="space-y-2">
       {waitingSlides.length > 0 && (
         <Alert variant="warning">
           {waitingSlides.length} slide có lời đọc bạn từng sửa đang chờ bạn chọn (Slide{" "}
@@ -101,41 +129,33 @@ export function SceneNarration({
         </Alert>
       )}
 
-      <div className="space-y-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <FieldLabel htmlFor={`scene-narration-${slide.slide_id}`} className="mb-0">
-            Cảnh {slide.slide_number}: {slide.title || "Chưa có tiêu đề"}
-          </FieldLabel>
+      {/* Cả khung là một ô nhập: các câu ở trên, công cụ và nút nghe cả cảnh nằm ngay dưới. */}
+      <div className="rounded-2xl border border-border bg-surface shadow-sm transition-colors focus-within:border-brand-text">
+        <div className="flex flex-wrap items-center gap-2 px-4 pt-2 empty:hidden">
           {isOutdated && <Badge variant="warning">Lời đọc cần xem lại</Badge>}
           {hasSymbol && <Badge variant="warning">Lời đọc còn ký hiệu</Badge>}
         </div>
 
-        <Textarea
-          ref={textareaRef}
-          id={`scene-narration-${slide.slide_id}`}
-          data-scene-editing="true"
-          rows={4}
-          value={slide.narration_script}
-          onChange={(e) => onChange(slide.slide_id, e.target.value)}
-          placeholder="Nhập lời đọc cho cảnh này..."
+        <SentenceList
+          key={slide.slide_id}
+          slideId={slide.slide_id}
+          script={slide.narration_script}
+          saved={savedSentences}
+          playingText={playingText}
+          pendingText={pendingText}
+          readDisabled={previewDisabled}
+          previewCost={previewCost}
+          onChange={(script) => onChange(slide.slide_id, script)}
+          onPlay={onPlaySentence}
+          onStop={onStop}
+          onRead={(text, reread) => onReadSentence(slide.slide_id, text, reread)}
+          onFocusTextarea={(element) => {
+            textareaRef.current = element;
+          }}
         />
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            disabled={previewDisabled || !slide.narration_script.trim()}
-            onClick={() => onPreview(slide.slide_id)}
-          >
-            Nghe cảnh này{previewCost > 0 && ` (${previewCost} credit)`}
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={openPronunciation}
-          >
+        <div className="flex flex-wrap items-center gap-x-1 gap-y-2 px-2 pb-2">
+          <Button type="button" variant="ghost" size="sm" onClick={openPronunciation}>
             Cách đọc
           </Button>
           {(slide.narration_script || isOutdated) && (
@@ -150,50 +170,76 @@ export function SceneNarration({
             </Button>
           )}
           {isOutdated && (
-            <>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => textareaRef.current?.focus()}
-              >
-                Tự sửa
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={confirmDisabled}
-                onClick={() => onConfirm(slide.slide_id)}
-              >
-                Vẫn khớp
-              </Button>
-            </>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={confirmDisabled}
+              onClick={() => onConfirm(slide.slide_id)}
+            >
+              Vẫn khớp
+            </Button>
           )}
-          <Button
-            type="button"
-            size="sm"
-            loading={saving}
-            disabled={!dirty || saveDisabled}
-            onClick={onSave}
-          >
-            Lưu lời đọc
-          </Button>
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+            {charCount > 0 && (
+              <span className="text-xs tabular-nums text-fg-muted">
+                {charCount} ký tự · {durationText}
+              </span>
+            )}
+            {dirty && (
+              <Button
+                type="button"
+                size="sm"
+                loading={saving}
+                variant="secondary"
+                disabled={saveDisabled}
+                onClick={onSave}
+              >
+                Lưu lời đọc
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="strong"
+              size="sm"
+              disabled={!scenePlaying && (previewDisabled || charCount === 0)}
+              onClick={() => (scenePlaying ? onStop() : onPreview(slide.slide_id))}
+            >
+              <svg className="h-3 w-3" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
+                {scenePlaying ? (
+                  <path d="M2.5 1.5h2.5v9H2.5zM7 1.5h2.5v9H7z" />
+                ) : (
+                  <path d="M2.5 1.2v9.6a.5.5 0 0 0 .77.42l7.4-4.8a.5.5 0 0 0 0-.84l-7.4-4.8a.5.5 0 0 0-.77.42Z" />
+                )}
+              </svg>
+              {scenePlaying
+                ? "Dừng"
+                : `Nghe cả cảnh${scenePreviewCost > 0 ? ` (${scenePreviewCost} credit)` : ""}`}
+            </Button>
+          </div>
         </div>
-
-        {pronunciationOpen && (
-          <PronunciationInlinePanel
-            key={`${slide.slide_id}-${panelOpenKey}`}
-            initialTerm={initialTerm}
-            pronunciations={pronunciations}
-            previewCost={previewCost}
-            previewDisabled={previewDisabled || !slide.narration_script.trim()}
-            onPreview={(trial) => onPreviewTrial(slide.slide_id, trial)}
-            onSave={onSavePronunciation}
-            onClose={() => setPronunciationOpen(false)}
-          />
+        {showPreviewsLeft && (
+          <p className="px-4 pb-3 text-xs text-fg-muted">
+            Còn {previewsLeft} lượt nghe thử miễn phí hôm nay
+            {previewCost > 0 && ` (vượt hạn mức thu ${previewCost} credit/lượt mới)`}.
+          </p>
         )}
       </div>
+
+      {pronunciationOpen && (
+        <PronunciationInlinePanel
+          key={`${slide.slide_id}-${panelOpenKey}`}
+          initialTerm={initialTerm}
+          pronunciations={pronunciations}
+          previewCost={previewCost}
+          previewDisabled={previewDisabled || !slide.narration_script.trim()}
+          playing={trialPlaying}
+          onStop={onStop}
+          onPreview={(trial) => onPreviewTrial(slide.slide_id, trial)}
+          onSave={onSavePronunciation}
+          onClose={() => setPronunciationOpen(false)}
+        />
+      )}
     </div>
   );
 }

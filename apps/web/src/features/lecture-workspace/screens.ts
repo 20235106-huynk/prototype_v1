@@ -1,7 +1,7 @@
-/** Quy tắc định tuyến và mở khóa cho ba màn hình của một bài giảng. */
+/** Quy tắc định tuyến và mở khóa cho bốn màn hình của một bài giảng. */
 import type { Lecture } from "@lecture/design-system";
 
-export type Screen = "materials" | "slides" | "video";
+export type Screen = "materials" | "slides" | "narration" | "video";
 
 export interface ScreenTab {
   id: Screen;
@@ -21,10 +21,11 @@ export const DEFAULT_CONTAINER_CLASS = "max-w-6xl";
 export const SCREENS: readonly ScreenTab[] = [
   { id: "materials", label: "1. Tài liệu" },
   { id: "slides", label: "2. Slide" },
-  { id: "video", label: "3. Video" },
+  { id: "narration", label: "3. Lời đọc" },
+  { id: "video", label: "4. Video" },
 ];
 
-const SCREEN_PATH_RE = /^\/lectures\/[^/]+\/(materials|slides|video)$/;
+const SCREEN_PATH_RE = /^\/lectures\/[^/]+\/(materials|slides|narration|video)$/;
 
 export function screenPath(lectureId: string, screen: Screen): string {
   return `/lectures/${encodeURIComponent(lectureId)}/${screen}`;
@@ -36,11 +37,16 @@ export function screenFromPathname(pathname: string): Screen | null {
   return match ? (match[1] as Screen) : null;
 }
 
-/** Chọn lớp độ rộng khung trang: mở rộng 1440px cho màn soạn slide và video. */
+/** Trang của một bài đã có. Ở đó LectureWorkspace tự vẽ thanh trên cùng và lề trang. */
+export function isLecturePath(pathname: string | null | undefined): boolean {
+  return /^\/lectures\/(?!new(?:\/|$))[^/]+/.test(pathname ?? "");
+}
+
+/** Chọn lớp độ rộng khung trang: mở rộng 1440px cho màn soạn slide, lời đọc và video. */
 export function containerWidthClass(pathname: string | null | undefined): string {
   if (!pathname) return DEFAULT_CONTAINER_CLASS;
   const screen = screenFromPathname(pathname);
-  return screen === "slides" || screen === "video"
+  return screen === "slides" || screen === "narration" || screen === "video"
     ? WIDE_CONTAINER_CLASS
     : DEFAULT_CONTAINER_CLASS;
 }

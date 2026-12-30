@@ -158,6 +158,7 @@ async def restore_slide(db: AsyncSession, lecture_id: UUID, slide_id: str) -> Le
     restored.slide_id, restored.slide_number = current.slide_id, current.slide_number
     restored.pause_after_sec = current.pause_after_sec
     restored.hidden_from_video = current.hidden_from_video
+    restored.voice_takes = current.voice_takes  # có đủ các lần đọc lại của bản trước
     restored.previous_slide = current.model_dump(mode="json", exclude={"previous_slide"})
     deck.slides = [restored if s.slide_id == slide_id else s for s in deck.slides]
     return await _commit_deck(db, lecture, deck)

@@ -53,10 +53,6 @@ export function CurriculumTable({
 
   return (
     <div className="space-y-2">
-      <p className="text-xs text-fg-muted">
-        Ô viền vàng là ô còn trống: AI không tìm thấy trong file, hoặc bạn chưa nhập. Yêu cầu cần
-        đạt: mỗi dòng một ý.
-      </p>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <caption className="sr-only">Các bài trong chương trình</caption>
@@ -123,6 +119,7 @@ const TableRow = memo(function TableRow({
             {field === "objectives" ? (
               <Textarea
                 {...cell}
+                placeholder={empty ? "Trống, mỗi dòng một ý" : undefined}
                 rows={2}
                 onChange={(e) => onCell(row.key, field, e.target.value)}
               />

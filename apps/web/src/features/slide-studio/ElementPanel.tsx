@@ -1,26 +1,20 @@
 "use client";
 
-/** Khung sửa các khối chuyên môn trên slide, dựng từ bảng mô tả ELEMENT_FORMS. */
+/** Phần chỉnh của một khối chuyên môn đang chọn trên slide. */
 import React, { useEffect, useId, useRef, useState } from "react";
 import {
   SLIDE_ELEMENT_META,
   type FlowDiagramElement,
   type MiniQuizElement,
   type SlideElement,
-  type SlideElementGroup,
-  type SlideElementType,
-  type SlideLayout,
 } from "@lecture/design-system";
-import { Button, CheckboxField, FieldLabel, Select } from "@/ui";
+import { Button, CheckboxField } from "@/ui";
 import {
   addItem,
   ELEMENT_FORMS,
   elementProblems,
   formatHighlightLines,
-  HIDDEN_ELEMENT_LAYOUTS,
   itemTitle,
-  MAX_SLIDE_ELEMENTS,
-  newElement,
   parseHighlightLines,
   removeItem,
   setField,
@@ -34,36 +28,14 @@ import {
   TextField,
 } from "./figure-fields/FieldControl";
 
-const GROUP_ORDER: readonly SlideElementGroup[] = [
-  "stem_math_physics",
-  "computer_science",
-  "humanities_business",
-  "languages",
-  "general",
-];
+export interface ElementPanelProps {
+  elements: readonly SlideElement[];
+  index: number;
+  onChange: (next: SlideElement) => void;
+  onRemove: () => void;
+}
 
-const GROUP_LABELS: Record<SlideElementGroup, string> = {
-  stem_math_physics: "Toán – Lý – Hóa – Kỹ thuật",
-  computer_science: "CNTT & Lập trình",
-  humanities_business: "Kinh tế – Xã hội – Ngữ văn – Lịch sử",
-  languages: "Ngoại ngữ",
-  general: "Sư phạm dùng chung",
-};
-
-const GROUPED_TYPES = GROUP_ORDER.map((group) => ({
-  group,
-  label: GROUP_LABELS[group],
-  items: (
-    Object.entries(SLIDE_ELEMENT_META) as [
-      SlideElementType,
-      (typeof SLIDE_ELEMENT_META)[SlideElementType],
-    ][]
-  )
-    .filter(([, meta]) => meta.group === group)
-    .map(([type, meta]) => ({ type, label: meta.label })),
-}));
-
-function HighlightLinesField({
+export function HighlightLinesField({
   label,
   placeholder,
   lines,
@@ -110,7 +82,7 @@ function HighlightLinesField({
   );
 }
 
-function ElementFieldControl({
+export function ElementFieldControl({
   element,
   field,
   label,
@@ -243,7 +215,7 @@ function ElementFieldControl({
   );
 }
 
-function ElementListSection({
+export function ElementListSection({
   element,
   list,
   errors,
@@ -359,151 +331,63 @@ function ElementListSection({
   );
 }
 
-function ElementCard({
-  element,
-  errors,
+export function ElementPanel({
+  elements,
+  index,
   onChange,
   onRemove,
-}: {
-  element: SlideElement;
-  errors: ReadonlyMap<string, string>;
-  onChange: (next: SlideElement) => void;
-  onRemove: () => void;
-}) {
-  const [open, setOpen] = useState(true);
+}: ElementPanelProps): React.JSX.Element | null {
+  const element = elements[index];
+  if (!element) return null;
+
+  const errors = new Map<string, string>();
+  for (const problem of elementProblems(elements)) {
+    if (problem.index === index && !errors.has(problem.path)) {
+      errors.set(problem.path, problem.message);
+    }
+  }
+
   const meta = SLIDE_ELEMENT_META[element.type];
   const form = ELEMENT_FORMS[element.type];
   const record = element as unknown as Record<string, unknown>;
 
   return (
-    <fieldset className="space-y-3 rounded-xl border border-border bg-canvas p-3">
-      <legend className="px-1 text-xs font-semibold text-fg">{meta.label}</legend>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-[11px] text-fg-muted">
-          {!open && errors.size > 0 ? (
-            <span className="text-danger">Có ô cần sửa</span>
-          ) : (
-            meta.description
-          )}
-        </span>
-        <div className="flex shrink-0 items-center gap-1">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            aria-expanded={open}
-            onClick={() => setOpen((prev) => !prev)}
-          >
-            {open ? "Thu gọn" : "Mở rộng"}
-          </Button>
-          <Button type="button" variant="ghost" size="sm" onClick={onRemove}>
-            Xóa khối
-          </Button>
-        </div>
-      </div>
-
-      {open && (
-        <div className="space-y-3">
-          {form.fields.map((field) => (
-            <ElementFieldControl
-              key={field.path}
-              element={element}
-              field={field}
-              label={field.label}
-              value={record[field.path]}
-              error={errors.get(field.path)}
-              onChange={(val) => onChange(setField(element, field.path, val))}
-            />
-          ))}
-          {form.lists.map((list) => (
-            <ElementListSection
-              key={list.path}
-              element={element}
-              list={list}
-              errors={errors}
-              onChange={onChange}
-            />
-          ))}
-        </div>
-      )}
-    </fieldset>
-  );
-}
-
-export function ElementsEditor({
-  layout,
-  elements,
-  onChange,
-}: {
-  layout: SlideLayout;
-  elements: SlideElement[];
-  onChange: (next: SlideElement[]) => void;
-}) {
-  const addId = useId();
-  const atLimit = elements.length >= MAX_SLIDE_ELEMENTS;
-  const hiddenByLayout = elements.length > 0 && HIDDEN_ELEMENT_LAYOUTS.has(layout);
-
-  const errorsByIndex = new Map<number, Map<string, string>>();
-  for (const problem of elementProblems(elements)) {
-    let map = errorsByIndex.get(problem.index);
-    if (!map) {
-      map = new Map<string, string>();
-      errorsByIndex.set(problem.index, map);
-    }
-    if (!map.has(problem.path)) {
-      map.set(problem.path, problem.message);
-    }
-  }
-
-  return (
     <div className="space-y-3">
-      <div>
-        <FieldLabel
-          htmlFor={addId}
-          hint={atLimit ? `Đã đủ ${MAX_SLIDE_ELEMENTS} khối` : `${elements.length}/${MAX_SLIDE_ELEMENTS}`}
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-sm font-semibold text-fg">{meta.label}</span>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="text-danger!"
+          onClick={onRemove}
         >
-          Thêm khối
-        </FieldLabel>
-        <Select
-          id={addId}
-          value=""
-          disabled={atLimit}
-          onChange={(e) => {
-            const type = e.target.value as SlideElementType | "";
-            if (!type) return;
-            onChange([...elements, newElement(type)]);
-          }}
-        >
-          <option value="">Chọn khối để thêm…</option>
-          {GROUPED_TYPES.map((group) => (
-            <optgroup key={group.group} label={group.label}>
-              {group.items.map((item) => (
-                <option key={item.type} value={item.type}>
-                  {item.label}
-                </option>
-              ))}
-            </optgroup>
-          ))}
-        </Select>
+          Xóa khối
+        </Button>
       </div>
 
-      {hiddenByLayout && (
-        <p className="text-xs text-warning">
-          Bố cục này không hiện khối. Đổi bố cục để khối hiện lên slide.
-        </p>
-      )}
-
-      {elements.map((element, idx) => (
-        <ElementCard
-          key={`${idx}-${element.type}`}
-          element={element}
-          errors={errorsByIndex.get(idx) ?? new Map<string, string>()}
-          onChange={(next) =>
-            onChange(elements.map((el, i) => (i === idx ? next : el)))
-          }
-          onRemove={() => onChange(elements.filter((_, i) => i !== idx))}
-        />
-      ))}
+      <div className="space-y-3">
+        {form.fields.map((field) => (
+          <ElementFieldControl
+            key={field.path}
+            element={element}
+            field={field}
+            label={field.label}
+            value={record[field.path]}
+            error={errors.get(field.path)}
+            onChange={(val) => onChange(setField(element, field.path, val))}
+          />
+        ))}
+        {form.lists.map((list) => (
+          <ElementListSection
+            key={list.path}
+            element={element}
+            list={list}
+            errors={errors}
+            onChange={onChange}
+          />
+        ))}
+      </div>
     </div>
   );
 }

@@ -82,8 +82,7 @@ export function MaterialPicker({
           <legend className="sr-only">Tài liệu đã tải lên</legend>
           {materials.length >= LIST_LIMIT && (
             <p className="text-sm text-fg-secondary">
-              Danh sách chỉ hiện {LIST_LIMIT} tài liệu mới nhất. Không thấy tài liệu cần dùng thì
-              bạn tải lại file.
+              Chỉ hiện {LIST_LIMIT} tài liệu mới nhất.
             </p>
           )}
           <div className="max-h-80 space-y-2 overflow-y-auto p-1">
@@ -92,7 +91,7 @@ export function MaterialPicker({
                 key={item.id}
                 className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 ${
                   item.id === selected?.id
-                    ? "border-brand bg-brand-subtle"
+                    ? "border-brand-text bg-brand-subtle"
                     : "border-border bg-surface"
                 }`}
               >
@@ -102,7 +101,7 @@ export function MaterialPicker({
                   checked={item.id === selected?.id}
                   onChange={() => onChoose(item)}
                   onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
-                  className="mt-1 h-5 w-5 shrink-0 accent-[var(--ds-brand)]"
+                  className="mt-1 h-5 w-5 shrink-0 accent-brand-text"
                 />
                 <span className="min-w-0">
                   <span className="block break-words text-base font-medium text-fg">

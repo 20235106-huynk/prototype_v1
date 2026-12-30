@@ -21,6 +21,7 @@ KEPT_FIELDS = (
     "figure",
     "audio_key",
     "audio_hash",
+    "voice_takes",
     "narration_script",
     "narration_source_hash",
     "narration_edited",

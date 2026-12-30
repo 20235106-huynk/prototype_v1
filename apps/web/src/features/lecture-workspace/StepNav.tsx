@@ -1,7 +1,6 @@
-/** Ba màn hình của một bài giảng. Màn hình chưa mở được thì khóa và ghi rõ lý do. */
+/** Bốn màn hình của một bài giảng. Màn hình chưa mở được thì khóa và ghi rõ lý do. */
 import React from "react";
 import type { Lecture } from "@lecture/design-system";
-import { Button } from "@/ui";
 import { SCREENS, screenAccess, type Screen } from "./screens";
 
 export function StepNav({
@@ -13,28 +12,35 @@ export function StepNav({
   current: Screen | null;
   onSelect: (screen: Screen) => void;
 }) {
+  const locked = SCREENS.map((tab) => screenAccess(lecture, tab.id)).find((a) => !a.allowed);
+
   return (
-    <nav className="flex flex-wrap items-start gap-2">
-      {SCREENS.map((tab) => {
-        const access = screenAccess(lecture, tab.id);
-        const active = tab.id === current;
-        return (
-          <div key={tab.id} className="space-y-1">
-            <Button
+    <nav aria-label="Các màn hình của bài" className="flex flex-wrap items-center gap-2">
+      <div className="flex w-full gap-0.5 rounded-xl sm:gap-1 bg-surface-muted p-1 sm:w-auto">
+        {SCREENS.map((tab) => {
+          const active = tab.id === current;
+          const [number, name] = tab.label.split(/ (.*)/);
+          return (
+            <button
+              key={tab.id}
               type="button"
-              variant={active ? "primary" : "secondary"}
               aria-current={active ? "page" : undefined}
-              disabled={!access.allowed}
+              disabled={!screenAccess(lecture, tab.id).allowed}
               onClick={() => onSelect(tab.id)}
+              className={`flex-1 cursor-pointer whitespace-nowrap rounded-lg font-medium px-1 py-1.5 text-[13px] max-[380px]:text-xs sm:flex-none sm:px-3 sm:text-sm xl:px-4 disabled:cursor-not-allowed disabled:opacity-50 ${
+                active
+                  ? "bg-surface text-fg shadow-sm"
+                  : "text-fg-muted enabled:hover:text-fg"
+              }`}
             >
-              {tab.label}
-            </Button>
-            {!access.allowed && access.reason && (
-              <p className="text-xs text-fg-muted">{access.reason}</p>
-            )}
-          </div>
-        );
-      })}
+              {/* Màn hình hẹp không đủ chỗ cho số thứ tự. */}
+              <span className="hidden sm:inline">{number} </span>
+              {name}
+            </button>
+          );
+        })}
+      </div>
+      {locked?.reason && <p className="text-xs text-fg-muted">{locked.reason}</p>}
     </nav>
   );
 }

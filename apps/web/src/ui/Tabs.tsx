@@ -21,7 +21,7 @@ export function Tabs<T extends string>({
   return (
     <div
       role="tablist"
-      className={`inline-flex flex-wrap gap-1 rounded-xl border border-border bg-canvas-subtle p-1 ${className}`}
+      className={`inline-flex flex-wrap gap-1 rounded-xl bg-surface-muted p-1 ${className}`}
     >
       {options.map((opt) => {
         const active = opt.id === value;

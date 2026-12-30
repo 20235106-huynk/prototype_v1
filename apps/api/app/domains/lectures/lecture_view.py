@@ -88,6 +88,7 @@ async def to_lecture_detail(
             job_id=video_run.id,
             video_url=await get_private_storage().get_signed_url(video_run.video_key),
             created_at=video_run.created_at,
+            chapters=video_run.video_chapters or [],
         )
 
     missing_inputs: list[str] = []

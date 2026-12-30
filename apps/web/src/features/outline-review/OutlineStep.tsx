@@ -11,15 +11,12 @@ import { useAuth } from "@/lib/auth";
 import { useAction } from "@/lib/use-action";
 import { Alert, Button, Card, CardContent } from "@/ui";
 import { dropMissingSources } from "./describe-sources";
-import { newSection, OutlineReview } from "./OutlineReview";
+import { OutlineReview } from "./OutlineReview";
 import type { OutlineDraft } from "./use-outline-draft";
 
-/** Cho giáo viên biết trước lần đề xuất này có mất credit không. */
-function quotaNote(estimate: LectureEstimate | null): string {
-  if (!estimate) return "";
-  const left = estimate.daily_free_remaining.outline_runs;
-  if (left > 0) return ` (còn ${left} lượt miễn phí hôm nay)`;
-  return ` (${estimate.outline_cost} credit)`;
+/** Phí của lần đề xuất này; còn lượt miễn phí thì để trống. */
+function costNote(estimate: LectureEstimate | null): string {
+  return estimate && estimate.outline_cost > 0 ? ` (${estimate.outline_cost} credit)` : "";
 }
 
 export function OutlineStep({
@@ -69,15 +66,6 @@ export function OutlineStep({
       refreshUser();
       await state.reload();
     });
-
-  const startManualOutline = () =>
-    draft.change([
-      {
-        ...newSection(Math.min(lecture.duration_minutes, 10)),
-        title: "Phần 1: Mở đầu",
-        activity: "opening",
-      },
-    ]);
 
   const approve = () => {
     const warning = "Cả bộ slide hiện tại sẽ được thay và tính phí lại. Bạn đồng ý?";
@@ -130,14 +118,11 @@ export function OutlineStep({
         <Card>
           <CardContent className="space-y-3">
             <p className="text-sm">
-              Chưa có dàn ý. Đề xuất dàn ý miễn phí trong hạn mức ngày; tự viết dàn ý luôn miễn phí.
+              Bài chưa có dàn ý.
             </p>
             <div className="flex flex-wrap gap-2">
               <Button type="button" loading={busy} disabled={aiBusy} onClick={propose}>
-                Đề xuất dàn ý{quotaNote(state.estimate)}
-              </Button>
-              <Button type="button" variant="secondary" disabled={busy} onClick={startManualOutline}>
-                Tự viết dàn ý
+                Đề xuất dàn ý{costNote(state.estimate)}
               </Button>
             </div>
           </CardContent>
@@ -153,16 +138,18 @@ export function OutlineStep({
             onApprove={approve}
           />
           <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={draft.conflicted || sections.some((section) => !section.title.trim())}
-              onClick={() => run(save)}
-            >
-              Lưu dàn ý
-            </Button>
+            {draft.edited && (
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={draft.conflicted || sections.some((section) => !section.title.trim())}
+                onClick={() => run(save)}
+              >
+                Lưu dàn ý
+              </Button>
+            )}
             <Button type="button" variant="ghost" disabled={aiBusy} onClick={propose}>
-              Đề xuất lại{quotaNote(state.estimate)}
+              Đề xuất lại{costNote(state.estimate)}
             </Button>
             {draft.edited && (
               <Button type="button" variant="ghost" onClick={draft.discard}>

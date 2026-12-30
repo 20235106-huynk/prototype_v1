@@ -38,42 +38,42 @@ export const SLIDE_LAYOUT_META: Record<
   { label: string; badge: string; description: string }
 > = {
   title: {
-    label: "Mở đầu (Title)",
+    label: "Mở đầu",
     badge: "Bìa",
     description: "Slide tiêu đề mở đầu chương hoặc bài giảng",
   },
   bullets: {
-    label: "Ý chính (Bullets)",
+    label: "Ý chính",
     badge: "Lý thuyết",
     description: "Trình bày danh sách luận điểm cốt lõi",
   },
   two_column: {
-    label: "Hai cột (Two Column)",
+    label: "Hai cột",
     badge: "So sánh",
     description: "Đối chiếu lý thuyết - thực hành hoặc ưu - nhược điểm",
   },
   image_split: {
-    label: "Chữ + Ảnh AI (Split)",
+    label: "Chữ và hình",
     badge: "Trực quan",
     description: "Luận điểm bên trái kết hợp sơ đồ/hình ảnh AI bên phải",
   },
   visual_focus: {
-    label: "Trọng tâm Hình ảnh",
+    label: "Hình lớn",
     badge: "Sơ đồ",
     description: "Tập trung giải thích sơ đồ hoặc hình minh họa lớn",
   },
   formula_walkthrough: {
-    label: "Công thức Toán/STEM",
+    label: "Công thức",
     badge: "KaTeX",
     description: "Trình bày định lý/phương trình LaTeX kèm giải nghĩa",
   },
   code_walkthrough: {
-    label: "Phân tích Mã nguồn",
+    label: "Mã nguồn",
     badge: "Code",
     description: "Hiển thị khối mã nguồn kèm phân tích từng bước",
   },
   summary: {
-    label: "Tổng kết & Ôn tập",
+    label: "Tổng kết",
     badge: "Chốt bài",
     description: "Hệ thống hóa chuẩn đầu ra và câu hỏi tự kiểm tra",
   },

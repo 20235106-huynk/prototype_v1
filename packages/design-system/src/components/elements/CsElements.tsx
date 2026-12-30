@@ -5,6 +5,7 @@ import type {
   FlowDiagramElement,
   IoTraceElement,
 } from "../../types/elements";
+import { SlideText } from "../slide-text";
 import type { ElementRenderContext } from "./StemElements";
 import { HorizontalArrow, VerticalArrow } from "./arrows";
 import {
@@ -78,7 +79,7 @@ export function CodeSpotlight({
                 overflowWrap: "anywhere",
               }}
             >
-              {element.filename}
+              <SlideText path="filename" value={element.filename} />
             </span>
           )}
         </div>
@@ -112,53 +113,55 @@ export function CodeSpotlight({
           color: "#e2e8f0",
         }}
       >
-        {lines.map((line, idx) => {
-          const lineNo = idx + 1;
-          const isHighlighted = highlights.has(lineNo);
-          const isDimmed = hasHighlights && !isHighlighted;
-          return (
-            <div
-              key={lineNo}
-              data-line={lineNo}
-              data-dim={isDimmed ? "true" : undefined}
-              style={{
-                display: "flex",
-                alignItems: "flex-start",
-                gap: bodyPx(s.gutterGap),
-                padding: `${bodyPx(s.linePadY)}px ${bodyPx(s.linePadX)}px`,
-                borderLeft: `${Math.max(2, bodyPx(s.highlightBorder))}px solid ${
-                  isHighlighted ? "#38bdf8" : "transparent"
-                }`,
-                backgroundColor: isHighlighted ? "rgba(56, 189, 248, 0.14)" : "transparent",
-                borderRadius: bodyPx(6),
-                opacity: isDimmed ? 0.56 : 1,
-              }}
-            >
-              <span
+        <SlideText path="code" value={element.code} kind="multiline">
+          {lines.map((line, idx) => {
+            const lineNo = idx + 1;
+            const isHighlighted = highlights.has(lineNo);
+            const isDimmed = hasHighlights && !isHighlighted;
+            return (
+              <div
+                key={lineNo}
+                data-line={lineNo}
+                data-dim={isDimmed ? "true" : undefined}
                 style={{
-                  width: bodyPx(gutterW),
-                  flexShrink: 0,
-                  textAlign: "right",
-                  color: isHighlighted ? "#e2e8f0" : "#94a3b8",
-                  userSelect: "none",
+                  display: "flex",
+                  alignItems: "flex-start",
+                  gap: bodyPx(s.gutterGap),
+                  padding: `${bodyPx(s.linePadY)}px ${bodyPx(s.linePadX)}px`,
+                  borderLeft: `${Math.max(2, bodyPx(s.highlightBorder))}px solid ${
+                    isHighlighted ? "#38bdf8" : "transparent"
+                  }`,
+                  backgroundColor: isHighlighted ? "rgba(56, 189, 248, 0.14)" : "transparent",
+                  borderRadius: bodyPx(6),
+                  opacity: isDimmed ? 0.56 : 1,
                 }}
               >
-                {lineNo}
-              </span>
-              <span
-                style={{
-                  flex: 1,
-                  minWidth: 0,
-                  whiteSpace: "pre-wrap",
-                  overflowWrap: "anywhere",
-                  tabSize: 4,
-                }}
-              >
-                {line || " "}
-              </span>
-            </div>
-          );
-        })}
+                <span
+                  style={{
+                    width: bodyPx(gutterW),
+                    flexShrink: 0,
+                    textAlign: "right",
+                    color: isHighlighted ? "#e2e8f0" : "#94a3b8",
+                    userSelect: "none",
+                  }}
+                >
+                  {lineNo}
+                </span>
+                <span
+                  style={{
+                    flex: 1,
+                    minWidth: 0,
+                    whiteSpace: "pre-wrap",
+                    overflowWrap: "anywhere",
+                    tabSize: 4,
+                  }}
+                >
+                  {line || " "}
+                </span>
+              </div>
+            );
+          })}
+        </SlideText>
       </div>
 
       {/* Chú thích cuối khối code */}
@@ -174,7 +177,7 @@ export function CodeSpotlight({
             overflowWrap: "anywhere",
           }}
         >
-          {element.caption}
+          <SlideText path="caption" value={element.caption} />
         </div>
       )}
     </div>
@@ -196,7 +199,8 @@ export function IoTrace({
   const inputLabel = element.input_label?.trim() || "Đầu vào";
   const outputLabel = element.output_label?.trim() || "Đầu ra";
 
-  const renderPanel = (label: string, raw: string, accentColor: string) => {
+  const renderPanel = (side: "input" | "output", label: string, accentColor: string) => {
+    const raw = element[side];
     const isEmpty = !raw.trim();
     return (
       <div
@@ -220,7 +224,9 @@ export function IoTrace({
             color: accentColor,
           }}
         >
-          {label}
+          <SlideText path={`${side}_label`} value={element[`${side}_label`]}>
+            {label}
+          </SlideText>
         </div>
         <div
           style={{
@@ -234,7 +240,9 @@ export function IoTrace({
             tabSize: 4,
           }}
         >
-          {isEmpty ? "(trống)" : raw}
+          <SlideText path={side} value={raw} kind="multiline">
+            {isEmpty ? "(trống)" : raw}
+          </SlideText>
         </div>
       </div>
     );
@@ -266,17 +274,17 @@ export function IoTrace({
             color: theme.primary_color,
           }}
         >
-          {element.title}
+          <SlideText path="title" value={element.title} />
         </div>
       )}
 
       {isVertical ? (
         <div style={{ display: "flex", flexDirection: "column", gap: bodyPx(s.panelGap) }}>
-          {renderPanel(inputLabel, element.input, theme.primary_color)}
+          {renderPanel("input", inputLabel, theme.primary_color)}
           <div style={{ display: "flex", justifyContent: "center" }}>
             <VerticalArrow color={theme.accent_color} height={bodyPx(s.arrowVerticalHeight)} />
           </div>
-          {renderPanel(outputLabel, element.output, theme.accent_color)}
+          {renderPanel("output", outputLabel, theme.accent_color)}
         </div>
       ) : (
         <div
@@ -287,11 +295,11 @@ export function IoTrace({
             alignItems: "stretch",
           }}
         >
-          {renderPanel(inputLabel, element.input, theme.primary_color)}
+          {renderPanel("input", inputLabel, theme.primary_color)}
           <div style={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
             <HorizontalArrow color={theme.accent_color} height={bodyPx(24)} />
           </div>
-          {renderPanel(outputLabel, element.output, theme.accent_color)}
+          {renderPanel("output", outputLabel, theme.accent_color)}
         </div>
       )}
 
@@ -303,7 +311,7 @@ export function IoTrace({
             color: theme.muted_text_color,
           }}
         >
-          {element.note}
+          <SlideText path="note" value={element.note} />
         </div>
       )}
     </div>
@@ -324,7 +332,7 @@ export function FlowDiagram({
   const { adjacent, extra } = classifyFlowEdges(element.nodes, element.edges);
   const connW = flowConnectorWidth(element.nodes.length);
 
-  const renderNode = (node: FlowDiagramElement["nodes"][number]) => (
+  const renderNode = (node: FlowDiagramElement["nodes"][number], idx: number) => (
     <div
       key={node.id}
       data-node={node.id}
@@ -352,7 +360,7 @@ export function FlowDiagram({
           overflowWrap: "anywhere",
         }}
       >
-        {node.label}
+        <SlideText path={`nodes.${idx}.label`} value={node.label} />
       </div>
       {node.sublabel?.trim() && (
         <div
@@ -363,7 +371,7 @@ export function FlowDiagram({
             overflowWrap: "anywhere",
           }}
         >
-          {node.sublabel}
+          <SlideText path={`nodes.${idx}.sublabel`} value={node.sublabel} />
         </div>
       )}
     </div>
@@ -402,7 +410,7 @@ export function FlowDiagram({
             color: theme.primary_color,
           }}
         >
-          {element.title}
+          <SlideText path="title" value={element.title} />
         </div>
       )}
 
@@ -419,7 +427,7 @@ export function FlowDiagram({
             const edge = idx < adjacent.length ? adjacent[idx] : null;
             return (
               <React.Fragment key={node.id}>
-                {renderNode(node)}
+                {renderNode(node, idx)}
                 {idx < element.nodes.length - 1 && (
                   <div
                     style={{
@@ -445,7 +453,7 @@ export function FlowDiagram({
                               overflowWrap: "anywhere",
                             }}
                           >
-                            {edge.label}
+                            <SlideText path={`edges.${element.edges!.indexOf(edge)}.label`} value={edge.label} />
                           </span>
                         )}
                         <HorizontalArrow
@@ -467,7 +475,7 @@ export function FlowDiagram({
             const edge = idx < adjacent.length ? adjacent[idx] : null;
             return (
               <React.Fragment key={node.id}>
-                {renderNode(node)}
+                {renderNode(node, idx)}
                 {idx < element.nodes.length - 1 &&
                   (edge ? (
                     <div
@@ -494,7 +502,7 @@ export function FlowDiagram({
                             overflowWrap: "anywhere",
                           }}
                         >
-                          {edge.label}
+                          <SlideText path={`edges.${element.edges!.indexOf(edge)}.label`} value={edge.label} />
                         </span>
                       )}
                     </div>
@@ -552,7 +560,11 @@ export function ComplexityChips({
   const hasTradeoffs = element.tradeoffs.length > 0;
   const twoCols = !isNarrow && hasPros && hasTradeoffs;
 
-  const renderChip = (label: string, value: string, accentColor: string) => (
+  const renderChip = (
+    label: string,
+    field: "time_complexity" | "space_complexity",
+    accentColor: string
+  ) => (
     <div
       style={{
         boxSizing: "border-box",
@@ -587,12 +599,17 @@ export function ComplexityChips({
           overflowWrap: "anywhere",
         }}
       >
-        {value}
+        <SlideText path={field} value={element[field]} />
       </div>
     </div>
   );
 
-  const renderColumn = (title: string, items: string[], accentColor: string, marker: string) => (
+  const renderColumn = (
+    title: string,
+    field: "pros" | "tradeoffs",
+    accentColor: string,
+    marker: string
+  ) => (
     <div
       style={{
         boxSizing: "border-box",
@@ -617,7 +634,7 @@ export function ComplexityChips({
         {title}
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: bodyPx(s.itemRowGap) }}>
-        {items.map((item, idx) => (
+        {element[field].map((item, idx) => (
           <div
             key={idx}
             style={{
@@ -639,7 +656,9 @@ export function ComplexityChips({
             >
               {marker}
             </span>
-            <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>{item}</span>
+            <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
+              <SlideText path={`${field}.${idx}`} value={item} />
+            </span>
           </div>
         ))}
       </div>
@@ -670,8 +689,8 @@ export function ComplexityChips({
           gap: bodyPx(s.chipGap),
         }}
       >
-        {renderChip("Thời gian", element.time_complexity, theme.primary_color)}
-        {renderChip("Bộ nhớ", element.space_complexity, theme.accent_color)}
+        {renderChip("Thời gian", "time_complexity", theme.primary_color)}
+        {renderChip("Bộ nhớ", "space_complexity", theme.accent_color)}
       </div>
 
       {(hasPros || hasTradeoffs) && (
@@ -682,8 +701,8 @@ export function ComplexityChips({
             gap: bodyPx(s.colGap),
           }}
         >
-          {hasPros && renderColumn("Ưu điểm", element.pros, theme.primary_color, "✓")}
-          {hasTradeoffs && renderColumn("Đánh đổi", element.tradeoffs, theme.warning_color, "–")}
+          {hasPros && renderColumn("Ưu điểm", "pros", theme.primary_color, "✓")}
+          {hasTradeoffs && renderColumn("Đánh đổi", "tradeoffs", theme.warning_color, "–")}
         </div>
       )}
     </div>

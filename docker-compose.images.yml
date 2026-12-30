@@ -1,0 +1,12 @@
+# Chạy thử trên máy bằng image GitHub Actions đã dựng, không build và không gắn mã nguồn:
+#   make up-images IMAGE_TAG=<mã commit đầy đủ>   (bỏ IMAGE_TAG thì dùng bản mới nhất của main)
+services:
+  api:
+    volumes: !reset []
+    command: >
+      sh -c "uv run alembic upgrade head &&
+             uv run python -m app.cli seed-admin &&
+             uv run uvicorn app.main:app --host 0.0.0.0 --port 8000"
+
+  worker:
+    volumes: !reset []

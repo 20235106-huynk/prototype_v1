@@ -182,9 +182,6 @@ export function FigureEditor({
         </div>
       )}
 
-      <p className="text-xs text-fg-muted">
-        Vẽ lại miễn phí và được lưu ngay. Lời đọc của slide này sẽ cần xem lại.
-      </p>
     </div>
   );
 }

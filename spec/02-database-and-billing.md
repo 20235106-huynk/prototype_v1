@@ -260,14 +260,14 @@ Logic tính phí nằm tại [domains/credits/service.py](../apps/api/app/domain
 
 1. **Khi chuẩn bị và soạn bài**:
    - Tải học liệu (kể cả gộp nhiều ảnh chụp trang sách): **0 credit**.
-   - AI tách bảng chương trình dạy và AI đề xuất dàn ý (`outline`): **0 credit** trong hạn mức miễn phí mỗi ngày của tài khoản (`user_id`, cách đếm lượt ở cuối mục này); vượt hạn mức ngày vẫn chạy tiếp được với **1 credit/lần** (`COST_OVER_QUOTA_RUN`). Tự viết dàn ý tay luôn miễn phí không giới hạn.
+   - AI tách bảng chương trình dạy và AI đề xuất dàn ý (`outline`): **0 credit** trong hạn mức miễn phí mỗi ngày của tài khoản (`user_id`, cách đếm lượt ở cuối mục này); vượt hạn mức ngày vẫn chạy tiếp được với **1 credit/lần** (`COST_OVER_QUOTA_RUN`). Sửa dàn ý luôn miễn phí không giới hạn.
    - Soạn slide (`slides` hoặc **Tạo nhanh**): **10 credits** (`COST_SLIDE_GENERATION`), thu ngay khi giáo viên duyệt dàn ý hoặc xác nhận "Tạo nhanh" (Tạo nhanh chạy liền dàn ý + slide trong cùng một lần chạy `slides` nên không bị đứt gãy số dư giữa chừng).
    - Lần chạy này **không tạo hình AI**. Chỗ thiếu hình để khung chờ, không thu tiền.
 2. **Khi sửa và dùng**:
    - Lưu slide (`PATCH /lectures/{id}/deck`), khôi phục (cả bộ hoặc riêng một slide), trình chiếu, tải PowerPoint, nhân bản, **vẽ hoặc sửa hình khoa học từ thông số**, **gỡ hình**, hoặc **đổi hình từ tài liệu gốc / Kho Visual Element**: **miễn phí (0 credit)**. Lưu slide không kéo theo việc xuất file.
    - AI soạn lại một slide: **1 credit** (`COST_SLIDE_REWRITE`), là lần chạy `slide_rewrite` (chỉ cất bản cũ vào `previous_slide` của slide đó, không ghi đè `deck_previous_json`).
    - Bấm **Tạo bằng AI** ở một hoặc nhiều khung chờ hình: lần chạy `image`, thu `COST_IMAGE_PER_SLIDE` (**2 credits**) mỗi hình; hình nào lỗi thì hoàn hình đó. Hình mới sinh ra được lưu bổ sung vào bảng `visual_elements` (`is_public = true`, không lộ prompt hay người tạo) để tái sử dụng cho các bài sau, và điều này được báo rõ trước khi giáo viên bấm tạo.
-   - Viết lời đọc (`narration`) và nghe thử mới (`narration/preview`, không tính đoạn đã có cùng `audio_hash`): **0 credit** trong hạn mức miễn phí mỗi ngày của tài khoản; vượt hạn mức ngày vẫn dùng tiếp được với **1 credit/lần** (`COST_OVER_QUOTA_RUN`). Nhờ tính theo tài khoản mỗi ngày thay vì gắn theo bài, việc nhân bản bài giảng (0 credit) không làm reset hạn mức miễn phí.
+   - Viết lời đọc (`narration`) và nghe thử mới (`narration/preview`, không tính câu hoặc đoạn đã có cùng `audio_hash`; một lần bấm là một lượt dù đọc một câu hay cả slide): **0 credit** trong hạn mức miễn phí mỗi ngày của tài khoản; vượt hạn mức ngày vẫn dùng tiếp được với **1 credit/lần** (`COST_OVER_QUOTA_RUN`). Nhờ tính theo tài khoản mỗi ngày thay vì gắn theo bài, việc nhân bản bài giảng (0 credit) không làm reset hạn mức miễn phí.
    - Dựng **video lần đầu**: **15 credits** (`COST_VIDEO_EXPORT`). Tổng một bài có video là 25 credits, cộng tiền các hình AI giáo viên đã bấm tạo.
    - **Cập nhật video**: **2 credits + 1 credit mỗi slide phải đọc lại giọng, tối đa 15**. So với video thành công gần nhất, không phụ thuộc âm thanh nghe thử đã có hay chưa. Giọng đọc của slide không đổi được dùng lại (`PR-PIPE-05`).
 3. **An toàn khi trừ và hoàn tiền**:

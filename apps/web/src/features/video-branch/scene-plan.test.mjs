@@ -9,7 +9,6 @@ import {
   MIN_SCENE_DURATION_SEC,
   allSlidesHidden,
   buildPreviewDeck,
-  canSeekPreviewToSlide,
   estimateSpeechSec,
   formatPauseInput,
   formatSceneDuration,
@@ -18,7 +17,6 @@ import {
   resolveSceneDuration,
   resolveSelectedSlideId,
   sceneBadges,
-  shouldSyncSelectionFromPlayback,
   stabilizeAudioUrl,
 } from "./scene-plan.ts";
 
@@ -290,20 +288,13 @@ test("ẩn hết slide cho deck xem trước rỗng và allSlidesHidden trả tr
   assert.deepEqual(preview.slides, []);
 });
 
-test("quy tắc chọn cảnh, đồng bộ khi đang phát và nhảy khung xem trước với cảnh ẩn", () => {
+test("quy tắc chọn cảnh khi danh sách slide đổi", () => {
   const slides = [makeSlide(1), makeSlide(2, { hidden_from_video: true }), makeSlide(3)];
 
   assert.equal(resolveSelectedSlideId(slides, "s2"), "s2");
   assert.equal(resolveSelectedSlideId(slides, "da-xoa"), "s1");
   assert.equal(resolveSelectedSlideId(slides, null), "s1");
   assert.equal(resolveSelectedSlideId([], "s1"), null);
-
-  assert.equal(shouldSyncSelectionFromPlayback(false), true);
-  assert.equal(shouldSyncSelectionFromPlayback(true), false);
-
-  assert.equal(canSeekPreviewToSlide(slides[0]), true);
-  assert.equal(canSeekPreviewToSlide(slides[1]), false);
-  assert.equal(canSeekPreviewToSlide(null), false);
 });
 
 test("phân tích và định dạng ô nhập khoảng nghỉ sau khi đọc (0..5 hoặc để trống)", () => {

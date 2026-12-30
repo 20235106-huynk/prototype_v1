@@ -1,4 +1,4 @@
-.PHONY: env up down prod-up prod-down logs migrate seed-admin dev-api dev-worker dev-renderer dev-web check backup-db smoke-test
+.PHONY: env up up-images down prod-up prod-pull prod-down logs migrate seed-admin dev-api dev-worker dev-renderer dev-web check backup-db smoke-test
 
 env:
 	cp -n .env.example .env || true
@@ -6,11 +6,24 @@ env:
 up: env
 	docker compose up --build
 
+# Chạy image dựng sẵn trên GitHub, không build trên máy.
+IMAGES = docker compose -f docker-compose.yml -f docker-compose.images.yml
+
+up-images: env
+	$(IMAGES) pull api worker renderer web
+	$(IMAGES) up -d --no-build
+
 down:
 	docker compose down
 
 prod-up: env
 	docker compose -f docker-compose.prod.yml up -d --build
+
+# Web phải build tại chỗ vì địa chỉ API nằm cứng trong image; phần còn lại tải bản dựng sẵn.
+prod-pull: env
+	docker compose -f docker-compose.prod.yml pull api worker renderer
+	docker compose -f docker-compose.prod.yml build web
+	docker compose -f docker-compose.prod.yml up -d --no-build
 
 prod-down:
 	docker compose -f docker-compose.prod.yml down
