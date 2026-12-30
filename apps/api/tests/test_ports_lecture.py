@@ -142,7 +142,7 @@ async def test_changing_the_subject_clears_the_choices_of_the_old_one(
             pack_options={"graph": False},
         )
     ).json()
-    changed = await _patch(client, user_headers, lecture, subject_pack="mathematics")
+    changed = await _patch(client, user_headers, lecture, subject_pack="stem_math_physics")
     assert changed.status_code == 200, changed.text
     assert changed.json()["lesson_type_id"] == "" and changed.json()["pack_options"] == {}
     assert changed.json()["ability_level"] == "support"
@@ -181,7 +181,7 @@ async def test_pack_list_describes_types_and_options(client: httpx.AsyncClient):
     assert [t["id"] for t in general["lesson_types"]] == ["new_lesson", "review"]
     assert general["lesson_types"][1]["activities"][1]["label"] == "Giải bài"
     assert [o["id"] for o in general["options"]] == ["graph", "exercises"]
-    assert packs["mathematics"]["lesson_types"] == [] and packs["mathematics"]["options"] == []
+    assert packs["stem_math_physics"]["lesson_types"] == [] and packs["stem_math_physics"]["options"] == []
 
 
 def _lecture(user: User, **fields) -> Lecture:
