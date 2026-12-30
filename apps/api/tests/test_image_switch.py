@@ -1,4 +1,4 @@
-"""IMAGE_GEN_ENABLED: tắt tạo hình AI khi worker hình chưa nghiệm thu."""
+"""IMAGE_GEN_ENABLED: tắt tạo hình AI khi chưa muốn dùng."""
 
 from sqlalchemy import func, select
 
@@ -22,7 +22,7 @@ async def _lecture(db, user) -> Lecture:
 
 def test_defaults():
     assert Settings.model_fields["IMAGE_GEN_ENABLED"].default is True
-    assert Settings.model_fields["IMAGE_GEN_MODEL"].default == "black-forest-labs/FLUX.2-klein-4B"
+    assert Settings.model_fields["IMAGE_GEN_MODEL"].default == "black-forest-labs/flux.2-klein-4b"
 
 
 async def test_off_blocks_the_run_without_charging(

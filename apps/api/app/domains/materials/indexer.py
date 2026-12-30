@@ -225,6 +225,7 @@ class MaterialIndexer:
         try:
             resp = await self._llm_client.chat.completions.create(
                 model=settings.LLM_MODEL,
+                **settings.llm_request_options,
                 messages=[
                     {
                         "role": "system",

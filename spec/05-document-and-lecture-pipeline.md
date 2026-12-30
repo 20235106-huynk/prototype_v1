@@ -34,7 +34,7 @@ flowchart TD
     OCR --> Split
 ```
 
-- **Mẹo tiết kiệm GPU cho OCR**: Thay vì phải nuôi thêm một máy chủ GPU thứ 4 chuyên chạy OCR, mặc định `OCR_PROVIDER="vlm_openai"` gửi thẳng ảnh trang sách sang chính model `Qwen/Qwen4-35B-A3B-FP8` (vốn đọc được cả ảnh, chữ tiếng Việt lẫn công thức toán LaTeX). Khi nào lượng sách scan lên tới hàng nghìn trang mỗi ngày, bạn chỉ cần đổi biến môi trường sang `runpod_queue` để trỏ về worker MinerU/PaddleOCR riêng.
+- **OCR dùng chung LLM**: mặc định `OCR_PROVIDER="vlm_openai"` gửi ảnh trang sách sang chính `LLM_MODEL` (model phải đọc được ảnh). Khi nào lượng sách scan lên tới hàng nghìn trang mỗi ngày, bạn chỉ cần đổi biến môi trường sang `runpod_queue` để trỏ về worker MinerU/PaddleOCR riêng.
 
 - **Trang đủ chữ nhưng vẫn OCR** (`PR-PIPE-01`): trang vỡ font hoặc trang hai cột **bị trộn dòng** (nhiều câu ở cột này bị dòng của cột kia chen ngang). Trang hai cột đọc đúng thứ tự, đề thi, giáo án GV/HS, song ngữ, bảng đọc từng ô thì không gửi. Trang loại này chỉ được gửi khi còn chỗ trong `OCR_MAX_PAGES`; trang scan được ưu tiên và đọc trước. Không vẽ được ảnh, OCR lỗi, trả rỗng, hoặc ngắn hơn nửa chữ gốc (trừ trang vỡ font) thì giữ chữ PyMuPDF đã đọc; sau lỗi OCR đầu tiên không gửi thêm trang loại này trong lần đọc đó. `OCR_MOCK_MODE=true` thì không gửi, để không mất chữ thật. Trang scan mà OCR lỗi thì cả lần đọc báo lỗi. Ngưỡng nhận diện nằm ở đầu `materials/parser.py`, mới là phỏng đoán, chưa thử trên sách thật.
 - **Giới hạn cần báo cho giáo viên**: mỗi bài đọc tối đa `OCR_MAX_PAGES` trang (mặc định 30) **trong khoảng trang giáo viên chọn** (với bộ nhiều ảnh chụp trang sách, tối đa 30 ảnh được gộp thành một học liệu nhiều trang theo đúng thứ tự chọn). PDF dài hơn giới hạn thì lúc tải lên chỉ đếm trang, chờ giáo viên chọn khoảng. Bộ ảnh chụp được lưu thành một PDF ghép. Mục của PDF và ảnh được tách theo từng trang (riêng đường sidecar, mỗi mục mang cả khoảng đã gửi). Khoảng đọc thêm sau được nối vào cùng học liệu, mã `sec_XX` đã có không đổi; khi đọc khoảng trang mới nối tiếp hoặc giao nhau với khoảng cũ, bộ tách mục lấy tiêu đề mục cuối cùng của trang liền trước làm ngữ cảnh để đầu khoảng mới không bị mất tiêu đề cha, và mục lục luôn sắp theo số trang.
@@ -81,7 +81,7 @@ Giáo viên dạy một môn chuyên sâu (ví dụ *Dược lý lâm sàng*, *L
 
 ```mermaid
 flowchart LR
-    Input["Giáo viên nhập ngắn gọn:\n• Tên môn học\n• Đối tượng học\n• Mong muốn cách dạy"] --> DraftAPI["POST /api/v1/packs/generate-draft\n(Gọi LLM tự host Qwen4-35B-A3B)"]
+    Input["Giáo viên nhập ngắn gọn:\n• Tên môn học\n• Đối tượng học\n• Mong muốn cách dạy"] --> DraftAPI["POST /api/v1/packs/generate-draft\n(Gọi LLM)"]
     DraftAPI --> Review["AI trả về bản nháp SubjectPackDraft:\n• Khung phương pháp & Chuẩn đầu ra\n• Trình tự chia slide & Bố cục ưu tiên\n• Bảng màu gợi ý & Tiêu chí chống bịa nguồn"]
     Review --> Edit["Giáo viên xem lại, tinh chỉnh\nvà bấm Lưu (POST /api/v1/packs)"]
     Edit --> DB[("Bảng subject_packs\n(Gắn với user_id; Admin công khai\ngói của giáo viên bằng một bản sao)")]
@@ -151,4 +151,4 @@ Sau khi có cấu trúc `SlideDeckSpec` đã qua kiểm duyệt:
 - Hình lấy từ tài liệu gốc (`material_images`) được ưu tiên trước.
 - Tiếp theo, với gói môn có khai báo `figure_kinds`, AI điền thông số vào `figure` rồi code tính toán và vẽ bằng TikZ ([04, mục 6](04-subject-design-and-element-library.md)). Bước kiểm tra chéo đọc cả các thông số này.
 - Sau đó là hình có sẵn trong kho `visual_elements`, tìm bằng `pgvector` theo môn học.
-- Không nơi nào có thì lần chạy `slides` **không gọi model sinh ảnh**: slide giữ `image_prompt` và gợi ý bằng ngôn ngữ của bài (`image_hint`) để hiện khung chờ. Chỉ khi giáo viên bấm tạo, lần chạy `image` mới gọi Runpod `FLUX.2-klein-4B` (phần kèm `visual_style_prompt` của môn và tách nền PNG trong suốt cho sticker/nhân vật làm ở `PR-LIB-03`) rồi lưu lại lên R2/MinIO để dùng chung cho các bài giảng sau. Xem chi tiết tại [04-subject-design-and-element-library.md](04-subject-design-and-element-library.md).
+- Không nơi nào có thì lần chạy `slides` **không gọi model sinh ảnh**: slide giữ `image_prompt` và gợi ý bằng ngôn ngữ của bài (`image_hint`) để hiện khung chờ. Chỉ khi giáo viên bấm tạo, lần chạy `image` mới gọi API tạo hình (phần kèm `visual_style_prompt` của môn và tách nền PNG trong suốt cho sticker/nhân vật làm ở `PR-LIB-03`) rồi lưu lại lên R2/MinIO để dùng chung cho các bài giảng sau. Xem chi tiết tại [04-subject-design-and-element-library.md](04-subject-design-and-element-library.md).

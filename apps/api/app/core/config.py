@@ -1,6 +1,6 @@
 import json
 from functools import lru_cache
-from typing import ClassVar, Literal, Self
+from typing import Any, ClassVar, Literal, Self
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -58,24 +58,30 @@ class Settings(BaseSettings):
     # Mặc định 3 giờ, đủ cho một buổi xem. R2 cho tối đa 7 ngày.
     SIGNED_URL_EXPIRE_SECONDS: int = Field(default=3 * 60 * 60, ge=60, le=7 * 24 * 60 * 60)
 
-    # Shared fallback API key across Runpod endpoints
+    # Khóa Runpod, chỉ dùng cho dịch vụ chạy trên Runpod (giọng đọc)
     RUNPOD_API_KEY: str = ""
 
-    # LLM (OpenAI-compatible endpoint, e.g. Qwen4-35B-A3B on Runpod vLLM)
-    LLM_BASE_URL: str = "http://localhost:8001/v1"
+    # LLM gọi qua API của nhà cung cấp, chuẩn OpenAI (spec/decisions/009)
+    LLM_BASE_URL: str = "https://openrouter.ai/api/v1"
     LLM_API_KEY: str = ""
-    LLM_MODEL: str = "Qwen/Qwen4-35B-A3B"
-    # "json_schema" buộc AI trả đúng cấu trúc, chỉ dùng khi máy chủ LLM hỗ trợ (vLLM có XGrammar).
+    LLM_MODEL: str = "deepseek/deepseek-v4.1-flash-1214"
+    # "json_schema" buộc AI trả đúng cấu trúc, chỉ dùng khi nhà cung cấp hỗ trợ.
     LLM_STRUCTURED_OUTPUT_MODE: Literal["json_object", "json_schema"] = "json_object"
+    # Mức "suy nghĩ" của model trước khi trả lời, càng thấp càng nhanh và rẻ. Để trống thì không gửi,
+    # model dùng mức mặc định của nó. Chỉ đặt khi nhà cung cấp hỗ trợ tham số reasoning_effort.
+    LLM_REASONING_EFFORT: Literal["", "none", "low", "medium", "high"] = ""
+    # Trần token cho một câu trả lời, gồm cả phần "suy nghĩ". Chặn lúc model viết mãi không dừng.
+    LLM_MAX_OUTPUT_TOKENS: int = 40000
     LLM_MOCK_MODE: bool = True
 
-    # Tạo hình minh họa cho slide (FLUX.2-klein-4B)
+    # Tạo hình minh họa cho slide, gọi API kiểu OpenAI (/images/generations)
     # Tắt thì giáo viên không thấy nút tạo hình AI, vẫn tự thêm hình được.
     IMAGE_GEN_ENABLED: bool = True
-    IMAGE_GEN_PROVIDER: Literal["openai", "runpod_queue"] = "runpod_queue"
-    IMAGE_GEN_BASE_URL: str = "https://api.runpod.ai/v2/<IMAGE_ENDPOINT_ID>"
+    IMAGE_GEN_BASE_URL: str = "https://openrouter.ai/api/v1"
     IMAGE_GEN_API_KEY: str = ""
-    IMAGE_GEN_MODEL: str = "black-forest-labs/FLUX.2-klein-4B"
+    IMAGE_GEN_MODEL: str = "black-forest-labs/flux.2-klein-4b"
+    # Model tách nền cho sticker, nhân vật: nhận hình vừa vẽ, trả hình nền trong suốt.
+    IMAGE_CUTOUT_MODEL: str = "recraft/remove-background"
     IMAGE_GEN_MOCK_MODE: bool = True
 
     # Voice synthesis (TTS)
@@ -188,11 +194,21 @@ class Settings(BaseSettings):
 
     @property
     def effective_llm_api_key(self) -> str:
-        return self.LLM_API_KEY or self.RUNPOD_API_KEY or "not-needed"
+        return self.LLM_API_KEY or "not-needed"
+
+    @property
+    def llm_request_options(self) -> dict[str, Any]:
+        """Tham số thêm vào mỗi lần gọi LLM. OCR không dùng vì có thể chạy model khác."""
+        options: dict[str, Any] = {"max_tokens": self.LLM_MAX_OUTPUT_TOKENS}
+        if self.LLM_REASONING_EFFORT:
+            options["reasoning_effort"] = self.LLM_REASONING_EFFORT
+        return options
 
     @property
     def effective_image_api_key(self) -> str:
-        return self.IMAGE_GEN_API_KEY or self.RUNPOD_API_KEY
+        """Dùng chung khóa LLM khi cùng nhà cung cấp, không gửi khóa sang nơi khác."""
+        same_provider = self.IMAGE_GEN_BASE_URL.rstrip("/") == self.LLM_BASE_URL.rstrip("/")
+        return self.IMAGE_GEN_API_KEY or (self.LLM_API_KEY if same_provider else "")
 
     @property
     def effective_tts_api_key(self) -> str:
@@ -204,7 +220,9 @@ class Settings(BaseSettings):
 
     @property
     def effective_ocr_api_key(self) -> str:
-        return self.OCR_API_KEY or self.LLM_API_KEY or self.RUNPOD_API_KEY or "not-needed"
+        if self.OCR_PROVIDER == "runpod_queue":
+            return self.OCR_API_KEY or self.RUNPOD_API_KEY
+        return self.OCR_API_KEY or self.LLM_API_KEY or "not-needed"
 
     @property
     def effective_ocr_model(self) -> str:

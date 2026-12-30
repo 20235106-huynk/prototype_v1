@@ -89,6 +89,7 @@ class PackAssistantService:
 
         resp = await self._client.chat.completions.create(
             model=settings.LLM_MODEL,
+            **settings.llm_request_options,
             messages=[
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},

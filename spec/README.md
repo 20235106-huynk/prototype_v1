@@ -25,7 +25,7 @@ Thư mục này ghi lại cách hệ thống được thiết kế, tổ chức 
 ### Phần III — Giải pháp kỹ thuật sâu & Vận hành
 | Tài liệu | Nội dung trọng tâm |
 | :--- | :--- |
-| [07-technical-challenges-and-solutions.md](07-technical-challenges-and-solutions.md) | Giải pháp thực chiến cho **7 bài toán khó**: PDF 2 cột/công thức, khóa JSON XGrammar, phụ đề khớp giọng đọc, giảm RAM Chromium, giảm Cold Start Runpod, chống treo job `SIGKILL` và tách nền/tái sử dụng ảnh AI. |
+| [07-technical-challenges-and-solutions.md](07-technical-challenges-and-solutions.md) | Giải pháp thực chiến cho **7 bài toán khó**: PDF 2 cột/công thức, khóa cấu trúc JSON, phụ đề khớp giọng đọc, giảm RAM Chromium, giảm Cold Start Runpod, chống treo job `SIGKILL` và tách nền/tái sử dụng ảnh AI. |
 | [08-local-dev-and-deployment.md](08-local-dev-and-deployment.md) | Cẩm nang *"Muốn sửa X thì mở file nào?"* và hướng dẫn triển khai lên VPS + Cloudflare R2 + Runpod. |
 
 ### Phần IV — Tra cứu & Kế hoạch phát triển
@@ -45,8 +45,9 @@ Lý do ngắn gọn đằng sau các lựa chọn kiến trúc cốt lõi của 
 - [004-layered-subject-design-and-reusable-elements.md](decisions/004-layered-subject-design-and-reusable-elements.md) — Vì sao dùng Design System 3 tầng theo môn học và Kho Visual Element AI tách nền tái sử dụng
 - [005-stepwise-lecture-flow.md](decisions/005-stepwise-lecture-flow.md) — Vì sao soạn bài theo từng bước, slide là chính và video là nhánh tùy chọn
 - [006-tikz-science-figures.md](decisions/006-tikz-science-figures.md) — Vì sao hình khoa học do TikZ vẽ từ thông số, AI không tính toán
-- [007-ai-model-choices.md](decisions/007-ai-model-choices.md) — Vì sao chọn Qwen4 FP8, FLUX.2 klein 4B và VieNeu-TTS v3 Turbo
+- [007-ai-model-choices.md](decisions/007-ai-model-choices.md) — Vì sao chọn VieNeu-TTS v3 Turbo cho giọng đọc (phần LLM và tạo hình đã thay bằng 009)
 - [008-subject-pack-ports.md](decisions/008-subject-pack-ports.md) — Vì sao core có cổng và mỗi môn là một module cắm vào
+- [009-hosted-llm-and-image-api.md](decisions/009-hosted-llm-and-image-api.md) — Vì sao gọi API cho LLM và tạo hình thay vì tự chạy model
 
 ---
 

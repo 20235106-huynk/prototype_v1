@@ -21,7 +21,7 @@ Tạo 6 cột theo thứ tự từ trái sang phải:
   - 🟢 `backend` — FastAPI, SQLAlchemy, Alembic, ARQ Worker (`apps/api`)
   - 🔵 `frontend` — Next.js 15, Giao diện người dùng & Studio (`apps/web`)
   - 🟣 `design-system` — `<SlideCanvas />`, `SlideElement`, Remotion (`packages/design-system`, `apps/renderer`)
-  - 🟠 `ai-runpod` — Worker GPU `FLUX.2`, `TTS`, `vLLM` (`infra/runpod`)
+  - 🟠 `ai-runpod` — Model AI thật: API cho LLM và hình, worker giọng đọc (`infra/runpod`)
   - ⚫ `devops` — Docker, Caddy, CI/CD, Backup, R2 (`infra/vps`, `.github`)
   - 🟡 `testing` — Kiểm thử tự động Pytest / Integration
 - **Theo độ ưu tiên & Độ lớn PR**:
@@ -49,7 +49,7 @@ flowchart LR
     T3["Track 3: PR-FE-01..19\n(Web UX & Trình sửa SlideStudio)"]
     T4["Track 4: PR-DS-01..09\n(Design System 3 tầng theo môn)"]
     T5["Track 5: PR-LIB-01..07\n(Kho Visual Element AI tái sử dụng)"]
-    T6["Track 6: PR-AI-01..06\n(Model thật trên Runpod GPU)"]
+    T6["Track 6: PR-AI-01..06\n(Model AI thật)"]
     T7["Track 7: PR-OPS-01..06\n(Tối ưu RAM, CI/CD & Production)"]
 
     T1 --> T0
@@ -1535,8 +1535,8 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/api/app/media/image_gen.py`
   - `apps/api/tests/test_transparent_placeholder.py` *(mới)*
 - **Checklist triển khai & Review PR**:
-  - [ ] Trong `infra/runpod/image_worker/handler.py`, nạp sẵn bộ tách nền nhẹ (`rembg` / `BiRefNet-lite`) một lần lúc khởi động worker; khi input có `transparent_bg: true`, xóa phông và trả về PNG `RGBA` (đã dùng `BiRefNet-lite` và chạy thử bằng CPU khi build image; **chưa chạy trên GPU thật**)
-    - Khi thử trên GPU thật: xem viền sticker trên nền tối. Nếu còn quầng màu nền cũ thì cân nhắc bước `refine_foreground` như [`handler.py` của tác giả BiRefNet](https://huggingface.co/ZhengPeng7/BiRefNet/blob/main/handler.py).
+  - [ ] Khi `transparent_bg=True`, gửi hình vừa vẽ sang `IMAGE_CUTOUT_MODEL` để nhận PNG `RGBA` ([ADR 009](decisions/009-hosted-llm-and-image-api.md); code đã có, **chưa thử với API thật**)
+    - Khi thử thật: xem viền sticker trên nền tối có còn quầng màu nền cũ không.
   - [x] Mở rộng `ImageGenService.generate_image(..., transparent_bg: bool = False)` truyền cờ này sang Runpod worker
   - [x] Cập nhật `ImageGenService._draw_placeholder`: khi `transparent_bg=True`, vẽ sticker hình học mẫu trên nền `RGBA` trong suốt (`(0, 0, 0, 0)`) để lập trình viên test giao diện Sáng/Tối ở máy local không cần GPU!
   - [x] Review PR: Viết unit test kiểm tra ảnh trả về từ Mock Mode khi `transparent_bg=True` có `Image.open(...).mode == "RGBA"` và góc ảnh có `alpha == 0`
@@ -1649,7 +1649,9 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 
 ---
 
-## Track 6: Tích Hợp & Tối Ưu Model AI Thật Trên Runpod Serverless (6 Thẻ)
+## Track 6: Tích Hợp & Tối Ưu Model AI Thật (6 Thẻ)
+
+> **Thay đổi 30/12/2026** ([ADR 009](decisions/009-hosted-llm-and-image-api.md)): LLM, OCR và tạo hình gọi API, `infra/runpod/image_worker` đã xóa. Các mục đã đánh dấu về worker hình và vLLM dưới đây là lịch sử.
 
 ### `[PR-AI-01]` Chuyển Dockerfile `image_worker` & `tts_worker` sang Base Image `runpod/pytorch` giảm Cold Start ✅
 - **Labels**: `ai-runpod`, `devops`, `P1`, `Size-S` (1.5h · ~85 dòng)
@@ -1682,8 +1684,8 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - [x] Đổi `FluxPipeline` sang `Flux2KleinPipeline` với `black-forest-labs/FLUX.2-klein-4B` (4 bước, `guidance_scale=1.0`), ghim phiên bản `diffusers` có pipeline này; đổi giá trị mặc định của `IMAGE_MODEL_ID` và `IMAGE_GEN_MODEL`
   - [x] Giới hạn `width` và `height` nằm trong khoảng `256..1280` và tự làm tròn về bội số của `16` (yêu cầu bắt buộc của kiến trúc DiT trong FLUX)
   - [x] Bọc lời gọi `pipe(...)` trong `torch.inference_mode()` và bắt riêng `torch.cuda.OutOfMemoryError` → tự gọi `torch.cuda.empty_cache()` rồi trả JSON lỗi gọn để worker vẫn sống nhận job kế tiếp
-  - [ ] Build, đẩy image lên registry và chạy kiểm thử thực tế trên Runpod Serverless với `IMAGE_GEN_MOCK_MODE=false` cho cả ảnh cảnh nền và ảnh sticker tách nền `RGBA`
-  - [ ] Review PR: Đính kèm log thời gian phản hồi thực tế ở trạng thái warm (<5 giây/ảnh) và ảnh mẫu sinh ra vào mô tả PR
+  - [ ] Chạy thử API tạo hình thật với `IMAGE_GEN_MOCK_MODE=false` cho cả ảnh cảnh nền và ảnh sticker tách nền `RGBA`
+  - [ ] Review PR: Đính kèm log thời gian phản hồi, chi phí mỗi ảnh và ảnh mẫu sinh ra vào mô tả PR
 
 ---
 
@@ -1743,7 +1745,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 - **Checklist triển khai & Review PR**:
   - [x] Job Runpod bị bỏ dở được hủy, lỗi tạm thời khi hỏi trạng thái được thử lại, mỗi job gửi kèm `policy.executionTimeout` và `policy.ttl` (`core/runpod.py`)
   - [x] Bỏ kế hoạch viết hàm ping, ghi cấu hình endpoint LLM vào `infra/runpod/README.md`
-  - [ ] Đặt cấu hình trên cho endpoint LLM thật (làm tay trên Runpod)
+  - [x] Không còn cần: LLM gọi qua API, không có endpoint riêng để giữ nóng (ADR 009)
 
 ---
 
@@ -1758,8 +1760,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `infra/runpod/README.md` (cập nhật tham số `--reasoning-parser` và `--structured-outputs-config.backend xgrammar` đã kiểm chứng)
   - `apps/api/app/core/config.py` & `.env.example`
 - **Checklist triển khai & Review PR**:
-  - [ ] Chạy bản FP8 trên L40S 48 GB với `MAX_MODEL_LEN=32768`, ghi lại VRAM và RAM thực tế; tràn thì chuyển sang H100. Đổi giá trị mặc định của `LLM_MODEL` theo bản đã chạy được
-  - [ ] Đo cold start và khoảng cách thật giữa các lần gọi LLM trong một buổi soạn bài, rồi chỉnh idle timeout 60 giây đang ước tính ở `PR-AI-05`
+  - [ ] Chạy thử `LLM_MODEL` mặc định qua API, ghi thời gian và chi phí thật mỗi bài, chọn mức `LLM_REASONING_EFFORT`
   - [x] Viết script kiểm tra tự động `apps/api/scripts/verify_live_llm.py` (chỉ chạy thủ công khi cấu hình `.env` thật, không chạy trong CI): gửi thử 1 ảnh công thức Toán qua `OCRService` và 1 tài liệu ngắn 3 mục `sec_01..sec_03` qua `LectureComposer`
   - [ ] Tinh chỉnh lại câu chữ trong system prompt (nếu cần) để điểm `PedagogicalCritic` ổn định và trích dẫn `[sec_XX]` khớp 100%
   - [ ] Review PR: Đính kèm kết quả JSON `SlideDeckSpec` sinh ra từ endpoint thật vào mô tả PR để cả nhóm cùng đánh giá chất lượng câu chữ tiếng Việt
