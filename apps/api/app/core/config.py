@@ -1,6 +1,6 @@
 import json
 from functools import lru_cache
-from typing import ClassVar, Literal, Self
+from typing import Any, ClassVar, Literal, Self
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -67,6 +67,9 @@ class Settings(BaseSettings):
     LLM_MODEL: str = "Qwen/Qwen4-35B-A3B"
     # "json_schema" buộc AI trả đúng cấu trúc, chỉ dùng khi máy chủ LLM hỗ trợ (vLLM có XGrammar).
     LLM_STRUCTURED_OUTPUT_MODE: Literal["json_object", "json_schema"] = "json_object"
+    # Mức "suy nghĩ" của model trước khi trả lời, càng thấp càng nhanh và rẻ. Để trống thì không gửi,
+    # model dùng mức mặc định của nó. Chỉ đặt khi nhà cung cấp hỗ trợ tham số reasoning_effort.
+    LLM_REASONING_EFFORT: Literal["", "none", "low", "medium", "high"] = ""
     LLM_MOCK_MODE: bool = True
 
     # Tạo hình minh họa cho slide (FLUX.2-klein-4B)
@@ -189,6 +192,11 @@ class Settings(BaseSettings):
     @property
     def effective_llm_api_key(self) -> str:
         return self.LLM_API_KEY or self.RUNPOD_API_KEY or "not-needed"
+
+    @property
+    def llm_reasoning_options(self) -> dict[str, Any]:
+        """Tham số thêm vào mỗi lần gọi LLM. OCR không dùng vì có thể chạy model khác."""
+        return {"reasoning_effort": self.LLM_REASONING_EFFORT} if self.LLM_REASONING_EFFORT else {}
 
     @property
     def effective_image_api_key(self) -> str:
