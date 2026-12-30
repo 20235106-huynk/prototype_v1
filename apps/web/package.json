@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@lecture/design-system": "workspace:*",
+    "@lecture/subject-packs": "workspace:*",
     "@remotion/player": "4.0.551",
     "katex": "^0.18.2",
     "next": "^15.1.0",

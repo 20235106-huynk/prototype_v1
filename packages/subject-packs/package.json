@@ -1,0 +1,18 @@
+{
+  "name": "@lecture/subject-packs",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./lecture_packs/index.ts"
+  },
+  "dependencies": {
+    "@lecture/design-system": "workspace:*"
+  },
+  "peerDependencies": {
+    "react": ">=18.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0"
+  }
+}

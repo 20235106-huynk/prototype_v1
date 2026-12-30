@@ -139,6 +139,22 @@ class Lecture(TimestampMixin, Base):
     teaching_goals: Mapped[str] = mapped_column(Text, nullable=False, default="")
     objectives: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
     subject_pack: Mapped[str] = mapped_column(String(64), nullable=False, default="general")
+    # Phiên bản gói môn lúc soạn slide; trống khi bài dùng gói kiểu cũ (spec/decisions/008).
+    pack_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    lesson_type_id: Mapped[str] = mapped_column(
+        String(64), nullable=False, default="", server_default=""
+    )
+    # Số phút giáo viên chia cho từng hoạt động: mã hoạt động → phút. Trống là chia theo gói.
+    activity_minutes: Mapped[dict[str, int]] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default="{}"
+    )
+    ability_level: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="standard", server_default="standard"
+    )
+    # Tùy chọn riêng của môn: mã tùy chọn → giá trị.
+    pack_options: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default="{}"
+    )
     language: Mapped[str] = mapped_column(String(16), nullable=False, default="vi")
     include_images: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 

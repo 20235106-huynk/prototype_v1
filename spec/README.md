@@ -46,6 +46,7 @@ Lý do ngắn gọn đằng sau các lựa chọn kiến trúc cốt lõi của 
 - [005-stepwise-lecture-flow.md](decisions/005-stepwise-lecture-flow.md) — Vì sao soạn bài theo từng bước, slide là chính và video là nhánh tùy chọn
 - [006-tikz-science-figures.md](decisions/006-tikz-science-figures.md) — Vì sao hình khoa học do TikZ vẽ từ thông số, AI không tính toán
 - [007-ai-model-choices.md](decisions/007-ai-model-choices.md) — Vì sao chọn Qwen4 FP8, FLUX.2 klein 4B và VieNeu-TTS v3 Turbo
+- [008-subject-pack-ports.md](decisions/008-subject-pack-ports.md) — Vì sao core có cổng và mỗi môn là một module cắm vào
 
 ---
 
