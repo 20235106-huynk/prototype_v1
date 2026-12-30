@@ -10,8 +10,10 @@ from typing import Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
+from app.media.element_outline import outline_element
 from app.media.figures import FigureKind
 from app.media.slide_spec import (
+    SLIDE_ELEMENT_MODELS,
     CodeSpotlightElement,
     FormulaLegendElement,
     IoTraceElement,
@@ -164,9 +166,24 @@ def _element_has_formula(element: SlideElement) -> bool:
         texts = list(element.items)
     elif isinstance(element, MiniQuizElement):
         texts = [element.question, *element.options, element.explanation]
+    elif getattr(element, "type", None) not in SLIDE_ELEMENT_MODELS:
+        outline = outline_element(element)
+        return any(
+            line.kind == "formula" or (line.inline_math and bool(_INLINE_MATH.search(line.text)))
+            for line in (*outline.lines, *outline.answer)
+        )
     else:
         return False
     return any(bool(t and _INLINE_MATH.search(t)) for t in texts)
+
+
+def _element_has_code(element: SlideElement) -> bool:
+    if isinstance(element, CodeSpotlightElement):
+        return True
+    if getattr(element, "type", None) in SLIDE_ELEMENT_MODELS:
+        return False
+    outline = outline_element(element)
+    return any(line.kind == "code" for line in (*outline.lines, *outline.answer))
 
 
 def find_missing_outputs(standards: SubjectStandards, deck: SlideDeckSpec) -> list[str]:
@@ -176,9 +193,7 @@ def find_missing_outputs(standards: SubjectStandards, deck: SlideDeckSpec) -> li
     signals: set[Signal] = set()
     if any(s.formula_latex for s in deck.slides) or any(_element_has_formula(e) for e in shown):
         signals.add("formula")
-    if any(s.code_block for s in deck.slides) or any(
-        isinstance(e, CodeSpotlightElement) for e in shown
-    ):
+    if any(s.code_block for s in deck.slides) or any(_element_has_code(e) for e in shown):
         signals.add("code")
     if "?" in text or any(isinstance(e, MiniQuizElement) for e in shown):
         signals.add("question")

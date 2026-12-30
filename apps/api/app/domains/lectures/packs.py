@@ -16,9 +16,9 @@ from app.domains.auth.models import User, UserRole
 from app.domains.lectures.models import CustomSubjectPack
 from app.domains.lectures.standards_check import SubjectStandards, load_default_standards
 from app.media.slide_spec import (
-    SLIDE_ELEMENT_MODELS,
     BackgroundMotif,
     ThemeTokens,
+    all_element_types,
     resolve_theme,
 )
 
@@ -312,7 +312,8 @@ def _known_elements(raw: Any) -> list[str]:
     """Bỏ giá trị lạ. Form ở /admin ghi null khi ô bị xóa trắng."""
     if not isinstance(raw, list):
         return []
-    return [kind for kind in raw if isinstance(kind, str) and kind in SLIDE_ELEMENT_MODELS]
+    allowed = all_element_types()
+    return [kind for kind in raw if isinstance(kind, str) and kind in allowed]
 
 
 def custom_record_to_pack(record: CustomSubjectPack) -> SubjectPack:

@@ -583,9 +583,9 @@ def _add_element(
     theme: ThemeTokens,
 ) -> None:
     """Vẽ một khối chuyên môn trong khung surface với tiêu đề màu primary."""
-    _add_rect(slide, box, theme.surface_color, theme.primary_color)
     if not parts:
         return
+    _add_rect(slide, box, theme.surface_color, theme.primary_color)
     pad = min(_CARD_PAD, box.w * 0.05, box.h * 0.08)
     inner = box.inset(pad)
     n = len(parts)

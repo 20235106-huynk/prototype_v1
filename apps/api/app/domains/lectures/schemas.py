@@ -19,7 +19,6 @@ from app.media.figures import Figure
 from app.media.slide_spec import (
     MAX_PAUSE_SEC,
     MAX_SLIDE_ELEMENTS,
-    SLIDE_ELEMENT_MODELS,
     BackgroundMotif,
     BloomLevel,
     Caption,
@@ -27,6 +26,7 @@ from app.media.slide_spec import (
     SlideElement,
     SlideLayout,
     SlideThemeName,
+    all_element_types,
 )
 
 # --- Tùy chọn trình bày -------------------------------------------------------------------------
@@ -86,7 +86,7 @@ class SubjectPackDraft(BaseModel):
     @field_validator("preferred_elements")
     @classmethod
     def _known_elements(cls, names: list[str]) -> list[str]:
-        if unknown := set(names) - SLIDE_ELEMENT_MODELS.keys():
+        if unknown := set(names) - all_element_types():
             raise ValueError(f"Không có loại khối: {', '.join(sorted(unknown))}.")
         return names
 
