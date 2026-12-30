@@ -59,7 +59,7 @@ Sau khi có văn bản Markdown sạch, [domains/materials/indexer.py](../apps/a
 
 Mỗi môn học có cách dẫn dắt rất khác nhau (dạy Toán cần giải mẫu từng bước, dạy Sinh–Địa cần mô tả cơ chế/bản đồ, dạy Ngữ văn–Lịch sử cần trích dẫn tư liệu gốc, dạy Lập trình cần chỉ vào từng dòng code). Hệ thống kết hợp **7 gói môn học dựng sẵn** với tính năng **tùy chỉnh hoặc tự tạo gói môn học mới**:
 
-> Gói môn đang được chuyển thành module có code, cắm vào cổng của core: xem [quyết định 008](decisions/008-subject-pack-ports.md). 7 gói dưới đây vẫn dùng cho tới khi có gói mới thay.
+> Gói môn đang được chuyển thành module có code, cắm vào cổng của core: xem [quyết định 008](decisions/008-subject-pack-ports.md). Môn **Toán** (`math`) là gói mới đầu tiên (4 loại tiết, 3 tùy chọn, kiểm tra giải nghĩa ký hiệu và điều kiện xác định); 7 gói cũ dưới đây vẫn dùng cho tới khi có gói mới thay.
 >
 > Mục 3.1 (code đã có đủ 7 gói) và 3.2 là phần đã có nền tảng trong code. Mục 3.3 là thiết kế mục tiêu.
 

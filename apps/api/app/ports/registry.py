@@ -3,6 +3,7 @@
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from typing import get_args
 
 from app.ports.contract import PORTS_VERSION, BlockModule, SubjectModule
 
@@ -36,7 +37,45 @@ def build_registry(modules: Sequence[SubjectModule]) -> Registry:
             if block.type in blocks:
                 raise PortError(f"Hai khối cùng tên {block.type}.")
             blocks[block.type] = block
+
+    _validate_teaching(subjects, blocks)
     return Registry(subjects, blocks)
+
+
+def _validate_teaching(
+    subjects: Mapping[str, SubjectModule], blocks: Mapping[str, BlockModule]
+) -> None:
+    if not subjects:
+        return
+    # Import trong hàm để tránh vòng lặp với slide_spec (đọc khối từ registry).
+    from app.media.figures import FigureKind
+    from app.media.slide_spec import (
+        SLIDE_ELEMENT_MODELS,
+        BackgroundMotif,
+        SlideLayout,
+        SlideThemeName,
+    )
+
+    allowed_elements = set(SLIDE_ELEMENT_MODELS) | set(blocks)
+    allowed_figures = set(get_args(FigureKind))
+    allowed_layouts = set(get_args(SlideLayout))
+    allowed_themes = set(get_args(SlideThemeName))
+    allowed_motifs = set(get_args(BackgroundMotif))
+
+    for pack_id, module in subjects.items():
+        teaching = module.manifest.teaching
+        if unknown := sorted(set(teaching.preferred_elements) - allowed_elements):
+            raise PortError(f"Gói {pack_id} dùng khối không tồn tại: {', '.join(unknown)}.")
+        if unknown := sorted(set(teaching.figure_kinds) - allowed_figures):
+            raise PortError(f"Gói {pack_id} dùng loại hình không tồn tại: {', '.join(unknown)}.")
+        if unknown := sorted(set(teaching.preferred_layouts) - allowed_layouts):
+            raise PortError(f"Gói {pack_id} dùng bố cục không tồn tại: {', '.join(unknown)}.")
+        if teaching.default_theme not in allowed_themes:
+            raise PortError(f"Gói {pack_id} dùng bảng màu không tồn tại: {teaching.default_theme}.")
+        if teaching.background_motif not in allowed_motifs:
+            raise PortError(
+                f"Gói {pack_id} dùng họa tiết nền không tồn tại: {teaching.background_motif}."
+            )
 
 
 _current: Registry | None = None

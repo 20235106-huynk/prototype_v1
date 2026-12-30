@@ -2,4 +2,6 @@
 
 from app.ports import SubjectModule
 
-MODULES: tuple[SubjectModule, ...] = ()
+from lecture_packs.math import MODULE as MATH_MODULE
+
+MODULES: tuple[SubjectModule, ...] = (MATH_MODULE,)
