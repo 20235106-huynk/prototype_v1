@@ -50,6 +50,7 @@ SUPPORTED_EXTENSIONS = TEXT_EXTENSIONS | IMAGE_EXTENSIONS | OFFICE_EXTENSIONS | 
 PAGED_EXTENSIONS = IMAGE_EXTENSIONS | PDF_EXTENSIONS | {".pptx"}
 
 PREVIEW_WIDTH = 480
+THUMBNAIL_WIDTH = 160
 OCR_CONCURRENCY = 3
 # Mỗi mục tốn một lần gọi LLM để tóm tắt. 500 mục là khoảng 1,5 triệu ký tự, tức một file Word
 # chừng 800 trang; mục lục của ngần ấy mục cũng gần đầy ngữ cảnh của LLM lúc lên dàn ý.
@@ -194,6 +195,25 @@ def render_preview(*, filename: str, content: bytes, page: int) -> bytes:
         width, height = pdf_page.rect.width, pdf_page.rect.height
         zoom = min(PREVIEW_WIDTH / width, PREVIEW_WIDTH * 3 / height)
         return _draw_page(pdf_page, zoom, _page_image_limit(doc)).tobytes("jpeg")
+
+
+def render_thumbnails(content: bytes, first: int, last: int) -> list[bytes | None]:
+    """Ảnh thu nhỏ của các trang `first` đến `last` trong PDF. Trang không vẽ được thì là None."""
+    images: list[bytes | None] = []
+    with _FITZ_LOCK, fitz.open(stream=content, filetype="pdf") as doc:
+        limit = _page_image_limit(doc)
+        for number in range(first, last + 1):
+            try:
+                page = doc.load_page(number - 1)
+                width, height = page.rect.width, page.rect.height
+                zoom = min(THUMBNAIL_WIDTH / width, THUMBNAIL_WIDTH * 3 / height)
+                images.append(_draw_page(page, zoom, limit).tobytes("jpeg"))
+            except MemoryError:
+                raise
+            except Exception:
+                # Một trang hỏng không được làm mất ảnh của các trang khác.
+                images.append(None)
+    return images
 
 
 def _unreadable(detail: str) -> HTTPException:

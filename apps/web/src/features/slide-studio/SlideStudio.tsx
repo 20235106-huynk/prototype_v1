@@ -3,7 +3,9 @@
 /** Xem trước và sửa từng slide. Lưu không tốn credit và không tạo lại video. */
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
+  blockModule,
   fitSlide,
+  isBuiltinElementType,
   ResponsiveSlideViewport,
   resolveSlideTheme,
   SLIDE_LAYOUT_META,
@@ -425,7 +427,11 @@ export function SlideStudio({
   }
 
   function handleAddElement(type: SlideElementType) {
-    const nextElements = [...(slide.elements ?? []), newElement(type)];
+    const created = isBuiltinElementType(type)
+      ? newElement(type)
+      : blockModule(type)?.create();
+    if (!created) return;
+    const nextElements = [...(slide.elements ?? []), created];
     updateSlide({ elements: nextElements });
     setPickerOpen(false);
     openInspectorTarget({ kind: "element", index: nextElements.length - 1 });
@@ -910,6 +916,7 @@ export function SlideStudio({
 
       <ElementPicker
         open={pickerOpen}
+        subjectPack={subjectPack}
         suggested={suggestedElements}
         onPick={handleAddElement}
         onClose={() => setPickerOpen(false)}

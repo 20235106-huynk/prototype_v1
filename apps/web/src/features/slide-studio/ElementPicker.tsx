@@ -3,11 +3,16 @@
 /** Hộp thoại chọn loại khối chuyên môn để thêm vào slide. */
 import React, { useEffect, useId, useRef } from "react";
 import {
+  blockModule,
+  installedBlockModules,
+  isBuiltinElementType,
   SLIDE_ELEMENT_META,
+  type BuiltinSlideElementType,
   type SlideElementGroup,
   type SlideElementType,
 } from "@lecture/design-system";
 import { Button, Card, CardContent, CardHeader, CardTitle } from "@/ui";
+import { packBlocksFor } from "./pack-blocks";
 
 export const GROUP_ORDER: readonly SlideElementGroup[] = [
   "stem_math_physics",
@@ -32,8 +37,8 @@ const GROUPED_TYPES = GROUP_ORDER.map((group) => ({
   label: GROUP_LABELS[group],
   items: (
     Object.entries(SLIDE_ELEMENT_META) as [
-      SlideElementType,
-      (typeof SLIDE_ELEMENT_META)[SlideElementType],
+      BuiltinSlideElementType,
+      (typeof SLIDE_ELEMENT_META)[BuiltinSlideElementType],
     ][]
   )
     .filter(([, meta]) => meta.group === group)
@@ -42,14 +47,30 @@ const GROUPED_TYPES = GROUP_ORDER.map((group) => ({
 
 export interface ElementPickerProps {
   open: boolean;
+  /** Mã môn học của bài giảng, dùng để lọc khối của gói môn. */
+  subjectPack: string;
   /** Tên loại khối môn này hay dùng, hiện thành nhóm đầu tiên. */
   suggested: readonly string[];
   onPick: (type: SlideElementType) => void;
   onClose: () => void;
 }
 
-function isElementType(value: string): value is SlideElementType {
-  return Object.prototype.hasOwnProperty.call(SLIDE_ELEMENT_META, value);
+interface PickerItem {
+  type: SlideElementType;
+  label: string;
+  description: string;
+}
+
+function resolveSuggested(value: string): PickerItem | null {
+  if (isBuiltinElementType(value)) {
+    const meta = SLIDE_ELEMENT_META[value];
+    return { type: value, label: meta.label, description: meta.description };
+  }
+  const mod = blockModule(value);
+  if (mod) {
+    return { type: mod.type, label: mod.label, description: mod.description };
+  }
+  return null;
 }
 
 export function ElementPicker(props: ElementPickerProps): React.JSX.Element | null {
@@ -58,6 +79,7 @@ export function ElementPicker(props: ElementPickerProps): React.JSX.Element | nu
 }
 
 function ElementPickerContent({
+  subjectPack,
   suggested,
   onPick,
   onClose,
@@ -82,14 +104,27 @@ function ElementPickerContent({
     };
   }, []);
 
-  const suggestedTypes: SlideElementType[] = [];
+  const suggestedItems: PickerItem[] = [];
   const seen = new Set<SlideElementType>();
   for (const item of suggested) {
-    if (!isElementType(item) || seen.has(item)) continue;
-    seen.add(item);
-    suggestedTypes.push(item);
-    if (suggestedTypes.length >= MAX_SUGGESTED) break;
+    const resolved = resolveSuggested(item);
+    if (!resolved || seen.has(resolved.type)) continue;
+    seen.add(resolved.type);
+    suggestedItems.push(resolved);
+    if (suggestedItems.length >= MAX_SUGGESTED) break;
   }
+
+  const installed = installedBlockModules();
+  const allowedPackTypes = new Set(
+    packBlocksFor(
+      installed.map((mod) => mod.type),
+      subjectPack,
+      suggested
+    )
+  );
+  const packModules = installed.filter(
+    (mod) => allowedPackTypes.has(mod.type) && !seen.has(mod.type)
+  );
 
   return (
     <div
@@ -112,29 +147,50 @@ function ElementPickerContent({
         </CardHeader>
 
         <CardContent className="flex-1 space-y-5 overflow-y-auto">
-          {suggestedTypes.length > 0 && (
+          {suggestedItems.length > 0 && (
             <section className="space-y-2">
               <h3 className="text-xs font-semibold uppercase tracking-wide text-fg-muted">
                 Hay dùng cho môn này
               </h3>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                {suggestedTypes.map((type) => {
-                  const meta = SLIDE_ELEMENT_META[type];
-                  return (
-                    <button
-                      key={type}
-                      type="button"
-                      onClick={() => {
-                        onPick(type);
-                        onClose();
-                      }}
-                      className="flex cursor-pointer flex-col items-start rounded-lg border border-border bg-surface p-3 text-left transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-text/60"
-                    >
-                      <span className="text-sm font-medium text-fg">{meta.label}</span>
-                      <span className="mt-0.5 text-xs text-fg-muted">{meta.description}</span>
-                    </button>
-                  );
-                })}
+                {suggestedItems.map((item) => (
+                  <button
+                    key={item.type}
+                    type="button"
+                    onClick={() => {
+                      onPick(item.type);
+                      onClose();
+                    }}
+                    className="flex cursor-pointer flex-col items-start rounded-lg border border-border bg-surface p-3 text-left transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-text/60"
+                  >
+                    <span className="text-sm font-medium text-fg">{item.label}</span>
+                    <span className="mt-0.5 text-xs text-fg-muted">{item.description}</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {packModules.length > 0 && (
+            <section className="space-y-2">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-fg-muted">
+                Của môn học
+              </h3>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {packModules.map((mod) => (
+                  <button
+                    key={mod.type}
+                    type="button"
+                    onClick={() => {
+                      onPick(mod.type);
+                      onClose();
+                    }}
+                    className="flex cursor-pointer flex-col items-start rounded-lg border border-border bg-surface p-3 text-left transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-text/60"
+                  >
+                    <span className="text-sm font-medium text-fg">{mod.label}</span>
+                    <span className="mt-0.5 text-xs text-fg-muted">{mod.description}</span>
+                  </button>
+                ))}
               </div>
             </section>
           )}

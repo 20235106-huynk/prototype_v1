@@ -66,6 +66,7 @@ jobs:
       - name: Nạp bộ nhớ đệm Tectonic
         run: uv run python -m app.media.figures.samples
       - run: uv run ruff check .
+      - run: uv run ruff check --config pyproject.toml ../../packages/subject-packs
       - run: uv run alembic upgrade head
       - run: uv run pytest
 
@@ -85,6 +86,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm --filter @lecture/design-system test
+      - run: pnpm --filter @lecture/subject-packs test
       - run: pnpm --filter @lecture/web test
       - run: pnpm build:web
 

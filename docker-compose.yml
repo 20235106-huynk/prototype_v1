@@ -75,8 +75,8 @@ services:
   api:
     image: ghcr.io/20235106-huynk/lecture-api:${IMAGE_TAG:-latest}
     build:
-      context: ./apps/api
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: apps/api/Dockerfile
     restart: unless-stopped
     env_file:
       - path: .env
@@ -85,7 +85,8 @@ services:
     ports:
       - "8000:8000"
     volumes:
-      - ./apps/api:/app
+      - ./apps/api:/workspace/apps/api
+      - ./packages/subject-packs:/workspace/packages/subject-packs
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
@@ -98,20 +99,22 @@ services:
     command: >
       sh -c "uv run alembic upgrade head &&
              uv run python -m app.cli seed-admin &&
-             uv run uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+             uv run uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+               --reload-dir . --reload-dir ../../packages/subject-packs"
 
   worker:
     image: ghcr.io/20235106-huynk/lecture-api:${IMAGE_TAG:-latest}
     build:
-      context: ./apps/api
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: apps/api/Dockerfile
     restart: unless-stopped
     env_file:
       - path: .env
         required: false
     environment: *docker-addresses
     volumes:
-      - ./apps/api:/app
+      - ./apps/api:/workspace/apps/api
+      - ./packages/subject-packs:/workspace/packages/subject-packs
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:

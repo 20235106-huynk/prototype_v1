@@ -7,8 +7,9 @@ import { TopBar } from "@/features/top-bar/TopBar";
 
 export default function MainLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const isNewLecture = /^\/lectures\/new(?:\/|$)/.test(pathname ?? "");
 
-  if (isLecturePath(pathname)) return <>{children}</>;
+  if (isLecturePath(pathname) || isNewLecture) return <>{children}</>;
 
   return (
     <>

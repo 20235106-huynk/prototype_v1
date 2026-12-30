@@ -155,9 +155,19 @@ async def test_bad_later_turn_keeps_written_slides(
     assert _titles((await _write(db_session, normal_user))[0]) == ["A"]
     assert model.replies == []
 
-    Model(monkeypatch, _turn(done=True))
+
+async def test_empty_first_turn_is_asked_again_once(
+    db_session: AsyncSession, normal_user: User, monkeypatch: pytest.MonkeyPatch
+):
+    model = Model(monkeypatch, _turn(done=True), _turn("A"), _turn("B", done=True), APPROVED)
+    assert _titles((await _write(db_session, normal_user))[0]) == ["A", "B"]
+    assert "chưa có slide nào" in model.calls[1][1] + model.calls[1][0]
+    assert "chưa có slide nào" not in model.calls[2][1] + model.calls[2][0]
+
+    model = Model(monkeypatch, _turn(done=True), _turn(done=True))
     with pytest.raises(ValueError, match="không soạn được slide"):
         await _write(db_session, normal_user)
+    assert model.replies == []
 
 
 async def test_failed_fix_request_keeps_written_slides(

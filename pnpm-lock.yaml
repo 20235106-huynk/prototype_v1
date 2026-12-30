@@ -16,6 +16,9 @@ importers:
       '@lecture/design-system':
         specifier: workspace:*
         version: link:../../packages/design-system
+      '@lecture/subject-packs':
+        specifier: workspace:*
+        version: link:../../packages/subject-packs
       '@remotion/bundler':
         specifier: 4.0.551
         version: 4.0.551(postcss@8.5.35)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -65,6 +68,9 @@ importers:
       '@lecture/design-system':
         specifier: workspace:*
         version: link:../../packages/design-system
+      '@lecture/subject-packs':
+        specifier: workspace:*
+        version: link:../../packages/subject-packs
       '@remotion/player':
         specifier: 4.0.551
         version: 4.0.551(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -127,6 +133,25 @@ importers:
       '@types/react':
         specifier: ^19.0.0
         version: 19.3.4
+      typescript:
+        specifier: ^5.7.0
+        version: 5.9.3
+
+  packages/subject-packs:
+    dependencies:
+      '@lecture/design-system':
+        specifier: workspace:*
+        version: link:../design-system
+      react:
+        specifier: '>=18.0.0'
+        version: 19.3.1
+    devDependencies:
+      '@types/react':
+        specifier: ^19.0.0
+        version: 19.3.4
+      typescript:
+        specifier: ^5.7.0
+        version: 5.9.3
 
 packages:
 

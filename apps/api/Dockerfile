@@ -4,7 +4,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     UV_SYSTEM_PYTHON=1
 
-# Cài thư viện ngoài /app, vì docker-compose gắn code trên máy host đè lên /app.
+# Build từ gốc repo, vì API cần cả gói môn: docker build -f apps/api/Dockerfile .
+# Cài thư viện ngoài /workspace, vì docker-compose gắn code trên máy host đè lên đó.
 # UV_NO_SYNC: khi chạy, uv dùng luôn thư viện đã cài, không cài lại.
 ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
     UV_NO_SYNC=1
@@ -32,21 +33,26 @@ ENV TECTONIC_CACHE_DIR=/opt/tectonic-cache
 
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 
-WORKDIR /app
+# Giữ đúng cây thư mục của repo để đường dẫn ../../packages/subject-packs vẫn đúng.
+WORKDIR /workspace/apps/api
 
-COPY pyproject.toml uv.lock ./
-RUN uv sync --frozen --no-dev --no-install-project
+COPY apps/api/pyproject.toml apps/api/uv.lock ./
+# Gói môn cài sau, để sửa gói môn không phải cài lại mọi thư viện.
+RUN uv sync --frozen --no-dev --no-install-project --no-install-package lecture-subject-packs
 
 # Vẽ mọi hình mẫu để nạp bộ nhớ đệm gói LaTeX, vì lúc chạy không tải gì nữa. Chỉ chép phần
 # cần thiết (và để trống app/media/__init__.py) để sửa code khác không phải nạp lại.
-COPY app/__init__.py /tmp/warm/app/
-COPY app/core/__init__.py app/core/config.py /tmp/warm/app/core/
-COPY app/media/figures /tmp/warm/app/media/figures
+COPY apps/api/app/__init__.py /tmp/warm/app/
+COPY apps/api/app/core/__init__.py apps/api/app/core/config.py /tmp/warm/app/core/
+COPY apps/api/app/media/figures /tmp/warm/app/media/figures
 RUN cd /tmp/warm \
     && touch app/media/__init__.py \
     && /opt/venv/bin/python -m app.media.figures.samples \
     && rm -rf /tmp/warm
 
-COPY . .
+COPY packages/subject-packs /workspace/packages/subject-packs
+RUN uv sync --frozen --no-dev --no-install-project
+
+COPY apps/api ./
 
 EXPOSE 8000

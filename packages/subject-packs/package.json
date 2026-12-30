@@ -1,0 +1,22 @@
+{
+  "name": "@lecture/subject-packs",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"lecture_packs/**/*.test.mjs\""
+  },
+  "exports": {
+    ".": "./lecture_packs/index.ts"
+  },
+  "dependencies": {
+    "@lecture/design-system": "workspace:*"
+  },
+  "peerDependencies": {
+    "react": ">=18.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "typescript": "^5.7.0"
+  }
+}

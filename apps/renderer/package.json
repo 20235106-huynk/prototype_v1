@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@lecture/design-system": "workspace:*",
+    "@lecture/subject-packs": "workspace:*",
     "@remotion/bundler": "4.0.551",
     "@remotion/renderer": "4.0.551",
     "express": "^4.21.2",

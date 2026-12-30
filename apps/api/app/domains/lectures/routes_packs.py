@@ -14,11 +14,11 @@ from app.domains.credits.service import CreditService
 from app.domains.lectures.models import CustomSubjectPack
 from app.domains.lectures.pack_assistant import PackAssistantService
 from app.domains.lectures.packs import (
-    BUILTIN_SUBJECT_PACKS,
     SubjectPack,
     build_pack_slug,
     custom_record_to_pack,
     find_subject_pack,
+    is_builtin_pack,
     list_available_packs,
     publish_pack,
 )
@@ -28,6 +28,7 @@ from app.domains.lectures.schemas import (
     SubjectPackDraft,
     SubjectPackResponse,
 )
+from app.ports.registry import installed
 
 packs_router = APIRouter(prefix="/packs", tags=["Subject Packs"])
 
@@ -38,6 +39,8 @@ def _pack_to_response(pack: SubjectPack, current_user: User | None) -> SubjectPa
         and pack.source == "custom"
         and (pack.owner_id == current_user.id or current_user.role == UserRole.ADMIN)
     )
+    module = installed().subjects.get(pack.id)
+    manifest = module.manifest if module is not None else None
     return SubjectPackResponse(
         id=pack.id,
         name=pack.name,
@@ -53,6 +56,8 @@ def _pack_to_response(pack: SubjectPack, current_user: User | None) -> SubjectPa
         visual_style_prompt=pack.visual_style_prompt,
         background_motif=pack.background_motif,
         standards=pack.standards,
+        lesson_types=list(manifest.lesson_types) if manifest else [],
+        options=list(manifest.options) if manifest else [],
         source=pack.source,
         is_public=pack.is_public,
         is_owned=is_owned,
@@ -175,7 +180,7 @@ async def update_custom_pack(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> SubjectPackResponse:
-    if slug in BUILTIN_SUBJECT_PACKS:
+    if is_builtin_pack(slug):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Built-in system packs cannot be modified.",
@@ -219,7 +224,7 @@ async def delete_custom_pack(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> Response:
-    if slug in BUILTIN_SUBJECT_PACKS:
+    if is_builtin_pack(slug):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Built-in system packs cannot be deleted.",

@@ -18,4 +18,5 @@ export * from "./elements/CsElements";
 export * from "./elements/HumanitiesElements";
 export * from "./elements/LanguageElements";
 export * from "./elements/GeneralElements";
+export * from "./elements/pack-block";
 export * from "./elements/ElementRenderer";

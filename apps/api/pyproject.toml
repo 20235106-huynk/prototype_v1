@@ -31,7 +31,11 @@ dependencies = [
     "openpyxl>=3.1.5",
     "matplotlib>=3.9",
     "sympy>=1.14.0",
+    "lecture-subject-packs",
 ]
+
+[tool.uv.sources]
+lecture-subject-packs = { path = "../../packages/subject-packs", editable = true }
 
 [dependency-groups]
 dev = [

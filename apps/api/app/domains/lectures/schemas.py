@@ -4,11 +4,19 @@ Kiểu TypeScript tương ứng: packages/design-system/src/types/lecture.ts và
 """
 
 from datetime import datetime
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 from uuid import UUID
 
 from fastapi import UploadFile
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictBool,
+    StrictInt,
+    field_validator,
+    model_validator,
+)
 
 from app.core.config import settings
 from app.domains.lectures.models import LectureJobStatus, LectureStatus, RunKind
@@ -19,7 +27,6 @@ from app.media.figures import Figure
 from app.media.slide_spec import (
     MAX_PAUSE_SEC,
     MAX_SLIDE_ELEMENTS,
-    SLIDE_ELEMENT_MODELS,
     BackgroundMotif,
     BloomLevel,
     Caption,
@@ -27,7 +34,14 @@ from app.media.slide_spec import (
     SlideElement,
     SlideLayout,
     SlideThemeName,
+    all_element_types,
 )
+from app.ports.contract import LessonType, PackOption
+
+AbilityLevel = Literal["support", "standard", "advanced"]
+# Giữ đúng kiểu: True không thành 1, "3" không thành 3.
+PackKey = Annotated[str, Field(min_length=1, max_length=64)]
+StrictOptionValue = StrictBool | StrictInt | Annotated[str, Field(strict=True, max_length=200)]
 
 # --- Tùy chọn trình bày -------------------------------------------------------------------------
 
@@ -86,7 +100,7 @@ class SubjectPackDraft(BaseModel):
     @field_validator("preferred_elements")
     @classmethod
     def _known_elements(cls, names: list[str]) -> list[str]:
-        if unknown := set(names) - SLIDE_ELEMENT_MODELS.keys():
+        if unknown := set(names) - all_element_types():
             raise ValueError(f"Không có loại khối: {', '.join(sorted(unknown))}.")
         return names
 
@@ -110,6 +124,8 @@ class SubjectPackResponse(BaseModel):
     visual_style_prompt: str
     background_motif: BackgroundMotif
     standards: SubjectStandards
+    lesson_types: list[LessonType] = Field(default_factory=list)
+    options: list[PackOption] = Field(default_factory=list)
     source: Literal["builtin", "custom"] = "builtin"
     is_public: bool = True
     is_owned: bool = False
@@ -133,6 +149,10 @@ class CreateLectureRequest(BaseModel):
     teaching_goals: str = Field(default="", max_length=2000)
     objectives: list[str] = Field(default_factory=list)
     subject_pack: str = Field(default="general", max_length=64)
+    lesson_type_id: str = Field(default="", max_length=64)
+    activity_minutes: dict[PackKey, StrictInt] = Field(default_factory=dict, max_length=20)
+    ability_level: AbilityLevel = "standard"
+    pack_options: dict[PackKey, StrictOptionValue] = Field(default_factory=dict, max_length=20)
     language: str = Field(default="vi", max_length=16)
     include_images: bool = True
     render_options: RenderOptions = Field(default_factory=RenderOptions)
@@ -152,6 +172,10 @@ class UpdateLectureRequest(BaseModel):
     teaching_goals: str | None = Field(default=None, max_length=2000)
     objectives: list[str] | None = None
     subject_pack: str | None = Field(default=None, max_length=64)
+    lesson_type_id: str | None = Field(default=None, max_length=64)
+    activity_minutes: dict[PackKey, StrictInt] | None = Field(default=None, max_length=20)
+    ability_level: AbilityLevel | None = None
+    pack_options: dict[PackKey, StrictOptionValue] | None = Field(default=None, max_length=20)
     language: str | None = Field(default=None, max_length=16)
     include_images: bool | None = None
     render_options: RenderOptions | None = None
@@ -527,6 +551,10 @@ class LectureDetail(LectureSummary):
     include_images: bool
     teaching_goals: str
     objectives: list[str] = Field(default_factory=list)
+    lesson_type_id: str = ""
+    activity_minutes: dict[str, int] = Field(default_factory=dict)
+    ability_level: AbilityLevel = "standard"
+    pack_options: dict[str, StrictOptionValue] = Field(default_factory=dict)
     source_page_start: int | None = None
     source_page_end: int | None = None
     curriculum_item_id: UUID | None = None

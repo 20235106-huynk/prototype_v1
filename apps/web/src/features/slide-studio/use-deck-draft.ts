@@ -5,7 +5,17 @@
  * Tự lưu sau 1,5 giây ngừng gõ, xử lý 409 bằng ghép từng ô và cảnh báo khi đóng trang.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { SLIDE_ELEMENT_META, type Lecture, type SlideDeckSpec } from "@lecture/design-system";
+import {
+  blockModule,
+  isBuiltinElementType,
+  packAccepts,
+  SLIDE_ELEMENT_META,
+  type BlockProblem,
+  type Lecture,
+  type PackElement,
+  type SlideDeckSpec,
+  type SlideElementType,
+} from "@lecture/design-system";
 import type { LectureState } from "@/features/lecture-workspace/use-lecture";
 import { isSlideLocked, writingWholeLecture } from "@/features/lecture-workspace/writing";
 import { ApiError, errorMessage, getLecture, saveDeck } from "@/lib/api";
@@ -184,7 +194,20 @@ export function useDeckDraft(state: LectureState, onSlidesStep: boolean) {
 
       for (let attempt = 0; attempt < 2; attempt += 1) {
         const sent = workingDraft.local;
-        const problem = deckProblem(sent, (type) => SLIDE_ELEMENT_META[type].label);
+        const labelOf = (type: SlideElementType) =>
+          isBuiltinElementType(type)
+            ? SLIDE_ELEMENT_META[type].label
+            : (blockModule(type)?.label ?? type);
+        const packProblems = (el: PackElement): readonly BlockProblem[] => {
+          const mod = blockModule(el.type);
+          if (!mod?.problems || !packAccepts(mod, el)) return [];
+          try {
+            return mod.problems(el).filter((item) => item.blocking !== false);
+          } catch {
+            return [];
+          }
+        };
+        const problem = deckProblem(sent, labelOf, packProblems);
         if (problem) {
           setError(problem);
           return { ok: false, error: problem };

@@ -4,11 +4,9 @@
 import React, { useEffect, useRef, useState } from "react";
 import type { Lecture, LectureEstimate, Material } from "@lecture/design-system";
 import { useCostConfirm } from "@/features/cost-confirm/use-cost-confirm";
-import { CurriculumPicker } from "@/features/create-lecture/CurriculumPicker";
 import { findMaterial } from "@/features/create-lecture/find-material";
-import { LessonFields } from "@/features/create-lecture/LessonFields";
 import { lessonToPayload } from "@/features/create-lecture/lesson-values";
-import { MaterialSource } from "@/features/create-lecture/MaterialSource";
+import { MaterialsWorkspace } from "@/features/create-lecture/MaterialsWorkspace";
 import { MissingInputs } from "@/features/create-lecture/MissingInputs";
 import {
   defaultPages,
@@ -16,9 +14,7 @@ import {
   pageRangeProblem,
   type PageSelection,
 } from "@/features/create-lecture/page-range";
-import { PageRangePicker } from "@/features/create-lecture/PageRangePicker";
 import { readChosenPages } from "@/features/create-lecture/read-chosen-pages";
-import { ReviewOutlineChoice } from "@/features/create-lecture/ReviewOutlineChoice";
 import { saveLesson } from "@/features/create-lecture/save-lesson";
 import { isVersionConflict } from "@/features/create-lecture/use-draft";
 import { useMaterialUpload } from "@/features/create-lecture/use-material-upload";
@@ -33,7 +29,7 @@ import {
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useAction } from "@/lib/use-action";
-import { Alert, Button, Card, CardContent } from "@/ui";
+import { Alert, Button } from "@/ui";
 import type { SlideView } from "./screens";
 import type { LectureState } from "./use-lecture";
 import type { LessonDraftState } from "./use-lesson-draft";
@@ -194,7 +190,7 @@ export function PrepareStep({
         const result = await saveLesson(
           token,
           { ...lecture, content_version: draft.version },
-          lessonToPayload(values)
+          lessonToPayload(values, packs)
         );
         saved = result.lecture;
         setLostItemId(result.lostItemId);
@@ -283,119 +279,123 @@ export function PrepareStep({
     busy ||
     uploading;
 
+  const hasBanners = Boolean(
+    error ||
+      uploadError ||
+      draft.conflicted ||
+      (!material && materialNotFound) ||
+      (!material && materialError) ||
+      lecture.missing_inputs.length > 0 ||
+      locked
+  );
+
   return (
-    <Card>
-      <CardContent className="space-y-5">
-        {error && <Alert variant="danger">{error}</Alert>}
-        {uploadError && <Alert variant="danger">{uploadError}</Alert>}
-        {draft.conflicted && (
-          <Alert variant="warning" title="Thông tin tiết dạy đã được đổi ở nơi khác">
-            <p>
-              Trong lúc bạn sửa, thông tin tiết dạy đã thay đổi ở nơi khác. Phần bạn đang sửa vẫn
-              còn ở dưới và chưa được lưu.
-            </p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              <Button type="button" size="sm" onClick={draft.keep}>
-                Giữ bản đang sửa
-              </Button>
-              <Button type="button" size="sm" variant="secondary" onClick={discard}>
-                Bỏ, xem bản mới
-              </Button>
-            </div>
-          </Alert>
-        )}
-        {!material && materialNotFound && (
-          <Alert variant="warning" title="Chưa mở được tài liệu của bài này">
-            Bài dùng một tài liệu cũ không còn trong danh sách gần đây. Tài liệu vẫn được giữ trong
-            bài và bạn vẫn sửa, lưu được thông tin tiết dạy. Muốn đổi khoảng trang hoặc đọc thêm
-            trang thì bạn chọn lại file bên dưới.
-          </Alert>
-        )}
-        {!material && materialError && (
-          <Alert variant="danger" title="Chưa tải được tài liệu của bài này">
-            <p>{materialError} Tài liệu vẫn được giữ trong bài.</p>
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              className="mt-2"
-              onClick={() => setLoadAttempt((attempt) => attempt + 1)}
-            >
-              Thử lại
-            </Button>
-          </Alert>
-        )}
-        <MissingInputs items={lecture.missing_inputs} />
-
-        <fieldset disabled={locked || busy} className="space-y-6">
-          <div className="grid gap-6 lg:grid-cols-2">
-            <div className="space-y-4">
-              <MaterialSource
-                label="Đổi tài liệu"
-                material={material}
-                uploading={uploading}
-                onFilesChange={upload}
-                onCancelUpload={uploader.cancel}
-                onChoose={chooseMaterial}
-                onMaterialUpdate={updateMaterial}
-              />
-              {paged && (
-                <PageRangePicker material={material} pages={pages} onChange={changePages} />
+    <>
+      <MaterialsWorkspace
+        packs={packs}
+        values={values}
+        material={material}
+        pages={pages}
+        uploading={uploading}
+        disabled={locked || busy}
+        lostItemId={lostItemId}
+        reviewOutline={reviewOutline}
+        onChange={draft.change}
+        onFilesChange={upload}
+        onCancelUpload={uploader.cancel}
+        onChooseMaterial={chooseMaterial}
+        onMaterialUpdate={updateMaterial}
+        onPagesChange={changePages}
+        onLessonChange={setLesson}
+        onReviewOutlineChange={setReviewOutline}
+        banners={
+          hasBanners ? (
+            <>
+              {error && <Alert variant="danger">{error}</Alert>}
+              {uploadError && <Alert variant="danger">{uploadError}</Alert>}
+              {draft.conflicted && (
+                <Alert variant="warning" title="Thông tin tiết dạy đã được đổi ở nơi khác">
+                  <p>
+                    Trong lúc bạn sửa, thông tin tiết dạy đã thay đổi ở nơi khác. Phần bạn đang sửa
+                    vẫn còn ở dưới và chưa được lưu.
+                  </p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <Button type="button" size="sm" onClick={draft.keep}>
+                      Giữ bản đang sửa
+                    </Button>
+                    <Button type="button" size="sm" variant="secondary" onClick={discard}>
+                      Bỏ, xem bản mới
+                    </Button>
+                  </div>
+                </Alert>
               )}
-            </div>
-            <div className="space-y-4">
-              <CurriculumPicker
-                values={values}
-                onChange={draft.change}
-                material={material}
-                pages={pages}
-                onPagesChange={changePages}
-                onLessonChange={setLesson}
-                lostItemId={lostItemId}
-              />
-              <LessonFields values={values} packs={packs} onChange={draft.change} />
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-4">
-            <ReviewOutlineChoice checked={reviewOutline} onChange={setReviewOutline} />
-
-            <div className="flex flex-wrap items-center gap-2">
-              {/* Chưa sửa gì thì không có gì để lưu; Tạo slide cũng tự lưu trước khi chạy. */}
-              {draft.edited && (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  loading={busy || uploading}
-                  disabled={draft.conflicted || rangeProblem !== null}
-                  onClick={save}
-                >
-                  Lưu thông tin
-                </Button>
+              {!material && materialNotFound && (
+                <Alert variant="warning" title="Chưa mở được tài liệu của bài này">
+                  Bài dùng một tài liệu cũ không còn trong danh sách gần đây. Tài liệu vẫn được giữ
+                  trong bài và bạn vẫn sửa, lưu được thông tin tiết dạy. Muốn đổi khoảng trang hoặc
+                  đọc thêm trang thì bạn chọn lại file bên dưới.
+                </Alert>
               )}
-              {draft.edited && !draft.conflicted && (
-                <Button type="button" variant="ghost" onClick={discard}>
-                  Bỏ thay đổi chưa lưu
-                </Button>
+              {!material && materialError && (
+                <Alert variant="danger" title="Chưa tải được tài liệu của bài này">
+                  <p>{materialError} Tài liệu vẫn được giữ trong bài.</p>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    className="mt-2"
+                    onClick={() => setLoadAttempt((attempt) => attempt + 1)}
+                  >
+                    Thử lại
+                  </Button>
+                </Alert>
               )}
+              <MissingInputs items={lecture.missing_inputs} />
+              {locked && (
+                <p className="text-sm text-fg-muted">
+                  Hệ thống đang soạn, bạn chờ xong rồi sửa tiếp.
+                </p>
+              )}
+            </>
+          ) : undefined
+        }
+        footerActions={
+          <>
+            {!draft.edited && (
+              <span className="text-xs text-fg-muted">
+                {material ? "Đã lưu" : "Chọn tài liệu để bắt đầu"}
+              </span>
+            )}
+            {draft.edited && (
               <Button
                 type="button"
-                loading={busy}
-                disabled={aiDisabled}
-                onClick={reviewOutline ? startOutline : startQuickCreate}
+                variant="secondary"
+                size="sm"
+                loading={busy || uploading}
+                disabled={draft.conflicted || rangeProblem !== null}
+                onClick={save}
               >
-                {lecture.deck ? "Tạo lại slide" : "Tạo slide"}
-                {createCostText(state.estimate, reviewOutline)}
+                Lưu thông tin
               </Button>
-            </div>
-          </div>
-        </fieldset>
-
-        {locked && (
-          <p className="text-sm text-fg-muted">Hệ thống đang soạn, bạn chờ xong rồi sửa tiếp.</p>
-        )}
-        {costDialog}
-      </CardContent>
-    </Card>
+            )}
+            {draft.edited && !draft.conflicted && (
+              <Button type="button" variant="ghost" size="sm" onClick={discard}>
+                Bỏ thay đổi
+              </Button>
+            )}
+            <Button
+              type="button"
+              loading={busy}
+              disabled={aiDisabled}
+              onClick={reviewOutline ? startOutline : startQuickCreate}
+            >
+              {lecture.deck ? "Tạo lại slide" : "Tạo slide"}
+              {createCostText(state.estimate, reviewOutline)}
+            </Button>
+          </>
+        }
+      />
+      {costDialog}
+    </>
   );
 }

@@ -1,0 +1,247 @@
+{
+  "id": "math",
+  "name": "Toán",
+  "version": 1,
+  "ports_version": 1,
+  "teaching": {
+    "description": "Dành cho môn Toán: định nghĩa, định lí, công thức LaTeX, lời giải mẫu và luyện tập.",
+    "framework": "Mô hình 5E + Giải bài mẫu từng bước (Worked-Example)",
+    "competencies": [
+      "Tư duy và lập luận toán học",
+      "Mô hình hoá toán học",
+      "Giải quyết vấn đề toán học",
+      "Giao tiếp toán học",
+      "Sử dụng công cụ, phương tiện học toán"
+    ],
+    "slide_rules": "1. Đặt vấn đề (title) → 2. Định nghĩa, định lí & công thức LaTeX (formula_walkthrough) → 3. Đồ thị hoặc hình vẽ trực quan (image_split) → 4. Lời giải mẫu (two_column / formula_walkthrough) → 5. Tóm tắt (summary).",
+    "style_guidelines": "Tách công thức chính vào trường `formula_latex` (cú pháp LaTeX chuẩn). Giải thích ý nghĩa từng ký hiệu và nêu rõ điều kiện xác định trước khi tính toán.",
+    "critic_rubric": [
+      "Công thức LaTeX, dấu, điều kiện xác định và số liệu khớp hoàn toàn với tài liệu gốc.",
+      "Giải thích rõ ý nghĩa ký hiệu, không đưa quá 1 định lí lớn vào cùng một slide.",
+      "Lời giải mẫu đúng mức giáo viên chọn: từng bước thì không nhảy bước, gợi ý hướng thì không giải hết."
+    ],
+    "preferred_layouts": [
+      "title",
+      "formula_walkthrough",
+      "image_split",
+      "two_column",
+      "summary"
+    ],
+    "preferred_elements": [
+      "theorem_box",
+      "formula_legend",
+      "step_derivation",
+      "pitfall_alert"
+    ],
+    "figure_kinds": [
+      "function_graph",
+      "variation_table",
+      "geometry_2d",
+      "solid_geometry",
+      "data_chart"
+    ],
+    "required_inputs": [
+      {
+        "label": "Định nghĩa hoặc định lí",
+        "keywords": [
+          "định nghĩa",
+          "định lý",
+          "định lí",
+          "tính chất",
+          "được gọi là"
+        ]
+      },
+      {
+        "label": "Công thức",
+        "keywords": ["công thức"],
+        "signal": "formula"
+      },
+      {
+        "label": "Ví dụ có lời giải",
+        "keywords": [
+          "lời giải",
+          "bài giải",
+          "giải mẫu",
+          "hướng dẫn giải",
+          "giải:"
+        ]
+      },
+      {
+        "label": "Bài tập",
+        "keywords": ["bài tập", "luyện tập", "tự luyện"]
+      }
+    ],
+    "required_outputs": [
+      {
+        "label": "Điều kiện áp dụng",
+        "keywords": ["điều kiện", "tập xác định", "áp dụng khi"]
+      },
+      {
+        "label": "Giải nghĩa ký hiệu",
+        "keywords": ["trong đó", "ký hiệu", "kí hiệu"]
+      },
+      {
+        "label": "Ít nhất một bài giải mẫu",
+        "keywords": ["bước 1", "từng bước", "lời giải", "bài giải", "giải:"]
+      },
+      {
+        "label": "Bài tự luyện",
+        "keywords": ["tự luyện", "bài tập", "luyện tập"]
+      }
+    ],
+    "default_theme": "stem_blueprint",
+    "background_motif": "blueprint_grid",
+    "visual_style_prompt": "clean scientific vector illustration, crisp edges, isolated object on solid plain background, high contrast, no text, no numbers"
+  },
+  "lesson_types": [
+    {
+      "id": "new_lesson",
+      "label": "Bài mới",
+      "activities": [
+        {
+          "id": "opening",
+          "label": "Mở đầu",
+          "role": "opening",
+          "time_share": 0.1
+        },
+        {
+          "id": "knowledge",
+          "label": "Kiến thức mới",
+          "role": "knowledge",
+          "time_share": 0.4
+        },
+        {
+          "id": "practice",
+          "label": "Luyện tập",
+          "role": "practice",
+          "time_share": 0.35
+        },
+        {
+          "id": "application",
+          "label": "Vận dụng",
+          "role": "application",
+          "time_share": 0.15
+        }
+      ]
+    },
+    {
+      "id": "practice",
+      "label": "Luyện tập",
+      "activities": [
+        {
+          "id": "recall",
+          "label": "Nhắc công thức",
+          "role": "opening",
+          "time_share": 0.1
+        },
+        {
+          "id": "worked_example",
+          "label": "Chữa mẫu",
+          "role": "knowledge",
+          "time_share": 0.2
+        },
+        {
+          "id": "drill",
+          "label": "Luyện dạng",
+          "role": "practice",
+          "time_share": 0.55
+        },
+        {
+          "id": "pitfalls",
+          "label": "Chốt lỗi",
+          "role": "application",
+          "time_share": 0.15
+        }
+      ]
+    },
+    {
+      "id": "review",
+      "label": "Ôn tập",
+      "activities": [
+        {
+          "id": "warm_up",
+          "label": "Khởi động",
+          "role": "opening",
+          "time_share": 0.1
+        },
+        {
+          "id": "systematize",
+          "label": "Hệ thống hóa",
+          "role": "knowledge",
+          "time_share": 0.35
+        },
+        {
+          "id": "practice_set",
+          "label": "Luyện đề",
+          "role": "practice",
+          "time_share": 0.45
+        },
+        {
+          "id": "summary",
+          "label": "Tổng kết",
+          "role": "application",
+          "time_share": 0.1
+        }
+      ]
+    },
+    {
+      "id": "experience",
+      "label": "Trải nghiệm",
+      "activities": [
+        {
+          "id": "assign",
+          "label": "Giao việc",
+          "role": "opening",
+          "time_share": 0.1
+        },
+        {
+          "id": "guide",
+          "label": "Hướng dẫn",
+          "role": "knowledge",
+          "time_share": 0.2
+        },
+        {
+          "id": "hands_on",
+          "label": "Thực hành đo, tính",
+          "role": "practice",
+          "time_share": 0.55
+        },
+        {
+          "id": "report",
+          "label": "Báo cáo",
+          "role": "application",
+          "time_share": 0.15
+        }
+      ]
+    }
+  ],
+  "options": [
+    {
+      "id": "exercises",
+      "label": "Số bài tập",
+      "kind": "number",
+      "default": null,
+      "minimum": 0,
+      "maximum": 20,
+      "lesson_types": ["new_lesson", "practice", "review"]
+    },
+    {
+      "id": "worked_solution",
+      "label": "Lời giải mẫu",
+      "kind": "single",
+      "default": "steps",
+      "choices": [
+        { "value": "steps", "label": "Từng bước" },
+        { "value": "hint", "label": "Gợi ý hướng" }
+      ],
+      "lesson_types": ["new_lesson", "practice", "review"]
+    },
+    {
+      "id": "pitfalls",
+      "label": "Nhắc lỗi hay sai",
+      "kind": "toggle",
+      "default": true,
+      "lesson_types": ["new_lesson", "practice", "review"]
+    }
+  ]
+}

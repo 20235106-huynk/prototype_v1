@@ -43,6 +43,11 @@ from app.domains.lectures.editing import (
 )
 from app.domains.lectures.lecture_view import to_lecture_detail, to_lecture_summary
 from app.domains.lectures.models import Lecture, LectureJob
+from app.domains.lectures.pack_choices import (
+    apply_choice_changes,
+    manifest_of,
+    validate_new_choices,
+)
 from app.domains.lectures.pricing import estimate_costs
 from app.domains.lectures.runs import FINISHED_STATUSES, cancel_run
 from app.domains.lectures.schemas import (
@@ -85,6 +90,13 @@ async def create_lecture(
     if body.curriculum_item_id is not None:
         body = await _filled_from_curriculum(db, body, material, current_user.id)
     await require_pack(db, body.subject_pack, current_user.id)
+    lesson_type_id, activity_minutes, pack_options = validate_new_choices(
+        manifest_of(body.subject_pack),
+        lesson_type_id=body.lesson_type_id,
+        activity_minutes=body.activity_minutes,
+        pack_options=body.pack_options,
+        duration_minutes=body.duration_minutes,
+    )
     check_page_range(material, body.source_page_start, body.source_page_end)
 
     options = body.render_options
@@ -94,7 +106,18 @@ async def create_lecture(
         title = Path(material.filename).stem.strip()[:200]
 
     lecture = Lecture(
-        **body.model_dump(exclude={"title", "render_options"}),
+        **body.model_dump(
+            exclude={
+                "title",
+                "render_options",
+                "lesson_type_id",
+                "activity_minutes",
+                "pack_options",
+            }
+        ),
+        lesson_type_id=lesson_type_id,
+        activity_minutes=activity_minutes,
+        pack_options=pack_options,
         title=title or DEFAULT_TITLE,
         render_options=options.model_dump(mode="json"),
         user_id=current_user.id,
@@ -200,6 +223,8 @@ async def update_lecture(
     await _apply_curriculum(db, lecture, changes)
     if "subject_pack" in changes:
         await require_pack(db, changes["subject_pack"], lecture.user_id)
+    target_pack = changes.get("subject_pack", lecture.subject_pack)
+    apply_choice_changes(lecture, changes, manifest_of(target_pack))
     options = _updated_options(lecture, body.render_options)
 
     for name, value in changes.items():

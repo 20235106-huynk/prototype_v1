@@ -32,6 +32,12 @@ export interface CreditOverview {
 }
 
 /** Một khoảng trang (với PPTX là khoảng slide), tính cả hai đầu. */
+/** Ảnh thu nhỏ của một trang tài liệu; null khi trang không vẽ được. */
+export interface PageThumbnail {
+  page: number;
+  image: string | null;
+}
+
 export interface PageRange {
   page_start: number;
   page_end: number;

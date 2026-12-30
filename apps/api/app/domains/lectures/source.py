@@ -58,20 +58,27 @@ def _digest(value: Any) -> str:
 def outline_source_hash(lecture: Lecture) -> str:
     """Đổi một trong các thông tin này thì dàn ý có thể cần làm lại."""
     options = RenderOptions.model_validate(lecture.render_options or {})
-    return _digest(
-        {
-            "title": lecture.title,
-            "grade_level": lecture.grade_level,
-            "duration_minutes": lecture.duration_minutes,
-            "teaching_goals": lecture.teaching_goals,
-            "objectives": lecture.objectives,
-            "subject_pack": lecture.subject_pack,
-            "language": lecture.language,
-            "material_id": str(lecture.material_id),
-            "pages": [lecture.source_page_start, lecture.source_page_end],
-            "target_slide_count": options.slide.target_slide_count,
-        }
-    )
+    payload: dict[str, Any] = {
+        "title": lecture.title,
+        "grade_level": lecture.grade_level,
+        "duration_minutes": lecture.duration_minutes,
+        "teaching_goals": lecture.teaching_goals,
+        "objectives": lecture.objectives,
+        "subject_pack": lecture.subject_pack,
+        "language": lecture.language,
+        "material_id": str(lecture.material_id),
+        "pages": [lecture.source_page_start, lecture.source_page_end],
+        "target_slide_count": options.slide.target_slide_count,
+    }
+    if lecture.lesson_type_id:
+        payload["lesson_type_id"] = lecture.lesson_type_id
+    if lecture.activity_minutes:
+        payload["activity_minutes"] = lecture.activity_minutes
+    if lecture.ability_level and lecture.ability_level != "standard":
+        payload["ability_level"] = lecture.ability_level
+    if lecture.pack_options:
+        payload["pack_options"] = lecture.pack_options
+    return _digest(payload)
 
 
 def slides_source_hash(outline_json: list[dict[str, Any]]) -> str:

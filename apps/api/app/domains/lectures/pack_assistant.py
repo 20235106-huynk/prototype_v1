@@ -11,10 +11,10 @@ from app.domains.lectures.packs import BUILTIN_SUBJECT_PACKS
 from app.domains.lectures.schemas import GeneratePackDraftRequest, SubjectPackDraft
 from app.domains.lectures.standards_check import SubjectStandards
 from app.media.slide_spec import (
-    SLIDE_ELEMENT_MODELS,
     BackgroundMotif,
     SlideLayout,
     SlideThemeName,
+    all_element_types,
 )
 
 VALID_LAYOUTS: tuple[SlideLayout, ...] = (
@@ -27,6 +27,18 @@ VALID_LAYOUTS: tuple[SlideLayout, ...] = (
     "code_walkthrough",
     "summary",
 )
+
+
+def _available_element_descriptions() -> dict[str, str]:
+    """Mô tả các khối sẵn có kèm khối từ gói môn đang cắm."""
+    from app.ports.registry import installed
+
+    descriptions = dict(ELEMENT_DESCRIPTIONS)
+    for name, block in installed().blocks.items():
+        if name not in descriptions:
+            doc = (block.model.__doc__ or "").strip().splitlines()
+            descriptions[name] = doc[0] if doc else "khối chuyên môn của gói môn"
+    return descriptions
 
 
 class PackAssistantService:
@@ -45,7 +57,7 @@ class PackAssistantService:
 
         schema_str = json.dumps(SubjectPackDraft.model_json_schema(), ensure_ascii=False)
         element_list = "\n".join(
-            f"  * {name}: {desc}" for name, desc in ELEMENT_DESCRIPTIONS.items()
+            f"  * {name}: {desc}" for name, desc in _available_element_descriptions().items()
         )
         system_prompt = (
             "Bạn là chuyên gia thiết kế chương trình giảng dạy. Dựa trên tên môn học, đối tượng "
@@ -92,12 +104,13 @@ class PackAssistantService:
     def _parse_draft(raw: str) -> SubjectPackDraft:
         data = json.loads(raw)
         if isinstance(data.get("preferred_elements"), list):
+            allowed = all_element_types()
             # Bỏ tên khối lạ hoặc trùng để không làm hỏng bản nháp của AI.
             data["preferred_elements"] = list(
                 dict.fromkeys(
                     name
                     for name in data["preferred_elements"]
-                    if isinstance(name, str) and name in SLIDE_ELEMENT_MODELS
+                    if isinstance(name, str) and name in allowed
                 )
             )
         elif "preferred_elements" in data:

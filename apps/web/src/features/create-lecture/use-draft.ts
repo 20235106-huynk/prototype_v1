@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
-import type { Lecture } from "@lecture/design-system";
+import type { Lecture, SubjectPackInfo } from "@lecture/design-system";
 import { ApiError, getLecture } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { draftPayload, type DraftForm } from "./draft-form";
@@ -18,15 +18,17 @@ export function isVersionConflict(err: unknown): boolean {
   return err instanceof ApiError && err.conflict?.code === "version_conflict";
 }
 
-function validPayload(form: DraftForm) {
-  const payload = draftPayload(form);
+function validPayload(form: DraftForm, packs?: readonly SubjectPackInfo[]) {
+  const payload = draftPayload(form, packs);
   if (!payload) throw new Error("Số phút phải từ 5 đến 240.");
   return payload;
 }
 
 /** Bài nháp trên máy chủ. Các lần lưu chạy lần lượt để không tạo hai bài hay đụng phiên bản. */
-export function useDraft() {
+export function useDraft(packs?: readonly SubjectPackInfo[]) {
   const { token } = useAuth();
+  const packsRef = useRef(packs);
+  packsRef.current = packs;
   const [saved, setSaved] = useState<SavedDraft | null>(null);
   const [missingInputs, setMissingInputs] = useState<string[]>([]);
   /** Bài nháp đã bị sửa ở nơi khác: giáo viên phải chọn giữ bản nào mới lưu tiếp. */
@@ -38,7 +40,7 @@ export function useDraft() {
 
   /** Ghi nhận `form` là nội dung máy chủ đang giữ: sau khi lưu, hoặc khi mở lại bài nháp. */
   const markSaved = useCallback((lecture: Lecture, form: DraftForm) => {
-    lastSaved.current = { lecture, sent: JSON.stringify(draftPayload(form)) };
+    lastSaved.current = { lecture, sent: JSON.stringify(draftPayload(form, packsRef.current)) };
     setSaved(lastSaved.current);
     setMissingInputs(lecture.missing_inputs);
     setConflict(false);
@@ -60,7 +62,7 @@ export function useDraft() {
   const save = useCallback(
     (form: DraftForm) =>
       enqueue(async () => {
-        const payload = validPayload(form);
+        const payload = validPayload(form, packsRef.current);
         const previous = lastSaved.current;
         if (previous?.sent === JSON.stringify(payload)) return previous.lecture;
         const result = await saveLesson(token, previous?.lecture ?? null, payload);
@@ -74,7 +76,7 @@ export function useDraft() {
   /** Giáo viên chọn giữ bản đang gõ: lưu đè lên bản vừa sửa ở nơi khác. */
   const overwrite = (form: DraftForm) =>
     enqueue(async () => {
-      const payload = validPayload(form);
+      const payload = validPayload(form, packsRef.current);
       const previous = lastSaved.current;
       if (!previous) throw new Error("Bài nháp chưa được lưu lần nào.");
       const current = await getLecture(token, previous.lecture.id);

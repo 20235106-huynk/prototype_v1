@@ -274,6 +274,7 @@ HTML_DECK_TEMPLATE = Template(
               </div>
             {% endif %}
             {% for el in visible_outlines(s) %}
+              {% if el.title or el.lines or el.answer %}
               <div class="element-card">
                 {% if el.title %}<div class="element-title">{{ el.title }}</div>{% endif %}
                 {% for line in el.lines %}
@@ -313,6 +314,7 @@ HTML_DECK_TEMPLATE = Template(
                   </details>
                 {% endif %}
               </div>
+              {% endif %}
             {% endfor %}
             {% if s.bullets %}
               <ul>{% for b in s.bullets %}<li>{{ b }}</li>{% endfor %}</ul>
@@ -669,6 +671,8 @@ class SlideRenderer:
             if not outline.title and max_lines == 0:
                 break
             shown = rows[:max_lines]
+            if not outline.title and not shown:
+                continue
             box_h = 20 + title_h + len(shown) * 24
             draw.rounded_rectangle(
                 [(x, y), (max_x, y + box_h)],

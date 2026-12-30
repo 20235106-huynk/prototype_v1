@@ -7,6 +7,7 @@ import type { CurriculumItem, Material } from "@lecture/design-system";
 import { Alert, Button, FieldLabel, Select } from "@/ui";
 import { planFill, samePages, type FillPlan } from "./curriculum-fill";
 import type { LessonValues } from "./lesson-values";
+import { applyDurationChange } from "./pack-choices";
 import type { PageSelection } from "./page-range";
 import { useCurricula } from "./use-curricula";
 
@@ -80,14 +81,24 @@ export function CurriculumPicker({
       chosen,
       material && { pageCount: material.page_count, pages }
     );
-    onChange({ ...values, ...plan.values, curriculumItemId: id, curriculumId });
+    const merged = { ...values, ...plan.values, curriculumItemId: id, curriculumId };
+    onChange(
+      plan.values.durationMinutes !== undefined
+        ? applyDurationChange(merged, plan.values.durationMinutes)
+        : merged
+    );
     if (plan.pages) onPagesChange(plan.pages);
     setLastFill({ itemId: id, materialId: material?.id, pages, plan });
   };
 
   const replaceMine = () => {
     if (!fill) return;
-    onChange({ ...values, ...fill.plan.conflicts.values });
+    const merged = { ...values, ...fill.plan.conflicts.values };
+    onChange(
+      fill.plan.conflicts.values.durationMinutes !== undefined
+        ? applyDurationChange(merged, fill.plan.conflicts.values.durationMinutes)
+        : merged
+    );
     if (pagesToAsk) onPagesChange(pagesToAsk);
     setLastFill(null);
   };

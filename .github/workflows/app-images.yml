@@ -36,14 +36,11 @@ jobs:
         include:
           # Worker ARQ dùng chung image với API, chỉ khác lệnh chạy.
           - image: lecture-api
-            context: apps/api
             dockerfile: apps/api/Dockerfile
           - image: lecture-renderer
-            context: .
             dockerfile: apps/renderer/Dockerfile
             health: http://127.0.0.1:4000/health
           - image: lecture-web
-            context: .
             dockerfile: apps/web/Dockerfile
             health: http://127.0.0.1:3000
     env:
@@ -69,13 +66,13 @@ jobs:
           docker build --platform=linux/amd64 "${args[@]}" \
             --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
             --label "org.opencontainers.image.revision=$COMMIT_SHA" \
-            -f "${{ matrix.dockerfile }}" -t "$IMAGE:$COMMIT_SHA" "${{ matrix.context }}"
+            -f "${{ matrix.dockerfile }}" -t "$IMAGE:$COMMIT_SHA" .
 
       - name: Smoke test (API)
         if: matrix.image == 'lecture-api'
         run: |
           docker run --rm --network none "$IMAGE:$COMMIT_SHA" sh -c \
-            'ffmpeg -version | head -1 && tectonic --version && /opt/venv/bin/python -c "import app.main, app.workers.settings"'
+            'ffmpeg -version | head -1 && tectonic --version && /opt/venv/bin/python -c "import app.main, app.workers.settings; from app.ports.registry import installed; installed()"'
 
       - name: Smoke test (server)
         if: matrix.health

@@ -3,9 +3,11 @@ import { Composition, registerRoot } from "remotion";
 import "katex/dist/katex.min.css";
 import {
   DEFAULT_RENDER_OPTIONS,
+  installBlockModules,
   SLIDE_THEME_PRESETS,
   type SlideDeckSpec,
 } from "@lecture/design-system";
+import { BLOCK_MODULES } from "@lecture/subject-packs";
 import {
   DEFAULT_FPS,
   LectureComposition,
@@ -78,5 +80,7 @@ export const RemotionRoot: React.FC = () => {
     />
   );
 };
+
+installBlockModules(BLOCK_MODULES);
 
 registerRoot(RemotionRoot);

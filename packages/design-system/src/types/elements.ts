@@ -1,7 +1,8 @@
 /**
  * Hợp đồng kiểu dữ liệu cho Design System 3 tầng theo môn học (spec/04 mục 2).
- * Gồm 5 họa tiết nền mờ (`BackgroundMotif`) và Discriminated Union 19 khối `SlideElement`.
+ * Gồm 5 họa tiết nền mờ (`BackgroundMotif`), 19 khối có sẵn và khối cắm từ gói môn (`PackElement`).
  */
+import type { PackElement } from "../ports/blocks";
 import type { BloomLevel } from "./slide";
 
 export type BackgroundMotif =
@@ -253,10 +254,10 @@ export interface MiniQuizElement {
 }
 
 // ---------------------------------------------------------------------------
-// Discriminated Union (19 khối) & Bảng hằng số mô tả
+// 19 khối có sẵn, khối của gói môn & Bảng hằng số mô tả
 // ---------------------------------------------------------------------------
 
-export type SlideElement =
+export type BuiltinSlideElement =
   | TheoremBoxElement
   | FormulaLegendElement
   | StepDerivationElement
@@ -277,7 +278,22 @@ export type SlideElement =
   | KeyTakeawaysElement
   | MiniQuizElement;
 
+export type BuiltinSlideElementType = BuiltinSlideElement["type"];
+
+export type SlideElement = BuiltinSlideElement | PackElement;
+
 export type SlideElementType = SlideElement["type"];
+
+/** Kiểm tra khối có phải khối cắm từ gói môn (tên dạng "<gói>.<khối>") hay không. */
+export function isPackElement(element: SlideElement): element is PackElement {
+  const dot = element.type.indexOf(".");
+  return dot > 0 && dot < element.type.length - 1;
+}
+
+/** Kiểm tra tên loại có thuộc 19 khối có sẵn hay không. */
+export function isBuiltinElementType(type: string): type is BuiltinSlideElementType {
+  return Object.prototype.hasOwnProperty.call(SLIDE_ELEMENT_META, type);
+}
 
 export type SlideElementGroup =
   | "stem_math_physics"
@@ -293,7 +309,7 @@ export interface SlideElementMeta {
   suggested_packs: string[];
 }
 
-export const SLIDE_ELEMENT_META: Record<SlideElementType, SlideElementMeta> = {
+export const SLIDE_ELEMENT_META: Record<BuiltinSlideElementType, SlideElementMeta> = {
   theorem_box: {
     label: "Khung Định lý / Định luật",
     description: "Tách rõ giả thiết và kết luận kèm nhãn phân loại định lý, định nghĩa, hệ quả",
