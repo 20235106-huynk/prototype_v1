@@ -777,6 +777,7 @@ class LectureComposer:
         written: list[SlideDraft] = []
         reviewed: list[SlideDraft] = []
         best: ChapterDraft | None = None
+        asked_again = False
         reviews_left = max(1, settings.AGENT_MAX_REVISION_LOOPS)
 
         chapter_extra = PromptAddition()
@@ -834,7 +835,16 @@ class LectureComposer:
                 draft = ChapterSlidesDraft()
             before, written = written, place_slides(written, draft.slides, room)
             if not written:
-                raise ValueError(f"AI không soạn được slide nào cho phần {chapter.chapter_index}.")
+                if asked_again:
+                    raise ValueError(
+                        f"AI không soạn được slide nào cho phần {chapter.chapter_index}."
+                    )
+                # Model đôi khi trả JSON đúng nhưng rỗng: hỏi lại một lần, đừng bỏ cả bài.
+                asked_again = True
+                feedback = "Lượt trước chưa có slide nào. Hãy soạn các slide cho phần này."
+                continue
+            if asked_again and not before:
+                feedback = ""
             unfinished = not draft.done or (chapter.slide_count or 0) > len(written)
             if unfinished and len(before) < len(written) < room:
                 continue
