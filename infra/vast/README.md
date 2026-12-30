@@ -10,7 +10,7 @@ Giọng đọc (TTS) và đọc chữ trong sách (OCR) chạy trên Vast.ai, l�
 | `deploy.py` | Tạo hoặc cập nhật endpoint |
 
 ## Tạo endpoint
-1. Tạo tài khoản [Vast.ai](https://cloud.vast.ai/), nạp tiền, tạo khóa API rồi điền vào `VAST_API_KEY` trong `.env`.
+1. Tạo tài khoản [Vast.ai](https://cloud.vast.ai/), nạp tiền (ngày 31/12/2026, Vast đòi số dư từ 10 USD mới cho tạo endpoint thứ hai), tạo khóa API rồi điền vào `VAST_API_KEY` trong `.env`.
 2. Lấy mã commit có image: GitHub Actions (`.github/workflows/gpu-workers.yml`) build, thử và đẩy image lên `ghcr.io/20235106-huynk/`, tag là mã commit đầy đủ. Package phải để public.
 3. Chạy (cũng dùng lệnh này để đổi sang image mới):
    ```bash
@@ -27,8 +27,8 @@ Giọng đọc (TTS) và đọc chữ trong sách (OCR) chạy trên Vast.ai, l�
 Không tạo endpoint bằng trang web với số mặc định: mặc định luôn giữ một GPU chạy, tốn tiền cả lúc không ai dùng.
 
 ## Tiền và tốc độ
-- Mỗi endpoint giữ **một worker ngủ** để khỏi tải lại image: lúc ngủ chỉ trả tiền ổ đĩa. GPU tính tiền từ lúc worker bắt đầu nạp model tới khi rảnh khoảng 60 giây.
-- Tối đa **hai worker** mỗi endpoint, sửa trong `SCALING` của `deploy.py`.
+- Mỗi endpoint giữ **hai worker ngủ** để khỏi tải lại image: lúc ngủ chỉ trả tiền ổ đĩa. Chỉ giữ một thì khi người khác thuê mất GPU của máy đó, giáo viên phải chờ tới lúc máy trống. GPU tính tiền từ lúc worker bắt đầu nạp model tới khi rảnh khoảng 60 giây.
+- Tối đa **ba worker** mỗi endpoint, sửa trong `SCALING` của `deploy.py`.
 - Tải image và gửi dữ liệu tính tiền băng thông theo giá của từng máy.
 - Muốn dừng hẳn mọi chi phí thì xóa endpoint cùng các instance của nó trên trang web Vast.ai.
 - **Chưa đo** thời gian khởi động và chi phí thật trên Vast.ai. Số đo ở nơi khác:

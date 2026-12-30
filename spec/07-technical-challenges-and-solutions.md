@@ -91,7 +91,7 @@ Chromium bị hệ điều hành tắt vì hết RAM thì Remotion thử lại m
 
 Tải image là phần lâu nhất khi bật một máy mới, sau đó mới tới nạp model.
 
-1. **Giữ một worker ngủ** (`cold_workers=1`): image nằm sẵn trên máy, lần gọi sau chỉ phải nạp model. Lúc ngủ chỉ trả tiền ổ đĩa.
+1. **Giữ hai worker ngủ** (`cold_workers=2`): image nằm sẵn trên máy, lần gọi sau chỉ phải nạp model. Lúc ngủ chỉ trả tiền ổ đĩa.
 2. **Đóng sẵn trọng số trong image**, worker không tải gì khi khởi động.
 3. **Image nền gọn**: [tts_worker/Dockerfile](../infra/vast/tts_worker/Dockerfile) dùng `pytorch/pytorch` bản runtime, khoảng 4 GB khi nén.
 4. **Đọc nền**: trang cần OCR luôn được đọc ở worker của app, giáo viên không phải chờ trên màn hình.

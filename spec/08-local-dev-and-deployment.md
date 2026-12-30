@@ -107,7 +107,7 @@ Bạn có thể chỉ bật Postgres + Redis + MinIO bằng Docker (`docker comp
 
 - Mở tường lửa trên VPS chỉ cho phép các cổng `22` (SSH), `80` và `443`. Các cổng nội bộ `5432` (Postgres), `6379` (Redis) và `4000` (Remotion) đã được khóa không mở ra ngoài trong `docker-compose.prod.yml`.
 - Giữ `ALLOW_PUBLIC_REGISTRATION=false` chừng nào bạn chưa gắn cổng thanh toán để tránh bị bot đăng ký tiêu hết tiền gọi AI.
-- Đặt giới hạn chi tiêu cho khóa OpenRouter và `max_workers` vừa phải trong `infra/vast/deploy.py` (đang là `2`) để kiểm soát trần chi phí theo giờ cao điểm.
+- Đặt giới hạn chi tiêu cho khóa OpenRouter và `max_workers` vừa phải trong `infra/vast/deploy.py` (đang là `3`) để kiểm soát trần chi phí theo giờ cao điểm.
 - Cài lịch sao lưu PostgreSQL mỗi ngày theo mục 5.
 
 ### Mẫu CORS cho bucket Cloudflare R2

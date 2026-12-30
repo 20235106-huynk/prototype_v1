@@ -9,7 +9,7 @@ Hai lần gọi thử endpoint Runpod ngày 30/12/2026 đều không có kết q
 
 ## Lựa chọn của dự án
 - Dùng **Vast.ai Serverless**, hai endpoint `lecture-tts` và `lecture-ocr`, tạo bằng `infra/vast/deploy.py`.
-- Khi rảnh không giữ GPU, chỉ giữ một worker ngủ để khỏi tải lại image. Tối đa hai worker mỗi endpoint.
+- Khi rảnh không giữ GPU, chỉ giữ hai worker ngủ để khỏi tải lại image. Tối đa ba worker mỗi endpoint. Thử với một worker ngủ thì có lần phải chờ gần 13 phút vì GPU của máy đó bị người khác thuê.
 - Chỉ thuê máy đã được Vast xác minh, độ tin cậy từ 98%, GPU từ 16 GB.
 - App gọi thẳng HTTP trong `core/vast.py`, không cài SDK `vastai` vì SDK ghim nhiều thư viện của riêng nó. Worker thì dùng SDK.
 - Mất máy giữa chừng thì app xin máy khác trong cùng thời hạn chờ.
