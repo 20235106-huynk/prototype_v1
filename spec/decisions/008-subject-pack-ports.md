@@ -25,6 +25,7 @@ Phần riêng của từng môn nằm lẫn trong core: 7 gói viết cứng tro
 | :--- | :--- |
 | Quy trình | `before_outline`, `after_outline`, `chapter_prompt`, `after_chapter`, `after_deck`, `narration_prompt`, `after_narration` |
 | Nội dung slide | `BlockModule`: phần Python (kiểm tra dữ liệu, dàn chữ cho PowerPoint, mẫu cho AI) và phần TypeScript (vẽ, sửa) cùng một `type` |
+| Cách dạy | `teaching` trong bản khai: năng lực, quy tắc soạn, tiêu chí đối chiếu, khối và hình được dùng. Có mục này thì gói hiện trong danh sách môn |
 | Giao diện | Loại tiết và tùy chọn là dữ liệu trong bản khai, core tự vẽ. Khối và công cụ sửa là component |
 
 Viết lại một slide cũng đi qua `chapter_prompt` và `after_chapter`. Dịch vụ ngoài (LLM, giọng đọc, tạo hình, kho file...) vẫn chọn bằng biến môi trường như cũ.

@@ -181,7 +181,8 @@ async def test_pack_list_describes_types_and_options(client: httpx.AsyncClient):
     assert [t["id"] for t in general["lesson_types"]] == ["new_lesson", "review"]
     assert general["lesson_types"][1]["activities"][1]["label"] == "Giải bài"
     assert [o["id"] for o in general["options"]] == ["graph", "exercises"]
-    assert packs["stem_math_physics"]["lesson_types"] == [] and packs["stem_math_physics"]["options"] == []
+    old = packs["stem_math_physics"]
+    assert old["lesson_types"] == [] and old["options"] == []
 
 
 def _lecture(user: User, **fields) -> Lecture:

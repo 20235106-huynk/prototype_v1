@@ -11,10 +11,12 @@ from app.ports.contract import (
     PackContext,
     PackOption,
     PromptAddition,
+    Requirement,
     SourceText,
     SubjectHooks,
     SubjectManifest,
     SubjectModule,
+    Teaching,
 )
 
 __all__ = [
@@ -28,8 +30,10 @@ __all__ = [
     "PackContext",
     "PackOption",
     "PromptAddition",
+    "Requirement",
     "SourceText",
     "SubjectHooks",
     "SubjectManifest",
     "SubjectModule",
+    "Teaching",
 ]

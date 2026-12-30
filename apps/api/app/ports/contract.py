@@ -194,11 +194,42 @@ class PackOption(_Strict):
         return self
 
 
+class Requirement(_Strict):
+    """Một mục nên có. Có mặt khi thấy một từ khóa bất kỳ hoặc đúng dấu hiệu `signal`."""
+
+    label: str = Field(min_length=1, max_length=200)
+    keywords: tuple[str, ...] = ()
+    signal: Literal["formula", "code", "question", "image"] | None = None
+
+
+class Teaching(_Strict):
+    """Cách dạy của môn: core đưa vào lệnh cho AI và bước đối chiếu của mọi loại tiết.
+
+    Tên khối, hình, bố cục, màu là chuỗi để hợp đồng không phụ thuộc phần vẽ; core kiểm tra khi nạp.
+    """
+
+    description: str = Field(min_length=1, max_length=200)
+    framework: str = Field(min_length=1)
+    competencies: tuple[str, ...] = Field(min_length=1)
+    slide_rules: str = Field(min_length=1)
+    style_guidelines: str = Field(min_length=1)
+    critic_rubric: tuple[str, ...] = Field(min_length=1)
+    preferred_layouts: tuple[str, ...] = Field(min_length=1)
+    preferred_elements: tuple[str, ...] = ()
+    figure_kinds: tuple[str, ...] = ()
+    required_inputs: tuple[Requirement, ...] = ()
+    required_outputs: tuple[Requirement, ...] = ()
+    default_theme: str = "academic_dark"
+    background_motif: str = "none"
+    visual_style_prompt: str = ""
+
+
 class SubjectManifest(_Strict):
     id: str = Field(pattern=r"^[a-z][a-z0-9_]*$", max_length=40)
     name: str = Field(min_length=1, max_length=80)
     version: int = Field(ge=1)
     ports_version: int
+    teaching: Teaching
     lesson_types: tuple[LessonType, ...] = Field(min_length=1, max_length=5)
     options: tuple[PackOption, ...] = ()
 

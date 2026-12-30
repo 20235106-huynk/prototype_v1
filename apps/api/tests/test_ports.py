@@ -21,6 +21,15 @@ def manifest(pack_id: str = "demo", **changes) -> SubjectManifest:
         "name": "Môn thử",
         "version": 1,
         "ports_version": PORTS_VERSION,
+        "teaching": {
+            "description": "Môn dùng trong test",
+            "framework": "Giải mẫu từng bước",
+            "competencies": ["Lập luận"],
+            "slide_rules": "Mở đầu rồi luyện tập.",
+            "style_guidelines": "Câu ngắn.",
+            "critic_rubric": ["Đúng tài liệu."],
+            "preferred_layouts": ["title", "bullets"],
+        },
         "lesson_types": [
             {
                 "id": "new_lesson",

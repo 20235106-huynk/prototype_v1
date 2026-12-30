@@ -1,0 +1,7 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "jsx": "react-jsx"
+  },
+  "include": ["lecture_packs/**/*.ts", "lecture_packs/**/*.tsx"]
+}
