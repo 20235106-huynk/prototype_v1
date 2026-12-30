@@ -1,4 +1,4 @@
-# Quyết định 008: Gọi API cho LLM và tạo hình, không tự chạy model
+# Quyết định 009: Gọi API cho LLM và tạo hình, không tự chạy model
 
 Ngày chốt: 30/12/2026. Thay phần LLM, OCR, tạo hình và tách nền của [007](007-ai-model-choices.md). Phần giọng đọc của 007 giữ nguyên.
 

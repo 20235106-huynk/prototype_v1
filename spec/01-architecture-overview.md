@@ -14,7 +14,7 @@ Người dùng chính là **giáo viên**: slide để đứng lớp là kết q
 
 ## 2. Sơ đồ các thành phần
 
-Chúng ta tách phần ứng dụng web chạy thường trực trên **CPU VPS** khỏi phần chạy model AI: LLM, OCR và tạo hình gọi **API của nhà cung cấp**, giọng đọc chạy trên **Runpod Serverless GPU** ([ADR 008](decisions/008-hosted-llm-and-image-api.md)):
+Chúng ta tách phần ứng dụng web chạy thường trực trên **CPU VPS** khỏi phần chạy model AI: LLM, OCR và tạo hình gọi **API của nhà cung cấp**, giọng đọc chạy trên **Runpod Serverless GPU** ([ADR 009](decisions/009-hosted-llm-and-image-api.md)):
 
 ```mermaid
 flowchart TB

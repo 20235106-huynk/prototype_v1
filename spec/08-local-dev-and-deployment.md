@@ -57,7 +57,7 @@ Bạn có thể chỉ bật Postgres + Redis + MinIO bằng Docker (`docker comp
 4. Tạo cặp khóa R2 S3 API Token có quyền Đọc & Ghi trên cả hai bucket. Ứng dụng không tự tạo bucket; hai tên bucket trùng nhau thì API và worker báo lỗi và không khởi động.
 
 ### Bước 2: Chuẩn bị API AI và endpoint giọng đọc
-1. **LLM, OCR và tạo hình**: tạo khóa trên OpenRouter, đặt giới hạn chi tiêu cho khóa. Model mặc định xem [ADR 008](decisions/008-hosted-llm-and-image-api.md).
+1. **LLM, OCR và tạo hình**: tạo khóa trên OpenRouter, đặt giới hạn chi tiêu cho khóa. Model mặc định xem [ADR 009](decisions/009-hosted-llm-and-image-api.md).
 2. **Giọng đọc**: tạo endpoint Runpod Serverless theo [infra/runpod/README.md](../infra/runpod/README.md).
 
 ### Bước 3: Dựng ứng dụng trên CPU VPS (Ubuntu 24.04, tối thiểu 4 vCPU / 8 GB RAM)

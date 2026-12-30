@@ -61,7 +61,7 @@ class Settings(BaseSettings):
     # Khóa Runpod, chỉ dùng cho dịch vụ chạy trên Runpod (giọng đọc)
     RUNPOD_API_KEY: str = ""
 
-    # LLM gọi qua API của nhà cung cấp, chuẩn OpenAI (spec/decisions/008)
+    # LLM gọi qua API của nhà cung cấp, chuẩn OpenAI (spec/decisions/009)
     LLM_BASE_URL: str = "https://openrouter.ai/api/v1"
     LLM_API_KEY: str = ""
     LLM_MODEL: str = "deepseek/deepseek-v4.1-flash-1214"

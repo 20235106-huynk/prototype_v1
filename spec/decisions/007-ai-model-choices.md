@@ -1,6 +1,6 @@
 # Quyết định 007: Chọn model AI cho ba endpoint GPU
 
-> Phần LLM, OCR, tạo hình và tách nền đã được thay bằng [008](008-hosted-llm-and-image-api.md) (30/12/2026). Phần giọng đọc và phụ đề còn hiệu lực.
+> Phần LLM, OCR, tạo hình và tách nền đã được thay bằng [009](009-hosted-llm-and-image-api.md) (30/12/2026). Phần giọng đọc và phụ đề còn hiệu lực.
 
 Ngày chốt: 22/12/2026. Số liệu lấy từ model card, dung lượng file trên Hugging Face và hướng dẫn của vLLM. **Chưa model nào được chạy thử trên Runpod.**
 

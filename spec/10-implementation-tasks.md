@@ -1535,7 +1535,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
   - `apps/api/app/media/image_gen.py`
   - `apps/api/tests/test_transparent_placeholder.py` *(mới)*
 - **Checklist triển khai & Review PR**:
-  - [ ] Khi `transparent_bg=True`, gửi hình vừa vẽ sang `IMAGE_CUTOUT_MODEL` để nhận PNG `RGBA` ([ADR 008](decisions/008-hosted-llm-and-image-api.md); code đã có, **chưa thử với API thật**)
+  - [ ] Khi `transparent_bg=True`, gửi hình vừa vẽ sang `IMAGE_CUTOUT_MODEL` để nhận PNG `RGBA` ([ADR 009](decisions/009-hosted-llm-and-image-api.md); code đã có, **chưa thử với API thật**)
     - Khi thử thật: xem viền sticker trên nền tối có còn quầng màu nền cũ không.
   - [x] Mở rộng `ImageGenService.generate_image(..., transparent_bg: bool = False)` truyền cờ này sang Runpod worker
   - [x] Cập nhật `ImageGenService._draw_placeholder`: khi `transparent_bg=True`, vẽ sticker hình học mẫu trên nền `RGBA` trong suốt (`(0, 0, 0, 0)`) để lập trình viên test giao diện Sáng/Tối ở máy local không cần GPU!
@@ -1651,7 +1651,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 
 ## Track 6: Tích Hợp & Tối Ưu Model AI Thật (6 Thẻ)
 
-> **Thay đổi 30/12/2026** ([ADR 008](decisions/008-hosted-llm-and-image-api.md)): LLM, OCR và tạo hình gọi API, `infra/runpod/image_worker` đã xóa. Các mục đã đánh dấu về worker hình và vLLM dưới đây là lịch sử.
+> **Thay đổi 30/12/2026** ([ADR 009](decisions/009-hosted-llm-and-image-api.md)): LLM, OCR và tạo hình gọi API, `infra/runpod/image_worker` đã xóa. Các mục đã đánh dấu về worker hình và vLLM dưới đây là lịch sử.
 
 ### `[PR-AI-01]` Chuyển Dockerfile `image_worker` & `tts_worker` sang Base Image `runpod/pytorch` giảm Cold Start ✅
 - **Labels**: `ai-runpod`, `devops`, `P1`, `Size-S` (1.5h · ~85 dòng)
@@ -1745,7 +1745,7 @@ Thẻ có dấu ✅ ở tiêu đề đã merge vào `main`; ô chưa tích trong
 - **Checklist triển khai & Review PR**:
   - [x] Job Runpod bị bỏ dở được hủy, lỗi tạm thời khi hỏi trạng thái được thử lại, mỗi job gửi kèm `policy.executionTimeout` và `policy.ttl` (`core/runpod.py`)
   - [x] Bỏ kế hoạch viết hàm ping, ghi cấu hình endpoint LLM vào `infra/runpod/README.md`
-  - [x] Không còn cần: LLM gọi qua API, không có endpoint riêng để giữ nóng (ADR 008)
+  - [x] Không còn cần: LLM gọi qua API, không có endpoint riêng để giữ nóng (ADR 009)
 
 ---
 

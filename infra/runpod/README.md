@@ -1,6 +1,6 @@
 # Giọng đọc trên Runpod Serverless GPU
 
-Chỉ giọng đọc (TTS) chạy trên Runpod. LLM, OCR và tạo hình gọi API của nhà cung cấp, xem [ADR 008](../../spec/decisions/008-hosted-llm-and-image-api.md).
+Chỉ giọng đọc (TTS) chạy trên Runpod. LLM, OCR và tạo hình gọi API của nhà cung cấp, xem [ADR 009](../../spec/decisions/009-hosted-llm-and-image-api.md).
 
 Tạo endpoint với **Secure Cloud**, bật **FlashBoot**, `--workers-min 0` để không tốn tiền lúc nhàn rỗi.
 
