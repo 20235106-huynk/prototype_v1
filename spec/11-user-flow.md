@@ -166,7 +166,7 @@ Chưa thêm hình cũng không sao. Khung xám chỉ dành cho người soạn, 
 
 #### Đứng lớp
 
-Nút **Đứng lớp** và **Tải PowerPoint** nằm ở thanh trên cùng của màn hình Slide; trên màn hình hẹp, tải PowerPoint nằm trong menu **Khác**.
+Thanh trên cùng giống hệt nhau ở cả bốn màn hình: tên bài, bốn thẻ, nút **Đứng lớp** (khi đã có slide), credit và tài khoản. **Hoàn tác** và **Tải PowerPoint** chỉ dùng cho slide nên nằm ở hàng công cụ phía trên slide; trên màn hình hẹp, tải PowerPoint nằm trong menu **Khác**.
 
 Khi trình chiếu trên web, học sinh thấy slide toàn màn hình, còn cửa sổ của giáo viên thấy thêm ghi chú, đồng hồ và slide kế tiếp (chế độ một màn hình phản chiếu thì không bao giờ hiện ghi chú). Slide có câu hỏi trắc nghiệm thì đáp án được giấu cho tới khi giáo viên bấm **Hiện đáp án** (hoặc phím `A`); chuyển sang slide khác thì đáp án tự giấu lại. Phòng học không có mạng thì tải file PowerPoint về. Cả hai cách đều miễn phí và luôn dùng nội dung mới nhất.
 

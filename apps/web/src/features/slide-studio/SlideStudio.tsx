@@ -61,6 +61,7 @@ export function SlideStudio({
   onInitialSlideHandled,
   onOpenOutline,
   onDeckChange,
+  canUndo,
   onUndo,
   renderImage,
   showCitations,
@@ -104,6 +105,7 @@ export function SlideStudio({
   onInitialSlideHandled?: () => void;
   onOpenOutline: () => void;
   onDeckChange: (next: SlideDeckSpec) => void;
+  canUndo: boolean;
   onUndo: () => void;
   renderImage?: SlideCanvasProps["renderImage"];
   showCitations: boolean;
@@ -781,18 +783,76 @@ export function SlideStudio({
             </div>
             <div ref={setToolsSlot} className="contents" />
           </div>
-          <span
-            role="status"
-            className={`text-xs ${saveError ? "text-danger" : "text-fg-muted"}`}
-          >
-            {saving
-              ? "Đang lưu…"
-              : saveError
-                ? "Chưa lưu được"
-                : dirty
-                  ? "Chờ lưu…"
-                  : "Đã lưu"}
-          </span>
+          <div className="flex items-center gap-2">
+            <span
+              role="status"
+              className={`text-xs ${saveError ? "text-danger" : "text-fg-muted"}`}
+            >
+              {saving
+                ? "Đang lưu…"
+                : saveError
+                  ? "Chưa lưu được"
+                  : dirty
+                    ? "Chờ lưu…"
+                    : "Đã lưu"}
+            </span>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={!canUndo}
+              aria-label="Hoàn tác"
+              title="Hoàn tác (Ctrl+Z)"
+              // Giữ con trỏ trong ô chữ đang gõ.
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={onUndo}
+            >
+              <svg
+                className="h-4 w-4 shrink-0"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M9 14 4 9l5-5" />
+                <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11" />
+              </svg>
+              <span className="lg:hidden xl:inline">Hoàn tác</span>
+            </Button>
+            {/* Màn hình hẹp: tải PowerPoint nằm trong menu Khác. */}
+            <span className="hidden lg:inline-flex">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                loading={downloadBusy}
+                aria-label="Tải PowerPoint"
+                title="Công thức và hình khoa học trong file là ảnh. Phần sửa trong PowerPoint không quay về web."
+                onClick={onDownload}
+              >
+                {!downloadBusy && (
+                  <svg
+                    className="h-4 w-4 shrink-0"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="7 10 12 15 17 10" />
+                    <line x1="12" x2="12" y1="15" y2="3" />
+                  </svg>
+                )}
+                <span className="hidden xl:inline">Tải PowerPoint</span>
+              </Button>
+            </span>
+          </div>
         </div>
 
         {/* Từ lg, vùng chứa đo kích thước theo chỗ trống còn lại để khung slide vừa khít. */}

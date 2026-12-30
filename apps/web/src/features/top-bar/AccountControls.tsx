@@ -79,7 +79,7 @@ export function AccountControls({ showPages = false }: { showPages?: boolean }) 
         size="sm"
         onClick={openHistory}
         title="Xem lịch sử sử dụng & hoàn trả credit"
-        className="tabular-nums"
+        className="text-sm! tabular-nums"
       >
         <span className="h-2 w-2 rounded-full bg-brand" aria-hidden="true" />
         <span>
@@ -93,6 +93,7 @@ export function AccountControls({ showPages = false }: { showPages?: boolean }) 
           type="button"
           variant="secondary"
           size="sm"
+          className="text-sm!"
           aria-expanded={menuOpen}
           onClick={() => (menuOpen ? closeMenu() : setMenuOpen(true))}
         >

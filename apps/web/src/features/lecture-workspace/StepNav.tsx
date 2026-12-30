@@ -27,10 +27,10 @@ export function StepNav({
               aria-current={active ? "page" : undefined}
               disabled={!screenAccess(lecture, tab.id).allowed}
               onClick={() => onSelect(tab.id)}
-              className={`flex-1 cursor-pointer whitespace-nowrap rounded-lg px-1 py-1.5 text-[13px] max-[380px]:text-xs sm:flex-none sm:px-3 sm:text-sm xl:px-4 disabled:cursor-not-allowed disabled:opacity-50 ${
+              className={`flex-1 cursor-pointer whitespace-nowrap rounded-lg font-medium px-1 py-1.5 text-[13px] max-[380px]:text-xs sm:flex-none sm:px-3 sm:text-sm xl:px-4 disabled:cursor-not-allowed disabled:opacity-50 ${
                 active
-                  ? "bg-surface font-semibold text-fg shadow-sm"
-                  : "font-medium text-fg-muted enabled:hover:text-fg"
+                  ? "bg-surface text-fg shadow-sm"
+                  : "text-fg-muted enabled:hover:text-fg"
               }`}
             >
               {/* Màn hình hẹp không đủ chỗ cho số thứ tự. */}

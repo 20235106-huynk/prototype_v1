@@ -45,8 +45,8 @@ export function LectureBar({
         <div className="order-1 min-w-0 flex-1 basis-40 max-lg:basis-auto lg:order-none">{nav}</div>
         {/* Màn hình hẹp: tài khoản ở hàng tên bài, việc chính ở hàng dưới cạnh bốn màn hình. */}
         <div className="contents whitespace-nowrap lg:flex lg:items-center lg:justify-end lg:gap-2">
-          <AccountControls showPages />
           {actions && <div className="order-2 shrink-0 lg:order-none">{actions}</div>}
+          <AccountControls showPages />
         </div>
       </div>
     </header>

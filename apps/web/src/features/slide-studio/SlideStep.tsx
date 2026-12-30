@@ -107,6 +107,7 @@ export function SlideStep({
       onInitialSlideHandled={onInitialSlideHandled}
       onOpenOutline={onOpenOutline}
       onDeckChange={draft.change}
+      canUndo={draft.canUndo}
       onUndo={() => void handleUndo()}
       renderImage={renderImage}
       showCitations={lecture.render_options?.slide.show_citations ?? true}

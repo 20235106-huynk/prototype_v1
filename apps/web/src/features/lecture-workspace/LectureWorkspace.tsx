@@ -227,96 +227,29 @@ export function LectureWorkspace({
           }
           actions={
             lecture.deck && (
-              <div className="flex items-center gap-2">
-                {onSlides && (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    disabled={!deckDraft.canUndo}
-                    aria-label="Hoàn tác"
-                    title="Hoàn tác (Ctrl+Z)"
-                    // Giữ con trỏ trong ô chữ đang gõ.
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => void handleUndo()}
-                    className="px-2.5 text-sm sm:px-3"
-                  >
-                    <svg
-                      className="h-4 w-4 shrink-0"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M9 14 4 9l5-5" />
-                      <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11" />
-                    </svg>
-                    {/* Từ xl bốn màn hình nằm giữa thanh, chỗ bên phải hẹp lại nên chữ hiện muộn hơn. */}
-                    <span className="hidden sm:inline xl:hidden min-[87.5rem]:inline">Hoàn tác</span>
-                  </Button>
-                )}
-                {onSlides && (
-                  <span className="hidden lg:inline-flex">
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      loading={pptx.busy}
-                      aria-label="Tải PowerPoint"
-                      title="Công thức và hình khoa học trong file là ảnh. Phần sửa trong PowerPoint không quay về web."
-                      onClick={pptx.download}
-                      className="px-2.5 text-sm 2xl:px-3"
-                    >
-                      {!pptx.busy && (
-                        <svg
-                          className="h-4 w-4 shrink-0"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          aria-hidden="true"
-                        >
-                          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                          <polyline points="7 10 12 15 17 10" />
-                          <line x1="12" x2="12" y1="15" y2="3" />
-                        </svg>
-                      )}
-                      <span className="hidden 2xl:inline">Tải PowerPoint</span>
-                    </Button>
-                  </span>
-                )}
-                <Link
-                  href={`/present/${lecture.id}`}
-                  onClick={(event) => {
-                    if (
-                      event.metaKey ||
-                      event.ctrlKey ||
-                      event.shiftKey ||
-                      event.altKey ||
-                      event.button !== 0
-                    ) {
-                      return;
-                    }
-                    if (!deckDraft.dirty && !deckDraft.hasConflict) {
-                      return;
-                    }
-                    event.preventDefault();
-                    void openPresent();
-                  }}
-                  className={`block whitespace-nowrap rounded-lg border px-3 py-1.5 text-sm font-semibold ${
-                    onSlides
-                      ? "border-transparent bg-brand text-fg-on-brand hover:bg-brand-hover"
-                      : "border-border bg-surface text-fg hover:bg-surface-muted"
-                  }`}
-                >
-                  Đứng lớp
-                </Link>
-              </div>
+              <Link
+                href={`/present/${lecture.id}`}
+                onClick={(event) => {
+                  if (
+                    event.metaKey ||
+                    event.ctrlKey ||
+                    event.shiftKey ||
+                    event.altKey ||
+                    event.button !== 0
+                  ) {
+                    return;
+                  }
+                  if (!deckDraft.dirty && !deckDraft.hasConflict) {
+                    return;
+                  }
+                  event.preventDefault();
+                  void openPresent();
+                }}
+                // Giống hệt nhau ở mọi màn hình; nút vàng để dành cho việc chính của từng màn hình.
+                className="block whitespace-nowrap rounded-lg border border-transparent bg-fg px-3 py-1.5 text-sm font-semibold text-surface hover:opacity-90"
+              >
+                Đứng lớp
+              </Link>
             )
           }
         />

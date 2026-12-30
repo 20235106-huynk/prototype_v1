@@ -17,7 +17,7 @@ export function TopBar() {
 
   return (
     <header className="sticky top-0 z-30 border-b border-border bg-surface">
-      <div className="flex min-h-15 flex-wrap items-center gap-x-6 gap-y-1.5 px-3 py-2 sm:px-6 sm:py-2.5">
+      <div className="flex min-h-15 flex-wrap items-center gap-x-6 gap-y-1.5 px-3 py-2 sm:px-4 lg:py-2.5">
         <Link href="/" className="text-base font-bold tracking-tight text-fg">
           AI Lecture Studio
         </Link>
