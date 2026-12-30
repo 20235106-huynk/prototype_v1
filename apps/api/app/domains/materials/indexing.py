@@ -57,7 +57,6 @@ class DraftOCR(OCRService):
         draft: dict[str, str],
         on_page: Callable[[str, str], Awaitable[None]] | None = None,
     ) -> None:
-        super().__init__()
         self._draft = draft
         self._on_page = on_page
 

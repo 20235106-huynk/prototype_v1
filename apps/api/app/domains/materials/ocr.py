@@ -36,13 +36,6 @@ class OCRService:
     (`infra/runpod/ocr_worker`); `vlm_openai` reuses the main vision-capable LLM.
     """
 
-    def __init__(self) -> None:
-        self._client = AsyncOpenAI(
-            base_url=settings.effective_ocr_base_url,
-            api_key=settings.effective_ocr_api_key,
-            timeout=180.0,
-        )
-
     async def extract_markdown_from_image(
         self,
         *,
@@ -84,7 +77,13 @@ class OCRService:
 
     async def _ask_llm(self, b64: str, mime_type: str, page_label: str) -> str:
         data_uri = f"data:{mime_type};base64,{b64}"
-        response = await self._client.chat.completions.create(
+        # Chỉ tạo khi cần: AsyncOpenAI báo lỗi nếu thiếu khóa, mà worker OCR thì không dùng tới nó.
+        client = AsyncOpenAI(
+            base_url=settings.effective_ocr_base_url,
+            api_key=settings.effective_ocr_api_key,
+            timeout=180.0,
+        )
+        response = await client.chat.completions.create(
             model=settings.effective_ocr_model,
             messages=[
                 {

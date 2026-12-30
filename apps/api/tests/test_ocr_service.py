@@ -10,7 +10,7 @@ from fastapi import HTTPException
 from app.core.config import Settings, settings
 from app.core.runpod import RunpodQueueClient
 from app.core.temporary_errors import RemoteJobFailed, RemoteJobTimedOut
-from app.domains.materials import indexing
+from app.domains.materials import indexing, ocr
 from app.domains.materials.ocr import LLM_MAX_TOKENS, OCRService
 from app.domains.materials.parser import DocumentProcessor
 from tests.sample_files import make_image, make_pdf
@@ -60,11 +60,9 @@ def _llm(monkeypatch: pytest.MonkeyPatch, *answers: tuple[str, str]) -> tuple[OC
 
     monkeypatch.setattr(settings, "OCR_MOCK_MODE", False)
     monkeypatch.setattr(settings, "OCR_PROVIDER", "vlm_openai")
-    service = OCRService()
-    service._client = SimpleNamespace(
-        chat=SimpleNamespace(completions=SimpleNamespace(create=create))
-    )
-    return service, fake
+    client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+    monkeypatch.setattr(ocr, "AsyncOpenAI", lambda **_options: client)
+    return OCRService(), fake
 
 
 async def _read(service: OCRService, label: str = "Page 8") -> str:
@@ -78,6 +76,15 @@ async def test_worker_reads_a_page(worker: Answers):
     [call] = worker.calls
     assert call["url"] == "https://runpod.test/v2/ocr"
     assert call["payload"] == {"image_base64": "YW5o", "mime_type": "image/png"}
+
+
+async def test_other_files_open_without_any_key(monkeypatch: pytest.MonkeyPatch):
+    """.env mẫu chọn worker OCR mà chưa có khóa nào: vẫn phải đọc được file chữ."""
+    monkeypatch.setattr(settings, "OCR_PROVIDER", "runpod_queue")
+    monkeypatch.setattr(settings, "OCR_API_KEY", "")
+    monkeypatch.setattr(settings, "RUNPOD_API_KEY", "")
+    result = await DocumentProcessor().process(filename="bai.md", content=b"# Bai 1")
+    assert result.sections
 
 
 async def test_page_without_text_is_not_an_error(worker: Answers):
