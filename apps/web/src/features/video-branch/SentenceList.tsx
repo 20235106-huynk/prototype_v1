@@ -98,8 +98,15 @@ export function SentenceList({
     <ol
       ref={listRef}
       aria-label="Các câu trong lời đọc"
-      // Cửa sổ thấp thì nhường chỗ cho khung xem trước.
-      className="relative max-h-56 overflow-y-auto px-2 py-1.5 [@media(max-height:760px)]:max-h-32"
+      // Cao theo cửa sổ để khung xem trước vẫn đủ chỗ; nhiều câu thì cuộn bên trong.
+      className="relative max-h-[34dvh] min-h-[clamp(6rem,20dvh,12rem)] cursor-text overflow-y-auto px-2 py-1.5"
+      onClick={(event) => {
+        // Bấm vào chỗ trống dưới các câu thì gõ tiếp ở câu cuối.
+        if (event.target !== event.currentTarget) return;
+        const last = [...event.currentTarget.querySelectorAll("textarea")].at(-1);
+        last?.focus();
+        last?.setSelectionRange(last.value.length, last.value.length);
+      }}
       onBlur={() => {
         window.clearTimeout(timerRef.current);
         timerRef.current = window.setTimeout(() => {

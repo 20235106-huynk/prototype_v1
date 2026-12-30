@@ -18,11 +18,11 @@ export function SlideNotes({
       <FieldLabel htmlFor="slide-speaker-notes">Ghi chú đứng lớp</FieldLabel>
       <Textarea
         id="slide-speaker-notes"
-        rows={2}
         disabled={disabled}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="max-h-[10rem] resize-y"
+        // Cao theo cửa sổ, kéo mép dưới để cao thêm.
+        className="h-[clamp(6rem,18dvh,12rem)] max-h-[50dvh] min-h-[4rem] resize-y"
       />
     </div>
   );
