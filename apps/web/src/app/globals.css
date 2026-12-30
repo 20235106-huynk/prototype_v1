@@ -1,2 +1,3 @@
 @import "katex/dist/katex.min.css";
 @import "@lecture/design-system/styles.css";
+@source "../../../../packages/subject-packs/lecture_packs";

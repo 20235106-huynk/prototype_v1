@@ -12,6 +12,7 @@ import {
   type SlideElementType,
 } from "@lecture/design-system";
 import { Button, Card, CardContent, CardHeader, CardTitle } from "@/ui";
+import { packBlocksFor } from "./pack-blocks";
 
 export const GROUP_ORDER: readonly SlideElementGroup[] = [
   "stem_math_physics",
@@ -46,6 +47,8 @@ const GROUPED_TYPES = GROUP_ORDER.map((group) => ({
 
 export interface ElementPickerProps {
   open: boolean;
+  /** Mã môn học của bài giảng, dùng để lọc khối của gói môn. */
+  subjectPack: string;
   /** Tên loại khối môn này hay dùng, hiện thành nhóm đầu tiên. */
   suggested: readonly string[];
   onPick: (type: SlideElementType) => void;
@@ -76,6 +79,7 @@ export function ElementPicker(props: ElementPickerProps): React.JSX.Element | nu
 }
 
 function ElementPickerContent({
+  subjectPack,
   suggested,
   onPick,
   onClose,
@@ -100,7 +104,6 @@ function ElementPickerContent({
     };
   }, []);
 
-  const packModules = installedBlockModules();
   const suggestedItems: PickerItem[] = [];
   const seen = new Set<SlideElementType>();
   for (const item of suggested) {
@@ -110,6 +113,18 @@ function ElementPickerContent({
     suggestedItems.push(resolved);
     if (suggestedItems.length >= MAX_SUGGESTED) break;
   }
+
+  const installed = installedBlockModules();
+  const allowedPackTypes = new Set(
+    packBlocksFor(
+      installed.map((mod) => mod.type),
+      subjectPack,
+      suggested
+    )
+  );
+  const packModules = installed.filter(
+    (mod) => allowedPackTypes.has(mod.type) && !seen.has(mod.type)
+  );
 
   return (
     <div

@@ -202,7 +202,7 @@ export function useDeckDraft(state: LectureState, onSlidesStep: boolean) {
           const mod = blockModule(el.type);
           if (!mod?.problems || !packAccepts(mod, el)) return [];
           try {
-            return mod.problems(el);
+            return mod.problems(el).filter((item) => item.blocking !== false);
           } catch {
             return [];
           }
