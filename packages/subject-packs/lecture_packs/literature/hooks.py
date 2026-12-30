@@ -198,7 +198,9 @@ class LiteratureHooks(SubjectHooks):
             else:
                 lines.append(
                     "Dùng khối literature.annotated_excerpt để trích nguyên văn văn bản giữ đúng "
-                    "ngắt dòng, kèm chú giải nghệ thuật (notes) cho những cụm từ tiêu biểu."
+                    "ngắt dòng, kèm chú giải nghệ thuật (notes) cho những cụm từ tiêu biểu. "
+                    "Mỗi target là một cụm từ liền nhau chép nguyên từ một dòng của đoạn trích; "
+                    "phép đối thì viết hai chú giải cho hai vế, không ghép hai vế vào một target."
                 )
 
         if lesson_type in _CHECKLIST_LESSON_TYPES and chapter.activity == "application":
