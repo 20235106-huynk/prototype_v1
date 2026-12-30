@@ -27,7 +27,10 @@ _VERBATIM_RULE = (
 _OUTLINE_RULES: dict[str, str] = {
     "reading": (
         "Tiết đọc hiểu: đi từ khởi động, tri thức ngữ văn hoặc bối cảnh sang khám phá văn bản "
-        "bằng dẫn chứng nguyên văn, tổng kết giá trị nội dung – nghệ thuật rồi kết nối."
+        "bằng dẫn chứng nguyên văn, tổng kết giá trị nội dung – nghệ thuật rồi kết nối. "
+        "Mỗi hoạt động là một phần; riêng khám phá văn bản được chia tối đa ba phần. "
+        "Phần nào phân tích, tổng kết hay viết về văn bản cũng phải ghi kèm mã mục chứa "
+        "nguyên văn văn bản, không chỉ ghi mã mục câu hỏi."
     ),
     "vietnamese": (
         "Tiết Tiếng Việt: mở đầu bằng ngữ liệu trong tài liệu, rút ra quy tắc ngôn ngữ, "
@@ -58,7 +61,8 @@ _CHAPTER_RULES: dict[str, dict[str, str]] = {
         ),
         "practice": (
             "Tổng kết giá trị nội dung và đặc sắc nghệ thuật của văn bản dựa trên các dẫn chứng "
-            "đã khai thác."
+            "đã khai thác. Chỉ chốt lại ngắn gọn và hỏi kiểm tra, không ra lại các bài tập "
+            "đã làm ở phần khám phá."
         ),
         "application": (
             "Kết nối đọc – viết hoặc liên hệ trải nghiệm thực tế bằng nhiệm vụ ngắn gọn."

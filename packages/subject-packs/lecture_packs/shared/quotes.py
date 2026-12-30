@@ -60,7 +60,7 @@ _TONE_RE = re.compile("|".join(_OLD_TO_NEW_TONE))
 
 _WHITESPACE_RE = re.compile(r"\s+")
 
-# Dấu lược hoặc dấu `/` ngăn hai dòng khi trích liền.
+# Dấu lược, dấu xuống dòng hoặc dấu `/` ngăn hai dòng: mỗi dòng được so riêng.
 _SEGMENT_SPLIT_RE = re.compile(
     r"\[\s*(?:\.\.\.+|…+)\s*\]"
     r"|\(\s*(?:\.\.\.+|…+)\s*\)"
@@ -68,6 +68,7 @@ _SEGMENT_SPLIT_RE = re.compile(
     r"|\.{3,}"
     r"|\s+/\s*"
     r"|\s*/\s+"
+    r"|\s*\n\s*"
 )
 
 
@@ -226,7 +227,7 @@ class SourceIndex:
     def check_quote(self, quote: str) -> QuoteCheckResult:
         """So một câu trích dẫn với tài liệu nguồn.
 
-        Tách theo dấu lược và dấu `/` ngăn dòng; từng đoạn phải xuất hiện đúng thứ tự.
+        Tách theo dấu lược, dấu xuống dòng và dấu `/` ngăn dòng; từng đoạn phải xuất hiện đúng thứ tự.
         Nếu một đoạn khớp nhưng vắt qua ngắt dòng của hai dòng ngắn mở đầu chữ hoa thì báo riêng.
         """
         if self.is_empty:

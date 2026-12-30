@@ -68,6 +68,13 @@ def test_joined_short_capitalized_lines_are_flagged():
     assert res.status == "joined_lines"
 
 
+def test_quote_with_its_own_line_breaks_is_exact():
+    res = check_quote(
+        "Trời xanh mây trắng nắng vàng\nDòng sông uốn lượn ngang làng quê xưa", SOURCE
+    )
+    assert res.status == "exact"
+
+
 def test_wrapped_prose_is_not_flagged_as_joined_lines():
     res = check_quote(
         "tác giả ghi chép rất cẩn thận về đời sống cư dân vùng đồng bằng châu thổ", SOURCE
