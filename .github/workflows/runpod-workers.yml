@@ -36,6 +36,7 @@ jobs:
             # trên nền trắng phải ra nền trong suốt.
             smoke: |
               import runpod, torch
+              assert torch.__version__ == '2.8.0+cu128', 'torch was replaced'
               from diffusers import Flux2KleinPipeline
               from PIL import Image, ImageDraw
               from background import remove_background
@@ -48,12 +49,31 @@ jobs:
             # Trọng số có sẵn trong image nên đọc thử bằng CPU được: job kiểu cũ và job từng câu.
             smoke: |
               import torch, handler
+              assert torch.__version__ == '2.8.0+cu128', 'torch was replaced'
               out = handler.handler({'input': {'text': 'Xin chào các em.', 'speed': 1.2}})
               assert out.get('sample_rate') == 48000 and 'segments' not in out, out.get('error')
               sentences = ['Hôm nay chúng ta học về quang hợp.', 'Cây xanh cần ánh sáng mặt trời.']
               out = handler.handler({'input': {'sentences': sentences, 'speed': 1.2}})
               first, second = out['segments']
               assert 0 <= first['start'] < first['end'] < second['start'] < second['end'], out['segments']
+          # Worker vLLM của Runpod (v2.33.1), chỉ nâng vLLM: bản phát hành còn dùng 0.35.0,
+          # Qwen4 cần từ 0.36.0. Runpod ra bản có vLLM đủ mới thì bỏ mục này, dùng bản đó.
+          - image: lecture-llm-worker
+            context: https://github.com/runpod-workers/worker-vllm.git#22052ac8e0a58df1fec8c5b09471d9af512fd51a
+            build_args: --build-arg VLLM_VERSION=v0.36.0
+            # Không có GPU để nạp model: chỉ kiểm tra vLLM trong image nhận ra Qwen4.
+            smoke: |
+              import sys, runpod, torch, vllm
+              sys.path.insert(0, '/src')
+              from args_builder import build_vllm_args
+              from vllm.model_executor.models.registry import ModelRegistry
+              from vllm.reasoning import ReasoningParserManager
+              from vllm.tool_parsers import ToolParserManager
+              assert vllm.__version__ == '0.36.0', vllm.__version__
+              assert 'Qwen4MoeForConditionalGeneration' in ModelRegistry.get_supported_archs()
+              assert 'qwen4' in ReasoningParserManager.list_registered()
+              assert 'qwen4' in ToolParserManager.list_registered()
+              assert build_vllm_args({'MODEL_NAME': 'test'}) == ['--model', 'test']
     env:
       # Tag theo commit của nhánh, không phải commit merge tạm của PR.
       COMMIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -73,20 +93,20 @@ jobs:
 
       - name: Build
         run: |
-          docker build --platform=linux/amd64 \
+          docker build --platform=linux/amd64 ${{ matrix.build_args }} \
             --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
             --label "org.opencontainers.image.revision=$COMMIT_SHA" \
             -t "$IMAGE:$COMMIT_SHA" "${{ matrix.context }}"
           df -h /
 
-      # Runner không có GPU: worker hình chỉ chạy bộ tách nền, worker giọng đọc đọc một câu.
+      # Runner không có GPU: worker hình chỉ chạy bộ tách nền, worker giọng đọc đọc một câu,
+      # worker LLM chỉ kiểm tra phiên bản.
       - name: Smoke test
         env:
           SMOKE: ${{ matrix.smoke }}
         run: |
           docker run --rm --network none --entrypoint python3 "$IMAGE:$COMMIT_SHA" -c "$SMOKE
-          print('torch', torch.__version__)
-          assert torch.__version__ == '2.8.0+cu128', 'torch was replaced'"
+          print('torch', torch.__version__)"
           docker history --format '{{.Size}}\t{{.CreatedBy}}' "$IMAGE:$COMMIT_SHA" | head -8
 
       # PR từ fork chỉ có quyền đọc nên không push.
