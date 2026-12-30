@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import traceback
 from types import MappingProxyType
 from typing import Any
 
@@ -104,8 +105,15 @@ async def run_port(pack_id: str, port: str, ctx: PackContext, *args: Any) -> Any
         return default
     except asyncio.CancelledError:
         raise
-    except Exception:
-        logger.warning("Cổng %s của gói %s gặp lỗi", port, pack_id, exc_info=True)
+    except Exception as exc:
+        # Không ghi lời báo lỗi: nó có thể chép lại nội dung tài liệu.
+        logger.warning(
+            "Cổng %s của gói %s gặp lỗi %s\n%s",
+            port,
+            pack_id,
+            type(exc).__name__,
+            "".join(traceback.format_tb(exc.__traceback__)),
+        )
         return default
     if not _valid_result(port, result):
         logger.warning(
