@@ -22,7 +22,7 @@ def _element(kind: str, **fields: Any) -> dict:
 
 
 def _deck(*elements: dict, **fields: Any) -> SlideDeckSpec:
-    slide = SlideSpec(slide_number=1, title="Slide", elements=list(elements), **fields)
+    slide = SlideSpec(**{"slide_number": 1, "title": "Slide", "elements": list(elements)} | fields)
     return SlideDeckSpec(deck_title="Bài", slides=[slide])
 
 
