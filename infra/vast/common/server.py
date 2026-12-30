@@ -79,6 +79,7 @@ def serve(load: Callable[[], Handler], *, sample: dict[str, Any], port: int) -> 
 
     server = ThreadingHTTPServer(("0.0.0.0", port), Request)
     context = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
     context.load_cert_chain(os.environ["SSL_CERT"], os.environ["SSL_KEY"])
     # Bắt tay TLS ở luồng của từng khách, để một khách chậm không chặn các khách khác.
     server.socket = context.wrap_socket(
