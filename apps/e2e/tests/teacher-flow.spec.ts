@@ -299,10 +299,14 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
 
     await page.reload();
     await slideButton(4).click();
+    // Slide có thể đã có khối khác, nên tìm chữ trong đúng khối vừa thêm.
+    const drawnText = page.locator(
+      '[data-slide-preview] [data-element="key_takeaways"] [data-slide-text$=".items.0"]',
+    );
     // Bấm vào chữ trong khối vừa gõ được ngay vừa chọn khối đó.
-    await slideText("elements.0.items.0").click();
+    await drawnText.click();
     await expect(first).toHaveValue(text);
-    await slideText("elements.0.items.0").fill(`${text}.`);
+    await drawnText.fill(`${text}.`);
     await expect(first).toHaveValue(`${text}.`);
     await shot(page, "sua-khoi-chuyen-mon");
     // Xóa khối không hỏi, nhưng lấy lại được ngay trên thông báo.
@@ -314,7 +318,7 @@ test("giáo viên soạn bài, trình chiếu, làm video và gửi học sinh",
     await expect(drawn.first()).toContainText(text);
     await expect(removed).toBeHidden();
     await expect(saved).toBeVisible();
-    await slideText("elements.0.items.0").click();
+    await drawnText.click();
     await removeBlock.click();
     await expect(drawn).toHaveCount(0);
     await expect(saved).toBeHidden();
