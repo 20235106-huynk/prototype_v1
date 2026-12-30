@@ -410,6 +410,7 @@ export function LessonFields({
             <Textarea
               id="teaching-goals"
               rows={2}
+              maxLength={2000}
               value={values.teachingGoals}
               disabled={disabled}
               onChange={(e) => set({ teachingGoals: e.target.value })}

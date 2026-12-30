@@ -54,7 +54,8 @@ export function MaterialsWorkspace({
   onReviewOutlineChange: (checked: boolean) => void;
 }) {
   const [viewPage, setViewPage] = useState(pages.pageStart || 1);
-  const [curriculumOpen, setCurriculumOpen] = useState(false);
+  /** null: giáo viên chưa bấm nút, khung tự mở khi bài đang gắn với chương trình. */
+  const [curriculumOpen, setCurriculumOpen] = useState<boolean | null>(null);
 
   const paged = material !== null && material.page_count > 1;
   const materialId = material?.id ?? null;
@@ -68,7 +69,8 @@ export function MaterialsWorkspace({
   // Giữ viewPage luôn nằm trong số trang của file.
   const safeViewPage = Math.min(Math.max(1, viewPage), pageCount);
 
-  const showCurriculum = curriculumOpen || values.curriculumItemId !== null || lostItemId !== null;
+  const showCurriculum =
+    curriculumOpen ?? (values.curriculumItemId !== null || lostItemId !== null);
 
   return (
     <div className="flex flex-1 flex-col lg:min-h-0">
@@ -103,7 +105,7 @@ export function MaterialsWorkspace({
                 size="sm"
                 variant="secondary"
                 disabled={disabled}
-                onClick={() => setCurriculumOpen((open) => !open)}
+                onClick={() => setCurriculumOpen(!showCurriculum)}
               >
                 {showCurriculum ? "Ẩn chương trình" : "Lấy từ chương trình"}
               </Button>

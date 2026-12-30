@@ -483,7 +483,10 @@ export function choicesToPayload(
 
   const matchedType = findLessonType(pack, state.lessonTypeId);
   const lessonTypeId = matchedType ? matchedType.id : "";
-  const cleanedOptions = filterPackOptions(pack, lessonTypeId, state.packOptions);
+  // Loại tiết đang lưu đã bị rút khỏi gói: máy chủ không nhận tùy chọn khi thiếu loại tiết.
+  const cleanedOptions = lessonTypeId
+    ? filterPackOptions(pack, lessonTypeId, state.packOptions)
+    : {};
 
   const hasCustomMinutes =
     lessonTypeId !== "" && Object.keys(state.activityMinutes).length > 0;
