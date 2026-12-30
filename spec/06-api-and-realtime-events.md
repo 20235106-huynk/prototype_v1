@@ -30,7 +30,7 @@
 | :--- | :--- | :---: | :--- |
 | `GET` | `/credits` | Đã đăng nhập | Xem số dư hiện tại và 50 giao dịch cộng/trừ gần nhất |
 | `GET` | `/packs` | Tùy chọn JWT | Trả danh sách 7 gói môn học có sẵn + gói công khai (+ các gói riêng của user nếu gửi kèm JWT) |
-| `POST` | `/packs/generate-draft` | Đã đăng nhập | Nhờ LLM tự host gợi ý bản nháp `SubjectPackDraft` đầy đủ từ tên môn học, đối tượng học và vài dòng mô tả |
+| `POST` | `/packs/generate-draft` | Đã đăng nhập | Nhờ LLM gợi ý bản nháp `SubjectPackDraft` đầy đủ từ tên môn học, đối tượng học và vài dòng mô tả |
 | `POST` | `/packs` | Đã đăng nhập | Lưu gói môn học tùy chỉnh vào bảng `subject_packs` (`201 Created`) |
 | `POST` | `/packs/{slug}/copy` | Đã đăng nhập | "Tạo bản của tôi": chép gói có sẵn, gói công khai hoặc gói của mình thành gói riêng, kèm `standards` (`201`; không xem được thì `404`) |
 | `PUT` | `/packs/{slug}` | Chủ sở hữu / Admin | Cập nhật nội dung gói môn học tùy chỉnh; không gửi `standards` thì giữ tiêu chuẩn đang có. Chỉ Admin đổi được `is_public`, không gửi thì giữ nguyên. Admin gửi `is_public = true` cho gói riêng của giáo viên thì nội dung gửi lên được lưu thành **một bản sao công khai** không gắn với tài khoản nào (mọi Admin đều sửa được) và trả về bản sao đó (`id` mới); gói gốc không đổi, vẫn riêng tư, giáo viên sửa và xóa bình thường. Mỗi gói gốc chỉ có một bản sao: công khai lần nữa thì `409`, muốn cập nhật thì sửa thẳng bản sao, hoặc xóa nó rồi công khai lại |

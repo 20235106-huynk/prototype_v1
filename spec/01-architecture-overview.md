@@ -14,7 +14,7 @@ Người dùng chính là **giáo viên**: slide để đứng lớp là kết q
 
 ## 2. Sơ đồ các thành phần
 
-Chúng ta tách phần ứng dụng web chạy thường trực trên **CPU VPS** khỏi phần chạy model AI nặng trên **Runpod Serverless GPU** (chỉ tính tiền theo giây khi có job):
+Chúng ta tách phần ứng dụng web chạy thường trực trên **CPU VPS** khỏi phần chạy model AI: LLM, OCR và tạo hình gọi **API của nhà cung cấp**, giọng đọc chạy trên **Runpod Serverless GPU** ([ADR 009](decisions/009-hosted-llm-and-image-api.md)):
 
 ```mermaid
 flowchart TB
@@ -38,10 +38,13 @@ flowchart TB
         R2[("Cloudflare R2 (Server) / MinIO (Local)")]
     end
 
+    subgraph Hosted["API nhà cung cấp (OpenRouter)"]
+        LLM["DeepSeek V4.1 Flash (Soạn bài + đọc ảnh OCR)"]
+        IMG["FLUX.2 klein 4B + tách nền (Vẽ hình minh họa)"]
+    end
+
     subgraph Runpod["Runpod Serverless GPU (Scale-to-zero)"]
-        LLM["1. Qwen4-35B-A3B-FP8 (Soạn bài + đọc ảnh OCR)"]
-        IMG["2. FLUX.2-klein-4B (Vẽ hình minh họa)"]
-        TTS["3. Vietnamese TTS (Đọc lời giảng)"]
+        TTS["Vietnamese TTS (Đọc lời giảng)"]
     end
 
     DS -.-> Web
@@ -89,7 +92,7 @@ Thay vì gom tất cả model vào một chỗ, tất cả router vào một ch�
    Remotion dùng trình duyệt Chromium ngầm để vẽ từng frame 1080p, mỗi lượt ngốn khoảng 1.2–2 GB RAM. Trong [server.ts](../apps/renderer/src/server.ts), chúng ta đặt hàng đợi nội bộ cho chạy tuần tự từng video (và truyền thẳng file MP4 từ ổ cứng qua stream thay vì nhét cả file vào RAM), nhờ vậy VPS 8 GB RAM không bao giờ bị sập vì hết bộ nhớ.
    Khi giáo viên bấm **Dừng**, API gọi `DELETE /renders/:id` của renderer (`id` là mã lần chạy, cùng token với `POST /render-video`). Renderer bỏ video và trả `{"was_waiting": true}` nếu video còn xếp hàng, lúc đó API hoàn đủ credit nếu lần chạy chưa đọc giọng mới; đang dựng dở thì trả `false`. Không có video đó thì `404`.
 2. **Gọi tạo ảnh và đọc giọng song song có kiểm soát (`MAX_MEDIA_CONCURRENCY=3`)**:
-   Trong [workers/runs/](../apps/api/app/workers/runs/), worker dùng `asyncio.Semaphore(3)` để tạo 3 ảnh hoặc 3 đoạn âm thanh cùng lúc thay vì chờ từng slide một, giúp thời gian chờ giảm hơn một nửa mà vẫn an toàn cho hạn mức Runpod.
+   Trong [workers/runs/](../apps/api/app/workers/runs/), worker dùng `asyncio.Semaphore(3)` để tạo 3 ảnh hoặc 3 đoạn âm thanh cùng lúc thay vì chờ từng slide một, giúp thời gian chờ giảm hơn một nửa mà vẫn không vượt giới hạn của nhà cung cấp.
 3. **Phương án dự phòng bằng FFmpeg**:
    Nếu container `renderer` gặp trục trặc hoặc bạn muốn chạy chế độ siêu nhẹ (`RENDERER_ENGINE=ffmpeg_pillow`), worker tự chuyển sang ghép ảnh PNG 1280×720 với file âm thanh WAV bằng `FFmpeg` ([ffmpeg_fallback.py](../apps/api/app/media/ffmpeg_fallback.py)) để người dùng vẫn nhận được video bài giảng bình thường.
 
@@ -99,5 +102,5 @@ Thay vì gom tất cả model vào một chỗ, tất cả router vào một ch�
 
 | Nhu cầu sử dụng | Cấu hình CPU VPS | GPU trên Runpod Serverless (`workers_min=0`) |
 | :--- | :--- | :--- |
-| **Chạy thử nghiệm / nhóm nhỏ (10–30 người)** | **4 vCPU · 8 GB RAM · 80 GB SSD** (Hetzner CPX31 hoặc DigitalOcean Singapore), đặt `REMOTION_MAX_CONCURRENCY=1` | • **LLM + OCR**: `Qwen/Qwen4-35B-A3B-FP8` trên L40S (48 GB, cần chạy thử) hoặc H100 (80 GB)<br>• **Ảnh**: `FLUX.2-klein-4B` trên RTX 4090 / L4 (24 GB)<br>• **Giọng đọc**: `VieNeu-TTS-v3-Turbo` trên A4000 / L4 (16–24 GB) |
-| **Quy mô lớp học / trường (50–200 người)** | **8 vCPU · 16 GB RAM · 160 GB SSD**, tăng `REMOTION_MAX_CONCURRENCY=2..3` | Giữ `workers_min=0`, tăng `workers_max=3..5` cho từng endpoint |
+| **Chạy thử nghiệm / nhóm nhỏ (10–30 người)** | **4 vCPU · 8 GB RAM · 80 GB SSD** (Hetzner CPX31 hoặc DigitalOcean Singapore), đặt `REMOTION_MAX_CONCURRENCY=1` | **Giọng đọc**: `VieNeu-TTS-v3-Turbo` trên A4000 / L4 (16–24 GB) |
+| **Quy mô lớp học / trường (50–200 người)** | **8 vCPU · 16 GB RAM · 160 GB SSD**, tăng `REMOTION_MAX_CONCURRENCY=2..3` | Giữ `workers_min=0`, tăng `workers_max=3..5` |

@@ -56,7 +56,7 @@ Giáo viên tải tài liệu lên → duyệt dàn ý → AI soạn slide → s
 - `apps/web`: Next.js, màn hình chia theo `src/features/`, gọi API qua `src/lib/api/`.
 - `apps/renderer`: dịch vụ Remotion xuất MP4. Lỗi thì worker chuyển sang `media/ffmpeg_fallback.py`.
 - `packages/design-system`: kiểu dữ liệu, bảng màu và `SlideCanvas`, dùng chung cho web và renderer.
-- `infra/runpod`: worker GPU cho hình và giọng đọc.
+- `infra/runpod`: worker GPU cho giọng đọc. LLM, OCR và tạo hình gọi API (ADR 009).
 
 ### Lần chạy AI (run)
 Mọi việc AI trên một bài giảng là một `LectureJob` có `kind`: `outline`, `slides`, `slide_rewrite`, `image`, `narration`, `video`.

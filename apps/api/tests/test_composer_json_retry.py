@@ -136,6 +136,17 @@ async def test_json_schema_mode_sends_the_schema(monkeypatch: pytest.MonkeyPatch
     assert "figure" not in in_prompt["$defs"]["SlideDraft"]["properties"]
 
 
+@pytest.mark.parametrize(("effort", "sent"), [("", {}), ("low", {"reasoning_effort": "low"})])
+async def test_reasoning_effort_is_sent_only_when_set(
+    monkeypatch: pytest.MonkeyPatch, effort: str, sent: dict[str, str]
+):
+    monkeypatch.setattr(settings, "LLM_REASONING_EFFORT", effort)
+    calls = _fake_llm(monkeypatch, GOOD)
+    await _review()
+    assert {k: v for k, v in calls[0].items() if k == "reasoning_effort"} == sent
+    assert calls[0]["max_tokens"] == settings.LLM_MAX_OUTPUT_TOKENS
+
+
 async def test_outline_is_fixed_too(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(settings, "LLM_MOCK_MODE", False)
     chapter = {"chapter_index": 1, "chapter_title": "Mở đầu", "learning_goal": "Biết"}

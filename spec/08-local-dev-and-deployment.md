@@ -56,11 +56,9 @@ Bạn có thể chỉ bật Postgres + Redis + MinIO bằng Docker (`docker comp
 3. Tạo thêm bucket **riêng tư** `lecture-private` cho video và tài liệu gốc. Không nối tên miền công khai và không bật `r2.dev` cho bucket này: video được phát qua URL có hạn ký trên địa chỉ S3 của R2 (R2 không nhận URL ký trên tên miền riêng). Tắt link chia sẻ thì học sinh không xin được URL mới; URL đã cấp còn mở được tới khi hết `SIGNED_URL_EXPIRE_SECONDS` (mặc định 3 giờ). Mở CORS `GET` cho `https://tenmien.com` để nút **Tải video** chạy được.
 4. Tạo cặp khóa R2 S3 API Token có quyền Đọc & Ghi trên cả hai bucket. Ứng dụng không tự tạo bucket; hai tên bucket trùng nhau thì API và worker báo lỗi và không khởi động.
 
-### Bước 2: Tạo 3 Endpoint GPU trên Runpod Serverless
-Làm theo hướng dẫn từng lệnh trong [infra/runpod/README.md](../infra/runpod/README.md):
-1. **LLM + Vision OCR**: Dùng template vLLM chạy model `Qwen/Qwen4-35B-A3B-FP8` (`workers_min=0`, bật FlashBoot).
-2. **Tạo ảnh**: Build & đẩy image từ `infra/runpod/image_worker` (`FLUX.2-klein-4B`, `workers_min=0`).
-3. **Đọc giọng TTS**: Build & đẩy image từ `infra/runpod/tts_worker` (`VieNeu-TTS-v3-Turbo`, `workers_min=0`).
+### Bước 2: Chuẩn bị API AI và endpoint giọng đọc
+1. **LLM, OCR và tạo hình**: tạo khóa trên OpenRouter, đặt giới hạn chi tiêu cho khóa. Model mặc định xem [ADR 009](decisions/009-hosted-llm-and-image-api.md).
+2. **Giọng đọc**: tạo endpoint Runpod Serverless theo [infra/runpod/README.md](../infra/runpod/README.md).
 
 ### Bước 3: Dựng ứng dụng trên CPU VPS (Ubuntu 24.04, tối thiểu 4 vCPU / 8 GB RAM)
 1. Trỏ DNS bản ghi `A` của `tenmien.com` về địa chỉ IP của VPS.
@@ -69,8 +67,8 @@ Làm theo hướng dẫn từng lệnh trong [infra/runpod/README.md](../infra/r
    - Đổi toàn bộ mật khẩu và khóa bí mật (`SECRET_KEY`, `ADMIN_SESSION_SECRET_KEY`, `POSTGRES_PASSWORD`, `FIRST_ADMIN_PASSWORD`, `REMOTION_API_TOKEN`). Tạo mỗi giá trị bằng một lần chạy `openssl rand -hex 32`. Trừ `POSTGRES_PASSWORD`, các biến này còn để mặc định hoặc quá ngắn (khóa dưới 32 ký tự, mật khẩu admin dưới 15 ký tự) thì API và worker không khởi động; log ghi tên biến cần sửa, không ghi giá trị.
    - Server đã chạy từ trước: thêm `ADMIN_SESSION_SECRET_KEY` trước khi nâng cấp. Đổi `SECRET_KEY` thì mọi người phải đăng nhập lại. Đổi `FIRST_ADMIN_PASSWORD` **không** đổi mật khẩu của tài khoản admin đã tạo; nếu tài khoản đó còn dùng mật khẩu mặc định thì phải đổi trong trang `/admin`, mục Users.
    - Điền thông tin Cloudflare R2 (`S3_ENDPOINT_URL`, `S3_PUBLIC_URL="https://assets.tenmien.com"`, `S3_PUBLIC_URL_INCLUDE_BUCKET=false`, `S3_PRIVATE_BUCKET_NAME="lecture-private"`; để trống `S3_PUBLIC_ENDPOINT_URL`).
-   - Điền `RUNPOD_API_KEY`, đường dẫn 3 endpoint Runpod và đổi cả 4 cờ `*_MOCK_MODE=false`.
-   - Đặt `IMAGE_GEN_ENABLED=false` cho tới khi đã nghiệm thu worker hình trên GPU (khi đó có thể giữ `IMAGE_GEN_MOCK_MODE=true` và bỏ qua `IMAGE_GEN_BASE_URL`).
+   - Điền `LLM_API_KEY` (OpenRouter), `RUNPOD_API_KEY`, `TTS_BASE_URL` và đổi cả 4 cờ `*_MOCK_MODE=false`.
+   - Đặt `IMAGE_GEN_ENABLED=false` nếu chưa muốn dùng tạo hình AI (khi đó có thể giữ `IMAGE_GEN_MOCK_MODE=true`).
 3. Chạy lệnh khởi động (Caddy sẽ tự động lấy chứng chỉ HTTPS miễn phí):
    ```bash
    make prod-up
@@ -108,8 +106,8 @@ Làm theo hướng dẫn từng lệnh trong [infra/runpod/README.md](../infra/r
 ## 4. Những lưu ý an toàn trước khi mở cho người dùng thật
 
 - Mở tường lửa trên VPS chỉ cho phép các cổng `22` (SSH), `80` và `443`. Các cổng nội bộ `5432` (Postgres), `6379` (Redis) và `4000` (Remotion) đã được khóa không mở ra ngoài trong `docker-compose.prod.yml`.
-- Giữ `ALLOW_PUBLIC_REGISTRATION=false` chừng nào bạn chưa gắn cổng thanh toán để tránh bị bot đăng ký chạy tốn hạn mức GPU.
-- Đặt giới hạn `workers_max` vừa phải trên Runpod (ví dụ `2` hoặc `3` worker mỗi endpoint) để kiểm soát trần chi phí theo giờ cao điểm.
+- Giữ `ALLOW_PUBLIC_REGISTRATION=false` chừng nào bạn chưa gắn cổng thanh toán để tránh bị bot đăng ký tiêu hết tiền gọi AI.
+- Đặt giới hạn chi tiêu cho khóa OpenRouter và `workers_max` vừa phải cho giọng đọc trên Runpod (ví dụ `2` hoặc `3`) để kiểm soát trần chi phí theo giờ cao điểm.
 - Cài lịch sao lưu PostgreSQL mỗi ngày theo mục 5.
 
 ### Mẫu CORS cho bucket Cloudflare R2
@@ -179,4 +177,4 @@ Chạy trong thư mục mã nguồn trên VPS. Nếu là VPS mới, tạo lại 
 
 ## 6. Lộ trình công việc tiếp theo
 
-Toàn bộ danh sách công việc mở rộng (luồng sử dụng theo từng bước, kiểm thử tự động, xuất `.pptx`, OCR chạy nền, tích hợp TTS/FLUX thật trên Runpod, Design System theo môn học và Kho Visual Element tái sử dụng) được quản lý tập trung và chia nhỏ theo từng thẻ 1–2.5 giờ tại **[10-implementation-tasks.md](10-implementation-tasks.md)**.
+Toàn bộ danh sách công việc mở rộng (luồng sử dụng theo từng bước, kiểm thử tự động, xuất `.pptx`, OCR chạy nền, tích hợp model AI thật, Design System theo môn học và Kho Visual Element tái sử dụng) được quản lý tập trung và chia nhỏ theo từng thẻ 1–2.5 giờ tại **[10-implementation-tasks.md](10-implementation-tasks.md)**.
