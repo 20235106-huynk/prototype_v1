@@ -81,6 +81,8 @@ async def test_background_is_removed_only_when_asked(monkeypatch: pytest.MonkeyP
         settings.IMAGE_GEN_MODEL,
         settings.IMAGE_CUTOUT_MODEL,
     )
+    # API tách nền báo lỗi 400 nếu có prompt.
+    assert "prompt" not in cutout
     drawn = base64.b64encode(_png("RGB")).decode("ascii")
     assert cutout["input_references"][0]["image_url"]["url"] == f"data:image/png;base64,{drawn}"
 

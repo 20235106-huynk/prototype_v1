@@ -38,7 +38,6 @@ class ImageGenService:
         return await self._request_image(
             {
                 "model": settings.IMAGE_CUTOUT_MODEL,
-                "prompt": "Remove the background",
                 "input_references": [{"type": "image_url", "image_url": {"url": url}}],
             }
         )
