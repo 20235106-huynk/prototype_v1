@@ -258,7 +258,7 @@ export function LessonFields({
             >
               {packs.length === 0 && <option value={values.subjectPack}>Tổng quát</option>}
               {missingPackOption && (
-                <option value={values.subjectPack}>Gói cũ ({values.subjectPack})</option>
+                <option value={values.subjectPack}>Môn không còn dùng</option>
               )}
               {packs.map((item) => (
                 <option key={item.id} value={item.id}>
@@ -336,7 +336,7 @@ export function LessonFields({
                     key={activity.id}
                     title={activity.label}
                     style={{ flex: `${Math.max(minutes, 1)} 1 0` }}
-                    className={`min-w-0 rounded-lg px-2 py-1.5 text-center ${ACTIVITY_TINT[activity.role]}`}
+                    className={`min-w-0 rounded-lg px-1.5 py-1.5 text-center sm:min-w-28 ${ACTIVITY_TINT[activity.role]}`}
                   >
                     <div className="truncate text-xs font-medium text-fg">{activity.label}</div>
                     <div className="mt-1 flex items-center justify-center gap-1">
@@ -395,7 +395,7 @@ export function LessonFields({
             </FieldLabel>
             <Textarea
               id="objectives"
-              rows={2}
+              rows={3}
               value={values.objectives}
               disabled={disabled}
               onChange={(e) => set({ objectives: e.target.value })}
@@ -409,7 +409,7 @@ export function LessonFields({
             </FieldLabel>
             <Textarea
               id="teaching-goals"
-              rows={2}
+              rows={3}
               maxLength={2000}
               value={values.teachingGoals}
               disabled={disabled}
