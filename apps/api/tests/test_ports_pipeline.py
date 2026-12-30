@@ -377,11 +377,26 @@ async def test_prompts_are_identical_when_no_pack_adds_text(
         await LectureComposer().write_narration(lecture=lecture, deck=deck, slide=slide)
         return outline_calls[0][0], slide_model.calls[0][0], narration_model.calls[0][0]
 
-    with use_modules():
-        without_pack = await capture_prompts()
+    class Silent(SubjectHooks):
+        """Gói có viết hàm nhưng không thêm chữ nào."""
 
+        def before_outline(self, ctx: PackContext, document_map: str) -> PromptAddition:
+            return PromptAddition("  ")
+
+        def chapter_prompt(
+            self, ctx: PackContext, chapter: Chapter, source: SourceText
+        ) -> PromptAddition:
+            return PromptAddition("")
+
+        def narration_prompt(self, ctx: PackContext, slide: SlideSpec) -> PromptAddition:
+            return PromptAddition("")
+
+    # Cùng một bản khai, vì loại tiết và cách dạy trong bản khai tự nó đã đổi lệnh.
     with use_modules(SubjectModule(manifest("demo"))):
-        with_empty_pack = await capture_prompts()
+        without_hooks = await capture_prompts()
 
-    assert without_pack == with_empty_pack
-    assert all("Yêu cầu riêng của môn:" not in prompt for prompt in without_pack)
+    with use_modules(SubjectModule(manifest("demo"), hooks=Silent())):
+        with_silent_hooks = await capture_prompts()
+
+    assert without_hooks == with_silent_hooks
+    assert all("Yêu cầu riêng của môn:" not in prompt for prompt in without_hooks)
