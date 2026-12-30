@@ -253,7 +253,7 @@ async def _ask_llm(chunk: str, last_topic: str) -> dict[str, Any]:
     ) as client:
         response = await client.chat.completions.create(
             model=settings.LLM_MODEL,
-            **settings.llm_reasoning_options,
+            **settings.llm_request_options,
             messages=[
                 {"role": "system", "content": SYSTEM_PROMPT},
                 {"role": "user", "content": f"{context}<tai_lieu>\n{chunk}\n</tai_lieu>"},

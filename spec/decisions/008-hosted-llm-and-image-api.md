@@ -30,4 +30,16 @@ Mặc định gọi [OpenRouter](https://openrouter.ai/docs), một khóa dùng 
 ## Đánh đổi
 - Nội dung tài liệu của giáo viên đi qua bên thứ ba. Trước khi mở cho người dùng thật phải xem chính sách lưu dữ liệu của nhà cung cấp và báo cho giáo viên.
 - Phụ thuộc giá, giới hạn tốc độ và thời gian hoạt động của nhà cung cấp.
-- **Chưa kiểm chứng**: chất lượng, tốc độ, chi phí mỗi bài của DeepSeek và viền sticker sau khi tách nền. Nghiệm thu ở `PR-AI-06` và `PR-AI-02`.
+- Hình khoa học cần đúng vẫn phải do TikZ vẽ: hình lăng kính vẽ thử sai đường đi của ánh sáng.
+
+## Kết quả chạy thử ngày 30/12/2026
+`LLM_REASONING_EFFORT=low`, mỗi cấu hình mới chạy một lần:
+
+| Bài Toán 45 phút | Thời gian | Token ra | Slide | Cần xem lại | Trích nguồn đúng |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| Không giới hạn độ dài | 1.071 giây | 384.452 | 20 | 3 | 33/33 |
+| `LLM_MAX_OUTPUT_TOKENS=40000` | 268 giây | 131.794 | 15 | 8 | 39/39 |
+
+- Lần đầu chậm vì 2 trong 28 lần gọi viết mãi tới khoảng 130.000 token. Timeout của client không ngắt được, nên phải đặt trần token.
+- Bài sau có chi phí khoảng 0,09 USD. Hình thường 0,014 USD, khoảng 5 giây; sticker 0,024 USD, khoảng 10 giây, viền sạch trên nền tối và nền sáng.
+- **Chưa kiểm chứng**: môn Lý, Hóa, tài liệu dài và chất lượng do giáo viên đánh giá (`PR-AI-06`).

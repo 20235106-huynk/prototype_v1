@@ -610,7 +610,7 @@ class LectureComposer:
         for _ in range(2):
             resp = await self._client.chat.completions.create(
                 model=settings.LLM_MODEL,
-                **settings.llm_reasoning_options,
+                **settings.llm_request_options,
                 messages=messages,
                 temperature=0.4,
                 response_format={"type": "json_object"},
@@ -952,7 +952,7 @@ class LectureComposer:
         try:
             resp = await self._client.chat.completions.create(
                 model=settings.LLM_MODEL,
-                **settings.llm_reasoning_options,
+                **settings.llm_request_options,
                 messages=[
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": user_prompt},
@@ -1105,7 +1105,7 @@ class LectureComposer:
         try:
             resp = await self._client.chat.completions.create(
                 model=settings.LLM_MODEL,
-                **settings.llm_reasoning_options,
+                **settings.llm_request_options,
                 messages=[
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": user_prompt},
@@ -1254,7 +1254,7 @@ class LectureComposer:
         )
         stream = await self._client.chat.completions.create(
             model=settings.LLM_MODEL,
-            **settings.llm_reasoning_options,
+            **settings.llm_request_options,
             messages=[
                 {"role": "system", "content": stream_sys},
                 {"role": "user", "content": f"{lesson}\n\n<tai_lieu>\n{document_map}\n</tai_lieu>"},
@@ -1502,7 +1502,7 @@ class LectureComposer:
         async def ask(temperature: float) -> str:
             resp = await self._client.chat.completions.create(
                 model=settings.LLM_MODEL,
-                **settings.llm_reasoning_options,
+                **settings.llm_request_options,
                 messages=messages,
                 temperature=temperature,
                 response_format=_response_format(schema),

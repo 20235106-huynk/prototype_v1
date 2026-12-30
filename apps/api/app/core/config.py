@@ -70,6 +70,8 @@ class Settings(BaseSettings):
     # Mức "suy nghĩ" của model trước khi trả lời, càng thấp càng nhanh và rẻ. Để trống thì không gửi,
     # model dùng mức mặc định của nó. Chỉ đặt khi nhà cung cấp hỗ trợ tham số reasoning_effort.
     LLM_REASONING_EFFORT: Literal["", "none", "low", "medium", "high"] = ""
+    # Trần token cho một câu trả lời, gồm cả phần "suy nghĩ". Chặn lúc model viết mãi không dừng.
+    LLM_MAX_OUTPUT_TOKENS: int = 40000
     LLM_MOCK_MODE: bool = True
 
     # Tạo hình minh họa cho slide, gọi API kiểu OpenAI (/images/generations)
@@ -195,9 +197,12 @@ class Settings(BaseSettings):
         return self.LLM_API_KEY or "not-needed"
 
     @property
-    def llm_reasoning_options(self) -> dict[str, Any]:
+    def llm_request_options(self) -> dict[str, Any]:
         """Tham số thêm vào mỗi lần gọi LLM. OCR không dùng vì có thể chạy model khác."""
-        return {"reasoning_effort": self.LLM_REASONING_EFFORT} if self.LLM_REASONING_EFFORT else {}
+        options: dict[str, Any] = {"max_tokens": self.LLM_MAX_OUTPUT_TOKENS}
+        if self.LLM_REASONING_EFFORT:
+            options["reasoning_effort"] = self.LLM_REASONING_EFFORT
+        return options
 
     @property
     def effective_image_api_key(self) -> str:

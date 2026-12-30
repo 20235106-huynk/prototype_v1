@@ -144,6 +144,7 @@ async def test_reasoning_effort_is_sent_only_when_set(
     calls = _fake_llm(monkeypatch, GOOD)
     await _review()
     assert {k: v for k, v in calls[0].items() if k == "reasoning_effort"} == sent
+    assert calls[0]["max_tokens"] == settings.LLM_MAX_OUTPUT_TOKENS
 
 
 async def test_outline_is_fixed_too(monkeypatch: pytest.MonkeyPatch):
