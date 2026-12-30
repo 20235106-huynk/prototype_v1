@@ -1,13 +1,13 @@
-"""Hình nền trong suốt: hình mẫu khi mock và cờ transparent_bg gửi sang Runpod."""
+"""Hình nền trong suốt: hình mẫu khi mock và bước tách nền qua API."""
 
 import base64
 import io
 
+import httpx
 import pytest
 from PIL import Image
 
 from app.core.config import settings
-from app.core.runpod import RunpodQueueClient
 from app.domains.lectures.slide_images import normalize_image
 from app.media import ImageGenService
 
@@ -31,17 +31,20 @@ def _sticker_png(alpha: int = 255, background_alpha: int = 0) -> bytes:
     return buffer.getvalue()
 
 
-def _fake_runpod(monkeypatch: pytest.MonkeyPatch, image: bytes) -> list[dict]:
-    """Bật đường Runpod, trả về `image` và ghi lại payload đã gửi."""
+def _fake_api(
+    monkeypatch: pytest.MonkeyPatch, cutout: bytes, drawn: bytes | None = None
+) -> list[dict]:
+    """Giả API hình: model vẽ trả `drawn`, model tách nền trả `cutout`. Ghi lại payload đã gửi."""
     payloads: list[dict] = []
 
-    async def run_and_wait(self, payload: dict, **kwargs) -> dict:
-        payloads.append(payload)
-        return {"image_base64": base64.b64encode(image).decode("ascii")}
+    async def post(self, url: str, *, json: dict, headers: dict) -> httpx.Response:
+        payloads.append(json)
+        image = cutout if json["model"] == settings.IMAGE_CUTOUT_MODEL else drawn or _png("RGB")
+        body = {"data": [{"b64_json": base64.b64encode(image).decode("ascii")}]}
+        return httpx.Response(200, json=body, request=httpx.Request("POST", url))
 
     monkeypatch.setattr(settings, "IMAGE_GEN_MOCK_MODE", False)
-    monkeypatch.setattr(settings, "IMAGE_GEN_PROVIDER", "runpod_queue")
-    monkeypatch.setattr(RunpodQueueClient, "run_and_wait", run_and_wait)
+    monkeypatch.setattr(httpx.AsyncClient, "post", post)
     return payloads
 
 
@@ -65,32 +68,34 @@ async def test_mock_image_keeps_background_by_default() -> None:
     assert _open(data).mode == "RGB"
 
 
-@pytest.mark.parametrize("transparent_bg", [False, True])
-async def test_runpod_gets_flag_only_when_asked(
-    monkeypatch: pytest.MonkeyPatch, transparent_bg: bool
-) -> None:
-    payloads = _fake_runpod(monkeypatch, _sticker_png())
+async def test_background_is_removed_only_when_asked(monkeypatch: pytest.MonkeyPatch) -> None:
+    payloads = _fake_api(monkeypatch, _sticker_png())
 
-    await ImageGenService().generate_image(prompt="quả tim", transparent_bg=transparent_bg)
+    assert await ImageGenService().generate_image(prompt="quả tim") == _png("RGB")
+    assert [payload["model"] for payload in payloads] == [settings.IMAGE_GEN_MODEL]
 
-    assert payloads[0].get("transparent_bg", False) is transparent_bg
-    assert ("transparent_bg" in payloads[0]) is transparent_bg
+    payloads.clear()
+    await ImageGenService().generate_image(prompt="quả tim", transparent_bg=True)
+    draw, cutout = payloads
+    assert (draw["model"], cutout["model"]) == (
+        settings.IMAGE_GEN_MODEL,
+        settings.IMAGE_CUTOUT_MODEL,
+    )
+    drawn = base64.b64encode(_png("RGB")).decode("ascii")
+    assert cutout["input_references"][0]["image_url"]["url"] == f"data:image/png;base64,{drawn}"
 
 
-async def test_old_worker_returning_opaque_image_is_an_error(
+async def test_cutout_that_keeps_the_background_is_an_error(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _fake_runpod(monkeypatch, _png("RGB"))
-    service = ImageGenService()
+    _fake_api(monkeypatch, _png("RGB"))
 
     with pytest.raises(ValueError, match="no alpha channel"):
-        await service.generate_image(prompt="quả tim", transparent_bg=True)
-    # Không xin tách nền thì ảnh RGB vẫn hợp lệ như trước.
-    assert await service.generate_image(prompt="quả tim") == _png("RGB")
+        await ImageGenService().generate_image(prompt="quả tim", transparent_bg=True)
 
 
 async def test_small_sticker_is_accepted(monkeypatch: pytest.MonkeyPatch) -> None:
-    _fake_runpod(monkeypatch, _sticker_png())
+    _fake_api(monkeypatch, _sticker_png())
 
     data = await ImageGenService().generate_image(prompt="quả tim", transparent_bg=True)
 
@@ -109,7 +114,7 @@ async def test_small_sticker_is_accepted(monkeypatch: pytest.MonkeyPatch) -> Non
 async def test_useless_cutout_is_an_error(
     monkeypatch: pytest.MonkeyPatch, image: bytes, error: str
 ) -> None:
-    _fake_runpod(monkeypatch, image)
+    _fake_api(monkeypatch, image)
 
     with pytest.raises(ValueError, match=error):
         await ImageGenService().generate_image(prompt="quả tim", transparent_bg=True)

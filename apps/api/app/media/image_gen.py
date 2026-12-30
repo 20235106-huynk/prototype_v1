@@ -1,12 +1,12 @@
 import base64
 import io
 import textwrap
+from typing import Any
 
 import httpx
 from PIL import Image, ImageDraw, ImageFont
 
 from app.core.config import settings
-from app.core.runpod import RunpodQueueClient
 
 
 class ImageGenService:
@@ -23,57 +23,36 @@ class ImageGenService:
                 return self._draw_sticker_placeholder()
             return self._draw_placeholder(prompt=prompt)
 
-        if settings.IMAGE_GEN_PROVIDER == "runpod_queue":
-            data = await self._via_runpod_queue(
-                prompt=prompt, size=size, transparent_bg=transparent_bg
-            )
-        else:
-            data = await self._via_openai_http(prompt=prompt, size=size)
-
+        data = await self._request_image(
+            {"model": settings.IMAGE_GEN_MODEL, "prompt": prompt, "size": size}
+        )
         if transparent_bg:
+            data = await self._remove_background(data)
             self._check_transparency(data)
         return data
 
-    async def _via_runpod_queue(self, *, prompt: str, size: str, transparent_bg: bool) -> bytes:
-        width, height = self._parse_size(size)
-        client = RunpodQueueClient(
-            endpoint_base_url=settings.IMAGE_GEN_BASE_URL,
-            api_key=settings.effective_image_api_key,
+    async def _remove_background(self, data: bytes) -> bytes:
+        with Image.open(io.BytesIO(data)) as image:
+            mime_type = Image.MIME[image.format or "PNG"]
+        url = f"data:{mime_type};base64,{base64.b64encode(data).decode('ascii')}"
+        return await self._request_image(
+            {
+                "model": settings.IMAGE_CUTOUT_MODEL,
+                "prompt": "Remove the background",
+                "input_references": [{"type": "image_url", "image_url": {"url": url}}],
+            }
         )
-        payload = {
-            "prompt": prompt,
-            "width": width,
-            "height": height,
-            "model": settings.IMAGE_GEN_MODEL,
-            "num_inference_steps": 4,
-        }
-        if transparent_bg:
-            payload["transparent_bg"] = True
-        output = await client.run_and_wait(payload)
-        if output.get("image_base64"):
-            return base64.b64decode(output["image_base64"])
-        if output.get("image_url"):
-            async with httpx.AsyncClient(timeout=60.0) as http:
-                resp = await http.get(output["image_url"])
-                resp.raise_for_status()
-                return resp.content
-        raise ValueError(f"Unexpected Runpod image payload keys: {list(output.keys())}")
 
-    async def _via_openai_http(self, *, prompt: str, size: str) -> bytes:
-        headers = {"Content-Type": "application/json"}
+    async def _request_image(self, payload: dict[str, Any]) -> bytes:
+        headers = {}
         if settings.effective_image_api_key:
             headers["Authorization"] = f"Bearer {settings.effective_image_api_key}"
 
         url = f"{settings.IMAGE_GEN_BASE_URL.rstrip('/')}/images/generations"
-        payload = {
-            "model": settings.IMAGE_GEN_MODEL,
-            "prompt": prompt,
-            "n": 1,
-            "size": size,
-            "response_format": "b64_json",
-        }
         async with httpx.AsyncClient(timeout=180.0) as client:
-            resp = await client.post(url, json=payload, headers=headers)
+            resp = await client.post(
+                url, json={**payload, "n": 1, "response_format": "b64_json"}, headers=headers
+            )
             resp.raise_for_status()
             item = resp.json()["data"][0]
             if item.get("b64_json"):
@@ -86,11 +65,11 @@ class ImageGenService:
 
     @staticmethod
     def _check_transparency(data: bytes) -> None:
-        # Worker bản cũ và API kiểu OpenAI bỏ qua cờ tách nền, trả ảnh còn nguyên nền.
+        # Model tách nền có thể trả ảnh còn nguyên nền.
         with Image.open(io.BytesIO(data)) as image:
             if not image.has_transparency_data:
                 raise ValueError(
-                    "Image has no alpha channel: the image service did not remove the background."
+                    "Image has no alpha channel: the cutout model did not remove the background."
                 )
             lowest, highest = image.convert("RGBA").getchannel("A").getextrema()
         # Lấy mốc nửa trong suốt (128) và không xét diện tích, nên sticker nhỏ vẫn hợp lệ.
@@ -98,14 +77,6 @@ class ImageGenService:
             raise ValueError("Image is fully transparent: there is nothing to show.")
         if lowest >= 128:
             raise ValueError("Image is fully opaque: the background was not removed.")
-
-    @staticmethod
-    def _parse_size(size: str) -> tuple[int, int]:
-        try:
-            w, h = size.lower().split("x", maxsplit=1)
-            return int(w), int(h)
-        except Exception:
-            return 1024, 768
 
     @staticmethod
     def _draw_placeholder(prompt: str, width: int = 800, height: int = 600) -> bytes:

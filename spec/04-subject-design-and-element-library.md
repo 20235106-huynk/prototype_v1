@@ -28,7 +28,7 @@ flowchart TB
 
     subgraph L3["Tầng 3: Thư viện Domain Elements (Lắp ghép theo ngữ cảnh bài giảng)"]
         CodeBlocks["Structural Elements (React / SVG / KaTeX)\nĐịnh lý, công thức, hộp code, sơ đồ luồng, thẻ từ vựng, trục thời gian"]
-        AIVisuals["AI Visual Elements (FLUX.2 + Tách nền PNG trong suốt)\nSticker khái niệm, mô hình khoa học không chữ, nhân vật hội thoại"]
+        AIVisuals["AI Visual Elements (AI vẽ + Tách nền PNG trong suốt)\nSticker khái niệm, mô hình khoa học không chữ, nhân vật hội thoại"]
     end
 
     L1 --> L2 --> L3
@@ -39,7 +39,7 @@ flowchart TB
 2. **Chữ và cấu trúc vẽ bằng Code — Hình họa không chữ vẽ bằng AI**:
    - Mọi thành phần chứa chữ tiếng Việt, ký hiệu Toán hoặc sơ đồ mũi tên có nhãn đều dựng bằng **React / SVG / KaTeX** trong [`packages/design-system`](../packages/design-system) để sắc nét tuyệt đối.
    - Hình khoa học cần đúng số liệu (đồ thị, hình học, sơ đồ lực, mạch điện, phân tử) do **TikZ** vẽ từ thông số, xem mục 6.
-   - Model sinh ảnh (`FLUX.2-klein-4B`) chuyên trách sinh **hình minh họa vật thể/khái niệm không chứa chữ (`text-free`)**, chỉ khi giáo viên bấm tạo, và được tách nền PNG trong suốt để ghép đẹp lên mọi bảng màu.
+   - Model sinh ảnh (gọi qua API) chuyên trách sinh **hình minh họa vật thể/khái niệm không chứa chữ (`text-free`)**, chỉ khi giáo viên bấm tạo, và được tách nền PNG trong suốt để ghép đẹp lên mọi bảng màu.
 
 ---
 
@@ -104,9 +104,9 @@ Mỗi tờ slide (`SlideSpec`) giữ nguyên một trong 8 bố cục nền (`la
 ## 3. Kho Visual Element Sinh Bằng AI & Lưu Tái Sử Dụng ("Tìm trước — Sinh sau")
 
 ### 3.1. Bài toán giải quyết
-Nếu 100 giáo viên cùng soạn bài có khái niệm *"Cấu tạo ti thể"*, *"Tán sắc ánh sáng qua lăng kính"* hay *"Nhân vật hội thoại tại sân bay"*, việc gọi Runpod `FLUX.2-klein-4B` vẽ lại 100 lần vừa tốn phí GPU, vừa mất thời gian chờ khởi động worker, vừa thiếu đồng nhất.
+Nếu 100 giáo viên cùng soạn bài có khái niệm *"Cấu tạo ti thể"*, *"Tán sắc ánh sáng qua lăng kính"* hay *"Nhân vật hội thoại tại sân bay"*, việc gọi model vẽ lại 100 lần vừa tốn phí, vừa mất thời gian chờ, vừa thiếu đồng nhất.
 
-Hệ thống biến model sinh ảnh thành **công cụ bồi đắp thư viện Visual Element**: lần đầu chưa có thì để khung chờ, khi giáo viên bấm tạo mới gọi GPU sinh ảnh chuẩn hóa rồi lưu lại; các bài giảng sau tìm thấy trong kho sẽ lấy ra dùng ngay trong vài mili-giây.
+Hệ thống biến model sinh ảnh thành **công cụ bồi đắp thư viện Visual Element**: lần đầu chưa có thì để khung chờ, khi giáo viên bấm tạo mới gọi API sinh ảnh chuẩn hóa rồi lưu lại; các bài giảng sau tìm thấy trong kho sẽ lấy ra dùng ngay trong vài mili-giây.
 
 ### 3.2. Luồng hoạt động chi tiết
 
@@ -115,25 +115,25 @@ flowchart TD
     Need["LLM soạn Slide cần hình minh họa\ncho khái niệm X (thuộc môn subject_pack)"] --> Embed["Tạo vector truy vấn (BAAI/bge-m3, 1024 chiều)\ntừ concept_key + mô tả ngắn"]
     Embed --> Search["Truy vấn bảng visual_elements bằng pgvector\n(lọc status != 'hidden', ưu tiên cùng subject_pack hoặc 'shared')"]
 
-    Search -->|"Cosine Similarity >= 0.86\n(CACHE HIT)"| Reuse["Lấy ngay storage_key trên R2/MinIO\n• 0 giây chờ GPU\n• Tăng usage_count + 1"]
+    Search -->|"Cosine Similarity >= 0.86\n(CACHE HIT)"| Reuse["Lấy ngay storage_key trên R2/MinIO\n• Không phải chờ vẽ\n• Tăng usage_count + 1"]
 
-    Search -->|"Chưa có hình phù hợp\n(CACHE MISS)"| Wait["Để khung chờ hình + gợi ý\n(0 credit, không gọi GPU)"]
+    Search -->|"Chưa có hình phù hợp\n(CACHE MISS)"| Wait["Để khung chờ hình + gợi ý\n(0 credit, không gọi model vẽ)"]
     Wait -->|"Giáo viên bấm Tạo bằng AI\n(2 credit)"| Style["Ghép prompt chuẩn:\nconcept_prompt + SubjectPack.visual_style_prompt\n+ 'no text, no labels, no watermark'"]
-    Style --> Flux["Gọi Runpod image_worker:\n1. FLUX.2-klein-4B vẽ hình\n2. Nếu kind là sticker/character -> Tách nền PNG (RGBA)"]
+    Style --> Flux["Gọi API tạo hình:\n1. IMAGE_GEN_MODEL vẽ hình\n2. Nếu kind là sticker/character -> IMAGE_CUTOUT_MODEL tách nền PNG (RGBA)"]
     Flux --> Save["Upload PNG lên R2/MinIO (elements/{pack}/{uuid}.png)\n+ Lưu dòng mới vào bảng visual_elements kèm vector"]
     Save --> Done["Gắn image_url vào SlideSpec"]
     Reuse --> Done
 ```
 
 ### 3.3. Khóa phong cách vẽ theo môn (`visual_style_prompt`) & Tách nền PNG trong suốt
-1. **Không chứa chữ trong ảnh AI**: Prompt gửi xuống `image_worker` luôn ép quy tắc không vẽ chữ/nhãn bên trong hình. Mọi nhãn chú thích tiếng Việt đều do React vẽ bên ngoài ảnh — nhờ đó 1 hình minh họa dùng lại được cho cả bài Tiếng Việt lẫn Tiếng Anh.
+1. **Không chứa chữ trong ảnh AI**: Prompt gửi tới model vẽ luôn ép quy tắc không vẽ chữ/nhãn bên trong hình. Mọi nhãn chú thích tiếng Việt đều do React vẽ bên ngoài ảnh — nhờ đó 1 hình minh họa dùng lại được cho cả bài Tiếng Việt lẫn Tiếng Anh.
 2. **Phong cách riêng theo môn (`visual_style_prompt` trên `SubjectPack`)**:
    - `stem_math_physics` & `natural_sciences`: *"clean scientific vector illustration, crisp edges, isolated object on solid plain background, high contrast, no text, no numbers"*
    - `computer_science`: *"minimalist isometric tech vector icon, clean geometric shapes, isolated subject on plain background, no text"*
    - `languages`: *"friendly modern textbook character illustration, expressive, flat vector style, isolated on plain background, no speech bubbles"*
    - `literature_history` & `humanities_business`: *"clean editorial infographic illustration, balanced warm academic palette, isolated subject, no text"*
-3. **Tách nền PNG trong suốt (`RGBA`) ngay trên Runpod Worker**:
-   - Với các hình loại `sticker`, `character` (chiếm đa số element gắn vào slide), `infra/runpod/image_worker/handler.py` chạy thêm bước tách nền nhẹ (`rembg` / `BiRefNet-lite`, tốn ~0.2–0.4 giây trên GPU) trước khi trả ảnh về.
+3. **Tách nền PNG trong suốt (`RGBA`) bằng API**:
+   - Với các hình loại `sticker`, `character` (chiếm đa số element gắn vào slide), `media/image_gen.py` gửi hình vừa vẽ sang `IMAGE_CUTOUT_MODEL` để tách nền. Ảnh trả về không có nền trong suốt thì báo lỗi.
    - Nhờ nền trong suốt, cùng một element *"Quả tim"* hay *"Lăng kính"* đặt lên slide nền Tối (`stem_blueprint`) hay đổi sang nền Sáng (`modern_light`) đều ăn khớp tự nhiên, không bị viền hộp chữ nhật khác màu.
 
 ---
@@ -183,7 +183,7 @@ flowchart TD
    - Giáo viên thao tác với khung hình minh họa trên slide qua các lựa chọn rõ ràng (và trong lúc chờ tạo hình, các slide khác vẫn sửa chữ bình thường):
      - **Thêm hình của tôi** *(0 credit)*: Tải hình tự tìm được hoặc ảnh riêng của lớp/trường lên. Hình này luôn riêng tư, không đưa vào kho chung.
      - **Chọn từ Thư viện Element của môn** *(0 credit, khi kho đã triển khai)*: Tìm kiếm theo từ khóa/môn học và thay ảnh tức thì trên khung xem trước 16:9.
-     - **Tạo bằng AI** *(2 credits)*: Nhập mô tả mới + chọn kiểu (`Sticker tách nền` hoặc `Ảnh minh họa đầy đủ`), gọi Runpod vẽ mới và tự lưu bổ sung vào thư viện chung của môn (`is_public = true`, ẩn prompt và người tạo). Trước khi bấm tạo, giao diện nói rõ hình sẽ được chia sẻ vào kho chung để giáo viên chủ động không đưa nội dung riêng tư vào gợi ý.
+     - **Tạo bằng AI** *(2 credits)*: Nhập mô tả mới + chọn kiểu (`Sticker tách nền` hoặc `Ảnh minh họa đầy đủ`), gọi AI vẽ mới và tự lưu bổ sung vào thư viện chung của môn (`is_public = true`, ẩn prompt và người tạo). Trước khi bấm tạo, giao diện nói rõ hình sẽ được chia sẻ vào kho chung để giáo viên chủ động không đưa nội dung riêng tư vào gợi ý.
      - **Gỡ hình** *(0 credit)*: Xóa hình hiện tại (kể cả hình trích nhầm từ tài liệu hoặc hình vẽ TikZ) để trả slide về khung chờ hình.
 3. **Kiểm duyệt chất lượng nhanh qua `/admin`**:
    - Trong trang quản trị `SQLAdmin`, Admin có thể lọc danh sách `visual_elements` có `usage_count` cao để đánh dấu `verified` (ưu tiên cộng điểm khi tìm kiếm), hoặc đổi các hình AI vẽ chưa đẹp sang `hidden` để không bao giờ xuất hiện lại ở các bài giảng sau.

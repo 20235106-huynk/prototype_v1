@@ -1,4 +1,4 @@
-"""Chạy thử OCR và quy trình soạn bài bằng model thật trên Runpod/vLLM rồi ghi báo cáo."""
+"""Chạy thử OCR và quy trình soạn bài bằng model thật rồi ghi báo cáo."""
 
 from __future__ import annotations
 

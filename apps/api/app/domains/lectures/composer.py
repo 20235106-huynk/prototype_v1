@@ -225,7 +225,7 @@ def _response_format(schema: type[BaseModel]) -> dict[str, Any]:
     if settings.LLM_STRUCTURED_OUTPUT_MODE == "json_object":
         return {"type": "json_object"}
     json_schema = schema.model_json_schema()
-    # XGrammar cấm mọi trường không có trong schema, mà `figure` và `elements` được giấu khỏi schema trong prompt.
+    # Chế độ này cấm mọi trường không có trong schema, mà `figure` và `elements` được giấu khỏi schema trong prompt.
     slide = json_schema.get("$defs", {}).get("SlideDraft")
     if slide:
         any_object = {"type": "object", "additionalProperties": True}

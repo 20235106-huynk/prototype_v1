@@ -34,7 +34,7 @@ Dự án được thiết kế theo mô hình tiết kiệm chi phí: chạy ph�
 | **Design System (`packages/design-system`)** | React component & design tokens dùng chung cho Web + Video | — |
 | **Database & Queue** | PostgreSQL 16 (`pgvector`), Redis 7 | `:5432`, `:6379` |
 | **Object Storage** | MinIO (local) / Cloudflare R2 (production) | `:9000` / `:9001` |
-| **AI Inference (prod)** | vLLM / Runpod Serverless (LLM, FLUX.2-klein-4B, TTS, OCR) | — |
+| **AI (chạy thật)** | API OpenRouter (LLM, OCR, tạo hình), Runpod Serverless (giọng đọc) | — |
 
 ---
 
@@ -164,7 +164,7 @@ prototype_v1/
 │
 ├── infra/
 │   ├── vps/                    # Caddyfile HTTPS cho production
-│   └── runpod/                 # Dockerfile & handler cho image_worker và tts_worker trên Runpod
+│   └── runpod/                 # Dockerfile & handler của tts_worker (giọng đọc) trên Runpod
 │
 ├── spec/                       # Tài liệu thiết kế, API contract, task backlog & ADR
 ├── docker-compose.yml          # Môi trường local dev
@@ -184,7 +184,7 @@ Mặc định [.env.example](.env.example) bật sẵn chế độ giả lập A
 - `TTS_MOCK_MODE=true` — giả lập đọc lời giảng
 - `OCR_MOCK_MODE=true` — giả lập quét chữ từ PDF scan / ảnh chụp
 
-Khi cần tích hợp thật (OpenAI-compatible vLLM hoặc Runpod Serverless), tắt cờ `*_MOCK_MODE=false` tương ứng và điền `RUNPOD_API_KEY`, `*_BASE_URL`, `*_API_KEY`. Chi tiết từng biến xem chú thích trong [.env.example](.env.example).
+Khi chạy thật, đặt `*_MOCK_MODE=false` tương ứng rồi điền `LLM_API_KEY` (OpenRouter, dùng cho cả OCR và tạo hình), `RUNPOD_API_KEY` và `TTS_BASE_URL` (giọng đọc). Chi tiết từng biến xem chú thích trong [.env.example](.env.example).
 
 ---
 

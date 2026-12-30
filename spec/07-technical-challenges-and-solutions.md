@@ -1,6 +1,6 @@
 # 07. Giải Pháp Kỹ Thuật Cụ Thể Cho 7 Thách Thức Lớn
 
-Tài liệu này tổng hợp các giải pháp thực chiến (kết hợp đối chiếu tài liệu chính thức của **vLLM, Remotion, Runpod, Docling/MinerU và ARQ**) để xử lý triệt để 7 bài toán khó nhất của dự án. Mỗi mục đều đi kèm cấu hình hoặc mẫu code gắn trực tiếp vào kiến trúc hiện tại.
+Tài liệu này tổng hợp các giải pháp thực chiến (kết hợp đối chiếu tài liệu chính thức của **Remotion, Runpod, Docling/MinerU và ARQ**) để xử lý triệt để 7 bài toán khó nhất của dự án. Mỗi mục đều đi kèm cấu hình hoặc mẫu code gắn trực tiếp vào kiến trúc hiện tại.
 
 ---
 
@@ -11,7 +11,7 @@ Tài liệu này tổng hợp các giải pháp thực chiến (kết hợp đ�
 - **IBM Docling (Giấy phép MIT)**: Chạy tốt ngay trên **CPU VPS**, dùng mô hình *TableFormer* xuất bảng ra chuẩn Markdown sạch sẽ, không vướng điều khoản thương mại.
 - **MinerU (Đứng đầu OmniDocBench về Toán/LaTeX)**: Tách bố cục 2 cột và chuyển công thức thành `$$ ... $$` chính xác nhất hiện nay, nhưng cần GPU (chạy VLM ~1.2B) và dùng giấy phép Apache 2.0 có kèm điều khoản ghi nguồn / ngưỡng doanh thu lớn.
 
-> **Quyết định (2026-12-23)**: giữ cách đọc hiện tại, tức PyMuPDF cho trang có lớp chữ và Qwen Vision cho trang scan, ảnh chụp. Dùng MinerU hoặc Docling để tiền xử lý tài liệu là **hướng cải tiến sau này**, chưa có thẻ công việc. Chỗ nối đã có sẵn (`PARSER_BACKEND`, `PARSER_SERVICE_URL`). Trước khi chuyển, nên so sánh trên trang sách giáo khoa thật (công thức, bảng, 2 cột, scan), vì chất lượng các cách đọc chưa được đo.
+> **Quyết định (2026-12-23)**: giữ cách đọc hiện tại, tức PyMuPDF cho trang có lớp chữ và LLM đọc ảnh cho trang scan, ảnh chụp. Dùng MinerU hoặc Docling để tiền xử lý tài liệu là **hướng cải tiến sau này**, chưa có thẻ công việc. Chỗ nối đã có sẵn (`PARSER_BACKEND`, `PARSER_SERVICE_URL`). Trước khi chuyển, nên so sánh trên trang sách giáo khoa thật (công thức, bảng, 2 cột, scan), vì chất lượng các cách đọc chưa được đo.
 
 ### Giải pháp cụ thể: Bộ định tuyến độ phức tạp trang (`Page Complexity Router`) + Soạn song song theo chương
 1. **Chỉ gọi Vision/Docling cho những trang thực sự khó** tại [parser.py](../apps/api/app/domains/materials/parser.py):
@@ -26,14 +26,9 @@ Tài liệu này tổng hợp các giải pháp thực chiến (kết hợp đ�
 
 ## 2. Chống lỗi JSON từ Reasoning LLM & Chống tràn chữ khỏi khung 16:9
 
-### Giải pháp A: Bật XGrammar Guided Decoding + Reasoning Parser trên vLLM
-Thay vì chỉ dùng `response_format={"type": "json_object"}` rồi cắt thẻ `<think>` bằng regex ở [composer.py](../apps/api/app/domains/lectures/composer.py), cấu hình trực tiếp trên Runpod vLLM worker:
-1. **Tham số khởi chạy vLLM**:
-   ```bash
-   --reasoning-parser qwen4 --structured-outputs-config.backend xgrammar
-   ```
-   Cơ chế này cho phép model suy nghĩ tự do bên trong `<think>...</think>` (`message.reasoning`), và ngay khi thẻ `</think>` đóng lại, động cơ **XGrammar** sẽ khóa xác suất token (logit masking) theo đúng JSON Schema — triệt tiêu 100% lỗi thiếu dấu phẩy, sai tên trường hay dư chữ ngoài ngoặc.
-2. **Cập nhật lời gọi OpenAI client trong Python**:
+### Giải pháp A: Yêu cầu nhà cung cấp trả đúng JSON Schema
+1. **Khi nào bật**: model suy luận đôi khi trả JSON thiếu dấu hoặc sai tên trường. Nhà cung cấp có hỗ trợ `json_schema` thì ép được cấu trúc ngay lúc sinh.
+2. **Lời gọi OpenAI client trong Python**:
    ```python
    response_format={
        "type": "json_schema",
@@ -44,7 +39,7 @@ Thay vì chỉ dùng `response_format={"type": "json_object"}` rồi cắt thẻ
        },
    }
    ```
-   Đã có trong `_call_structured_llm`, bật bằng `LLM_STRUCTURED_OUTPUT_MODE=json_schema` (mặc định `json_object`). XGrammar cấm mọi trường không có trong schema, nên trường nào giấu khỏi prompt (như `figure`) phải được thêm lại vào schema gửi đi. Chưa thử với model thật (`PR-AI-06`).
+   Đã có trong `_call_structured_llm`, bật bằng `LLM_STRUCTURED_OUTPUT_MODE=json_schema` (mặc định `json_object`). Chế độ này cấm mọi trường không có trong schema, nên trường nào giấu khỏi prompt (như `figure`) phải được thêm lại vào schema gửi đi. Chưa thử với model thật (`PR-AI-06`).
 3. **Sửa JSON một lần**: câu trả lời vẫn sai cấu trúc thì gửi lại đúng một yêu cầu kèm lỗi của Pydantic ở `temperature=0`; vẫn sai thì báo lỗi.
 
 ### Giải pháp B: Tự động co cỡ chữ trên `<SlideCanvas />`
@@ -92,17 +87,14 @@ Chromium bị hệ điều hành tắt vì hết RAM thì Remotion thử lại m
 
 ---
 
-## 5. Rút ngắn Cold Start trên Runpod Serverless từ ~60s xuống <12s
+## 5. Rút ngắn Cold Start của giọng đọc trên Runpod Serverless
 
-Đối chiếu với hướng dẫn tối ưu container chính thức của Runpod, [image_worker/Dockerfile](../infra/runpod/image_worker/Dockerfile) và [tts_worker/Dockerfile](../infra/runpod/tts_worker/Dockerfile) đã chuyển từ `nvidia/cuda` tự cài torch (layer ~3.5 GB phải tải lại ở mỗi máy mới) sang base image có sẵn của Runpod (`PR-AI-01`).
+Đối chiếu với hướng dẫn tối ưu container chính thức của Runpod, [tts_worker/Dockerfile](../infra/runpod/tts_worker/Dockerfile) đã chuyển từ `nvidia/cuda` tự cài torch (layer ~3.5 GB phải tải lại ở mỗi máy mới) sang base image có sẵn của Runpod (`PR-AI-01`).
 
-### Ba bước tối ưu tốc độ bật GPU
+### Các bước tối ưu tốc độ bật GPU
 1. **Đổi sang Base Image có sẵn trong cache của máy chủ Runpod**:
    Dùng `FROM runpod/pytorch:3.1.1-cu1281-torch280-ubuntu2404`. Máy nào đã có sẵn các layer PyTorch + CUDA thì chỉ phải tải phần code Python mỏng bên trên; tag này có sẵn trên bao nhiêu máy Runpod thì chưa kiểm chứng, nên `PR-AI-01` phải đo cold start thật. Chọn máy hỗ trợ CUDA 12.8 trở lên.
-2. **Bật tính năng `Cached Models` trên Runpod Endpoint**:
-   Khai báo sẵn `Qwen/Qwen4-35B-A3B-FP8` và `black-forest-labs/FLUX.2-klein-4B` trong mục *Cached Models* khi tạo Serverless Endpoint. Runpod sẽ ưu tiên điều phối job vào các máy vật lý đã có sẵn trọng số model trên ổ NVMe nội bộ (`/runpod-volume/huggingface-cache`), bỏ qua hoàn toàn bước tải hàng chục GB qua mạng.
-3. **Giữ LLM còn nóng giữa các bước bằng idle timeout (`PR-AI-05`)**:
-   Endpoint LLM đặt idle timeout **60 giây**, bật FlashBoot và workers min 0. Lúc tải tài liệu lên LLM đã được gọi để tóm tắt mục, nên worker thường còn sống khi giáo viên bấm soạn dàn ý sau đó 10–25 giây. 60 giây là ước tính, đo lại ở `PR-AI-06`; thời gian worker chờ vẫn bị tính tiền. Lúc demo thì tạm đặt 1 worker luôn bật, xong trả về 0. Không ping GPU: `GET /health` của Runpod chỉ trả số liệu, không bật worker.
+2. **Đóng sẵn trọng số trong image** (khoảng 360 MB) và bật **FlashBoot**. Số đo cold start ở [infra/runpod/README.md](../infra/runpod/README.md).
 
 ---
 
@@ -143,15 +135,15 @@ Khác với lỗi Python thông thường (vào được khối `except` để h
 
 ---
 
-## 7. Chống lỗi chữ tiếng Việt trên hình AI, tách nền PNG trong suốt & khử phí GPU lặp lại
+## 7. Chống lỗi chữ tiếng Việt trên hình AI, tách nền PNG trong suốt & không trả phí vẽ lặp lại
 
-Khi dùng `FLUX.2-klein-4B` sinh hình minh họa cho slide, có 3 vấn đề thực tế: (1) model sinh ảnh viết chữ tiếng Việt có dấu hoặc ký hiệu toán bên trong ảnh rất hay sai chính tả, (2) ảnh chữ nhật có nền màu cố định sẽ bị lạc tông khi giáo viên đổi slide từ nền Tối sang nền Sáng, và (3) nhiều bài giảng cùng môn thường lặp lại các khái niệm giống nhau (*ti thể*, *lăng kính*, *nhân vật hội thoại*).
+Khi dùng AI sinh hình minh họa cho slide, có 3 vấn đề thực tế: (1) model sinh ảnh viết chữ tiếng Việt có dấu hoặc ký hiệu toán bên trong ảnh rất hay sai chính tả, (2) ảnh chữ nhật có nền màu cố định sẽ bị lạc tông khi giáo viên đổi slide từ nền Tối sang nền Sáng, và (3) nhiều bài giảng cùng môn thường lặp lại các khái niệm giống nhau (*ti thể*, *lăng kính*, *nhân vật hội thoại*).
 
 ### Giải pháp kết hợp 3 bước (chi tiết kiến trúc tại [04-subject-design-and-element-library.md](04-subject-design-and-element-library.md))
 1. **Tách chữ ra khỏi ảnh (`Text-Free Prompt` + React Overlay)**:
    - Mọi nhãn tiếng Việt, mũi tên quy trình và công thức đều vẽ bằng các khối `SlideElement` (React / SVG / KaTeX) trong `packages/design-system`.
-   - *(làm ở `PR-LIB-03`)* Prompt gửi sang `image_worker` tự động nối `SubjectPack.visual_style_prompt` kèm hậu tố khóa `"isolated subject on plain background, no text, no labels, no numbers, no watermark"`. Nhờ không dính chữ trong ảnh, một hình minh họa dùng lại được cho cả bài giảng Tiếng Việt lẫn Tiếng Anh.
-2. **Tách nền PNG kênh Alpha (`RGBA`) ngay trên GPU Worker**:
-   - Nạp sẵn model tách nền nhẹ (`BiRefNet-lite` hoặc `rembg` ONNX/PyTorch) một lần ở cấp module trong [image_worker/handler.py](../infra/runpod/image_worker/handler.py). Với các hình dạng `sticker`, `character`, bước xóa phông trên GPU chỉ tốn **~0.2–0.4 giây**, xuất ra ảnh PNG nền trong suốt đặt tiệp màu trên mọi theme Sáng/Tối.
-3. **Tra cứu ngữ nghĩa bằng `pgvector` trước khi gọi Runpod (`Lookup-Before-Generate`)**:
-   - Lúc soạn slide, worker chỉ tìm trong kho; không thấy thì để khung chờ. Runpod chỉ được gọi khi giáo viên bấm tạo hình. Để tìm, worker nhúng chuỗi khái niệm bằng `BAAI/bge-m3` (`Vector(1024)`) và tìm trong bảng `visual_elements` (chỉ mục `HNSW`, lọc `status != 'hidden'` và khớp `subject_pack` hoặc `'shared'`). Nếu độ tương đồng cosine `>= 0.86`, hệ thống lấy thẳng ảnh từ Cloudflare R2/MinIO (`0s` chờ GPU, `$0` chi phí Runpod).
+   - *(làm ở `PR-LIB-03`)* Prompt gửi tới model vẽ tự động nối `SubjectPack.visual_style_prompt` kèm hậu tố khóa `"isolated subject on plain background, no text, no labels, no numbers, no watermark"`. Nhờ không dính chữ trong ảnh, một hình minh họa dùng lại được cho cả bài giảng Tiếng Việt lẫn Tiếng Anh.
+2. **Tách nền PNG kênh Alpha (`RGBA`) bằng API**:
+   - Với `sticker` và `character`, [image_gen.py](../apps/api/app/media/image_gen.py) gửi hình vừa vẽ sang `IMAGE_CUTOUT_MODEL` để xóa phông, rồi kiểm tra ảnh trả về có nền trong suốt thật.
+3. **Tra cứu ngữ nghĩa bằng `pgvector` trước khi gọi AI vẽ (`Lookup-Before-Generate`)**:
+   - Lúc soạn slide, worker chỉ tìm trong kho; không thấy thì để khung chờ. Model vẽ chỉ được gọi khi giáo viên bấm tạo hình. Để tìm, worker nhúng chuỗi khái niệm bằng `BAAI/bge-m3` (`Vector(1024)`) và tìm trong bảng `visual_elements` (chỉ mục `HNSW`, lọc `status != 'hidden'` và khớp `subject_pack` hoặc `'shared'`). Nếu độ tương đồng cosine `>= 0.86`, hệ thống lấy thẳng ảnh từ Cloudflare R2/MinIO (không phải chờ và không tốn phí vẽ).
