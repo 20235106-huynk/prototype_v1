@@ -156,7 +156,9 @@ function codeHeight(code: string, width: number, style: SlideFit["code"], scale:
   const size = style.fontSize * scale;
   const { padding } = SLIDE_SIZES.code;
   // Tab được vẽ rộng 4 dấu cách (tabSize của <pre>).
-  const text = code.replace(/\t/g, "    ").replace(/\n+$/, "");
+  let end = code.length;
+  while (code[end - 1] === "\n") end -= 1;
+  const text = code.slice(0, end).replace(/\t/g, "    ");
   const lines = countLines(text, width - 2 * padding * scale, size, MONO_RATIO);
   // Thanh ghi tên ngôn ngữ: chữ 16px và lề trên dưới 8px.
   const languageBar = 36 * scale;

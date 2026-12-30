@@ -14,8 +14,9 @@ logger = logging.getLogger(__name__)
 # VieNeu dễ đọc sai câu quá ngắn nên ghép với câu liền kề.
 MIN_SENTENCE_CHARS = 30
 
-# Dấu kết thúc câu theo sau là khoảng trắng.
-_SENTENCE_BREAK = re.compile(r"([.!?…。]+)(\s+)")
+_SENTENCE_MARKS = ".!?…。"
+# Dấu cuối cùng của cụm dấu kết thúc câu, theo sau là khoảng trắng.
+_SENTENCE_BREAK = re.compile(rf"([{_SENTENCE_MARKS}])\s+")
 
 # Chữ viết tắt phổ biến không phải chỗ kết thúc câu.
 _ABBREVIATIONS = frozenset(
@@ -50,9 +51,9 @@ def _split_line(line: str) -> list[str]:
     parts: list[str] = []
     start = 0
     for match in _SENTENCE_BREAK.finditer(line):
-        punct = match.group(1)
-        if punct == ".":
-            before = line[start : match.start(1)]
+        before = line[start : match.start()]
+        # Chỉ dấu chấm đứng một mình mới có thể thuộc chữ viết tắt; "..." hay "?." thì không.
+        if match.group(1) == "." and not before.endswith(tuple(_SENTENCE_MARKS)):
             stripped = before.strip()
             if stripped:
                 last_token = stripped.rsplit(None, 1)[-1]

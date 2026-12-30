@@ -94,13 +94,31 @@ export function stackedRowsHeight(latex: string): number {
   return sum(rows.map((row) => (/\\([dt]?frac|int|sum|prod|lim)/.test(row) ? 2.6 : 1.4)));
 }
 
+/** Tách các khối \begin{tên}…\end{tên} khỏi công thức; mỗi khối để lại một chữ "x". */
+function splitBlocks(latex: string): { outside: string; bodies: string[] } {
+  const bodies: string[] = [];
+  let outside = "";
+  let copied = 0;
+  let open: { name: string; start: number; bodyStart: number } | null = null;
+  // Duyệt một lượt: biểu thức tìm cả cặp trong một lần sẽ rất chậm với công thức dài bất thường.
+  for (const mark of latex.matchAll(/\\(begin|end)\{([^{}]+)\}/g)) {
+    const [text, kind, name] = mark;
+    if (!open) {
+      if (kind === "begin") open = { name, start: mark.index, bodyStart: mark.index + text.length };
+    } else if (kind === "end" && name === open.name) {
+      bodies.push(latex.slice(open.bodyStart, mark.index));
+      outside += latex.slice(copied, open.start) + "x";
+      copied = mark.index + text.length;
+      open = null;
+    }
+  }
+  return { outside: outside + latex.slice(copied), bodies };
+}
+
 export function formulaHeight(latex: string, size: number, boxSpacing = 0): number {
   // Các khối \begin…\end đứng cạnh nhau (ma trận) thì chỉ khối cao nhất quyết định chiều cao.
-  let tallestBlock = 1.4;
-  const outside = latex.replace(/\\begin\{([^}]+)\}([\s\S]*?)\\end\{\1\}/g, (_, _name, body) => {
-    tallestBlock = Math.max(tallestBlock, stackedRowsHeight(body));
-    return "x";
-  });
+  const { outside, bodies } = splitBlocks(latex);
+  const tallestBlock = Math.max(1.4, ...bodies.map(stackedRowsHeight));
   const em = stackedRowsHeight(outside) + tallestBlock - 1.4;
   const katexSize = size * KATEX_SCALE;
   // KaTeX chế độ display chừa thêm 1em trên và dưới.
