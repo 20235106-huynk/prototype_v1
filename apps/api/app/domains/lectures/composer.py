@@ -29,6 +29,7 @@ from app.domains.lectures.models import Lecture
 from app.domains.lectures.outline_rules import (
     apportion,
     lesson_structure_of,
+    lesson_type_structure,
     sanitize_outline,
     slide_rooms,
     slide_weight,
@@ -97,6 +98,12 @@ DETAIL_RULES: dict[str, str] = {
     "concise": "Trình bày ngắn gọn: tối đa 3 ý ngắn (<12 từ/ý) trên mỗi slide.",
     "balanced": "Trình bày cân đối: 3-5 ý rõ ràng trên mỗi slide.",
     "detailed": "Trình bày chi tiết: 4-6 ý phân tích kỹ trên mỗi slide.",
+}
+
+# Chỉ thêm khi khác "standard" để lệnh của bài thường không đổi một ký tự.
+ABILITY_RULES: dict[str, str] = {
+    "support": "Sức học lớp cần hỗ trợ thêm: đi chậm, giải thích cặn kẽ và nhiều ví dụ từng bước.",
+    "advanced": "Sức học lớp khá giỏi: ít nhắc lại kiến thức cơ bản, thêm bài vận dụng cao.",
 }
 
 
@@ -334,7 +341,14 @@ class LectureComposer:
         ctx = pack_context(lecture)
         target_slides = self._render_options(lecture).slide.target_slide_count
         structure = lesson_structure_of(
-            pack, await lesson_structure_for(db, lecture.curriculum_item_id, lecture.user_id)
+            pack,
+            await lesson_structure_for(db, lecture.curriculum_item_id, lecture.user_id),
+            lesson_type_structure(
+                pack_id,
+                lecture.lesson_type_id,
+                lecture.activity_minutes,
+                lecture.duration_minutes,
+            ),
         )
         trace: list[dict[str, Any]] = []
         codes = [section.section_code for section in await lesson_sections(db, lecture)]
@@ -474,6 +488,7 @@ class LectureComposer:
                     include_images=lecture.include_images,
                     language=lecture.language,
                     detail_level=options.detail_level,
+                    ability_level=lecture.ability_level or "standard",
                     on_event=on_event,
                     figure_kinds=figure_kinds,
                     room=room,
@@ -604,6 +619,7 @@ class LectureComposer:
             include_images=lecture.include_images,
             language=lecture.language,
             detail_level=self._render_options(lecture).slide.detail_level,
+            ability_level=lecture.ability_level or "standard",
             on_event=on_event,
             extra_context=context,
             # Soạn lại giữ nguyên hình cũ nên không vẽ mới, chỉ đối chiếu lại thông số cũ.
@@ -743,6 +759,7 @@ class LectureComposer:
         on_event: EventCallback,
         figure_kinds: list[FigureKind],
         room: int,
+        ability_level: str = "standard",
         check_coverage: bool = True,
         kept_figure: dict[str, Any] | None = None,
         extra_context: str = "",
@@ -800,6 +817,7 @@ class LectureComposer:
                     include_images=include_images,
                     language=language,
                     detail_level=detail_level,
+                    ability_level=ability_level,
                     revision_feedback=feedback,
                     extra_context=extra_context,
                     figure_kinds=figure_kinds,
@@ -1387,12 +1405,15 @@ class LectureComposer:
             if target_slide_count
             else "Không định trước số slide (slide_count = null): slide được soạn dần tới khi đủ ý."
         )
+        ability_rule = ABILITY_RULES.get(lecture.ability_level or "standard", "")
+        ability_line = f"{ability_rule}\n" if ability_rule else ""
         stream_sys = _append_pack_prompt(
             f"Bạn là người thiết kế chương trình giảng dạy môn '{pack.name}'. "
             f"Phương pháp: {pack.pedagogical_framework}.\n"
             f"Cấu trúc gợi ý: {pack.slide_blueprint_rules}\n"
             f"{rules}\n"
             f"{count_rule}\n"
+            f"{ability_line}"
             f"Ngôn ngữ: {lecture.language}. Mỗi phần ghi loại hoạt động, số phút và "
             "bắt buộc ghi mã mục nguồn `[sec_XX]` lấy từ Mục lục học liệu.",
             pack_prompt,
@@ -1476,6 +1497,7 @@ class LectureComposer:
         figure_kinds: list[FigureKind],
         written: list[SlideDraft],
         room: int,
+        ability_level: str = "standard",
         pack_prompt: str = "",
     ) -> ChapterSlidesDraft:
         """Một lượt soạn: các slide tiếp theo sau `written`, hoặc sửa chỗ được góp ý."""
@@ -1511,10 +1533,13 @@ class LectureComposer:
                 "(mỗi hình một slide, không dùng cho bố cục title, two_column) và vẫn viết "
                 "image_prompt, image_hint. Không có hình hợp thì material_image=null."
             )
+        ability_rule = ABILITY_RULES.get(ability_level, "")
+        ability_line = f"{ability_rule}\n" if ability_rule else ""
         system_prompt = (
             f"Bạn là giáo viên môn {pack.name} ({pack.pedagogical_framework}).\n"
             f"Lưu ý trình bày: {pack.teacher_style_guidelines}\n"
             f"{detail_rule}\n"
+            f"{ability_line}"
             f"Các bố cục nên dùng: {', '.join(pack.preferred_layouts)}.\n"
             "Nguyên tắc bắt buộc:\n"
             "- Chỉ dùng kiến thức, công thức, code, số liệu có sẵn trong NGUYÊN VĂN TÀI LIỆU.\n"
