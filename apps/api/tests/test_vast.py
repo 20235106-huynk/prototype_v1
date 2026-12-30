@@ -44,7 +44,7 @@ class FakeVast:
             assert str(request.url) == f"{WORKER}/run"
             self.jobs.append(json.loads(request.content))
             answer = self._next(self.results)
-            answer = {"result": answer} if isinstance(answer, dict) else answer
+            answer = {"result": answer} if isinstance(answer, (dict, list)) else answer
         if isinstance(answer, Exception):
             raise answer
         if isinstance(answer, int):
