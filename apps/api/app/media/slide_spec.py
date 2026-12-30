@@ -12,6 +12,7 @@ from pydantic import (
     ConfigDict,
     Field,
     PlainValidator,
+    SerializeAsAny,
     StringConstraints,
     TypeAdapter,
     ValidationError,
@@ -490,7 +491,8 @@ def validate_slide_element(item: Any) -> ElementPart:
 
 
 SlideElement = Annotated[
-    ElementPart,
+    # SerializeAsAny: lưu đủ trường của từng loại khối, không chỉ các trường của ElementPart.
+    SerializeAsAny[ElementPart],
     PlainValidator(validate_slide_element),
     WithJsonSchema({"type": "object", "additionalProperties": True}),
 ]

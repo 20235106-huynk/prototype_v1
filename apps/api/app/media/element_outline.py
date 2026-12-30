@@ -678,8 +678,9 @@ def outline_element(element: SlideElement) -> ElementOutline:
         if block is not None:
             try:
                 result = block.outline(element)
-            except Exception:
-                logger.warning("Hàm outline của khối %s bị lỗi", kind, exc_info=True)
+            except Exception as exc:
+                # Không ghi lời báo lỗi: nó có thể chép lại nội dung slide.
+                logger.warning("Hàm outline của khối %s bị lỗi %s", kind, type(exc).__name__)
             else:
                 if isinstance(result, ElementOutline):
                     return result
