@@ -86,7 +86,7 @@ export function MaterialsWorkspace({
         list={
           paged ? (
             <MaterialsPageList
-              pageCount={material.page_count}
+              material={material}
               pages={pages}
               viewPage={safeViewPage}
               onSelectPage={setViewPage}

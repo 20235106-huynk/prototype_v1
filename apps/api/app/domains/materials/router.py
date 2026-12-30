@@ -1,3 +1,4 @@
+import base64
 import uuid
 from pathlib import Path
 
@@ -7,6 +8,7 @@ from fastapi import (
     Depends,
     File,
     HTTPException,
+    Query,
     Response,
     UploadFile,
     status,
@@ -36,6 +38,7 @@ from app.domains.materials.parser import (
     pages_to_ocr,
     pdf_page_count,
     render_preview,
+    render_thumbnails,
 )
 from app.domains.materials.reading import (
     add_images,
@@ -47,12 +50,16 @@ from app.domains.materials.reading import (
 from app.domains.materials.schemas import (
     MaterialImageResponse,
     MaterialResponse,
+    PageThumbnail,
     ReadPagesRequest,
 )
 
 materials_router = APIRouter(prefix="/materials", tags=["Learning Materials"])
 
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
+
+# Số ảnh thu nhỏ trả về mỗi lần. Web dùng cùng số này: THUMBNAIL_BATCH ở page-thumbnails.ts.
+THUMBNAIL_BATCH = 12
 
 # Đọc tài liệu tốn OCR và LLM mà miễn phí. Web tải từng file và chờ đọc xong, nên giáo viên chọn
 # nhiều file liên tiếp cũng không tới một file mỗi 3 giây; script gọi dồn thì bị chặn.
@@ -372,6 +379,40 @@ async def preview_material_page(
         render_preview, filename=material.filename, content=content, page=page
     )
     return Response(content=image, media_type="image/jpeg", headers={"Cache-Control": "private"})
+
+
+@materials_router.get("/{material_id}/thumbnails", response_model=list[PageThumbnail])
+async def list_page_thumbnails(
+    material_id: uuid.UUID,
+    response: Response,
+    page_start: int = Query(ge=1),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> list[PageThumbnail]:
+    """Ảnh thu nhỏ của tối đa 12 trang liền nhau, vẽ một lượt để chỉ phải tải file một lần."""
+    material = await _get_owned(db, material_id, current_user.id)
+    if Path(material.filename).suffix.lower() not in PDF_EXTENSIONS:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Chỉ có ảnh thu nhỏ cho file PDF.",
+        )
+    if page_start > material.page_count:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Tài liệu chỉ có {material.page_count} trang.",
+        )
+    last = min(page_start + THUMBNAIL_BATCH - 1, material.page_count)
+    await db.commit()
+    content = await get_private_storage().download_bytes(material.storage_key)
+    images = await isolated.run(render_thumbnails, content, page_start, last)
+    response.headers["Cache-Control"] = "private, max-age=3600"
+    return [
+        PageThumbnail(
+            page=page,
+            image=image and f"data:image/jpeg;base64,{base64.b64encode(image).decode()}",
+        )
+        for page, image in enumerate(images, start=page_start)
+    ]
 
 
 def _image_order(image: MaterialImage) -> tuple[int, int, str]:

@@ -1,61 +1,98 @@
 "use client";
 
-/** Cột trái trang Tài liệu: danh sách số trang của tài liệu có chia trang, tô đậm khoảng đang chọn. */
+/** Cột trái trang Tài liệu: ảnh thu nhỏ từng trang, tô nền khoảng đang chọn. */
 import React, { useEffect, useRef } from "react";
+import type { Material } from "@lecture/design-system";
 import type { PageSelection } from "./page-range";
+import { usePageThumbnails } from "./page-thumbnails";
 
 export function MaterialsPageList({
-  pageCount,
+  material,
   pages,
   viewPage,
   onSelectPage,
 }: {
-  pageCount: number;
+  material: Material;
   pages: PageSelection;
   viewPage: number;
   onSelectPage: (page: number) => void;
 }) {
+  const listRef = useRef<HTMLDivElement | null>(null);
   const activeRef = useRef<HTMLButtonElement | null>(null);
+  const isPdf = /\.pdf$/i.test(material.filename);
+  const { images, request } = usePageThumbnails(material.id, isPdf);
+
+  // Mới mở thì đưa trang đang xem lên đầu cột để thấy cả khoảng đang chọn phía dưới.
+  const placedFor = useRef("");
+  useEffect(() => {
+    const placed = placedFor.current === material.id;
+    placedFor.current = material.id;
+    const column = window.matchMedia("(min-width: 1024px)").matches;
+    activeRef.current?.scrollIntoView({
+      block: column && !placed ? "start" : "nearest",
+      inline: "nearest",
+    });
+  }, [viewPage, material.id]);
 
   useEffect(() => {
-    activeRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [viewPage]);
-
-  const list = Array.from({ length: pageCount }, (_, i) => i + 1);
+    const list = listRef.current;
+    if (!list) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) request(Number((entry.target as HTMLElement).dataset.page));
+        }
+      },
+      { rootMargin: "200px" }
+    );
+    list.querySelectorAll("[data-page]").forEach((item) => observer.observe(item));
+    return () => observer.disconnect();
+  }, [request, material.page_count]);
 
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-baseline justify-between px-1">
-        <span className="text-xs font-semibold text-fg">Trang</span>
-        <span className="text-xs text-fg-muted">{pageCount} trang</span>
-      </div>
-      <div
-        role="list"
-        aria-label="Danh sách trang tài liệu"
-        className="flex gap-1.5 overflow-x-auto pb-1 lg:grid lg:grid-cols-2 lg:gap-1.5 lg:overflow-x-visible lg:pb-0"
-      >
-        {list.map((page) => {
-          const inRange = page >= pages.pageStart && page <= pages.pageEnd;
-          const active = page === viewPage;
-          return (
+    <div
+      ref={listRef}
+      role="list"
+      aria-label="Danh sách trang tài liệu"
+      className="flex overflow-x-auto pb-1 lg:grid lg:grid-cols-2 lg:gap-y-1 lg:overflow-x-visible lg:pb-0"
+    >
+      {Array.from({ length: material.page_count }, (_, i) => i + 1).map((page) => {
+        const inRange = page >= pages.pageStart && page <= pages.pageEnd;
+        const active = page === viewPage;
+        // Bo góc ở hai đầu mỗi hàng để khoảng đang chọn liền thành một dải.
+        const opens = page === pages.pageStart || page % 2 === 1;
+        const closes = page === pages.pageEnd || page % 2 === 0;
+        const image = images[page];
+        return (
+          <div key={page} role="listitem" data-page={page} className="shrink-0">
             <button
-              key={page}
               ref={active ? activeRef : undefined}
               type="button"
-              role="listitem"
+              aria-label={`Trang ${page}`}
               aria-current={active ? "page" : undefined}
               onClick={() => onSelectPage(page)}
-              className={`shrink-0 cursor-pointer rounded-lg border px-2.5 py-1.5 text-center text-sm transition-colors ${
+              className={`group flex w-full scroll-my-3 cursor-pointer flex-col items-center gap-1 px-1.5 pt-2 pb-1 text-xs ${
                 inRange
-                  ? "border-brand-text/40 bg-brand-subtle font-semibold text-brand-text"
-                  : "border-border bg-surface text-fg-secondary hover:bg-surface-muted hover:text-fg"
-              } ${active ? "border-brand-text ring-2 ring-brand-text" : ""}`}
+                  ? `bg-brand-subtle font-semibold text-brand-text ${opens ? "rounded-l-lg" : ""} ${closes ? "rounded-r-lg" : ""}`
+                  : "text-fg-muted"
+              }`}
             >
-              Trang {page}
+              <span
+                className={`grid aspect-[3/4] w-[4.5rem] place-items-center overflow-hidden rounded-sm border bg-surface shadow-card transition-shadow lg:w-full ${
+                  active
+                    ? "border-brand-text ring-2 ring-brand-text"
+                    : "border-border-strong group-hover:border-brand-text"
+                }`}
+              >
+                {image && (
+                  <img src={image} alt="" className="h-full w-full object-contain" draggable={false} />
+                )}
+              </span>
+              {page}
             </button>
-          );
-        })}
-      </div>
+          </div>
+        );
+      })}
     </div>
   );
 }

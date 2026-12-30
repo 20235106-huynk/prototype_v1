@@ -1,5 +1,5 @@
 /** Tài liệu đầu vào (spec/06 mục 1.5). */
-import type { Material, ReadPagesPayload } from "@lecture/design-system";
+import type { Material, PageThumbnail, ReadPagesPayload } from "@lecture/design-system";
 import { apiFetch, apiFetchBlob, form, json } from "./client";
 
 export function uploadMaterial(token: string, files: File | File[]) {
@@ -18,6 +18,10 @@ export function readMaterialPages(token: string, id: string, range: ReadPagesPay
 
 export function getPagePreview(token: string, id: string, page: number) {
   return apiFetchBlob(`/materials/${id}/pages/${page}/preview`, token);
+}
+
+export function getPageThumbnails(token: string, id: string, pageStart: number) {
+  return apiFetch<PageThumbnail[]>(`/materials/${id}/thumbnails?page_start=${pageStart}`, {}, token);
 }
 
 export function listMaterials(token: string) {

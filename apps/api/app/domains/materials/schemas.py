@@ -45,6 +45,14 @@ class MaterialResponse(BaseModel):
     created_at: datetime
 
 
+class PageThumbnail(BaseModel):
+    """Ảnh thu nhỏ của một trang."""
+
+    page: int
+    # JPEG dạng data URL; None khi trang không vẽ được.
+    image: str | None
+
+
 class MaterialImageResponse(BaseModel):
     """Một hình lấy từ tài liệu."""
 

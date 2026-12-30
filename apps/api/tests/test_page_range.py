@@ -1,6 +1,7 @@
 """Test chọn khoảng trang, gộp nhiều ảnh và xem trước trang."""
 
 import asyncio
+import base64
 import io
 import uuid
 from typing import Any
@@ -419,6 +420,40 @@ async def test_preview_returns_small_private_image(
             f"{MATERIALS}/{pdf['id']}/pages/{page}/preview", headers=user_headers
         )
         assert response.status_code == 404
+
+
+async def test_thumbnails_come_in_batches(
+    client: httpx.AsyncClient, user_headers: dict[str, str], admin_headers: dict[str, str]
+):
+    pdf = await _upload_pdf(client, user_headers, _text_pdf(20))
+    url = f"{MATERIALS}/{pdf['id']}/thumbnails"
+
+    first = await client.get(url, headers=user_headers, params={"page_start": 1})
+    assert first.status_code == 200
+    assert [item["page"] for item in first.json()] == list(range(1, 13))
+    prefix, data = first.json()[0]["image"].split(",")
+    assert prefix == "data:image/jpeg;base64"
+    assert Image.open(io.BytesIO(base64.b64decode(data))).width == 160
+
+    rest = await client.get(url, headers=user_headers, params={"page_start": 13})
+    assert [item["page"] for item in rest.json()] == list(range(13, 21))
+
+    for page, status in ((0, 422), (21, 404)):
+        response = await client.get(url, headers=user_headers, params={"page_start": page})
+        assert response.status_code == status
+    other = await client.get(url, headers=admin_headers, params={"page_start": 1})
+    assert other.status_code == 404
+
+
+async def test_thumbnails_are_only_for_pdf(
+    client: httpx.AsyncClient, user_headers: dict[str, str]
+):
+    data = make_pptx([("Mở đầu", "a"), ("Luyện tập", "b")])
+    material = await _upload(client, user_headers, "bai.pptx", data, PPTX_TYPE)
+    response = await client.get(
+        f"{MATERIALS}/{material['id']}/thumbnails", headers=user_headers, params={"page_start": 1}
+    )
+    assert response.status_code == 422
 
 
 async def test_pptx_slides_are_pages(
