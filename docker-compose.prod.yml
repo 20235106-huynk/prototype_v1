@@ -56,8 +56,8 @@ services:
   api:
     image: ghcr.io/20235106-huynk/lecture-api:${IMAGE_TAG:-latest}
     build:
-      context: ./apps/api
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: apps/api/Dockerfile
     restart: unless-stopped
     mem_limit: 1536m
     env_file:
@@ -88,8 +88,8 @@ services:
   worker:
     image: ghcr.io/20235106-huynk/lecture-api:${IMAGE_TAG:-latest}
     build:
-      context: ./apps/api
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: apps/api/Dockerfile
     restart: unless-stopped
     mem_limit: 1536m
     env_file:

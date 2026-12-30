@@ -66,6 +66,7 @@ jobs:
       - name: Nạp bộ nhớ đệm Tectonic
         run: uv run python -m app.media.figures.samples
       - run: uv run ruff check .
+      - run: uv run ruff check --config pyproject.toml ../../packages/subject-packs
       - run: uv run alembic upgrade head
       - run: uv run pytest
 

@@ -5,11 +5,11 @@
 **/.pytest_cache
 **/.ruff_cache
 .git
-.env
-.env.*
-!.env.example
+**/.env
+**/.env.*
+!**/.env.example
 tmp
-storage
+**/storage
 *.mp4
 *.wav
 *.mp3
