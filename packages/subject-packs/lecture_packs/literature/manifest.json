@@ -1,0 +1,274 @@
+{
+  "id": "literature",
+  "name": "Ngữ văn",
+  "version": 1,
+  "ports_version": 1,
+  "teaching": {
+    "description": "Dành cho môn Ngữ văn: đọc hiểu văn bản, tiếng Việt, viết, nói – nghe và ôn tập.",
+    "framework": "Khám phá văn bản và thực hành ngôn ngữ (Đọc – Viết – Nói và Nghe)",
+    "competencies": [
+      "Năng lực ngôn ngữ",
+      "Năng lực văn học"
+    ],
+    "slide_rules": "1. Khởi động, ngữ cảnh hoặc yêu cầu bài học (title) → 2. Trích dẫn văn bản, ngữ liệu gốc (bullets / two_column) → 3. Phân tích, luyện tập theo mạch bài học (two_column / bullets) → 4. Tổng kết, kết nối hoặc dặn dò (summary).",
+    "style_guidelines": "Chỉ trích nguyên văn từ tài liệu nguồn, giữ đúng ngắt dòng của thơ; thiếu văn bản gốc thì để trống, không tự sáng tác thơ hay văn. Diễn đạt trong sáng, rõ ràng, phù hợp lứa tuổi học sinh.",
+    "critic_rubric": [
+      "Đoạn trích thơ, văn, tên tác giả, tác phẩm và câu hỏi sách giáo khoa khớp nguyên văn tài liệu gốc.",
+      "Giữ đúng ngắt dòng của thơ, không tự bịa lời thơ hay đoạn văn khi tài liệu thiếu.",
+      "Cách dẫn dắt phù hợp lựa chọn của giáo viên: gợi mở thì đặt câu hỏi, không áp đặt cảm nhận sẵn."
+    ],
+    "preferred_layouts": [
+      "title",
+      "two_column",
+      "bullets",
+      "summary"
+    ],
+    "preferred_elements": [
+      "literature.annotated_excerpt",
+      "literature.checklist",
+      "source_quote",
+      "cause_effect_matrix",
+      "flow_diagram",
+      "key_takeaways"
+    ],
+    "figure_kinds": [],
+    "required_inputs": [
+      {
+        "label": "Văn bản hoặc đoạn trích",
+        "keywords": [
+          "văn bản",
+          "đoạn trích",
+          "trích",
+          "tác phẩm"
+        ]
+      },
+      {
+        "label": "Câu hỏi tìm hiểu bài",
+        "keywords": [
+          "câu hỏi",
+          "tìm hiểu bài"
+        ],
+        "signal": "question"
+      }
+    ],
+    "required_outputs": [
+      {
+        "label": "Bối cảnh",
+        "keywords": [
+          "bối cảnh",
+          "hoàn cảnh"
+        ]
+      },
+      {
+        "label": "Trích dẫn dẫn chứng nguyên văn từ tài liệu",
+        "keywords": [
+          "trích",
+          "trích dẫn",
+          "dẫn chứng",
+          "nguyên văn"
+        ]
+      },
+      {
+        "label": "Phân tích nội dung/ý nghĩa",
+        "keywords": [
+          "phân tích",
+          "nội dung",
+          "ý nghĩa",
+          "nghệ thuật",
+          "giá trị"
+        ]
+      },
+      {
+        "label": "Câu hỏi suy ngẫm",
+        "keywords": [
+          "câu hỏi",
+          "suy ngẫm",
+          "cảm nhận"
+        ],
+        "signal": "question"
+      }
+    ],
+    "default_theme": "minimal_slate",
+    "background_motif": "editorial_lines",
+    "visual_style_prompt": "clean editorial infographic illustration, balanced warm academic palette, isolated subject, no text"
+  },
+  "lesson_types": [
+    {
+      "id": "reading",
+      "label": "Đọc hiểu",
+      "activities": [
+        {
+          "id": "warm_up",
+          "label": "Khởi động",
+          "role": "opening",
+          "time_share": 0.15
+        },
+        {
+          "id": "explore_text",
+          "label": "Khám phá văn bản",
+          "role": "knowledge",
+          "time_share": 0.5
+        },
+        {
+          "id": "summary",
+          "label": "Tổng kết",
+          "role": "practice",
+          "time_share": 0.2
+        },
+        {
+          "id": "connect",
+          "label": "Kết nối",
+          "role": "application",
+          "time_share": 0.15
+        }
+      ]
+    },
+    {
+      "id": "vietnamese",
+      "label": "Tiếng Việt",
+      "activities": [
+        {
+          "id": "corpus",
+          "label": "Ngữ liệu",
+          "role": "opening",
+          "time_share": 0.15
+        },
+        {
+          "id": "rules",
+          "label": "Quy tắc",
+          "role": "knowledge",
+          "time_share": 0.25
+        },
+        {
+          "id": "exercises",
+          "label": "Thực hành bài tập",
+          "role": "practice",
+          "time_share": 0.45
+        },
+        {
+          "id": "short_writing",
+          "label": "Viết ngắn",
+          "role": "application",
+          "time_share": 0.15
+        }
+      ]
+    },
+    {
+      "id": "writing",
+      "label": "Viết",
+      "activities": [
+        {
+          "id": "genre_model",
+          "label": "Kiểu bài và mẫu",
+          "role": "opening",
+          "time_share": 0.15
+        },
+        {
+          "id": "outline",
+          "label": "Quy trình, lập dàn ý",
+          "role": "knowledge",
+          "time_share": 0.3
+        },
+        {
+          "id": "drafting",
+          "label": "Viết đoạn, bài",
+          "role": "practice",
+          "time_share": 0.4
+        },
+        {
+          "id": "checklist",
+          "label": "Bảng kiểm",
+          "role": "application",
+          "time_share": 0.15
+        }
+      ]
+    },
+    {
+      "id": "speaking",
+      "label": "Nói – nghe",
+      "activities": [
+        {
+          "id": "topic",
+          "label": "Xác định đề tài",
+          "role": "opening",
+          "time_share": 0.1
+        },
+        {
+          "id": "prepare",
+          "label": "Chuẩn bị",
+          "role": "knowledge",
+          "time_share": 0.2
+        },
+        {
+          "id": "present",
+          "label": "Trình bày và nghe",
+          "role": "practice",
+          "time_share": 0.55
+        },
+        {
+          "id": "feedback",
+          "label": "Phản hồi",
+          "role": "application",
+          "time_share": 0.15
+        }
+      ]
+    },
+    {
+      "id": "review",
+      "label": "Ôn tập",
+      "activities": [
+        {
+          "id": "warm_up",
+          "label": "Khởi động",
+          "role": "opening",
+          "time_share": 0.1
+        },
+        {
+          "id": "genres",
+          "label": "Hệ thống thể loại",
+          "role": "knowledge",
+          "time_share": 0.35
+        },
+        {
+          "id": "integrated_practice",
+          "label": "Thực hành tổng hợp",
+          "role": "practice",
+          "time_share": 0.45
+        },
+        {
+          "id": "wrap_up",
+          "label": "Dặn dò",
+          "role": "application",
+          "time_share": 0.1
+        }
+      ]
+    }
+  ],
+  "options": [
+    {
+      "id": "guidance",
+      "label": "Cách dẫn dắt",
+      "kind": "single",
+      "default": "open",
+      "choices": [
+        { "value": "open", "label": "Gợi mở" },
+        { "value": "closed", "label": "Chốt sẵn ý" }
+      ],
+      "lesson_types": ["reading", "review"]
+    },
+    {
+      "id": "annotations",
+      "label": "Chú giải nghệ thuật",
+      "kind": "toggle",
+      "default": true,
+      "lesson_types": ["reading"]
+    },
+    {
+      "id": "checklist",
+      "label": "Bảng kiểm đánh giá",
+      "kind": "toggle",
+      "default": true,
+      "lesson_types": ["writing", "speaking"]
+    }
+  ]
+}

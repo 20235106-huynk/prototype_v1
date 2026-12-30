@@ -9,12 +9,12 @@ Phần riêng của từng môn nằm lẫn trong core: 7 gói viết cứng tro
 | Tầng | Ở đâu | Chứa gì |
 | :--- | :--- | :--- |
 | Core | `apps/*`, `packages/design-system` | Đọc tài liệu, chạy AI, credit, 4 trang, khung slide, lời đọc, video, PowerPoint. Không biết tên môn nào |
-| Thư viện chung | `packages/subject-packs/lecture_packs/kit` | Khối, hình, bước kiểm tra nhiều môn ghép được |
-| Gói môn | `packages/subject-packs/lecture_packs/<môn>` | Bản khai, code Python và giao diện riêng của môn |
+| Thư viện chung | `packages/subject-packs/lecture_packs/shared` (và `kit` khi có thêm khối/hình chung) | Hàm kiểm tra, khối và hình nhiều môn dùng lại (ví dụ đối chiếu trích dẫn nguyên văn ở `shared/quotes.py`) |
+| Gói môn | `packages/subject-packs/lecture_packs/<môn>` | Bản khai, code Python và giao diện riêng của môn (đã có `math` và `literature`) |
 
 ### Luật kết nối
 1. Core định nghĩa cổng ở `app/ports/` (Python) và `packages/design-system/src/ports/` (TypeScript). Trong core, chỉ `app/ports/registry.py` và điểm khởi động của web, renderer được import gói môn.
-2. Phía Python, gói môn chỉ import `app.ports`, `app.media.slide_spec` và `app.media.element_outline`. Các gói không import nhau; đồ dùng chung nằm ở `kit`.
+2. Phía Python, gói môn chỉ import `app.ports`, `app.media.slide_spec` và `app.media.element_outline`. Các gói không import nhau; đồ dùng chung nằm ở `shared` (và `kit`).
 3. Cổng trống, gói lỗi hoặc quá giờ thì core chạy như không có gói. Bài vẫn xong, credit không đổi.
 4. Gói không nhận phiên database, credit, tự lưu hay Hoàn tác. Nó nhận bản chép dữ liệu và trả kết quả.
 5. Gói chỉ báo chỗ cần xem lại, không tự sửa nội dung.
