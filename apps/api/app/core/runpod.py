@@ -6,7 +6,7 @@ from typing import Any
 import anyio
 import httpx
 
-from app.core.temporary_errors import RemoteJobTimedOut, is_temporary
+from app.core.temporary_errors import RemoteJobFailed, RemoteJobTimedOut, is_temporary
 
 logger = logging.getLogger(__name__)
 
@@ -74,7 +74,7 @@ class RunpodQueueClient:
 
         state = body["status"]
         if state != "COMPLETED":
-            error_type = RemoteJobTimedOut if state == "TIMED_OUT" else RuntimeError
+            error_type = RemoteJobTimedOut if state == "TIMED_OUT" else RemoteJobFailed
             raise error_type(f"Runpod job {job_id} failed ({state}): {body.get('error') or body}")
         output = body.get("output")
         return output if isinstance(output, dict) else {"output": output}

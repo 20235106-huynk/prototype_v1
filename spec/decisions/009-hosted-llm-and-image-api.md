@@ -1,6 +1,6 @@
 # Quyết định 009: Gọi API cho LLM và tạo hình, không tự chạy model
 
-Ngày chốt: 30/12/2026. Thay phần LLM, OCR, tạo hình và tách nền của [007](007-ai-model-choices.md). Phần giọng đọc của 007 giữ nguyên.
+Ngày chốt: 30/12/2026. Thay phần LLM, OCR, tạo hình và tách nền của [007](007-ai-model-choices.md). Phần giọng đọc của 007 giữ nguyên. Phần OCR đã thay bằng [010](010-paddleocr-vl-for-ocr.md).
 
 ## Vấn đề gặp phải
 Đã chạy thử `Qwen/Qwen4-35B-A3B-FP8` trên Runpod Serverless (RTX PRO 6000 96 GB, 3,69 USD/giờ):

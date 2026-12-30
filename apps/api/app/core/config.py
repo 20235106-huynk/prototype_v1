@@ -91,8 +91,9 @@ class Settings(BaseSettings):
     TTS_DEFAULT_VOICE: str = "vi-female-1"
     TTS_MOCK_MODE: bool = True
 
-    # OCR for scanned PDFs and uploaded images.
-    # When OCR_BASE_URL/OCR_MODEL are left empty, vlm_openai reuses the main LLM vision endpoint.
+    # OCR cho PDF scan và ảnh chụp (spec/decisions/010).
+    # "runpod_queue": worker PaddleOCR-VL riêng, bắt buộc có OCR_BASE_URL.
+    # "vlm_openai": LLM đọc được ảnh; để trống OCR_BASE_URL và OCR_MODEL thì dùng luôn LLM chính.
     OCR_PROVIDER: Literal["vlm_openai", "runpod_queue"] = "vlm_openai"
     OCR_BASE_URL: str = ""
     OCR_API_KEY: str = ""
@@ -228,6 +229,24 @@ class Settings(BaseSettings):
     def effective_ocr_model(self) -> str:
         return self.OCR_MODEL or self.LLM_MODEL
 
+    @property
+    def ocr_starts_cold(self) -> bool:
+        """Máy GPU đọc chữ có thể đang ngủ, chờ nó dậy lâu hơn mức trình duyệt chịu được."""
+        return self.OCR_PROVIDER == "runpod_queue" and not self.OCR_MOCK_MODE
+
+    def ocr_request_options(self, *, max_tokens: int) -> dict[str, Any]:
+        """Tham số cho LLM đọc ảnh. Chép chữ không cần "suy nghĩ", và để model này suy nghĩ thì có
+        trang nó viết mãi tới 131.072 token rồi trả rỗng.
+
+        Chỉ gửi reasoning_effort khi biết nhà cung cấp hiểu nó: OCR dùng chung LLM chính và
+        LLM_REASONING_EFFORT đang được đặt.
+        """
+        options: dict[str, Any] = {"max_tokens": max_tokens}
+        shares_llm = not (self.OCR_BASE_URL or self.OCR_MODEL)
+        if shares_llm and self.LLM_REASONING_EFFORT:
+            options["reasoning_effort"] = "none"
+        return options
+
     @field_validator("CORS_ORIGINS", mode="before")
     @classmethod
     def parse_cors(cls, v: str | list[str]) -> list[str]:
@@ -238,6 +257,12 @@ class Settings(BaseSettings):
             return [item.strip() for item in v.split(",") if item.strip()]
         return v
 
+
+    @model_validator(mode="after")
+    def check_ocr_endpoint(self) -> Self:
+        if self.ocr_starts_cold and not self.OCR_BASE_URL:
+            raise ValueError("OCR_PROVIDER=runpod_queue cần OCR_BASE_URL của endpoint đọc chữ.")
+        return self
 
     @model_validator(mode="after")
     def check_private_bucket(self) -> Self:

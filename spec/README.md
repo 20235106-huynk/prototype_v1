@@ -48,6 +48,7 @@ Lý do ngắn gọn đằng sau các lựa chọn kiến trúc cốt lõi của 
 - [007-ai-model-choices.md](decisions/007-ai-model-choices.md) — Vì sao chọn VieNeu-TTS v3 Turbo cho giọng đọc (phần LLM và tạo hình đã thay bằng 009)
 - [008-subject-pack-ports.md](decisions/008-subject-pack-ports.md) — Vì sao core có cổng và mỗi môn là một module cắm vào
 - [009-hosted-llm-and-image-api.md](decisions/009-hosted-llm-and-image-api.md) — Vì sao gọi API cho LLM và tạo hình thay vì tự chạy model
+- [010-paddleocr-vl-for-ocr.md](decisions/010-paddleocr-vl-for-ocr.md) — Vì sao đọc chữ trong sách bằng PaddleOCR-VL thay cho LLM hoặc MinerU
 
 ---
 

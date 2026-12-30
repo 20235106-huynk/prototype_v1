@@ -119,7 +119,9 @@ async def _read_upload(
 ) -> tuple[str, str, bytes, list[bytes]]:
     """Trả (tên file, content type, nội dung cần lưu, ảnh JPEG nếu là bộ ảnh chụp)."""
     filename = Path(uploads[0].filename or "material.txt").name
-    if len(uploads) > 1:
+    # Chỉ PDF mới đọc nền được, nên một ảnh cũng ghép thành PDF khi không OCR ngay trong request.
+    is_photo = Path(filename).suffix.lower() in IMAGE_EXTENSIONS
+    if len(uploads) > 1 or (is_photo and not indexing.max_sync_ocr_pages()):
         images = await _read_images(uploads)
         pdf, jpegs = await isolated.run(images_to_pdf, images)
         return Path(filename).with_suffix(".pdf").name, "application/pdf", pdf, jpegs
@@ -140,7 +142,7 @@ async def _pages_for_background(
     ocr_pages = await isolated.run(pages_to_ocr, content, sorted(pages))
     # Trang lần trước đã OCR xong thì lấy lại ngay, không tính.
     waiting = [page for page in ocr_pages if indexing.page_label(page) not in draft]
-    return ocr_pages if len(waiting) > indexing.MAX_SYNC_OCR_PAGES else []
+    return ocr_pages if len(waiting) > indexing.max_sync_ocr_pages() else []
 
 
 @materials_router.post(

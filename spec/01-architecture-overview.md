@@ -14,7 +14,7 @@ Người dùng chính là **giáo viên**: slide để đứng lớp là kết q
 
 ## 2. Sơ đồ các thành phần
 
-Chúng ta tách phần ứng dụng web chạy thường trực trên **CPU VPS** khỏi phần chạy model AI: LLM, OCR và tạo hình gọi **API của nhà cung cấp**, giọng đọc chạy trên **Runpod Serverless GPU** ([ADR 009](decisions/009-hosted-llm-and-image-api.md)):
+Chúng ta tách phần ứng dụng web chạy thường trực trên **CPU VPS** khỏi phần chạy model AI: LLM và tạo hình gọi **API của nhà cung cấp** ([ADR 009](decisions/009-hosted-llm-and-image-api.md)), giọng đọc và OCR chạy trên **Runpod Serverless GPU** ([ADR 010](decisions/010-paddleocr-vl-for-ocr.md)):
 
 ```mermaid
 flowchart TB
@@ -39,12 +39,13 @@ flowchart TB
     end
 
     subgraph Hosted["API nhà cung cấp (OpenRouter)"]
-        LLM["DeepSeek V4.1 Flash (Soạn bài + đọc ảnh OCR)"]
+        LLM["DeepSeek V4.1 Flash (Soạn bài)"]
         IMG["FLUX.2 klein 4B + tách nền (Vẽ hình minh họa)"]
     end
 
     subgraph Runpod["Runpod Serverless GPU (Scale-to-zero)"]
         TTS["Vietnamese TTS (Đọc lời giảng)"]
+        OCR["PaddleOCR-VL (Đọc chữ trang scan, ảnh)"]
     end
 
     DS -.-> Web
@@ -57,13 +58,13 @@ flowchart TB
     API <--> PG
     API <--> Redis
     API -->|Lưu file gốc| R2
-    API -->|OCR trang scan/ảnh| LLM
     Redis -->|Nhận job| Worker
     Worker <--> PG
     Worker -->|Bắn sự kiện tiến độ| Redis
     Worker -->|Lên dàn ý & soạn slide| LLM
     Worker -->|Tối đa 3 yêu cầu song song| IMG
     Worker -->|Tối đa 3 yêu cầu song song| TTS
+    Worker -->|Từng trang| OCR
     Worker -->|POST /render-video| Renderer
     Worker -->|Lưu HTML5, PNG, WAV, MP4| R2
     Renderer -->|Tải ảnh & âm thanh của slide| R2

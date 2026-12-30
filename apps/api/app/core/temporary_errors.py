@@ -8,7 +8,11 @@ from openai import APIConnectionError, APIStatusError
 TEMPORARY_STATUS_CODES = frozenset({429, 502, 503, 504})
 
 
-class RemoteJobTimedOut(RuntimeError):
+class RemoteJobFailed(RuntimeError):
+    """Dịch vụ GPU nhận job nhưng không làm xong."""
+
+
+class RemoteJobTimedOut(RemoteJobFailed):
     """Dịch vụ GPU tự dừng job vì chạy quá giờ."""
 
 

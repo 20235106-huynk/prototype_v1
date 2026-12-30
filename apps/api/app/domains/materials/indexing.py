@@ -13,6 +13,7 @@ from typing import Any
 from sqlalchemy import ColumnElement, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.redis import get_arq_pool
 from app.domains.materials.models import IndexingStatus, LearningMaterial
 from app.domains.materials.ocr import OCRService
@@ -22,6 +23,11 @@ logger = logging.getLogger(__name__)
 
 # OCR một trang mất vài giây, chờ nhiều hơn mức này thì trình duyệt hay proxy có thể ngắt.
 MAX_SYNC_OCR_PAGES = 3
+
+
+def max_sync_ocr_pages() -> int:
+    """Số trang được OCR ngay trong request. Máy GPU có thể đang ngủ thì trang nào cũng đọc nền."""
+    return 0 if settings.ocr_starts_cold else MAX_SYNC_OCR_PAGES
 
 
 def page_label(page: int) -> str:
@@ -51,7 +57,6 @@ class DraftOCR(OCRService):
         draft: dict[str, str],
         on_page: Callable[[str, str], Awaitable[None]] | None = None,
     ) -> None:
-        super().__init__()
         self._draft = draft
         self._on_page = on_page
 
