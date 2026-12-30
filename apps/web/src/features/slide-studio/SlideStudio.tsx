@@ -916,6 +916,7 @@ export function SlideStudio({
 
       <ElementPicker
         open={pickerOpen}
+        subjectPack={subjectPack}
         suggested={suggestedElements}
         onPick={handleAddElement}
         onClose={() => setPickerOpen(false)}
