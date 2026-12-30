@@ -11,7 +11,7 @@ Thư mục này ghi lại cách hệ thống được thiết kế, tổ chức 
 ### Phần I — Kiến trúc & Dữ liệu nền tảng
 | Tài liệu | Nội dung trọng tâm |
 | :--- | :--- |
-| [01-architecture-overview.md](01-architecture-overview.md) | Toàn cảnh các service, lý do tách CPU VPS + Cloudflare R2 + Vast.ai Serverless GPU và cách kiểm soát RAM khi xuất video. |
+| [01-architecture-overview.md](01-architecture-overview.md) | Toàn cảnh các service, lý do tách CPU VPS + Cloudflare R2 + GPU thuê trên Vast.ai và cách kiểm soát RAM khi xuất video. |
 | [02-database-and-billing.md](02-database-and-billing.md) | Sơ đồ bảng PostgreSQL (`pgvector`), xác thực JWT/SSE và cơ chế khóa dòng chống trừ trùng / tự động hoàn credit. |
 
 ### Phần II — Giao diện, Design System & Luồng AI

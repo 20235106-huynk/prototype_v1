@@ -89,8 +89,9 @@ def make_handler(pipeline: PaddleOCRVL, vlm: subprocess.Popen | None):
         if image is None:
             return {"error": "'image_base64' must be a readable image."}
         if vlm is not None and vlm.poll() is not None:
-            # Mọi trang sau cũng lỗi. PyWorker thấy vLLM không trả lời thì báo Vast thay worker.
-            raise RuntimeError("The OCR model stopped.")
+            # Mọi trang sau cũng lỗi nên tắt hẳn để start.sh bật lại, app sẽ gửi lại trang này.
+            print("The OCR model stopped.", flush=True)
+            os._exit(1)
         # Trang không có chữ trả chuỗi rỗng.
         return {"markdown": read_page(pipeline, image)}
 
@@ -110,10 +111,15 @@ def sample_page(lines: int = 30) -> dict[str, str]:
 def load():
     # Nạp xong model mới nhận việc, để model nằm sẵn trong VRAM giữa các trang.
     vlm = start_vlm()
-    return make_handler(load_pipeline(), vlm)
+    try:
+        return make_handler(load_pipeline(), vlm)
+    except Exception:
+        vlm.terminate()  # để lần bật lại không bị chiếm cổng và VRAM
+        vlm.wait()
+        raise
 
 
 if __name__ == "__main__":
-    from pyworker import serve
+    from server import serve
 
-    serve(load, sample=sample_page(), model_server_port=VLM_PORT, health_path="/health")
+    serve(load, sample=sample_page(), port=3002)

@@ -87,16 +87,16 @@ Chromium bị hệ điều hành tắt vì hết RAM thì Remotion thử lại m
 
 ---
 
-## 5. Rút ngắn Cold Start của giọng đọc và đọc chữ trên Vast.ai
+## 5. Rút ngắn thời gian bật máy GPU trên Vast.ai
 
 Tải image là phần lâu nhất khi bật một máy mới, sau đó mới tới nạp model.
 
-1. **Giữ hai worker ngủ** (`cold_workers=2`): image nằm sẵn trên máy, lần gọi sau chỉ phải nạp model. Lúc ngủ chỉ trả tiền ổ đĩa.
-2. **Đóng sẵn trọng số trong image**, worker không tải gì khi khởi động.
-3. **Image nền gọn**: [tts_worker/Dockerfile](../infra/vast/tts_worker/Dockerfile) dùng `pytorch/pytorch` bản runtime, khoảng 4 GB khi nén.
+1. **Một image cho cả hai model**, chạy chung một máy: chỉ tải và chờ một lần.
+2. **Đóng sẵn trọng số trong image**, máy không tải gì thêm khi khởi động.
+3. **Chỉ thuê máy có mạng từ 1 Gbps.**
 4. **Đọc nền**: trang cần OCR luôn được đọc ở worker của app, giáo viên không phải chờ trên màn hình.
 
-Cấu hình nằm ở `infra/vast/deploy.py`, số đo ở [infra/vast/README.md](../infra/vast/README.md).
+Cấu hình và cách dùng ở [infra/vast/README.md](../infra/vast/README.md).
 
 ---
 

@@ -1,0 +1,14 @@
+"""Thử image khi build: trọng số có sẵn trong image nên đọc thử được bằng CPU, không cần mạng."""
+
+import torch
+from handler import handler
+
+assert torch.__version__ == "2.8.0+cu128", torch.__version__
+
+out = handler({"text": "Xin chào các em.", "speed": 1.2})
+assert out.get("sample_rate") == 48000 and "segments" not in out, out.get("error")
+
+sentences = ["Hôm nay chúng ta học về quang hợp.", "Cây xanh cần ánh sáng mặt trời."]
+first, second = handler({"sentences": sentences, "speed": 1.2})["segments"]
+assert 0 <= first["start"] < first["end"] < second["start"] < second["end"], (first, second)
+print("TTS worker OK")

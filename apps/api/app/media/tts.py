@@ -102,7 +102,7 @@ class TTSService:
         language: str,
         speech_rate: float,
     ) -> Speech:
-        client = VastClient(settings.TTS_ENDPOINT, settings.VAST_API_KEY)
+        client = VastClient("tts", settings.VAST_API_KEY)
         payload: dict[str, object] = {
             "text": text,
             "voice": voice,

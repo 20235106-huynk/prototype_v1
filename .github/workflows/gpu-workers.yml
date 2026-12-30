@@ -1,16 +1,18 @@
-name: GPU workers
+name: GPU worker
 
 on:
   pull_request:
     paths:
-      - "infra/vast/*_worker/**"
-      - "infra/vast/common/**"
+      - "infra/vast/**"
+      - "!infra/vast/gpu.py"
+      - "!infra/vast/README.md"
       - ".github/workflows/gpu-workers.yml"
   push:
     branches: [main]
     paths:
-      - "infra/vast/*_worker/**"
-      - "infra/vast/common/**"
+      - "infra/vast/**"
+      - "!infra/vast/gpu.py"
+      - "!infra/vast/README.md"
       - ".github/workflows/gpu-workers.yml"
 
 permissions:
@@ -22,44 +24,22 @@ concurrency:
 
 jobs:
   build:
-    name: ${{ matrix.image }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
     permissions:
       contents: read
       packages: write
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - image: lecture-tts-worker
-            worker: tts_worker
-            # Trọng số có sẵn trong image nên đọc thử bằng CPU được: đọc cả đoạn và đọc từng câu.
-            smoke: |
-              import torch, handler
-              assert torch.__version__ == '2.8.0+cu128', 'torch was replaced'
-              out = handler.handler({'text': 'Xin chào các em.', 'speed': 1.2})
-              assert out.get('sample_rate') == 48000 and 'segments' not in out, out.get('error')
-              sentences = ['Hôm nay chúng ta học về quang hợp.', 'Cây xanh cần ánh sáng mặt trời.']
-              out = handler.handler({'sentences': sentences, 'speed': 1.2})
-              first, second = out['segments']
-              assert 0 <= first['start'] < first['end'] < second['start'] < second['end'], out['segments']
-            python: python
-          - image: lecture-ocr-worker
-            worker: ocr_worker
-            smoke: import smoke_test
-            python: /app/venv/bin/python
     env:
       # Tag theo commit của nhánh, không phải commit merge tạm của PR.
       COMMIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-      IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
+      IMAGE: ghcr.io/${{ github.repository_owner }}/lecture-gpu-worker
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ env.COMMIT_SHA }}
           persist-credentials: false
 
-      # Base image của worker đọc chữ nặng khoảng 12 GB khi nén, runner chỉ cam kết 14 GB trống.
+      # Base image nặng khoảng 12 GB khi nén, runner chỉ cam kết 14 GB trống.
       - name: Free disk space
         run: |
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup \
@@ -71,20 +51,17 @@ jobs:
           docker build --platform=linux/amd64 \
             --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
             --label "org.opencontainers.image.revision=$COMMIT_SHA" \
-            -f "infra/vast/${{ matrix.worker }}/Dockerfile" -t "$IMAGE:$COMMIT_SHA" infra/vast
+            -t "$IMAGE:$COMMIT_SHA" infra/vast
           df -h /
 
-      # Runner không có GPU: worker giọng đọc chạy bằng CPU, worker OCR dùng model giả.
+      # Runner không có GPU: giọng đọc chạy bằng CPU, đọc chữ dùng model giả.
       - name: Smoke test
-        env:
-          SMOKE: ${{ matrix.smoke }}
         run: |
-          docker run --rm --network none --entrypoint "${{ matrix.python }}" \
-            "$IMAGE:$COMMIT_SHA" -c "$SMOKE"
-          docker run --rm --network none --entrypoint "${{ matrix.python }}" \
-            "$IMAGE:$COMMIT_SHA" smoke_pyworker.py
-          docker run --rm --entrypoint bash "$IMAGE:$COMMIT_SHA" -c 'command -v openssl curl'
-          docker history --format '{{.Size}}\t{{.CreatedBy}}' "$IMAGE:$COMMIT_SHA" | head -8
+          run() { docker run --rm --network none --entrypoint "$1" "$IMAGE:$COMMIT_SHA" "$2"; }
+          run /app/venv-tts/bin/python /app/tts_worker/smoke_test.py
+          run /app/venv-ocr/bin/python /app/ocr_worker/smoke_test.py
+          run /app/venv-ocr/bin/python /app/common/smoke_server.py
+          docker history --format '{{.Size}}\t{{.CreatedBy}}' "$IMAGE:$COMMIT_SHA" | head -20
 
       # PR từ fork chỉ có quyền đọc nên không push.
       - name: Log in to GHCR

@@ -2,7 +2,7 @@
 
 Ứng dụng web giúp giáo viên chuyển đổi tài liệu sẵn có (`.pdf`, `.docx`, `.pptx`, bộ nhiều ảnh chụp trang sách, `.md`, `.txt`) và bảng chương trình dạy (`.xlsx`, `.docx`, `.pdf`) thành **bộ slide để đứng lớp**, và khi cần thì thêm **video bài giảng có giọng đọc** để gửi học sinh.
 
-Dự án được thiết kế theo mô hình tiết kiệm chi phí: chạy phần lõi trên CPU VPS thông thường, lưu trữ media trên Cloudflare R2 (không tốn phí egress khi xem video) và chỉ bật GPU trên Vast.ai Serverless đúng lúc tạo bài.
+Dự án được thiết kế theo mô hình tiết kiệm chi phí: chạy phần lõi trên CPU VPS thông thường, lưu trữ media trên Cloudflare R2 (không tốn phí egress khi xem video) và chỉ thuê GPU trên Vast.ai khi cần giọng đọc hoặc đọc sách scan.
 
 > **Trạng thái:** backend của luồng giáo viên ([spec/11](spec/11-user-flow.md)) đã chạy từ tạo bài, dàn ý, soạn và sửa slide, vẽ hình khoa học, tạo hình AI, tải PowerPoint tới lời đọc, dựng video và API link chia sẻ. Trang xem của học sinh và xóa bài chưa viết: bấm vào sẽ báo "đang được xây dựng" kèm mã thẻ cần làm. Giao diện web mới có bản cơ bản của từng bước. Chất lượng soạn bài với LLM thật chưa nghiệm thu (`PR-AI-06`).
 
@@ -34,7 +34,7 @@ Dự án được thiết kế theo mô hình tiết kiệm chi phí: chạy ph�
 | **Design System (`packages/design-system`)** | React component & design tokens dùng chung cho Web + Video | — |
 | **Database & Queue** | PostgreSQL 16 (`pgvector`), Redis 7 | `:5432`, `:6379` |
 | **Object Storage** | MinIO (local) / Cloudflare R2 (production) | `:9000` / `:9001` |
-| **AI (chạy thật)** | API OpenRouter (LLM, tạo hình), Vast.ai Serverless (giọng đọc, OCR) | — |
+| **AI (chạy thật)** | API OpenRouter (LLM, tạo hình), máy GPU thuê trên Vast.ai (giọng đọc, OCR) | — |
 
 ---
 
@@ -164,7 +164,7 @@ prototype_v1/
 │
 ├── infra/
 │   ├── vps/                    # Caddyfile HTTPS cho production
-│   └── vast/                   # Worker GPU trên Vast.ai: giọng đọc, OCR và script tạo endpoint
+│   └── vast/                   # Máy GPU thuê trên Vast.ai: giọng đọc, OCR và lệnh bật tắt
 │
 ├── spec/                       # Tài liệu thiết kế, API contract, task backlog & ADR
 ├── docker-compose.yml          # Môi trường local dev
@@ -184,7 +184,7 @@ Mặc định [.env.example](.env.example) bật sẵn chế độ giả lập A
 - `TTS_MOCK_MODE=true` — giả lập đọc lời giảng
 - `OCR_MOCK_MODE=true` — giả lập quét chữ từ PDF scan / ảnh chụp
 
-Khi chạy thật, đặt `*_MOCK_MODE=false` tương ứng rồi điền `LLM_API_KEY` (OpenRouter, dùng cho cả tạo hình), `VAST_API_KEY` (giọng đọc và OCR, tạo endpoint theo [infra/vast](infra/vast/README.md)). Chi tiết từng biến xem chú thích trong [.env.example](.env.example).
+Khi chạy thật, đặt `*_MOCK_MODE=false` tương ứng rồi điền `LLM_API_KEY` (OpenRouter, dùng cho cả tạo hình), `VAST_API_KEY` (giọng đọc và OCR, bật máy bằng `make gpu-up`, xem [infra/vast](infra/vast/README.md)). Chi tiết từng biến xem chú thích trong [.env.example](.env.example).
 
 ---
 

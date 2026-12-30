@@ -173,6 +173,6 @@ def handler(inp: dict[str, Any]) -> dict[str, Any]:
 
 
 if __name__ == "__main__":
-    from pyworker import serve
+    from server import serve
 
-    serve(lambda: handler, sample=SAMPLE)
+    serve(lambda: handler, sample=SAMPLE, port=3001)

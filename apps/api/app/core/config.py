@@ -85,19 +85,17 @@ class Settings(BaseSettings):
     IMAGE_GEN_MOCK_MODE: bool = True
 
     # Voice synthesis (TTS)
-    # "vast": worker trên Vast.ai. "openai": máy chủ có /v1/audio/speech, cần TTS_BASE_URL.
+    # "vast": máy GPU thuê trên Vast.ai (infra/vast). "openai": máy chủ có /v1/audio/speech, cần TTS_BASE_URL.
     TTS_PROVIDER: Literal["openai", "vast"] = "vast"
-    TTS_ENDPOINT: str = "lecture-tts"
     TTS_BASE_URL: str = ""
     TTS_API_KEY: str = ""
     TTS_DEFAULT_VOICE: str = "vi-female-1"
     TTS_MOCK_MODE: bool = True
 
     # OCR cho PDF scan và ảnh chụp (spec/decisions/010).
-    # "vast": worker PaddleOCR-VL trên Vast.ai.
+    # "vast": PaddleOCR-VL trên máy GPU thuê ở Vast.ai (infra/vast).
     # "vlm_openai": LLM đọc được ảnh; để trống OCR_BASE_URL và OCR_MODEL thì dùng luôn LLM chính.
     OCR_PROVIDER: Literal["vlm_openai", "vast"] = "vlm_openai"
-    OCR_ENDPOINT: str = "lecture-ocr"
     OCR_BASE_URL: str = ""
     OCR_API_KEY: str = ""
     OCR_MODEL: str = ""
@@ -228,7 +226,7 @@ class Settings(BaseSettings):
 
     @property
     def ocr_starts_cold(self) -> bool:
-        """Máy GPU đọc chữ có thể đang ngủ, chờ nó dậy lâu hơn mức trình duyệt chịu được."""
+        """Máy GPU đọc chữ có thể vừa bật, chờ nạp model lâu hơn mức trình duyệt chịu được."""
         return self.OCR_PROVIDER == "vast" and not self.OCR_MOCK_MODE
 
     def ocr_request_options(self, *, max_tokens: int) -> dict[str, Any]:

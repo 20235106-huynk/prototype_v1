@@ -117,7 +117,7 @@ def test_bad_data_and_bugs_are_not_temporary():
     errors = [
         invalid.value,
         KeyError("prompts"),
-        RemoteJobFailed("Vast worker of lecture-tts could not do the job."),
+        RemoteJobFailed("GPU machine could not do the tts job."),
         FileNotFoundError("hinh.png"),
         httpx.UnsupportedProtocol("Request URL is missing a protocol"),
     ]
@@ -125,4 +125,4 @@ def test_bad_data_and_bugs_are_not_temporary():
 
 
 def test_gpu_job_out_of_time_is_temporary():
-    assert is_temporary(TimeoutError("Vast endpoint lecture-tts did not finish within 600s."))
+    assert is_temporary(TimeoutError("GPU machine did not finish the tts job within 600s."))

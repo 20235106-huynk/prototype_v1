@@ -38,7 +38,7 @@ def worker(monkeypatch: pytest.MonkeyPatch) -> Answers:
     fake = Answers()
 
     async def run(self: VastClient, payload: dict, **options: Any) -> dict:
-        return fake.take({"endpoint": self.endpoint, "payload": payload, **options})
+        return fake.take({"service": self.service, "payload": payload, **options})
 
     monkeypatch.setattr(VastClient, "run_and_wait", run)
     monkeypatch.setattr(settings, "OCR_MOCK_MODE", False)
@@ -73,7 +73,7 @@ async def test_worker_reads_a_page(worker: Answers):
 
     assert await _read(OCRService()) == "# Mệnh đề"
     [call] = worker.calls
-    assert call["endpoint"] == "lecture-ocr"
+    assert call["service"] == "ocr"
     assert call["payload"] == {"image_base64": "YW5o", "mime_type": "image/png"}
 
 

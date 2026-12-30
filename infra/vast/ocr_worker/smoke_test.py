@@ -2,7 +2,7 @@
 phần dò bố cục, ghép trang và dọn Markdown chạy thật, không có mạng."""
 
 import json
-import shutil
+import subprocess
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -36,7 +36,8 @@ table = '<table border=1><tr><td colspan="2">A</td></tr><tr><td>1</td><td>|x|</t
 assert clean_markdown(table) == "| A |  |\n| --- | --- |\n| 1 | \\|x\\| |"
 assert clean_markdown('<div><img src="a.jpg"/></div>\n\nCho $ x $.') == "Cho $x$."
 
-assert shutil.which("vllm"), "vLLM is missing"
+# Bản vLLM hỏng thư viện thì tắt ngay ở bước này, không cần GPU cũng thấy.
+subprocess.run(["vllm", "--help"], check=True, stdout=subprocess.DEVNULL)
 assert list((handler.MODELS_DIR / handler.VLM_NAME).glob("*.safetensors")), "weights are missing"
 
 server = ThreadingHTTPServer(("127.0.0.1", handler.VLM_PORT), FakeVLM)

@@ -14,7 +14,7 @@ Người dùng chính là **giáo viên**: slide để đứng lớp là kết q
 
 ## 2. Sơ đồ các thành phần
 
-Chúng ta tách phần ứng dụng web chạy thường trực trên **CPU VPS** khỏi phần chạy model AI: LLM và tạo hình gọi **API của nhà cung cấp** ([ADR 009](decisions/009-hosted-llm-and-image-api.md)), giọng đọc và OCR chạy trên **Vast.ai Serverless GPU** ([ADR 011](decisions/011-gpu-workers-on-vast.md)):
+Chúng ta tách phần ứng dụng web chạy thường trực trên **CPU VPS** khỏi phần chạy model AI: LLM và tạo hình gọi **API của nhà cung cấp** ([ADR 009](decisions/009-hosted-llm-and-image-api.md)), giọng đọc và OCR chạy trên **máy GPU thuê ở Vast.ai** ([ADR 011](decisions/011-gpu-workers-on-vast.md)):
 
 ```mermaid
 flowchart TB
@@ -43,7 +43,7 @@ flowchart TB
         IMG["FLUX.2 klein 4B + tách nền (Vẽ hình minh họa)"]
     end
 
-    subgraph Vast["Vast.ai Serverless GPU (ngủ khi rảnh)"]
+    subgraph Vast["Máy GPU thuê trên Vast.ai (tự trả khi rảnh)"]
         TTS["Vietnamese TTS (Đọc lời giảng)"]
         OCR["PaddleOCR-VL (Đọc chữ trang scan, ảnh)"]
     end
@@ -101,7 +101,7 @@ Thay vì gom tất cả model vào một chỗ, tất cả router vào một ch�
 
 ## 5. Chọn cấu hình máy chủ và GPU gợi ý
 
-| Nhu cầu sử dụng | Cấu hình CPU VPS | GPU trên Vast.ai Serverless (`min_load=0`) |
+| Nhu cầu sử dụng | Cấu hình CPU VPS | GPU trên Vast.ai |
 | :--- | :--- | :--- |
-| **Chạy thử nghiệm / nhóm nhỏ (10–30 người)** | **4 vCPU · 8 GB RAM · 80 GB SSD** (Hetzner CPX31 hoặc DigitalOcean Singapore), đặt `REMOTION_MAX_CONCURRENCY=1` | **Giọng đọc**: `VieNeu-TTS-v3-Turbo` trên A4000 / L4 (16–24 GB) |
-| **Quy mô lớp học / trường (50–200 người)** | **8 vCPU · 16 GB RAM · 160 GB SSD**, tăng `REMOTION_MAX_CONCURRENCY=2..3` | Giữ `min_load=0`, tăng `max_workers=3..5` |
+| **Chạy thử nghiệm / nhóm nhỏ (10–30 người)** | **4 vCPU · 8 GB RAM · 80 GB SSD** (Hetzner CPX31 hoặc DigitalOcean Singapore), đặt `REMOTION_MAX_CONCURRENCY=1` | Một máy 16–24 GB (A4000 trở lên), bật khi cần |
+| **Quy mô lớp học / trường (50–200 người)** | **8 vCPU · 16 GB RAM · 160 GB SSD**, tăng `REMOTION_MAX_CONCURRENCY=2..3` | Giữ máy bật trong giờ dạy, thêm máy khi việc phải xếp hàng lâu |

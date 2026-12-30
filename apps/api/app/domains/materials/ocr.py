@@ -61,7 +61,7 @@ class OCRService:
         raise _unreadable_page(page_label)
 
     async def _ask_worker(self, b64: str, mime_type: str, page_label: str) -> str:
-        client = VastClient(settings.OCR_ENDPOINT, settings.VAST_API_KEY)
+        client = VastClient("ocr", settings.VAST_API_KEY)
         output = await client.run_and_wait(
             {"image_base64": b64, "mime_type": mime_type}, timeout_sec=WORKER_TIMEOUT_SEC
         )

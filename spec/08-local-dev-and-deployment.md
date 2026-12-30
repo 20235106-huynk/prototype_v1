@@ -58,7 +58,7 @@ Bạn có thể chỉ bật Postgres + Redis + MinIO bằng Docker (`docker comp
 
 ### Bước 2: Chuẩn bị API AI và endpoint giọng đọc
 1. **LLM và tạo hình**: tạo khóa trên OpenRouter, đặt giới hạn chi tiêu cho khóa. Model mặc định xem [ADR 009](decisions/009-hosted-llm-and-image-api.md).
-2. **Giọng đọc và OCR**: tạo endpoint Vast.ai theo [infra/vast/README.md](../infra/vast/README.md).
+2. **Giọng đọc và OCR**: bật máy GPU theo [infra/vast/README.md](../infra/vast/README.md).
 
 ### Bước 3: Dựng ứng dụng trên CPU VPS (Ubuntu 24.04, tối thiểu 4 vCPU / 8 GB RAM)
 1. Trỏ DNS bản ghi `A` của `tenmien.com` về địa chỉ IP của VPS.
@@ -107,7 +107,7 @@ Bạn có thể chỉ bật Postgres + Redis + MinIO bằng Docker (`docker comp
 
 - Mở tường lửa trên VPS chỉ cho phép các cổng `22` (SSH), `80` và `443`. Các cổng nội bộ `5432` (Postgres), `6379` (Redis) và `4000` (Remotion) đã được khóa không mở ra ngoài trong `docker-compose.prod.yml`.
 - Giữ `ALLOW_PUBLIC_REGISTRATION=false` chừng nào bạn chưa gắn cổng thanh toán để tránh bị bot đăng ký tiêu hết tiền gọi AI.
-- Đặt giới hạn chi tiêu cho khóa OpenRouter và `max_workers` vừa phải trong `infra/vast/deploy.py` (đang là `3`) để kiểm soát trần chi phí theo giờ cao điểm.
+- Đặt giới hạn chi tiêu cho khóa OpenRouter và chỉ nạp vào Vast.ai số tiền chấp nhận được. Máy GPU tự trả sau 60 phút không có việc.
 - Cài lịch sao lưu PostgreSQL mỗi ngày theo mục 5.
 
 ### Mẫu CORS cho bucket Cloudflare R2
