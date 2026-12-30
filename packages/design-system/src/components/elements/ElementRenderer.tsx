@@ -1,5 +1,6 @@
 import React from "react";
-import type { SlideElement } from "../../types/elements";
+import { blockModule, type PackElement } from "../../ports/blocks";
+import { isPackElement, type SlideElement } from "../../types/elements";
 import {
   CodeSpotlight,
   ComplexityChips,
@@ -30,13 +31,138 @@ import {
   TheoremBox,
   type ElementRenderContext,
 } from "./StemElements";
+import { ELEMENT_SIZES } from "./element-fit";
+import { packAccepts, packElementLines } from "./pack-block";
 
 export interface ElementRendererProps extends ElementRenderContext {
   element: SlideElement;
 }
 
-/** Điều phối vẽ khối chuyên môn theo `element.type`; loại chưa hỗ trợ trả null. */
+interface PackBlockBoundaryProps {
+  resetKey: PackElement;
+  fallback: React.ReactNode;
+  children: React.ReactNode;
+}
+
+interface PackBlockBoundaryState {
+  failed: boolean;
+  resetKey: PackElement;
+}
+
+/** Chặn lỗi vẽ của khối gói môn để không làm trắng slide (chạy được trong cả web và Remotion). */
+class PackBlockBoundary extends React.Component<
+  PackBlockBoundaryProps,
+  PackBlockBoundaryState
+> {
+  constructor(props: PackBlockBoundaryProps) {
+    super(props);
+    this.state = { failed: false, resetKey: props.resetKey };
+  }
+
+  static getDerivedStateFromError(): Partial<PackBlockBoundaryState> {
+    return { failed: true };
+  }
+
+  static getDerivedStateFromProps(
+    props: PackBlockBoundaryProps,
+    state: PackBlockBoundaryState
+  ): Partial<PackBlockBoundaryState> | null {
+    if (props.resetKey !== state.resetKey) {
+      return { failed: false, resetKey: props.resetKey };
+    }
+    return null;
+  }
+
+  render() {
+    if (this.state.failed) {
+      return this.props.fallback;
+    }
+    return this.props.children;
+  }
+}
+
+/** Thẻ chữ dự phòng khi khối gói môn chưa cài, sai dạng hoặc lỗi lúc vẽ. */
+function PackFallbackCard({
+  element,
+  ctx,
+  label,
+}: {
+  element: PackElement;
+  ctx: ElementRenderContext;
+  label?: string;
+}) {
+  const { theme, bodyPx, bodyTextPx } = ctx;
+  const s = ELEMENT_SIZES.packFallback;
+  const lines = packElementLines(element);
+
+  return (
+    <div
+      style={{
+        backgroundColor: theme.surface_color,
+        border: `1px solid ${theme.border_color ?? `${theme.muted_text_color}33`}`,
+        borderLeft: `${bodyPx(s.borderLeft)}px solid ${theme.accent_color}`,
+        borderRadius: bodyPx(ELEMENT_SIZES.radius),
+        padding: `${bodyPx(s.padY)}px ${bodyPx(s.padX)}px`,
+        color: theme.text_color,
+        fontFamily: theme.font_family,
+      }}
+    >
+      <div
+        style={{
+          fontSize: bodyTextPx(s.headerFontSize),
+          lineHeight: s.headerLineHeight,
+          fontWeight: 600,
+          color: theme.accent_color,
+          marginBottom: lines.length > 0 ? bodyPx(s.headerGap) : 0,
+        }}
+      >
+        {label ?? element.type}
+      </div>
+      {lines.length > 0 && (
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            gap: bodyPx(s.lineGap),
+            fontSize: bodyTextPx(s.textFontSize),
+            lineHeight: s.textLineHeight,
+          }}
+        >
+          {lines.map((line, idx) => (
+            <div key={idx}>{line}</div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PackBlockRenderer({
+  element,
+  ctx,
+}: {
+  element: PackElement;
+  ctx: ElementRenderContext;
+}) {
+  const mod = blockModule(element.type);
+  const fallback = <PackFallbackCard element={element} ctx={ctx} label={mod?.label} />;
+  if (!mod || !packAccepts(mod, element)) {
+    return fallback;
+  }
+  const Canvas = mod.Canvas;
+  return (
+    <PackBlockBoundary resetKey={element} fallback={fallback}>
+      <Canvas element={element} ctx={ctx} />
+    </PackBlockBoundary>
+  );
+}
+
+/** Điều phối vẽ khối chuyên môn theo `element.type`; khối của gói môn đi qua cổng `blocks.ts`. */
 export function ElementRenderer({ element, ...ctx }: ElementRendererProps) {
+  if (isPackElement(element)) {
+    return <PackBlockRenderer element={element} ctx={ctx} />;
+  }
+
   switch (element.type) {
     case "theorem_box":
       return <TheoremBox element={element} ctx={ctx} />;

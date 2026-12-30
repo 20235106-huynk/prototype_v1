@@ -3,9 +3,13 @@
  * Không phụ thuộc React hay giá trị runtime từ @lecture/design-system để Node test chạy thẳng.
  */
 import type {
+  BlockProblem,
+  BuiltinSlideElement,
+  BuiltinSlideElementType,
   FlowDiagramElement,
   FlowDiagramNode,
   MiniQuizElement,
+  PackElement,
   SlideDeckSpec,
   SlideElement,
   SlideElementType,
@@ -124,7 +128,7 @@ function nextNodeId(nodes: readonly FlowDiagramNode[]): string {
   return `n${n}`;
 }
 
-export const ELEMENT_FORMS: Record<SlideElementType, ElementFormSpec> = {
+export const ELEMENT_FORMS: Record<BuiltinSlideElementType, ElementFormSpec> = {
   theorem_box: {
     fields: [
       { path: "kind", label: "Loại", kind: "choice", required: true, options: THEOREM_KIND_OPTIONS },
@@ -586,7 +590,7 @@ export function itemTitle(list: ElementList, index: number): string {
   return `${list.itemLabel} ${suffix}`;
 }
 
-export function newElement(type: SlideElementType): SlideElement {
+export function newElement(type: BuiltinSlideElementType): BuiltinSlideElement {
   switch (type) {
     case "theorem_box":
       return {
@@ -786,12 +790,21 @@ function normalizeValue(field: ElementField | undefined, value: unknown): unknow
   return value;
 }
 
+/** Trả bảng ô nhập của khối có sẵn; khối của gói môn trả undefined. */
+export function formForElement(element: SlideElement): ElementFormSpec | undefined {
+  if (!Object.prototype.hasOwnProperty.call(ELEMENT_FORMS, element.type)) {
+    return undefined;
+  }
+  return ELEMENT_FORMS[element.type as BuiltinSlideElementType];
+}
+
 export function setField<T extends SlideElement>(
   element: T,
   path: string,
   value: unknown
 ): T {
-  const form = ELEMENT_FORMS[element.type];
+  const form = formForElement(element);
+  if (!form) return element;
   const parts = path.split(".");
   const field = findFieldSpec(form, parts);
   const nextVal = normalizeValue(field, value);
@@ -819,7 +832,8 @@ export function setField<T extends SlideElement>(
 }
 
 export function addItem<T extends SlideElement>(element: T, listPath: string): T {
-  const form = ELEMENT_FORMS[element.type];
+  const form = formForElement(element);
+  if (!form) return element;
   const list = form.lists.find((l) => l.path === listPath);
   if (!list) return element;
   const record = element as unknown as Record<string, unknown>;
@@ -836,7 +850,8 @@ export function removeItem<T extends SlideElement>(
   listPath: string,
   index: number
 ): T {
-  const form = ELEMENT_FORMS[element.type];
+  const form = formForElement(element);
+  if (!form) return element;
   const list = form.lists.find((l) => l.path === listPath);
   if (!list) return element;
   const record = element as unknown as Record<string, unknown>;
@@ -918,13 +933,23 @@ function validateFieldValue(
   return null;
 }
 
-export function elementProblems(elements: readonly SlideElement[] | undefined): ElementProblem[] {
+export function elementProblems(
+  elements: readonly SlideElement[] | undefined,
+  packProblems?: (element: PackElement) => readonly BlockProblem[]
+): ElementProblem[] {
   if (!elements || elements.length === 0) return [];
   const problems: ElementProblem[] = [];
 
   elements.forEach((element, index) => {
-    const form = ELEMENT_FORMS[element.type];
-    if (!form) return;
+    const form = formForElement(element);
+    if (!form) {
+      if (packProblems && element.type.includes(".")) {
+        for (const item of packProblems(element as PackElement)) {
+          problems.push({ index, path: item.path, message: item.message });
+        }
+      }
+      return;
+    }
     const record = element as unknown as Record<string, unknown>;
 
     for (const field of form.fields) {
@@ -972,12 +997,13 @@ export function elementProblems(elements: readonly SlideElement[] | undefined): 
 
 export function deckProblem(
   deck: SlideDeckSpec,
-  labelOf: (type: SlideElementType) => string
+  labelOf: (type: SlideElementType) => string,
+  packProblems?: (element: PackElement) => readonly BlockProblem[]
 ): string | null {
   for (const slide of deck.slides) {
     const elements = slide.elements;
     if (!elements || elements.length === 0) continue;
-    const [first] = elementProblems(elements);
+    const [first] = elementProblems(elements, packProblems);
     if (!first) continue;
     const element = elements[first.index];
     const blockLabel = element ? labelOf(element.type) : "";
