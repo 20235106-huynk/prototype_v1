@@ -31,4 +31,4 @@ LLM đọc ảnh trang sách có lúc "suy nghĩ" mãi tới 131.072 token rồi
 ## Đánh đổi
 - Lần đọc đầu sau khi endpoint ngủ phải chờ khởi động nguội.
 - Model đôi khi dính chữ ("câukhông") hoặc gộp các ý a, b, c vào một dòng.
-- **Chưa kiểm chứng**: sách Ngữ văn, ảnh chụp mờ hoặc nghiêng, và tốc độ trên GPU của Vast.ai.
+- **Chưa kiểm chứng**: sách Ngữ văn, ảnh chụp mờ hoặc nghiêng.

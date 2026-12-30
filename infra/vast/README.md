@@ -32,6 +32,15 @@ App tự tìm máy qua API của Vast.ai, không phải điền địa chỉ. Ch
 - Quên tắt thì máy **tự trả sau 60 phút** không có việc (đổi bằng `--idle-minutes`).
 - Trả máy là xóa hẳn, lần bật sau phải tải lại image.
 
+## Số đo
+Đo ngày 31/12/2026 trên RTX A4000 16 GB, 0,093 USD mỗi giờ:
+
+| Việc | Thời gian |
+| :--- | ---: |
+| Từ lúc thuê tới lúc cả hai model sẵn sàng | 11 phút, chủ yếu để tải image 17,7 GB |
+| Đọc 3 câu, khoảng 7 giây tiếng | 4–5 giây |
+| Đọc chữ một trang sách Toán, lúc giọng đọc cũng đang chạy | 5–6 giây |
+
 ## Đổi image
 GitHub Actions (`.github/workflows/gpu-workers.yml`) build, thử và đẩy image lên `ghcr.io/20235106-huynk/lecture-gpu-worker`, tag là mã commit đầy đủ. Package phải để public. Thử bằng `gpu.py up --tag <mã commit>`, chạy được thì sửa `IMAGE_TAG` trong `gpu.py`.
 
