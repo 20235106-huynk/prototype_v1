@@ -205,6 +205,22 @@ async def test_local_delete_never_follows_links_out(local: LocalStorageProvider,
     assert (outside / "quan-trong.txt").exists()
 
 
+@pytest.mark.parametrize("key", ["../ngoai/a.txt", "lectures/../../ngoai/a.txt", "link/a.txt", ""])
+async def test_local_never_reads_or_writes_outside(
+    local: LocalStorageProvider, tmp_path: Path, key: str
+):
+    outside = tmp_path / "ngoai"
+    outside.mkdir()
+    (outside / "a.txt").write_text("cũ")
+    (local.root / "link").symlink_to(outside)
+
+    with pytest.raises(ValueError):
+        await local.download_bytes(key)
+    with pytest.raises(ValueError):
+        await local.upload_bytes(key, b"x")
+    assert (outside / "a.txt").read_text() == "cũ"
+
+
 class FakeS3:
     """Client S3 giả, có phân trang và lỗi từng khóa như S3 thật."""
 

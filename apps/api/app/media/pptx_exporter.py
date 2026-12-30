@@ -56,7 +56,7 @@ _TEXT_FIELDS = (
     "source_citations",
 )
 # Ký tự không được phép có trong XML 1.0; để lại thì file không mở được.
-_INVALID_XML = re.compile("[^\t\n\r\u0020-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
+_INVALID_XML = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
 
 
 class Box(NamedTuple):

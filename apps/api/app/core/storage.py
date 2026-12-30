@@ -1,4 +1,5 @@
 import asyncio
+import os
 import shutil
 from abc import ABC, abstractmethod
 from collections.abc import Iterable
@@ -290,13 +291,13 @@ class LocalStorageProvider(StorageProvider):
         self, key: str, data: bytes, content_type: str = "application/octet-stream"
     ) -> str:
         clean_key = key.lstrip("/")
-        target = self.root / clean_key
+        target = self._inside_root(clean_key)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
         return clean_key
 
     async def download_bytes(self, key: str) -> bytes:
-        return (self.root / key.lstrip("/")).read_bytes()
+        return self._inside_root(key.lstrip("/")).read_bytes()
 
     async def exists(self, key: str) -> bool:
         return self._inside_root(key.lstrip("/")).is_file()
@@ -305,11 +306,14 @@ class LocalStorageProvider(StorageProvider):
         return await self.upload_bytes(target_key, await self.download_bytes(source_key))
 
     def _inside_root(self, key: str) -> Path:
-        path = self.root / key
-        # Liên kết tượng trưng cũng không được dẫn ra ngoài kho.
-        if not path.resolve().is_relative_to(self.root.resolve()):
+        root = os.path.abspath(self.root)
+        path = os.path.abspath(os.path.join(root, key))
+        if not path.startswith(os.path.join(root, "")):
             raise ValueError(f"Đường dẫn nằm ngoài kho file: {key!r}")
-        return path
+        # Liên kết tượng trưng cũng không được dẫn ra ngoài kho.
+        if not Path(path).resolve().is_relative_to(self.root.resolve()):
+            raise ValueError(f"Đường dẫn nằm ngoài kho file: {key!r}")
+        return Path(path)
 
     async def _delete_key(self, key: str) -> None:
         self._inside_root(key).unlink(missing_ok=True)

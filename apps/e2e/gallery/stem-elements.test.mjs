@@ -8,7 +8,10 @@ const renderSlide = await loadRenderSlide();
 const html = (element, slide = {}) => renderSlide({ slide: { elements: [element], ...slide } });
 /** Chữ người xem đọc được, bỏ thẻ HTML và phần MathML ẩn của KaTeX. */
 const visible = (markup) =>
-  markup.replace(/<span class="katex-mathml">.*?<\/math><\/span>/g, "").replace(/<[^>]*>/g, "");
+  markup
+    .replace(/<span class="katex-mathml">.*?<\/math><\/span>/g, "")
+    .split(/<[^>]*>/)
+    .join("");
 const theorem = (fields) => ({ ...STEM_ELEMENTS.theorem_box.short, ...fields });
 
 for (const [type, { short }] of Object.entries(STEM_ELEMENTS)) {

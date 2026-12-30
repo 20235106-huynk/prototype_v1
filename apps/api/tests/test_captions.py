@@ -3,6 +3,7 @@
 import base64
 import hashlib
 import json
+import time
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -81,6 +82,12 @@ def test_split_sentences(script: str, expected: list[str]):
 )
 def test_no_word_is_lost(script: str):
     assert " ".join(split_sentences(script)).split() == script.split()
+
+
+def test_long_run_of_marks_does_not_hang():
+    start = time.perf_counter()
+    assert split_sentences("!" * 50_000 + "x") == ["!" * 50_000 + "x"]
+    assert time.perf_counter() - start < 1
 
 
 def test_sentences_keep_the_original_words_for_display():

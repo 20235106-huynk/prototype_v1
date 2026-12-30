@@ -14,8 +14,9 @@ logger = logging.getLogger(__name__)
 # VieNeu dễ đọc sai câu quá ngắn nên ghép với câu liền kề.
 MIN_SENTENCE_CHARS = 30
 
-# Dấu kết thúc câu theo sau là khoảng trắng.
-_SENTENCE_BREAK = re.compile(r"([.!?…。]+)(\s+)")
+# Dấu kết thúc câu theo sau là khoảng trắng. Chỉ bắt đầu tìm ở đầu cụm dấu, để chuỗi "!!!!…" rất
+# dài không bị dò lại từ từng dấu.
+_SENTENCE_BREAK = re.compile(r"(?<![.!?…。])([.!?…。]+)(\s+)")
 
 # Chữ viết tắt phổ biến không phải chỗ kết thúc câu.
 _ABBREVIATIONS = frozenset(
