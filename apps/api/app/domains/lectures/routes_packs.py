@@ -14,11 +14,11 @@ from app.domains.credits.service import CreditService
 from app.domains.lectures.models import CustomSubjectPack
 from app.domains.lectures.pack_assistant import PackAssistantService
 from app.domains.lectures.packs import (
-    BUILTIN_SUBJECT_PACKS,
     SubjectPack,
     build_pack_slug,
     custom_record_to_pack,
     find_subject_pack,
+    is_builtin_pack,
     list_available_packs,
     publish_pack,
 )
@@ -180,7 +180,7 @@ async def update_custom_pack(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> SubjectPackResponse:
-    if slug in BUILTIN_SUBJECT_PACKS:
+    if is_builtin_pack(slug):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Built-in system packs cannot be modified.",
@@ -224,7 +224,7 @@ async def delete_custom_pack(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> Response:
-    if slug in BUILTIN_SUBJECT_PACKS:
+    if is_builtin_pack(slug):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Built-in system packs cannot be deleted.",

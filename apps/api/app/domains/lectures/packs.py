@@ -14,13 +14,22 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domains.auth.models import User, UserRole
 from app.domains.lectures.models import CustomSubjectPack
-from app.domains.lectures.standards_check import SubjectStandards, load_default_standards
+from app.domains.lectures.standards_check import (
+    LessonActivity,
+    SubjectStandards,
+    load_default_standards,
+)
+from app.domains.lectures.standards_check import (
+    Requirement as StandardsRequirement,
+)
 from app.media.slide_spec import (
     BackgroundMotif,
     ThemeTokens,
     all_element_types,
     resolve_theme,
 )
+from app.ports.contract import SubjectModule
+from app.ports.registry import Registry, installed
 
 logger = logging.getLogger(__name__)
 
@@ -383,8 +392,80 @@ async def publish_pack(db: AsyncSession, pack: CustomSubjectPack) -> CustomSubje
     return copy
 
 
+_installed_cache: tuple[Registry, dict[str, SubjectPack]] | None = None
+
+
+def _module_to_pack(module: SubjectModule) -> SubjectPack:
+    manifest = module.manifest
+    teaching = manifest.teaching
+    first_lesson = manifest.lesson_types[0]
+    standards = SubjectStandards(
+        lesson_structure=[
+            LessonActivity(
+                activity=activity.role,
+                label=activity.label,
+                time_share=activity.time_share,
+            )
+            for activity in first_lesson.activities
+        ],
+        required_inputs=[
+            StandardsRequirement(
+                label=item.label,
+                keywords=list(item.keywords),
+                signal=item.signal,
+            )
+            for item in teaching.required_inputs
+        ],
+        required_outputs=[
+            StandardsRequirement(
+                label=item.label,
+                keywords=list(item.keywords),
+                signal=item.signal,
+            )
+            for item in teaching.required_outputs
+        ],
+        figure_kinds=list(teaching.figure_kinds),  # type: ignore[arg-type]
+    )
+    return SubjectPack(
+        id=manifest.id,
+        name=manifest.name,
+        description=teaching.description,
+        pedagogical_framework=teaching.framework,
+        competency_standards=list(teaching.competencies),
+        slide_blueprint_rules=teaching.slide_rules,
+        teacher_style_guidelines=teaching.style_guidelines,
+        preferred_layouts=list(teaching.preferred_layouts),
+        critic_rubric=list(teaching.critic_rubric),
+        default_theme=resolve_theme(teaching.default_theme),
+        preferred_elements=list(teaching.preferred_elements),
+        visual_style_prompt=teaching.visual_style_prompt,
+        background_motif=teaching.background_motif,  # type: ignore[arg-type]
+        standards=standards,
+        source="builtin",
+    )
+
+
+def _installed_subject_packs() -> dict[str, SubjectPack]:
+    """Chuyển các gói đang cắm thành SubjectPack, giữ lại theo bản registry hiện hành."""
+    global _installed_cache
+    registry = installed()
+    if _installed_cache is None or _installed_cache[0] is not registry:
+        _installed_cache = (
+            registry,
+            {pack_id: _module_to_pack(module) for pack_id, module in registry.subjects.items()},
+        )
+    return _installed_cache[1]
+
+
+def is_builtin_pack(pack_id: str) -> bool:
+    """Đúng với gói đang cắm qua cổng và 7 gói dựng sẵn cũ."""
+    return pack_id in _installed_subject_packs() or pack_id in BUILTIN_SUBJECT_PACKS
+
+
 def list_builtin_packs() -> list[SubjectPack]:
-    return list(BUILTIN_SUBJECT_PACKS.values())
+    plugged = _installed_subject_packs()
+    old = [pack for pack_id, pack in BUILTIN_SUBJECT_PACKS.items() if pack_id not in plugged]
+    return [*plugged.values(), *old]
 
 
 async def list_available_packs(
@@ -411,7 +492,10 @@ async def find_subject_pack(
     pack_id: str,
     user_id: UUID | None = None,
 ) -> SubjectPack | None:
-    """Gói dựng sẵn, gói công khai hoặc gói của chính user. Không thấy thì None."""
+    """Gói đang cắm, gói dựng sẵn, gói công khai hoặc gói của chính user. Không thấy thì None."""
+    plugged = _installed_subject_packs()
+    if pack_id in plugged:
+        return plugged[pack_id]
     if pack_id in BUILTIN_SUBJECT_PACKS:
         return BUILTIN_SUBJECT_PACKS[pack_id]
 
@@ -430,4 +514,4 @@ async def resolve_subject_pack(
     user_id: UUID | None = None,
 ) -> SubjectPack:
     pack = await find_subject_pack(db, pack_id, user_id)
-    return pack or BUILTIN_SUBJECT_PACKS["general"]
+    return pack or _installed_subject_packs().get("general") or BUILTIN_SUBJECT_PACKS["general"]
