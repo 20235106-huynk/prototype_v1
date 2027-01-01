@@ -171,7 +171,7 @@ def test_made_up_source_codes_are_removed():
 @pytest.mark.parametrize(
     ("fields", "layout", "kept"),
     [
-        ({"layout": "title"}, "title", 0),
+        ({"layout": "title"}, "bullets", 1),
         ({"layout": "two_column", "left_column": ["a"]}, "two_column", 0),
         ({"layout": "two_column"}, "bullets", 1),
         ({"layout": "visual_focus"}, "image_split", 1),
@@ -182,6 +182,44 @@ def test_elements_never_sit_where_nobody_sees_them(fields: dict, layout: str, ke
     slide = _to_slide(elements=[_element("key_takeaways")], **fields)
     assert (slide.layout, len(slide.elements)) == (layout, kept)
     assert visible_elements(slide) == slide.elements
+
+
+@pytest.mark.parametrize(
+    ("fields", "layout"),
+    [
+        ({"bullets": ["a"]}, "bullets"),
+        ({"formula_latex": "x^2"}, "bullets"),
+        ({"code_block": "x = 1"}, "bullets"),
+        ({"left_column": ["a"], "right_column": ["b"]}, "two_column"),
+        ({"subtitle": "Lớp 10", "callout": "Mục tiêu"}, "title"),
+    ],
+)
+def test_title_layout_never_hides_content(fields: dict, layout: str):
+    slide = _to_slide(layout="title", **fields)
+    assert slide.layout == layout
+    for name, value in fields.items():
+        assert getattr(slide, name) == value
+
+
+def test_columns_join_the_bullets_when_a_title_slide_has_both():
+    slide = _to_slide(layout="title", bullets=["a"], left_column=["b"], right_column=["c"])
+    assert (slide.layout, slide.bullets) == ("bullets", ["a", "b", "c"])
+    assert (slide.left_column, slide.right_column) == ([], [])
+
+
+def test_polishing_a_slide_into_a_title_keeps_its_bullets():
+    chapter = ChapterDraft(
+        chapter=_chapter(),
+        source=SOURCE,
+        room=3,
+        slides=[SlideDraft(title="Cũ", bullets=["a"])],
+        issues=[],
+        rank=(True, True, 0, 9.0),
+        trace=[],
+    )
+    edit = DeckEdit(action="replace", slide_number=1, slide={"layout": "title"})
+    [new] = apply_edits(chapter, [edit], 1)
+    assert (new.layout, new.bullets) == ("bullets", ["a"])
 
 
 def test_polishing_another_field_keeps_the_elements():
