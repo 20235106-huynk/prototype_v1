@@ -15,6 +15,7 @@ from app.domains.lectures.pack_assistant import PackAssistantService
 from app.domains.lectures.packs import BUILTIN_SUBJECT_PACKS, resolve_subject_pack
 from app.domains.lectures.standards_check import (
     AI_QUESTION_ISSUE,
+    SLIDE_NUMBER_ISSUE,
     LessonActivity,
     SubjectStandards,
     choose_lesson_structure,
@@ -22,6 +23,7 @@ from app.domains.lectures.standards_check import (
     find_missing_outputs,
     load_default_standards,
     mark_ai_questions,
+    mark_slide_numbers,
 )
 from app.media.slide_spec import SlideDeckSpec, SlideSpec, visible_text
 from tests.conftest import auth_headers
@@ -304,6 +306,23 @@ def test_mark_ai_questions() -> None:
     assert [s.grounding_status for s in deck.slides] == ["grounded"] * 3 + ["needs_review"]
     assert [s.grounding_issues for s in deck.slides] == [[], [], [], [AI_QUESTION_ISSUE]]
     assert AI_QUESTION_ISSUE == "Câu hỏi do AI đặt, không có trong tài liệu"
+
+
+def test_mark_slide_numbers() -> None:
+    source = "Mở PowerPoint, chọn slide 3 rồi bấm F5."
+    deck = _deck(
+        {"title": "T", "callout": "Ví dụ 1 (sẽ giải ở Slide 4)"},
+        {"title": "T", "speaker_notes": "Nhắc lại slide số 2."},
+        {"title": "T", "bullets": ["Chọn slide 3"]},
+        {"title": "Ví dụ 1 (1/2)", "bullets": ["Slide này có 4 ý"]},
+    )
+    for slide in deck.slides:
+        slide.grounding_status = "grounded"
+    mark_slide_numbers(deck.slides, source)
+    mark_slide_numbers(deck.slides, source)
+
+    assert [s.grounding_issues for s in deck.slides] == [[SLIDE_NUMBER_ISSUE]] * 2 + [[], []]
+    assert [s.grounding_status for s in deck.slides] == ["needs_review"] * 2 + ["grounded"] * 2
 
 
 # --- API ----------------------------------------------------------------------------------------
