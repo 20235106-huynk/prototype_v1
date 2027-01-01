@@ -113,17 +113,47 @@ async def test_edit_that_breaks_grounding_is_dropped(
 
 
 @pytest.mark.parametrize(
-    "reply",
-    [RuntimeError("LLM lỗi"), {"sai": 1}, {"edits": None}, {"edits": [{"action": "?"}, 3]}],
+    ("replies", "failed"),
+    [
+        ([RuntimeError("LLM lỗi")], True),
+        ([{"sai": 1}, {}], True),
+        ([{"edits": None}, ["lạ"]], True),
+        ([{"edits": [{"action": "?"}, 3]}], False),
+    ],
 )
 async def test_failed_reread_keeps_the_deck(
-    db_session: AsyncSession, normal_user: User, monkeypatch: pytest.MonkeyPatch, reply: Any
+    db_session: AsyncSession,
+    normal_user: User,
+    monkeypatch: pytest.MonkeyPatch,
+    replies: list[Any],
+    failed: bool,
 ):
-    model = Model(monkeypatch, _section("A"), APPROVED, reply)
+    model = Model(monkeypatch, _section("A"), APPROVED, *replies)
 
-    slides, _ = await _write(db_session, normal_user, sections=1)
+    slides, trace = await _write(db_session, normal_user, sections=1)
 
     assert [(s.title, s.grounding_status) for s in slides] == [("A", "grounded")]
+    assert model.replies == []
+    assert (trace[-1]["action"] == "read_deck_failed") is failed
+
+
+async def test_a_malformed_reread_is_asked_once_more(
+    db_session: AsyncSession, normal_user: User, monkeypatch: pytest.MonkeyPatch
+):
+    model = Model(
+        monkeypatch,
+        *(_section("A"), APPROVED),
+        {"sai": 1},
+        {"edits": [_edit("replace", 1, title="A rõ hơn")]},
+        APPROVED,
+        {"edits": []},
+    )
+
+    slides, trace = await _write(db_session, normal_user, sections=1)
+
+    assert [s.title for s in slides] == ["A rõ hơn"]
+    assert "edits" in model.calls[3][-1]  # lượt hỏi lại có nhắc đúng mẫu
+    assert "read_deck_failed" not in [step["action"] for step in trace]
     assert model.replies == []
 
 

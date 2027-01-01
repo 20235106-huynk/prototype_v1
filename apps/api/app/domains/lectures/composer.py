@@ -1033,6 +1033,15 @@ class LectureComposer:
                 detail=f"Đọc lại cả bài ({total} slide) để tinh chỉnh.",
             )
             edits = await self._read_deck(drafts, lecture=lecture, pack=pack)
+            if edits is None:
+                await self._log_step(
+                    trace,
+                    on_event,
+                    agent="DeckEditor",
+                    action="read_deck_failed",
+                    detail="Chưa đọc lại được cả bài, giữ nguyên bài đã soạn.",
+                )
+                break
 
             changed: list[tuple[ChapterDraft, list[SlideDraft], str]] = []
             first = 1
@@ -1057,8 +1066,8 @@ class LectureComposer:
 
     async def _read_deck(
         self, drafts: list[ChapterDraft], *, lecture: Lecture, pack: SubjectPack
-    ) -> list[DeckEdit]:
-        """Một lượt đọc cả bài. Lỗi thì coi như không có gì để sửa, bài đã soạn vẫn dùng được."""
+    ) -> list[DeckEdit] | None:
+        """Một lượt đọc cả bài. Không đọc được thì trả None, bài đã soạn vẫn dùng được."""
         lines: list[str] = []
         number = 0
         for draft in drafts:
@@ -1113,28 +1122,63 @@ class LectureComposer:
             f"<bai_giang>\n{deck_text}\n</bai_giang>"
         )
         try:
-            resp = await self._client.chat.completions.create(
-                model=settings.LLM_MODEL,
-                **settings.llm_request_options,
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt},
-                ],
-                temperature=0.2,
-                response_format={"type": "json_object"},
-            )
-            raw = extract_json(resp.choices[0].message.content or "{}")
-            items = json.loads(raw)["edits"]
+            items = await self._ask_for_edits(system_prompt, user_prompt)
         except Exception:
             logger.warning("Rereading the deck failed", exc_info=True)
-            return []
+            return None
+        if items is None:
+            return None
         edits: list[DeckEdit] = []
-        for item in items if isinstance(items, list) else []:
+        for item in items:
             try:
                 edits.append(DeckEdit.model_validate(item))
             except ValidationError:
                 logger.warning("Bad deck edit", exc_info=True)
         return edits
+
+    async def _ask_for_edits(self, system_prompt: str, user_prompt: str) -> list[Any] | None:
+        """Gọi LLM lấy danh sách chỗ sửa. Trả lời rỗng hoặc sai mẫu thì nhắc lại mẫu, hỏi thêm một lần."""
+        messages: list[dict[str, Any]] = [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ]
+        for _ in range(2):
+            resp = await self._client.chat.completions.create(
+                model=settings.LLM_MODEL,
+                **settings.llm_request_options,
+                messages=messages,
+                temperature=0.2,
+                response_format={"type": "json_object"},
+            )
+            choice = resp.choices[0]
+            answer = choice.message.content or ""
+            try:
+                data = json.loads(extract_json(answer))
+            except ValueError:
+                data = None
+            items = data.get("edits") if isinstance(data, dict) else None
+            if isinstance(items, list):
+                return items
+            # Chỉ ghi hình dạng của câu trả lời, không ghi nội dung bài.
+            logger.warning(
+                "Bad deck reread answer: finish_reason=%s, chars=%d, json=%s, keys=%s",
+                choice.finish_reason,
+                len(answer),
+                type(data).__name__,
+                list(data)[:10] if isinstance(data, dict) else None,
+            )
+            if choice.finish_reason == "length":
+                return None  # hỏi lại cũng sẽ dài quá như vậy
+            if answer:
+                messages.append({"role": "assistant", "content": answer})
+            messages.append(
+                {
+                    "role": "user",
+                    "content": 'Chưa đúng mẫu. Chỉ xuất một JSON có khóa "edits" là danh sách các '
+                    'chỗ cần sửa. Không có gì để sửa thì trả {"edits": []}.',
+                }
+            )
+        return None
 
     async def _finish_chapter(
         self,

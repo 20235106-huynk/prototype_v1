@@ -85,7 +85,9 @@ class Model:
             if isinstance(reply, BaseException):
                 raise reply
             message = SimpleNamespace(content=json.dumps(reply))
-            return SimpleNamespace(choices=[SimpleNamespace(message=message)])
+            return SimpleNamespace(
+                choices=[SimpleNamespace(message=message, finish_reason="stop")]
+            )
 
         monkeypatch.setattr(settings, "LLM_MOCK_MODE", False)
         monkeypatch.setattr(settings, "AGENT_MAX_REVISION_LOOPS", 1)
