@@ -12,7 +12,8 @@ assert out.get("sample_rate") == 48000 and "segments" not in out, out.get("error
 
 sentences = ["Hôm nay chúng ta học về quang hợp.", "Cây xanh cần ánh sáng mặt trời."]
 first, second = handler({"sentences": sentences, "speed": 1.2})["segments"]
-assert 0 <= first["start"] < first["end"] < second["start"] < second["end"], (first, second)
+# Câu trước tự lặng đủ lâu ở cuối thì không chèn thêm khoảng nghỉ, nên hai mốc có thể bằng nhau.
+assert 0 <= first["start"] < first["end"] <= second["start"] < second["end"], (first, second)
 flac = handler({"text": "Xin chào các em.", "format": "flac"})
 assert flac["format"] == "flac" and base64.b64decode(flac["audio_base64"]).startswith(b"fLaC")
 print("TTS worker OK")
