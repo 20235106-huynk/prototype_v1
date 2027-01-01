@@ -251,6 +251,22 @@ async def test_timeout_refunds(
     assert await _balance(worker_sessions, committed_user) == 30
 
 
+async def test_a_run_can_have_its_own_longer_deadline(
+    worker_sessions: Sessions,
+    committed_user: User,
+    queue: FakeQueue,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    job = await _start(worker_sessions, await _add_lecture(worker_sessions, committed_user))
+    monkeypatch.setattr(common, "RUN_TIMEOUT_SEC", 0.05)
+
+    async def long_run(ctx: dict, job_id: str) -> str:
+        await asyncio.sleep(0.3)
+        return "done"
+
+    assert await common.lecture_run(long_run, timeout_sec=30)({}, str(job.id)) == "done"
+
+
 async def test_worker_shutdown_keeps_charge_so_arq_can_retry(
     worker_sessions: Sessions, committed_user: User, queue: FakeQueue
 ):
@@ -299,7 +315,7 @@ def test_every_run_kind_is_registered_and_refundable():
     }
     assert set(functions) == {f"run_{kind.value}" for kind in RunKind}
     assert all(hasattr(function, "__wrapped__") for function in functions.values())
-    assert WorkerSettings.job_timeout > common.RUN_TIMEOUT_SEC
+    assert WorkerSettings.job_timeout > common.VIDEO_RUN_TIMEOUT_SEC > common.RUN_TIMEOUT_SEC
 
 
 async def test_daily_quota_counts_todays_successes_and_active_runs(

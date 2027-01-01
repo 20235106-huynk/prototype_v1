@@ -47,7 +47,7 @@ GitHub Actions (`.github/workflows/gpu-workers.yml`) build, thử và đẩy ima
 ## Giọng đọc — `VieNeu-TTS-v3-Turbo`
 - **Model**: [`pnnbao-ump/VieNeu-TTS-v3-Turbo`](https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo), âm thanh 48 kHz, đọc xen Anh–Việt, Apache 2.0. Không dùng `F5-TTS` vì giấy phép cấm dùng thương mại.
 - Trọng số đóng sẵn trong image (khoảng 360 MB).
-- **Đầu vào**: `{"sentences": [...], "voice": "vi-female-1", "speed": 1.0}` hoặc `{"text": "..."}`.
+- **Đầu vào**: `{"sentences": [...], "voice": "vi-female-1", "speed": 1.0}` hoặc `{"text": "..."}`. Thêm `"format": "flac"` thì tiếng được nén, còn khoảng một phần ba; để trống là WAV.
 - **Giọng**: đổi trong bảng `VOICES` của `tts_worker/handler.py`.
 
 | Mã giọng | Giọng VieNeu |

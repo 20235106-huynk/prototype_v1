@@ -29,6 +29,8 @@ MAX_MEDIA_CONCURRENCY = 3
 # Thời gian tối đa của một lần chạy, gồm cả lượt chạy lại vì lỗi tạm thời. Phải ngắn hơn
 # job_timeout của ARQ (workers/settings.py).
 RUN_TIMEOUT_SEC = 1800
+# Video dựng mất khoảng bằng thời lượng của nó, cộng thời gian đọc giọng, nên cần hạn riêng.
+VIDEO_RUN_TIMEOUT_SEC = 3600
 
 # Khoảng cách giữa hai lần báo lần chạy còn sống, cũng là độ trễ tối đa để một lần chạy đang chờ
 # LLM nhận ra mình đã bị dừng.
@@ -135,10 +137,11 @@ async def _run_with_one_retry(run: RunFunction, ctx: dict[str, Any], job_id: str
     return await run(ctx, job_id)
 
 
-def lecture_run(run: RunFunction) -> RunFunction:
+def lecture_run(run: RunFunction, *, timeout_sec: float | None = None) -> RunFunction:
     """Gắn cho mọi hàm run_<kind>: chạy lỗi hoặc quá giờ thì đặt job failed và hoàn tiền.
 
-    Lỗi tạm thời thì tự chạy lại một lần trước, cả hai lượt chung một thời hạn.
+    Lỗi tạm thời thì tự chạy lại một lần trước, cả hai lượt chung một thời hạn: `timeout_sec`, để
+    trống là RUN_TIMEOUT_SEC.
 
     Lần chạy bị dừng giữa chừng thì trả "stopped", không hoàn thêm.
 
@@ -155,7 +158,7 @@ def lecture_run(run: RunFunction) -> RunFunction:
 
         # Hai thời hạn riêng để phân biệt bị dừng, quá giờ và worker tắt.
         stop = asyncio.timeout(None)
-        deadline = asyncio.timeout(RUN_TIMEOUT_SEC)
+        deadline = asyncio.timeout(timeout_sec or RUN_TIMEOUT_SEC)
         ctx = ctx | {"retry_before": asyncio.get_running_loop().time() + RETRY_BEFORE_SEC}
         try:
             async with stop, deadline:
