@@ -235,7 +235,8 @@ def mark_slide_numbers(slides: list[SlideSpec], source_text: str) -> None:
     """AI ghi "xem slide 4" lúc chưa biết số cuối cùng: báo để giáo viên sửa, không đoán số mới."""
     source = _normalize(source_text)
     for slide in slides:
-        text = f"{visible_text(slide)}\n{slide.speaker_notes}"
+        # Tiêu đề kiểu "Slide 1" là tên slide, không phải câu dẫn.
+        text = f"{visible_text(slide.model_copy(update={'title': ''}))}\n{slide.speaker_notes}"
         if any(_normalize(found) not in source for found in _SLIDE_NUMBER.findall(text)):
             slide.grounding_status = "needs_review"
             if SLIDE_NUMBER_ISSUE not in slide.grounding_issues:

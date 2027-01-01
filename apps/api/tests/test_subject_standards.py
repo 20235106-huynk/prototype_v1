@@ -314,7 +314,7 @@ def test_mark_slide_numbers() -> None:
         {"title": "T", "callout": "Ví dụ 1 (sẽ giải ở Slide 4)"},
         {"title": "T", "speaker_notes": "Nhắc lại slide số 2."},
         {"title": "T", "bullets": ["Chọn slide 3"]},
-        {"title": "Ví dụ 1 (1/2)", "bullets": ["Slide này có 4 ý"]},
+        {"title": "Slide 1", "bullets": ["Slide này có 4 ý"]},
     )
     for slide in deck.slides:
         slide.grounding_status = "grounded"
