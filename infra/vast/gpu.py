@@ -20,7 +20,7 @@ from vastai import VastAI
 
 IMAGE = "ghcr.io/20235106-huynk/lecture-gpu-worker"
 # Mã commit của image đã thử trên máy thật. Đổi image thì thử bằng --tag trước rồi mới sửa ở đây.
-IMAGE_TAG = "bdf565f2902ddcc41135f4d0ed86010a02c1d8e6"
+IMAGE_TAG = "3e6d15ce5e9405d6c95740ccbc769c670a2c417a"
 DISK_GB = 50
 START_TIMEOUT_SEC = 25 * 60
 
