@@ -42,7 +42,7 @@ from app.domains.materials.models import LearningMaterial, MaterialImage, Materi
 from app.main import app
 from app.workers import common
 from app.workers.cleanup import remove_deleted_files
-from app.workers.common import RUN_TIMEOUT_SEC
+from app.workers.common import VIDEO_RUN_TIMEOUT_SEC
 from app.workers.settings import WorkerSettings
 from tests.conftest import auth_headers
 
@@ -626,7 +626,7 @@ async def test_second_pass_removes_files_written_after_the_delete(
 
     [((name, *args), options)] = cleanup_queue
     assert name in {function.__qualname__ for function in WorkerSettings.functions}
-    assert options["_defer_by"].total_seconds() > RUN_TIMEOUT_SEC
+    assert options["_defer_by"].total_seconds() > VIDEO_RUN_TIMEOUT_SEC
     await remove_deleted_files({}, *args)
 
     assert not await _exists(get_private_storage(), late)

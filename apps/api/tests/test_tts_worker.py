@@ -12,6 +12,9 @@ from typing import Any
 import numpy as np
 import pytest
 
+from app.core.config import settings
+from app.core.vast import VastClient
+from app.media.tts import TTSService
 from tests.conftest import needs_ffmpeg
 
 WORKER = Path(__file__).parents[3] / "infra/vast/tts_worker/handler.py"
@@ -87,6 +90,31 @@ def test_each_sentence_gets_its_own_time(worker: ModuleType):
     assert len(audio) == 3.5 * RATE
     assert np.all(audio[RATE : int(1.5 * RATE)] == 0)  # khoảng nghỉ giữa hai câu
     assert (output["format"], output["sample_rate"]) == ("wav", RATE)
+
+
+@needs_ffmpeg
+async def test_compressed_voice_is_the_same_sound(
+    worker: ModuleType, monkeypatch: pytest.MonkeyPatch
+):
+    """App xin FLAC để tải nhanh, rồi đổi lại đúng WAV mà worker đã đọc."""
+    jobs: list[dict[str, Any]] = []
+
+    async def run(_client: VastClient, payload: dict[str, Any], **_options: Any) -> dict[str, Any]:
+        jobs.append(payload)
+        return worker.handler(payload)
+
+    monkeypatch.setattr(settings, "TTS_MOCK_MODE", False)
+    monkeypatch.setattr(settings, "TTS_PROVIDER", "vast")
+    monkeypatch.setattr(VastClient, "run_and_wait", run)
+    speech = await TTSService().synthesize(text=HELLO, sentences=[HELLO, LESSON])
+
+    [job] = jobs
+    packed = worker.handler(job)
+    plain = worker.handler(job | {"format": "wav"})
+    assert (packed["format"], plain["format"]) == ("flac", "wav")
+    assert len(packed["audio_base64"]) < len(plain["audio_base64"]) / 2
+    assert packed["segments"] == plain["segments"]
+    assert (speech.ext, speech.data) == ("wav", base64.b64decode(plain["audio_base64"]))
 
 
 def test_sentences_alone_are_enough(worker: ModuleType):

@@ -14,6 +14,7 @@ from typing import Any
 Handler = Callable[[dict[str, Any]], dict[str, Any]]
 
 MAX_BODY_BYTES = 50 * 1024 * 1024
+SEND_CHUNK_BYTES = 64 * 1024
 # start.sh xem hai file này: lúc có việc gần nhất, và cổng nào đã sẵn sàng.
 LAST_JOB = Path("/tmp/last-job")
 READY = "/tmp/ready-{port}"
@@ -72,7 +73,10 @@ def serve(load: Callable[[], Handler], *, sample: dict[str, Any], port: int) -> 
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
-            self.wfile.write(body)
+            # `timeout` tính cho cả một lần ghi, nên ghi từng mẩu: mạng chậm vẫn nhận đủ, chỉ khách
+            # ngừng nhận hẳn mới bị ngắt.
+            for start in range(0, len(body), SEND_CHUNK_BYTES):
+                self.wfile.write(body[start : start + SEND_CHUNK_BYTES])
 
         def log_message(self, *_args: object) -> None:
             pass

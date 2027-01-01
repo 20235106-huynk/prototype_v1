@@ -53,6 +53,22 @@ async def _decoded_duration_sec(audio: bytes) -> float:
     return len(pcm) / (2 * sample_rate)  # mỗi mẫu 2 byte
 
 
+async def _flac_to_wav(flac: bytes, sample_rate: int) -> bytes:
+    """FLAC chỉ để tải về cho nhanh. Các bước sau cắt, nối từng câu trên WAV."""
+    pcm = await run_ffmpeg(
+        *("-v", "error", "-i", "pipe:0"),
+        *("-f", "s16le", "-ac", "1", "-ar", str(sample_rate), "pipe:1"),
+        stdin=flac,
+    )
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(sample_rate)
+        wav.writeframes(pcm)
+    return buf.getvalue()
+
+
 class TTSService:
     async def synthesize(
         self,
@@ -108,7 +124,7 @@ class TTSService:
             "voice": voice,
             "language": language,
             "speed": speech_rate,
-            "format": "wav",
+            "format": "flac",
         }
         if sentences:
             payload["sentences"] = [spoken for _, spoken in sentences]
@@ -120,7 +136,10 @@ class TTSService:
             else None
         )
         if output.get("audio_base64"):
-            return Speech(base64.b64decode(output["audio_base64"]), ext, captions)
+            audio = base64.b64decode(output["audio_base64"])
+            if ext == "flac":  # worker bản cũ vẫn trả wav
+                audio, ext = await _flac_to_wav(audio, int(output["sample_rate"])), "wav"
+            return Speech(audio, ext, captions)
         raise ValueError(f"Unexpected TTS payload keys: {list(output.keys())}")
 
     async def _via_openai_http(

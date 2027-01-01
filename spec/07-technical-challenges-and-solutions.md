@@ -59,7 +59,7 @@ Tài liệu này tổng hợp các giải pháp thực chiến (kết hợp đ�
 ### Giải pháp B: Đọc từng câu để lấy mốc thời gian phụ đề
 *(làm ở `PR-AI-04`)* VieNeu trả về cả chuỗi âm thanh, không kèm thời gian đọc của từng từ. Thay vì thêm một model căn chỉnh, TTS đọc từng câu và lấy độ dài thật của mỗi đoạn. Lý do không dùng `WhisperX`: xem [ADR 007](decisions/007-ai-model-choices.md).
 1. **Backend tách câu** từ `narration_script` gốc, câu quá ngắn thì ghép với câu kế bên. Mỗi câu được chuẩn hóa riêng rồi gửi cả danh sách trong **một** job TTS, nên số job không tăng.
-2. **`tts_worker` đọc lần lượt từng câu**, nối lại kèm khoảng nghỉ, và trả `segments: [{"start": 0.0, "end": 2.4}, ...]` theo đúng thứ tự câu. Mốc được tính trên âm thanh sau khi đã đổi tốc độ đọc.
+2. **`tts_worker` đọc lần lượt từng câu** và gửi về dạng FLAC để tải nhanh (backend đổi lại WAV), nối lại kèm khoảng nghỉ, và trả `segments: [{"start": 0.0, "end": 2.4}, ...]` theo đúng thứ tự câu. Mốc được tính trên âm thanh sau khi đã đổi tốc độ đọc.
 3. **Backend ghép mốc với câu gốc** thành `captions: [{"text", "start", "end"}]`. Phụ đề vì vậy hiện đúng chữ của giáo viên, không phải chữ đã chuẩn hóa để đọc.
 4. **`captions` được lưu cạnh file âm thanh**, vì lần dựng sau lấy lại âm thanh theo `audio_hash` mà không gọi TTS. Không đổi cách tính `audio_hash`: phí cập nhật video dựa vào mã này, đổi là giáo viên bị tính lại tiền cho slide không sửa.
 5. **[LectureComposition.tsx](../packages/design-system/src/video/LectureComposition.tsx)** chọn câu theo `currentTime = frame / fps`. Câu dài hơn một dòng phụ đề thì chia theo độ dài chữ, trong khoảng thời gian của chính câu đó.
@@ -103,7 +103,7 @@ Cấu hình và cách dùng ở [infra/vast/README.md](../infra/vast/README.md).
 ## 6. Phục hồi khi Worker bị Crash cứng (`SIGKILL`) & Chống hoàn tiền trùng
 
 ### Lỗ hổng của ARQ khi gặp `SIGKILL`
-Khác với lỗi Python thông thường (vào được khối `except` để hoàn credit), nếu container `worker` bị hệ điều hành giết đột ngột bởi `SIGKILL` (mã thoát 137 do cạn RAM hoặc mất điện máy chủ), tiến trình biến mất ngay lập tức. ARQ không có bộ quét heartbeat chủ động mà giữ khóa `arq:in-progress:<job_id>` cho tới hết `job_timeout` (30 phút), làm bài giảng bị treo ở trạng thái đang chạy và người dùng mất credit.
+Khác với lỗi Python thông thường (vào được khối `except` để hoàn credit), nếu container `worker` bị hệ điều hành giết đột ngột bởi `SIGKILL` (mã thoát 137 do cạn RAM hoặc mất điện máy chủ), tiến trình biến mất ngay lập tức. ARQ không có bộ quét heartbeat chủ động mà giữ khóa `arq:in-progress:<job_id>` cho tới hết `job_timeout` (61 phút), làm bài giảng bị treo ở trạng thái đang chạy và người dùng mất credit.
 
 ### Giải pháp 3 lớp: Checkpoint + Cron Reaper + Khóa chống hoàn tiền kép
 1. **Lưu Checkpoint sau từng chặng lớn** tại [workers/runs/](../apps/api/app/workers/runs/):
@@ -115,7 +115,7 @@ Khác với lỗi Python thông thường (vào được khối `except` để h
    - **Lỗi tạm thời** thì `@lecture_run` tự chạy lại đúng một lần, trong cùng job ARQ, sau 10 giây (`RETRY_DELAY_SEC`):
      - Lỗi nào là tạm thời được định nghĩa ở một chỗ, [core/temporary_errors.py](../apps/api/app/core/temporary_errors.py): mất kết nối, hết giờ chờ một lệnh gọi, `429`, `502`, `503`, `504`. Lỗi khác thì chuyển `failed` và hoàn tiền ngay.
      - Trước khi chờ, worker ghi `run_input.retried = true` và đưa `status` về `queued` trong một giao dịch. Worker chết lúc nào thì lượt sau cũng thấy là đã dùng lượt chạy lại. Đang chờ mà giáo viên bấm Dừng thì hoàn đủ như khi còn trong hàng đợi.
-     - Hai lượt và lúc chờ dùng chung thời hạn `RUN_TIMEOUT_SEC`, nên `job_timeout` và mốc 25 phút của reaper không đổi.
+     - Hai lượt và lúc chờ dùng chung một thời hạn: 30 phút (`RUN_TIMEOUT_SEC`), riêng `video` 60 phút (`VIDEO_RUN_TIMEOUT_SEC`) vì dựng hình mất khoảng bằng thời lượng video. Chạy lại không kéo dài thời hạn, nên `job_timeout` và mốc 25 phút của reaper không đổi.
      - `image`: còn hình lỗi tạm thời thì chạy lại, chỉ vẽ hình còn thiếu; sau đó vẫn thiếu mới hoàn phần hình lỗi. `narration`: chỉ chạy lại khi không viết được slide nào, vì chạy lại là viết lại tất cả.
      - `outline`, `narration` và phần `slides` chưa soạn xong chữ không có bản lưu dở, nên lượt chạy lại gọi LLM lại từ đầu.
      - `video`: renderer lỗi thì ghép ảnh tĩnh bằng FFmpeg ngay trong lượt đó, không chạy lại.
@@ -124,7 +124,7 @@ Khác với lỗi Python thông thường (vào được khối `except` để h
 2. **Tạo Cron quét Job mồ côi (`reap_stale_jobs`)** ngay trong `WorkerSettings` ([workers/settings.py](../apps/api/app/workers/settings.py)):
    - Dùng `arq.cron(reap_stale_jobs, minute={0, 5, 10, ...})` chạy mỗi 5 phút: tìm các dòng trong `lecture_jobs` chưa kết thúc (`status NOT IN ('completed', 'failed', 'cancelled')`) nhưng `updated_at < now() - 25 minutes` → tự chuyển lần chạy sang `failed` và hoàn `credit_cost` của chính lần chạy đó. Bài giảng (`lectures`) giữ nguyên nội dung.
    - Worker làm mới `updated_at` mỗi 15 giây trong suốt lần chạy, nên `updated_at` cũ nghĩa là worker đã chết. Cùng nhịp đó, worker thấy lần chạy đã bị dừng thì hủy luôn phần đang chờ. Không dựa vào khóa `arq:in-progress:run:<id>` để biết worker còn sống, vì khóa này vẫn còn sau `SIGKILL`.
-   - Lần chạy còn `queued`, nằm trong hàng đợi và chưa có khóa `arq:in-progress` là đang chờ tới lượt, không thu hồi dù chờ lâu. Lần chạy đã bắt đầu mà im lặng quá 25 phút thì luôn thu hồi: khóa của worker đã chết hết hạn sau khoảng 31 phút, từ đó chỉ nhìn Redis thì nó cũng giống đang chờ. Bảng `curricula` phân biệt bằng `extraction_started_at`.
+   - Lần chạy còn `queued`, nằm trong hàng đợi và chưa có khóa `arq:in-progress` là đang chờ tới lượt, không thu hồi dù chờ lâu. Lần chạy đã bắt đầu mà im lặng quá 25 phút thì luôn thu hồi: khóa của worker đã chết hết hạn sau khoảng 61 phút, từ đó chỉ nhìn Redis thì nó cũng giống đang chờ. Bảng `curricula` phân biệt bằng `extraction_started_at`.
    - Worker chết khi lần chạy đã gần hết `job_timeout` thì ARQ có thể chạy lại trước khi bị thu hồi; lần chạy lại dùng tiếp khoản đã thu.
 3. **Chống hoàn tiền 2 lần (Idempotent Refund)** tại bảng `credit_transactions`:
    - Cột `idempotency_key` có Unique Index (`PR-CORE-02`):

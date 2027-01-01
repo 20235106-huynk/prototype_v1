@@ -6,8 +6,8 @@ import httpx
 from app.core.config import settings
 from app.media.slide_spec import SlideDeckSpec
 
-# Video dài dựng lâu; vẫn chừa thời gian ghép bằng FFmpeg trước hạn RUN_TIMEOUT_SEC của lần chạy.
-RENDER_TIMEOUT_SEC = 1300.0
+# Video dài dựng lâu; vẫn chừa thời gian ghép bằng FFmpeg trước hạn VIDEO_RUN_TIMEOUT_SEC.
+RENDER_TIMEOUT_SEC = 2700.0
 # Tổng thời gian chờ renderer trả lời lệnh hủy, vì giáo viên đang đợi nút Dừng.
 CANCEL_TIMEOUT_SEC = 10.0
 

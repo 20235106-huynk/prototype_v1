@@ -3,6 +3,7 @@
 import asyncio
 import logging
 from collections.abc import Sequence
+from functools import partial
 from typing import Any
 from uuid import UUID
 
@@ -27,6 +28,7 @@ from app.media import (
 from app.media.slide_spec import DEFAULT_PAUSE_SEC, effective_pause_sec, video_slides
 from app.workers.common import (
     MAX_MEDIA_CONCURRENCY,
+    VIDEO_RUN_TIMEOUT_SEC,
     RunStopped,
     finish_run,
     lecture_run,
@@ -171,7 +173,7 @@ def video_chapters(deck: SlideDeckSpec) -> list[dict[str, Any]]:
     return chapters
 
 
-@lecture_run
+@partial(lecture_run, timeout_sec=VIDEO_RUN_TIMEOUT_SEC)
 async def run_video(ctx: dict[str, Any], job_id: str) -> str:
     """Dựng video từ job.deck_snapshot, không đọc deck_json: giáo viên vẫn được sửa lúc dựng."""
     async with AsyncSessionLocal() as db:

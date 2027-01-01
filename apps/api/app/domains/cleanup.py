@@ -23,8 +23,8 @@ from app.domains.materials.models import LearningMaterial
 logger = logging.getLogger(__name__)
 
 # Lần chạy vừa bị dừng, lượt nghe thử hay lượt đọc thêm trang có thể còn ghi file sau khi đã xóa.
-# Phải dài hơn mọi việc đó; lần chạy lâu nhất là 30 phút (RUN_TIMEOUT_SEC).
-SECOND_PASS_DELAY = timedelta(hours=1)
+# Phải dài hơn mọi việc đó; lần chạy lâu nhất là 60 phút (VIDEO_RUN_TIMEOUT_SEC).
+SECOND_PASS_DELAY = timedelta(hours=2)
 
 
 class FileOwner(str, enum.Enum):

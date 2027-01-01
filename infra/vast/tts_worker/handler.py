@@ -123,6 +123,12 @@ def _pcm_to_wav_bytes(waveform: np.ndarray, sample_rate: int) -> bytes:
     return buf.getvalue()
 
 
+def _wav_to_flac(wav_bytes: bytes) -> bytes:
+    """Nén không mất chất lượng, còn khoảng một phần ba, để gửi về nhanh hơn."""
+    command = ["ffmpeg", "-v", "error", "-i", "pipe:0", "-f", "flac", "pipe:1"]
+    return subprocess.run(command, input=wav_bytes, capture_output=True, check=True).stdout
+
+
 def handler(inp: dict[str, Any]) -> dict[str, Any]:
     sentences = inp.get("sentences")
     if sentences is not None:
@@ -161,10 +167,12 @@ def handler(inp: dict[str, Any]) -> dict[str, Any]:
     if waveform.size == 0:
         return {"error": "The text has nothing to read aloud."}
 
-    wav_bytes = _pcm_to_wav_bytes(waveform, sr)
+    audio, audio_format = _pcm_to_wav_bytes(waveform, sr), "wav"
+    if inp.get("format") == "flac":
+        audio, audio_format = _wav_to_flac(audio), "flac"
     result: dict[str, Any] = {
-        "audio_base64": base64.b64encode(wav_bytes).decode("ascii"),
-        "format": "wav",
+        "audio_base64": base64.b64encode(audio).decode("ascii"),
+        "format": audio_format,
         "sample_rate": sr,
     }
     if segments is not None:

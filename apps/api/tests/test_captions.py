@@ -165,7 +165,7 @@ async def test_vast_gets_text_and_sentences(vast_job: dict[str, Any]):
         "voice": "vi-male-1",
         "language": "vi",
         "speed": 1.1,
-        "format": "wav",
+        "format": "flac",
     }
 
 
