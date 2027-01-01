@@ -243,6 +243,8 @@ def element_rule(names: list[str]) -> str:
         f"- Khi nội dung phù hợp, có thể thêm trường `elements` (tối đa {MAX_AI_ELEMENTS} khối "
         "một slide, đúng mẫu bên dưới). Không dùng ở bố cục title, two_column, visual_focus; "
         "không chép lại ý đã có trong `bullets`; mọi nội dung chỉ lấy từ tài liệu.\n"
+        "- Đừng dồn nhiều thứ vào một slide, chữ sẽ bị thu nhỏ: slide có lời giải từng bước thì "
+        "không thêm khối khác; khối đã có công thức thì để trống `formula_latex` của slide.\n"
         "- Công thức trong khối: các trường `*_latex`, ký hiệu trong bảng giải nghĩa và `step` có "
         "`is_latex: true` ghi LaTeX thuần không kèm `$`; câu chữ của nhóm Toán và nhóm dùng chung "
         "thì kẹp công thức trong `$...$` (dấu đô la thật viết `\\$`); các trường còn lại viết chữ "

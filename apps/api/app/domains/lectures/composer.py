@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.llm_json import extract_json
 from app.domains.lectures.curriculum_fill import lesson_structure_for
+from app.domains.lectures.dense_slides import split_dense_slides
 from app.domains.lectures.element_prompt import (
     ELEMENT_EXAMPLES,
     element_rule,
@@ -25,7 +26,6 @@ from app.domains.lectures.figure_slides import (
     figure_rule,
     parse_figure,
 )
-from app.domains.lectures.long_solutions import split_long_solutions
 from app.domains.lectures.models import Lecture
 from app.domains.lectures.outline_rules import (
     apportion,
@@ -1208,7 +1208,7 @@ class LectureComposer:
         # Tách sau cùng: gói môn cần thấy trọn lời giải để kiểm tra các bước biến đổi.
         # Giáo viên đã đặt số slide thì giữ đúng số đó.
         if chapter.slide_count is None:
-            result = split_long_solutions(result, draft.room)
+            result = split_dense_slides(result, draft.room)
         return result
 
     @staticmethod
