@@ -164,6 +164,59 @@ _GREEK_AND_SYMBOLS: dict[str, str] = {
     "triangle": "△",
     "quad": " ",
     "qquad": " ",
+    "mid": " | ",
+    "nmid": "∤",
+    "vdots": "⋮",
+    "setminus": "∖",
+    "nsubseteq": "⊈",
+    "nsubset": "⊄",
+    "subsetneq": "⊊",
+    "supsetneq": "⊋",
+    "complement": "∁",
+    "land": "∧",
+    "wedge": "∧",
+    "lor": "∨",
+    "vee": "∨",
+    "lnot": "¬",
+    "neg": "¬",
+    "implies": "⇒",
+    "impliedby": "⇐",
+    "mapsto": "↦",
+    "cong": "≅",
+    "varnothing": "∅",
+    "nexists": "∄",
+    "ell": "ℓ",
+    "prime": "′",
+    "lt": "<",
+    "gt": ">",
+    "colon": ":",
+    "bigcup": "⋃",
+    "bigcap": "⋂",
+    "therefore": "∴",
+    "because": "∵",
+    "hbar": "ℏ",
+    "uparrow": "↑",
+    "downarrow": "↓",
+    "rightleftharpoons": "⇌",
+    "longrightarrow": "→",
+    "star": "⋆",
+    "bullet": "•",
+    "lbrace": "{",
+    "rbrace": "}",
+    "langle": "⟨",
+    "rangle": "⟩",
+    "lvert": "|",
+    "rvert": "|",
+    "vert": "|",
+    "lVert": "‖",
+    "rVert": "‖",
+    "Vert": "‖",
+    "lfloor": "⌊",
+    "rfloor": "⌋",
+    "lceil": "⌈",
+    "rceil": "⌉",
+    "limits": "",
+    "displaystyle": "",
     "left": "",
     "right": "",
 }
@@ -179,9 +232,10 @@ _UNWRAP_COMMANDS = frozenset(
         "mathit",
         "mathsf",
         "mathcal",
-        "mathbb",
         "operatorname",
         "vec",
+        "overrightarrow",
+        "widehat",
         "hat",
         "bar",
         "tilde",
@@ -192,6 +246,22 @@ _UNWRAP_COMMANDS = frozenset(
         "boxed",
     }
 )
+
+_NUMBER_SETS: dict[str, str] = {"N": "ℕ", "Z": "ℤ", "Q": "ℚ", "R": "ℝ", "C": "ℂ", "P": "ℙ"}
+
+# `\not` đứng trước một ký hiệu, ví dụ `\not\subset`.
+_NEGATED: dict[str, str] = {
+    "∈": "∉",
+    "⊂": "⊄",
+    "⊆": "⊈",
+    "⊃": "⊅",
+    "⊇": "⊉",
+    "=": "≠",
+    "≡": "≢",
+    "∃": "∄",
+    "∥": "∦",
+    "|": "∤",
+}
 
 _SUPERSCRIPTS: dict[str, str] = {
     "0": "⁰",
@@ -398,6 +468,13 @@ def _convert_latex(text: str) -> str:
                 arg, i = _read_arg(text, i)
                 arg_s = _convert_latex(arg).strip()
                 out.append(f"√({arg_s})" if len(arg_s) > 1 and _needs_parens(arg_s) else f"√{arg_s}")
+            elif cmd == "mathbb":
+                arg, i = _read_arg(text, i)
+                out.append("".join(_NUMBER_SETS.get(c, c) for c in _convert_latex(arg)))
+            elif cmd == "not":
+                arg, i = _read_arg(text, i)
+                symbol = _convert_latex(arg).strip()
+                out.append(_NEGATED.get(symbol, f"{symbol}\u0338"))
             elif cmd in _UNWRAP_COMMANDS:
                 arg, i = _read_arg(text, i)
                 out.append(_convert_latex(arg))

@@ -32,6 +32,9 @@ from app.media.slide_spec import (
 
 AI_QUESTION_ISSUE = "Câu hỏi do AI đặt, không có trong tài liệu"
 
+SLIDE_NUMBER_ISSUE = "Có câu dẫn theo số slide, số này có thể không còn đúng"
+_SLIDE_NUMBER = re.compile(r"\b(?:slide|trang chiếu)\s+(?:số\s+|thứ\s+)?\d+", re.I)
+
 Signal = Literal["formula", "code", "question", "image"]
 
 
@@ -226,6 +229,18 @@ def _questions(slide: SlideSpec) -> list[str]:
             sentence = re.sub(label, "", unicodedata.normalize("NFC", sentence), flags=re.I)
             questions.append(_strip_punctuation(sentence))
     return [q for q in questions if q]
+
+
+def mark_slide_numbers(slides: list[SlideSpec], source_text: str) -> None:
+    """AI ghi "xem slide 4" lúc chưa biết số cuối cùng: báo để giáo viên sửa, không đoán số mới."""
+    source = _normalize(source_text)
+    for slide in slides:
+        # Tiêu đề kiểu "Slide 1" là tên slide, không phải câu dẫn.
+        text = f"{visible_text(slide.model_copy(update={'title': ''}))}\n{slide.speaker_notes}"
+        if any(_normalize(found) not in source for found in _SLIDE_NUMBER.findall(text)):
+            slide.grounding_status = "needs_review"
+            if SLIDE_NUMBER_ISSUE not in slide.grounding_issues:
+                slide.grounding_issues.append(SLIDE_NUMBER_ISSUE)
 
 
 def mark_ai_questions(slides: list[SlideSpec], source_text: str) -> None:
